@@ -80,8 +80,10 @@ true is an erratum, and unknown stays unknown.
 ## The components
 
 **cli** (`internal/cli`) holds the flags, the wiring and the exit code contract. It loads the
-config, hands the checks to the engine, and writes the report in each format asked for. It does
-not know how a check runs or how output looks.
+config, hands the checks to the engine, and writes the report in each format asked for. It takes
+the diff base from `--base` or the CI system's variables (`base.go`, one table of sources) and
+resolves it with `git rev-parse` through `program`. It does not know how a check runs or how
+output looks.
 
 **config** (`internal/config`) owns the `errata.yaml` format. It decodes strictly, so an unknown
 or misspelt key is a load error, and it builds each check: a program check, a generated check, or
@@ -111,7 +113,7 @@ grammar, and git's index.
 **protocol and program** (`internal/protocol`, `internal/program`). `protocol` is the check
 protocol: run a program and map its exit code to a verdict, or run a generator and compare what it
 prints with the committed file. `program` starts every program errata runs, under one timeout,
-one output bound and one process group.
+one output bound and one process group, and builds the one way errata runs git.
 
 **plugin** (`internal/plugin`) is the plugin host. It reads `errata.lock`, finds each pinned
 plugin's build in the repository's `.errata/plugins` or the user's cache, refuses one whose
@@ -229,6 +231,8 @@ flowchart TB
     cli --> extract
     cli --> plugin
     cli --> install
+    cli --> program
+    cli --> provider
     install --> plugin
     install --> semver
     config --> extract

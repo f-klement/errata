@@ -33,6 +33,12 @@ type Engine struct {
 	// the report under the same name, which the outputs and the exit code
 	// read.
 	SkipsFail bool
+	// Base is the commit the change under check starts from, the diff base
+	// errata check takes from --base or the CI system it runs in; "" when
+	// the run has none. The range is Base...HEAD, the change alone when
+	// Base is the commit HEAD was built on. No check reads it yet; the
+	// applied scope will.
+	Base string
 	// workers bounds the pool for a test; 0 is the CPUs the process may
 	// use (width).
 	workers int

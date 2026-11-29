@@ -140,13 +140,17 @@ Flags
       A false assert prints every value its rule read. Without it, an assert
       that is an all over an extractor prints only the values the all found
       false, and counts the rest.
+  --base REV (default detected in CI)
+      The diff base: the commit the change under check starts from. No
+      check reads it yet; the applied scope will.
 
 Exit codes
   0  every check that ran found its claim true.
   1  at least one erratum (a claim shown false) or unknown (a check that
      could not evaluate), or, with --fail-on-skip, at least one skip.
-  2  bad flags, a config that does not load, or an --output file errata
-     cannot write. errata runs no check when it exits 2 before the run.
+  2  bad flags, a config that does not load, a --base that names no
+     commit the checkout has, or an --output file errata cannot write.
+     errata runs no check when it exits 2 before the run.
 
 --fail-on-skip
   A CI gate that must not pass on checks that never ran, such as live
@@ -157,6 +161,29 @@ Exit codes
   line ends "A skip fails this run.", JUnit writes the skip as an <error>
   whose message is "skipped: " and the gap, and SARIF writes its
   notification at level error and sets executionSuccessful to false.
+
+--base
+  REV is a revision git rev-parse reads as one commit, such as a sha, a
+  tag, origin/main or :/text. Without --base, errata takes the base from
+  the CI system it runs in, and reads no other variable than these, in
+  this order. In a GitLab merge request pipeline,
+  CI_MERGE_REQUEST_PIPELINE_BASE_SHA, else
+  CI_MERGE_REQUEST_TARGET_BRANCH_SHA, the commit a merged results
+  pipeline or a merge train merges the change onto, else
+  CI_MERGE_REQUEST_DIFF_BASE_SHA when CI_MERGE_REQUEST_EVENT_TYPE is
+  neither merged_result nor merge_train. In GitHub Actions, the base sha
+  in the payload at GITHUB_EVENT_PATH when GITHUB_EVENT_NAME is
+  pull_request, pull_request_review, pull_request_review_comment or
+  merge_group. In a Jenkins build of a change, CHANGE_TARGET, a branch,
+  which errata reads as origin's copy of it, refs/remotes/origin/<branch>.
+  The first that names a base decides.
+  errata check prints the base and its source on stderr, such as "errata:
+  diff base 1a2b... from CHANGE_TARGET (refs/remotes/origin/main)". A base
+  the checkout does not have, as a shallow clone often does not, is never
+  replaced by another commit: errata names the fetch that brings it. A
+  base given with --base that names no commit here, or names a range or a
+  tree, exits 2. A missing base that errata detected leaves the run
+  without one, and the checks run.
 
 --all-values
   An assert such as addresses.all(a, a.endsWith('@example.com')), or
@@ -214,7 +241,10 @@ const checkExample = `  # Check the repository in the working directory.
 
   # Print every value a false assert read, not only those its all found
   # false.
-  errata check --all-values`
+  errata check --all-values
+
+  # Name the diff base, rather than take the one CI names.
+  errata check --base origin/main`
 
 func listLong() string {
 	return `Print every check the config holds, as errata check loads it, with the

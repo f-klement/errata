@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"time"
 )
@@ -58,6 +59,21 @@ type Spec struct {
 	// what the program writes past it on either stream and drops it, and
 	// the program runs to its exit or its timeout.
 	Drain bool
+}
+
+// Git is the Spec of git run with args in dir as errata runs it, the one
+// place that says how: git never prompts (GIT_TERMINAL_PROMPT=0), takes no
+// lock it may skip (--no-optional-locks), so it writes nothing to a
+// repository it only reads, runs no hook (core.hooksPath=/dev/null), since
+// hooks are for a checkout the user makes, and writes its messages in
+// English (LC_ALL=C), which a caller may read. Env is errata's own with
+// those two appended. The caller sets Timeout and Bound.
+func Git(dir string, args ...string) Spec {
+	return Spec{
+		Argv: append([]string{"git", "--no-optional-locks", "-c", "core.hooksPath=" + os.DevNull}, args...),
+		Dir:  dir,
+		Env:  append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"),
+	}
 }
 
 // Ended is how one run of a program ended: what it wrote, the error

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"runtime/debug"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/config"
 	"github.com/f-klement/errata/internal/engine"
+	"github.com/f-klement/errata/internal/provider"
 	"github.com/f-klement/errata/internal/report"
 )
 
@@ -172,6 +174,7 @@ func newCheckCmd(load loader) *cobra.Command {
 		outputs    []string
 		failOnSkip bool
 		allValues  bool
+		base       string
 	)
 	cmd := &cobra.Command{
 		Use:     "check",
@@ -193,17 +196,17 @@ func newCheckCmd(load loader) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := refuseConfigOutput(outs, flags.file(absRoot)); err != nil {
-				return err
-			}
-			pending, err := openOutputs(outs)
+			pending, err := prepareOutputs(outs, flags.file(absRoot))
 			if err != nil {
 				return err
 			}
 			defer discardOutputs(pending)
 
-			e := engine.New(absRoot, cfg.Providers)
-			e.SkipsFail = failOnSkip
+			commit, err := diffBase(cmd.Context(), absRoot, base, os.LookupEnv, cmd.ErrOrStderr())
+			if err != nil {
+				return err
+			}
+			e := newEngine(absRoot, cfg.Providers, failOnSkip, commit)
 			rep := e.Execute(runContext(cmd.Context(), allValues), cfg.Checks)
 			var errs []error
 			if err := newReporter(version).Write(cmd.OutOrStdout(), rep); err != nil {
@@ -224,7 +227,18 @@ func newCheckCmd(load loader) *cobra.Command {
 	cmd.Flags().StringArrayVarP(&outputs, "output", "o", nil, "also write the report in FORMAT to the file PATH, as `FORMAT=PATH`; repeatable")
 	cmd.Flags().BoolVar(&failOnSkip, "fail-on-skip", false, "exit 1 when a check was skipped, as on an unknown")
 	cmd.Flags().BoolVar(&allValues, "all-values", false, "a false assert prints every value its rule read, not only those its all found false")
+	cmd.Flags().StringVar(&base, "base", "", "the `REV` the change starts from, the diff base (default detected in CI)")
 	return cmd
+}
+
+// newEngine is the engine of errata check's run in root over the config's
+// providers: skipsFail is --fail-on-skip, and base the commit diffBase took,
+// "" for none.
+func newEngine(root string, providers []provider.Provider, skipsFail bool, base string) *engine.Engine {
+	e := engine.New(root, providers)
+	e.SkipsFail = skipsFail
+	e.Base = base
+	return e
 }
 
 // runContext is ctx for errata check's run, with check.WithAllValues when

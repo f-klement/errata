@@ -1,0 +1,51 @@
+# errata check takes a diff base from --base or the CI system it runs in,
+# and says on stderr which source named it. The base changes no verdict.
+env GIT_CONFIG_NOSYSTEM=1
+env GIT_CONFIG_GLOBAL=/dev/null
+env GIT_AUTHOR_NAME=t
+env GIT_AUTHOR_EMAIL=t@t
+env GIT_COMMITTER_NAME=t
+env GIT_COMMITTER_EMAIL=t@t
+exec git init -q
+exec git commit -q --allow-empty -m one
+exec git update-ref refs/remotes/origin/main HEAD
+
+# 1. Outside CI and without --base, the run has no base and says nothing.
+exec errata check
+stdout '^0 errata, 0 unknown. Coverage: ran 1, skipped 0.$'
+! stderr .
+
+# 2. Jenkins names a branch, which errata takes as origin's copy of it.
+# Planted break: errata check not calling diffBase.
+env CHANGE_TARGET=main
+exec errata check
+stderr '^errata: diff base [0-9a-f]{40} from CHANGE_TARGET \(refs/remotes/origin/main\)$'
+
+# 3. --base wins over a source.
+exec errata check --base HEAD
+stderr '^errata: diff base [0-9a-f]{40} from --base \(HEAD\)$'
+! stderr CHANGE_TARGET
+
+# 4. A --base the checkout does not have exits 2 and runs nothing.
+! exec errata check --base v9
+stderr '^errata: --base names v9, which names no commit this checkout has: fetch it and run again$'
+! stdout .
+
+# 5. A detected base the checkout does not have is no base: errata names the
+# fetch that brings it and runs the checks.
+env CHANGE_TARGET=
+env CI_MERGE_REQUEST_DIFF_BASE_SHA=0123456789abcdef0123456789abcdef01234567
+exec errata check
+stderr '^errata: no diff base: CI_MERGE_REQUEST_DIFF_BASE_SHA names 0123456789abcdef0123456789abcdef01234567, which is no commit this checkout has, as in a shallow clone: run git fetch origin 0123456789abcdef0123456789abcdef01234567 and run again$'
+stdout '^0 errata, 0 unknown. Coverage: ran 1, skipped 0.$'
+
+# 6. In a GitLab merged results pipeline HEAD is a merge, and the merge base
+# is no base of it: errata says why it takes none.
+env CI_MERGE_REQUEST_EVENT_TYPE=merged_result
+exec errata check
+stderr '^errata: no diff base: CI_MERGE_REQUEST_EVENT_TYPE is merged_result, and neither CI_MERGE_REQUEST_PIPELINE_BASE_SHA nor CI_MERGE_REQUEST_TARGET_BRANCH_SHA names the commit HEAD merges onto; CI_MERGE_REQUEST_DIFF_BASE_SHA, the merge base, would count the target branch.s commits since as the change.s$'
+stdout '^0 errata, 0 unknown. Coverage: ran 1, skipped 0.$'
+
+-- errata.yaml --
+checks:
+  - {id: here, reason: r, scope: repo, run: [test, -f, errata.yaml]}

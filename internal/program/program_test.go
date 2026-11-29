@@ -247,3 +247,20 @@ func TestRunStderrBoundIsApartFromBound(t *testing.T) {
 		t.Fatalf("stdout within Bound: %v, over %q, %d bytes", e.Err, e.OverBound, len(e.Stdout))
 	}
 }
+
+// Git holds how errata runs git: the three options before the caller's
+// arguments, errata's environment with the two variables after it, and no
+// timeout or bound, which are the caller's. Planted break: one option
+// dropped from Argv.
+func TestGitIsHowErrataRunsGit(t *testing.T) {
+	t.Setenv("ERRATA_PROGRAM_TEST", "kept")
+	s := Git("repo", "rev-parse", "HEAD")
+	wantArgv := []string{"git", "--no-optional-locks", "-c", "core.hooksPath=" + os.DevNull, "rev-parse", "HEAD"}
+	if !slices.Equal(s.Argv, wantArgv) || s.Dir != "repo" || s.Timeout != 0 || s.Bound != 0 {
+		t.Fatalf("Git = %+v, want argv %q in repo with no timeout or bound", s, wantArgv)
+	}
+	n := len(s.Env)
+	if n < 2 || !slices.Equal(s.Env[n-2:], []string{"GIT_TERMINAL_PROMPT=0", "LC_ALL=C"}) || !slices.Contains(s.Env, "ERRATA_PROGRAM_TEST=kept") {
+		t.Fatalf("Git's Env = %q, want errata's environment then GIT_TERMINAL_PROMPT=0 and LC_ALL=C", s.Env)
+	}
+}

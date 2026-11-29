@@ -78,6 +78,7 @@ new user needs it, with four checks worked through from the files to the fix, an
 - [The check protocol](#the-check-protocol)
 - [Scopes](#scopes)
 - [Command line](#command-line)
+  - [The diff base](#the-diff-base)
 - [Listing the checks](#listing-the-checks)
 - [Output formats](#output-formats)
   - [The text report](#the-text-report)
@@ -6132,6 +6133,73 @@ as an unknown does, exit code 1 and no erratum
 format to a file beside the text report on stdout
 ([ADR 0005](adr/0005-output-writes-a-format-to-a-file-beside-the-text-report.md), which has the
 reasons and the rest of the rules).
+
+### The diff base
+
+The diff base is the commit the change under check starts from. The range is `base...HEAD`, what
+HEAD changed since its merge base with the base. That range is the change alone when the base is
+the commit HEAD was built on: the branch's merge base when HEAD is the branch's own commit, or
+the first parent when HEAD merges the change onto its target. A target branch's tip gives the same
+range in the first case only. When the target moved on and HEAD is a merge, the merge base would
+add every commit the target gained since to the change.
+
+`errata check --base <rev>` names the base, as a revision `git rev-parse` reads as one commit: a
+sha, a tag, `origin/main`, `:/text`. A revision git reads as a range, such as `HEAD~1..HEAD`, or
+as an object that is no commit, such as `HEAD^{tree}`, is refused as that. No check reads the
+base yet; the [`applied` scope](#scopes) will.
+
+Without `--base`, errata takes the base from the CI system it runs in. It reads these variables and
+no other, in this order, and the first source that names a base decides:
+
+| CI system | Variables | The base |
+|---|---|---|
+| GitLab | `CI_MERGE_REQUEST_EVENT_TYPE`, `CI_MERGE_REQUEST_PIPELINE_BASE_SHA`, `CI_MERGE_REQUEST_TARGET_BRANCH_SHA`, `CI_MERGE_REQUEST_DIFF_BASE_SHA` | the first of the three shas that is set; the merge base `CI_MERGE_REQUEST_DIFF_BASE_SHA` only when the event type is neither `merged_result` nor `merge_train` |
+| GitHub Actions | `GITHUB_EVENT_NAME`, `GITHUB_EVENT_PATH` | the payload's `pull_request.base.sha` for `pull_request`, `pull_request_review` and `pull_request_review_comment`; its `merge_group.base_sha` for `merge_group`. Any other event, `push` and `pull_request_target` included, names none |
+| Jenkins | `CHANGE_TARGET` | the branch a change targets, read as origin's copy of it, `refs/remotes/origin/<branch>`, never a local branch of that name |
+
+GitLab runs three kinds of merge request pipeline, which `CI_MERGE_REQUEST_EVENT_TYPE` names:
+
+- `detached`: HEAD is the source branch's commit, and the base is the merge base,
+  `CI_MERGE_REQUEST_DIFF_BASE_SHA`.
+- `merged_result`: HEAD merges the source branch onto the target branch's tip, and the base is
+  that tip, `CI_MERGE_REQUEST_TARGET_BRANCH_SHA`.
+- `merge_train`: HEAD merges the change onto the merge requests ahead of it in the train, and
+  the base is the commit it merges onto. GitLab's page of predefined variables does not say what
+  `CI_MERGE_REQUEST_TARGET_BRANCH_SHA` holds in a train; GitLab sets it to the pipeline's
+  target sha, the train ref's first parent, so the range holds this merge request's changes and
+  not those of the cars ahead.
+
+`CI_MERGE_REQUEST_PIPELINE_BASE_SHA`, which GitLab documents as the commit "a diff from this
+commit to `CI_COMMIT_SHA` contains only the changes of the merge request" in every kind, comes
+first when it is set. It is an experiment behind a feature flag that is off by default. In a
+merged results pipeline or a merge train where none of these is set, errata takes no base rather
+than the merge base, and says why.
+
+`pull_request_target` names none because its run checks out the default branch's tip, not the
+pull request: the range from the pull request's base to that HEAD holds none of the change. For
+`pull_request`, HEAD is the merge ref, and `pull_request.base.sha` is the base when it is that
+merge's first parent. GitHub's docs do not say that the payload and the merge ref always agree, for
+example on a review event after the base branch moved on.
+
+errata reads at most 25 MiB of the GitHub payload, more than the 25 MB GitHub caps one at. A sha
+from GitLab or GitHub must be a full sha, and must resolve to itself: in a SHA-256 repository git
+would read a 40 hex sha as a prefix, and errata refuses the longer commit. `CHANGE_TARGET` must be
+a name `git check-ref-format --branch` takes, which keeps a revision expression such as
+`main^{tree}` from reaching git. `errata check` prints the base and its source on stderr:
+
+```text
+errata: diff base 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b from CHANGE_TARGET (refs/remotes/origin/main)
+```
+
+Shallow clones are the CI default, and a shallow clone often lacks the base. errata never takes
+another commit in its place: it names the fetch that brings it, such as `git fetch origin <sha>`,
+or `git fetch origin +refs/heads/main:refs/remotes/origin/main` for a branch. A branch that holds
+a character a shell reads as syntax, such as `;` or `$`, is single quoted in that line, so it is
+safe to paste. A `--base` that names no commit the checkout has exits 2 and runs nothing. A
+detected one it does not have, or a source errata cannot read, such as a payload that is not JSON,
+leaves the run without a base: errata prints `errata: no diff base:` and the reason on stderr, and
+runs the checks, since none reads the base yet. A deeper clone avoids the fetch: `fetch-depth: 0`
+on `actions/checkout`, or `GIT_DEPTH: 0` in GitLab.
 
 ## Listing the checks
 

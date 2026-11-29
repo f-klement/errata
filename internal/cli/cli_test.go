@@ -22,12 +22,30 @@ import (
 // marks a command substitution or an expression. No extractor errata has yet
 // returns such a value, so the scripts run the not literal paths with it.
 func TestMain(m *testing.M) {
-	testscript.Main(m, map[string]func(){
+	testscript.Main(outsideCI{m}, map[string]func(){
 		"errata": func() { os.Exit(Execute(context.Background(), os.Args[1:], os.Stdout, os.Stderr)) },
 		"errata-computed": func() {
 			os.Exit(execute(context.Background(), os.Args[1:], os.Stdout, os.Stderr, computedLoad))
 		},
 	})
+}
+
+// outsideCI runs the tests as on a machine outside CI: a merge request
+// pipeline sets a variable of baseSources, which would give each run of
+// errata in this process a diff base. Run is the tests' run alone, so a
+// script's errata, a process testscript.Main starts for a command, keeps
+// the variables the script sets with env. Planted break: the loop setting
+// CI_MERGE_REQUEST_DIFF_BASE_SHA rather than unsetting the table's
+// variables, which TestExampleRunsGreen fails on.
+type outsideCI struct{ *testing.M }
+
+func (m outsideCI) Run() int {
+	for _, s := range baseSources {
+		for _, v := range s.vars {
+			_ = os.Unsetenv(v)
+		}
+	}
+	return m.M.Run()
 }
 
 func TestScripts(t *testing.T) {

@@ -97,6 +97,15 @@ type pendingOutput struct {
 	tmp *os.File
 }
 
+// prepareOutputs refuses an output that would replace the config file
+// (refuseConfigOutput), then opens each output (openOutputs).
+func prepareOutputs(outs []output, config string) ([]*pendingOutput, error) {
+	if err := refuseConfigOutput(outs, config); err != nil {
+		return nil, err
+	}
+	return openOutputs(outs)
+}
+
 // openOutputs creates the temporary file of each output before any check
 // runs, so a path errata cannot write to stops the run with exit code 2 before
 // it spends the checks' time. On an error it removes the files it created.
