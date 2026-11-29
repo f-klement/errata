@@ -53,8 +53,24 @@ func checkLicenceRows(t *testing.T, dir string) {
 	}
 }
 
+// spdxRow reports whether f, the words of a row, are a module path and an
+// SPDX expression: one identifier, or several joined by AND, OR or WITH,
+// as yaml.v3's MIT AND Apache-2.0. ci/plugin-notices.sh reads a row the
+// same way.
+func spdxRow(f []string) bool {
+	if len(f) < 2 || len(f)%2 != 0 {
+		return false
+	}
+	for i := 2; i < len(f); i += 2 {
+		if f[i] != "AND" && f[i] != "OR" && f[i] != "WITH" {
+			return false
+		}
+	}
+	return true
+}
+
 // licenceRows are the rows of dir's licences.txt, module path to SPDX
-// identifier, and none when dir has no licences.txt.
+// expression, and none when dir has no licences.txt.
 func licenceRows(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	rows := map[string]string{}
@@ -70,10 +86,10 @@ func licenceRows(t *testing.T, dir string) map[string]string {
 		if len(f) == 0 || strings.HasPrefix(f[0], "#") {
 			continue
 		}
-		if _, twice := rows[f[0]]; len(f) != 2 || twice {
-			t.Fatalf("%s: %q is not a row of its own: want a module path and its licence's SPDX identifier", filepath.Join(dir, "licences.txt"), line)
+		if _, twice := rows[f[0]]; !spdxRow(f) || twice {
+			t.Fatalf("%s: %q is not a row of its own: want a module path and its licence's SPDX identifier, or identifiers joined by AND, OR or WITH", filepath.Join(dir, "licences.txt"), line)
 		}
-		rows[f[0]] = f[1]
+		rows[f[0]] = strings.Join(f[1:], " ")
 	}
 	return rows
 }
@@ -143,5 +159,25 @@ func TestPlatformModulesWantsErrataOnEachPlatform(t *testing.T) {
 	}
 	if err := platformModules("true\nfalse x\n", modules); err == nil || !strings.Contains(err.Error(), "is not a module") {
 		t.Errorf("a line of neither shape: %v", err)
+	}
+}
+
+// A row is a module path and an SPDX expression: one identifier, or
+// several joined by AND, OR or WITH, so yaml.v3's MIT AND Apache-2.0 is a
+// row and a stray word after the identifier is not. Planted breaks: spdxRow
+// taking any even count of words; spdxRow taking an operator at the end.
+func TestARowIsAModuleAndAnSPDXExpression(t *testing.T) {
+	for row, want := range map[string]bool{
+		"a.example/m MIT":                                         true,
+		"a.example/m MIT AND Apache-2.0":                          true,
+		"a.example/m GPL-2.0 WITH Classpath-exception-2.0 OR MIT": true,
+		"a.example/m":                                             false,
+		"a.example/m MIT extra":                                   false,
+		"a.example/m MIT extra Apache-2.0":                        false,
+		"a.example/m MIT AND":                                     false,
+	} {
+		if got := spdxRow(strings.Fields(row)); got != want {
+			t.Errorf("%q: got %v, want %v", row, got, want)
+		}
 	}
 }

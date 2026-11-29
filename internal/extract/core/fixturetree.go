@@ -180,7 +180,7 @@ func OnFixture(ctx context.Context, fixture string, dir *os.Root) (context.Conte
 	if err != nil || !filepath.IsLocal(rel) {
 		return nil, fmt.Errorf("the witness at %s is not inside the repository root", Quote(fixture))
 	}
-	index, err := fixtureIndex(real, rel)
+	index, err := fixtureIndex(ctx, real, rel)
 	if err != nil {
 		return nil, err
 	}
@@ -355,7 +355,7 @@ func runIndex(ctx context.Context, root string) (gitindex.Index, error) {
 		return gitindex.Index{}, err
 	}
 	if !witness {
-		return rootIndex(root)
+		return rootIndex(ctx, root)
 	}
 	return held.index, nil
 }
@@ -394,7 +394,7 @@ func openTree(ctx context.Context, root string) (tree, error) {
 	if err != nil {
 		return tree{}, fmt.Errorf("open the repository root: %w", bare(err))
 	}
-	return tree{Root: r, real: realRoot, dirs: &chain{}, git: &gitIndexOnce{}}, nil
+	return tree{Root: r, real: realRoot, dirs: &chain{}, git: &gitIndexOnce{ctx: ctx}}, nil
 }
 
 // inFixture refuses a real run's root, a path with its links resolved, that
@@ -488,7 +488,7 @@ func (t tree) sparseIndex() (*gitindex.Index, string, error) {
 	}
 	g := t.git
 	if g == nil {
-		g = &gitIndexOnce{}
+		g = &gitIndexOnce{ctx: context.Background()}
 	}
 	g.load(t.real)
 	if errors.Is(g.err, gitindex.ErrNoRepository) {
@@ -504,7 +504,7 @@ func (t tree) sparseIndex() (*gitindex.Index, string, error) {
 func (g *gitIndexOnce) load(root string) {
 	if !g.read {
 		g.top, g.below = repositoryOf(root)
-		g.ix, g.err = readIndex(g.top)
+		g.ix, g.err = readIndex(g.ctx, g.top)
 		g.read = true
 	}
 }
@@ -627,8 +627,9 @@ func (e missedAt) Error() string { return e.err.Error() }
 func (e missedAt) Unwrap() error { return e.err }
 
 // gitIndexOnce is git's index as a tree read it once for leftOut, and the
-// error of that read.
+// error of that read, under ctx, the run's context (readIndex).
 type gitIndexOnce struct {
+	ctx        context.Context
 	top, below string // the repository's top and the root below it (repositoryOf)
 	ix         gitindex.Index
 	err        error

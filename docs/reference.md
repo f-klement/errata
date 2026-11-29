@@ -74,6 +74,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [How a plugin runs](#how-a-plugin-runs)
   - [The `csv` plugin](#the-csv-plugin)
   - [The `hcl` plugin](#the-hcl-plugin)
+  - [The `cfn` plugin](#the-cfn-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -1044,7 +1045,7 @@ extract:
 | [`marker`](#marker) | nothing, or `files` to narrow the walk | the value of every marker that names the rule, in the files git tracks (see [`marker`](#marker)) |
 | [`xml`](#xml) | `file`, `path`, and `namespaces` for a file with namespaces | every node the path selects: an element's text, an attribute's value or a text node |
 | [`ini`](#ini) | `file`, `key`, `section`, and `dialect`, `subsection` (git) or `host` (ansible) | every value of the key in the section, or the hosts or child groups of an ansible group |
-| [`properties`](#properties) | `file`, `key` | every value of the key |
+| [`properties`](#properties) | `file`, `key`, and `encoding` for a key or value that is not ASCII | every value of the key |
 | [`tool_version`](#tool_version) | `tool`, and `files` to name the files | every version of the tool in the files that pin it (see [`tool_version`](#tool_version)) |
 | [`package_version`](#package_version) | `files` to name the files, `tag` to read the git tags on HEAD too, or nothing | the version the package gives itself in each manifest (see [`package_version`](#package_version)) |
 | [`dependency`](#dependency) | `name` or `module: true`, `files`, and `only` to keep ranges or resolved versions | every range a manifest gives the package and every version a lockfile resolved for it, each naming its reader, or each go.mod's module path (see [`dependency`](#dependency)) |
@@ -3312,10 +3313,24 @@ key and value, `\` at the end of a line to continue it, `\uXXXX`, `\t`, `\n`, `\
 escapes, and `#` and `!` comments. A `\` before any other character is dropped. The value is at
 the line where its key starts. `key` is the key after its escapes are read, matched as text, so
 `server.port` is the key `server.port`. Java keeps the last value of a key set twice; errata
-returns every one. A `\u` without four hex digits makes the rule unknown, as Java throws. The
-file is read as UTF-8, as `load(Reader)` reads it, and a sequence that is not UTF-8 is U+FFFD,
-as Java's decoder makes it. A surrogate pair written as two escapes is its one character; a
-surrogate alone is U+FFFD. Lines are numbered at `\n`, `\r\n` and a lone `\r`, as the
+returns every one. A `\u` without four hex digits makes the rule unknown, as Java throws. A
+surrogate pair written as two escapes is its one character. A surrogate escape that no escape
+pairs, such as `\uD83D` with no low surrogate escape after it or `\uDE00` alone, makes the rule
+unknown, naming the escape: Java keeps it as a character of its own, which UTF-8 cannot hold.
+
+Java's loaders read a file's bytes in different encodings, so a key or a value that holds a byte
+above 0x7F means different text to each. `encoding` names the loader's:
+
+| `encoding` | reads as | for |
+|---|---|---|
+| `iso-8859-1` | each byte is the character of its value, so `é` written as UTF-8 reads as `Ã©` | `java.util.Properties.load(InputStream)`, and Spring Boot's `application.properties` |
+| `utf-8` | UTF-8; a file with a byte that is not UTF-8 makes the rule unknown, in a comment too, since `ResourceBundle` then reads the file as ISO 8859-1 from about that byte on | `ResourceBundle` on Java 9 and later, and `Properties.load(Reader)` with a UTF-8 reader, as Spring's `@PropertySource(encoding = "UTF-8")` and `PropertiesLoaderUtils` with an `EncodedResource` read |
+| left out | a byte above 0x7F in the value of the key, or in any key when `key` is not ASCII, makes the rule unknown, with the line named | a file whose loader the check does not name |
+
+A `\u00e9` escape is `é` under all three, and is how `Properties.store(OutputStream)` writes it.
+Any other `encoding` does not load. With it left out, a byte above 0x7F in a comment, in the value of another key or in a key when `key` is ASCII
+lets the file read on: under ISO 8859-1 and UTF-8, the encodings Java's loaders read, it changes
+nothing the check selects. Lines are numbered at `\n`, `\r\n` and a lone `\r`, as the
 [XML values](#xml-values) says every kind numbers them. Spring's `application-<profile>.properties`
 files are plain files: name the one to read, errata does not merge profiles. errata reads the
 value Java reads, which is literal, with two exceptions. Spring Boot and Log4j fill in `${name}`
@@ -5928,6 +5943,155 @@ not, so at the top of `max_bytes`, 64 MiB, the slowest templates the bounds allo
 on the 2 core machine: a heredoc of 2040 lines of 32 KiB, 66.8 MB, parses in 20.5 s there and is
 refused with the plugin's message, and a string of 8150 `$${` and 1040000 `${a}` parses in 16.6 s.
 
+### The `cfn` plugin
+
+`errata-ext-cfn` provides the kind `cfn`, which reads an AWS CloudFormation or SAM template, in
+YAML or JSON, by section and logical id, and a CodeBuild `buildspec.yml` by its parts. It parses
+with `yaml.v3`, Go's `encoding/json` and, for `samconfig.toml`, go-toml's parser. It deploys
+nothing and calls no AWS service. CDK's `cdk.out` holds the templates CDK synthesizes, as JSON
+files such as `cdk.out/MyStack.template.json`; the kind reads them like any other template, and
+they change whenever the CDK app is synthesized again.
+
+```yaml
+extract:
+  runtime:
+    cfn: {file: template.yaml, resource: Api, key: Properties.Runtime}
+  stage:
+    cfn: {file: template.yaml, parameter: Stage, key: Default}
+  url:
+    cfn: {file: template.yaml, output: ApiUrl, key: Value}
+  node:
+    cfn: {file: buildspec.yml, buildspec: runtime-versions, key: nodejs}
+  deployed_stage:
+    cfn: {files: [template.yaml, samconfig.toml], output: Stage, key: Value, parameters: [samconfig.toml]}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: one file, or a list or glob of files |
+| `resource`, `parameter`, `output`, `mapping`, `condition` | string | the logical id whose entry of `Resources`, `Parameters`, `Outputs`, `Mappings` or `Conditions` the key starts from; `"*"` for every one. An entry sets at most one of these and `buildspec` |
+| `buildspec` | string | the part of a buildspec the key starts from: `variables`, `parameter-store`, `secrets-manager` and `exported-variables` under `env`, `runtime-versions` under `phases.install`, or the phase `install`, `pre_build`, `build` or `post_build` |
+| `key` | string | the steps from there to the value, written as the `hcl` plugin's path: `.name`, `["name"]`, `[n]` and `[*]`. A name is letters, digits, `_` and `-`. Without a selector it starts at the top of the file, as `key: Transform` does, and is required |
+| `names` | string | in place of a selector and a key: the names the template's functions use or declares, for the ready-made rules below. One of `refs`, `targets`, `conditions` and `defined_conditions` |
+| `parameters` | list of strings | the files among the entry's files that set the template's parameters for a deploy: the CLI's `[{"ParameterKey": ..., "ParameterValue": ...}]`, ending `.json`, or a `samconfig.toml` |
+| `config_env` | string, default `default` | with `parameters`, the environment of `samconfig.toml` to read |
+
+A parameter file is one of the entry's `files`, since errata sends a plugin only those, and the
+kind reads no value from it but through the template. Each value is at the line it starts on, as
+errata counts lines, with the key it is set under as its key: `Runtime` for
+`Properties.Runtime`. With `"*"` or `[*]`, each value's condition is the path it matched, such
+as `Resources.Api.Properties.Runtime`. Values come in the file's order, file by file. A file is
+JSON when the whole of it is JSON, as CloudFormation reads it, and YAML otherwise.
+
+CloudFormation computes a function's value when it deploys the stack, so a value a function
+gives is not literal (see [Values a file only computes](#values-a-file-only-computes)). The
+kind returns it in its long form as JSON writes it, whichever form the file uses, so `!GetAtt
+Api.Arn` and `{"Fn::GetAtt": ["Api", "Arn"]}` both give `{"Fn::GetAtt": ["Api", "Arn"]}`. That
+covers `Fn::Sub`, `Fn::GetAtt`, `Fn::ImportValue`, `Fn::If`, `Fn::Join`, `Fn::Select`,
+`Fn::GetAZs`, `Fn::Base64`, `Fn::Cidr`, `Fn::Split`, the condition functions, any `Fn::` the
+kind does not know, and a value the key goes on past, such as `Properties.Tags` under `!If`.
+Two resolve from the template alone:
+
+- A `Ref` of a parameter gives the value a named parameter file sets, or else its scalar
+  `Default`, at that value's line. A `Ref` of a parameter with neither, of a resource, of a
+  pseudo parameter such as `AWS::Region`, of a parameter whose type is
+  `AWS::SSM::Parameter::Value<...>`, `List<...>` or `CommaDelimitedList`, and one a parameter
+  file keeps with `UsePreviousValue`, is not literal.
+- A `Fn::FindInMap` of three keys, each a string or a `Ref` that resolves, gives the entry of
+  `Mappings`. One with a fourth argument, a default, is not literal.
+
+A string that holds a dynamic reference, `{{resolve:...}}`, names a value from Systems Manager or
+Secrets Manager and is not literal, and so are a buildspec's `parameter-store` and
+`secrets-manager` values and a `runtime-versions` value with a `$`. A buildspec calls no
+function, so `!Ref` there is a tag the kind does not know.
+
+CloudFormation reads YAML 1.1 and hands a resource the value it typed, written its own way: `3.10`
+is the number 3.1, `010` is 8 and `yes` is true. A plain scalar is literal only when every loader
+writes it back as the file does: a string YAML 1.1 types as no number, time, boolean or null; a
+decimal integer of at most 15 digits; `true` and `false`; and a decimal fraction with no trailing
+zero, at most 15 significant digits and a value from 0.001 to below 10000000. Any other plain scalar
+is not literal, such as `3.10`, `1.2.3`, `0x1F`, `1e3`, `yes` and `~`; quote it to make it a string.
+CodeBuild's `18.x` is a string, since an `x` makes a number only in `0x`. A quoted or block scalar
+is its text, and so is one tagged `!!str`. A scalar tagged `!!int`, `!!float` or `!!bool` is literal
+only when the value of that type writes back as the file does: `!!int 10` and `!!bool true` are, and
+`!!float 10`, which is 10.0, and `!!bool on` are not. One tagged `!!null` or `!!timestamp` never is.
+A scalar, list or mapping under a tag the kind does not know is not literal (owner, 2026-11-28), as
+is a JSON string that holds U+FFFD, which Go's decoder also writes for a lone surrogate.
+
+A template with the SAM transform, `AWS::Serverless-2016-10-31`, has its `Globals` applied as SAM
+applies them: `Globals.Function` to each `AWS::Serverless::Function`, and so on for each section,
+whether a `resource` selector or a key from the top of the file reaches the resource. The `names`
+scans read the file as written. A primitive the resource sets replaces the global one, a map merges
+key by key with the resource's keys winning, a list is the global items and then the resource's, and
+a function counts as a primitive. A value that comes from `Globals` is at its line there, so a
+function that sets no `Runtime` gives the global one. `AWS::LanguageExtensions` is known too. A
+template with any other transform, such as a macro, may have any value rewritten, so none of its
+values is literal. A mapping with `Fn::Transform` beside other keys has an `AWS::Include` snippet
+spliced into it, and a loop, `Fn::ForEach::Name`, makes its items once for each value, so nothing
+below either is literal. That holds for the entry a `Fn::FindInMap` reads and the `Default` a `Ref`
+reads, which then stays unresolved and not literal, and for a merge of `Globals`: a snippet in a
+function's `Properties` or in its global makes the merge not literal. `Globals` with a snippet, or a
+function in place of `Globals` or of its section, may set any global, so no property of an
+`AWS::Serverless` resource is literal.
+
+A key that selects nothing finds no value and says so, so `allow_empty` decides. The rule is
+unknown, naming the file and the line, for a file that does not parse and for one CloudFormation
+would not read as the kind does: a YAML alias or merge key `<<`, which CloudFormation does not read,
+and a plain `<<` as a value, which YAML 1.1 types as a merge; a mapping or a list under the tag of a
+scalar type, such as `!!str`; a scalar under `!!int`, `!!float`, `!!bool` or `!!timestamp` whose
+type does not read it, such as `!!int 1.5` or `!!bool 1`, and the rarer forms of those types the
+loaders read each their own way, which the kind refuses rather than vouch for: an `!!int` in base 60
+or of more than 4300 characters, a `!!float` in base 60 or hexadecimal, and a `!!timestamp` that is more
+than a date written `YYYY-MM-DD`; a key written twice in one mapping or object; a key that is no plain string; a second
+document; a top that is no mapping; a file that is not UTF-8; and one with NEL, LS or PS, which YAML
+1.1 counts as a line end and errata does not. So is a key that ends at a mapping or a list, which
+holds no value to compare, a parameter file named in `parameters` that is none of the entry's files,
+and one the kind cannot read as the deploy does. In a `samconfig.toml` it reads
+`parameter_overrides` from `[<env>.deploy.parameters]`, or else `[<env>.global.parameters]`, as a
+string or a list of strings of `Key=Value` and `Key="Value"` tokens, and refuses any other form,
+such as `ParameterKey=...,ParameterValue=...`, a backslash, a single quote or a comma, a string of
+many lines, and an inline table that may hold it. A parameter two files set is refused.
+
+The plugin holds its work to the entry's `max_bytes` as the built in readers do: a file may hold
+one node for every 7 bytes of YAML, 8 of JSON and 3 of TOML, counted before it is parsed, as the
+`yaml`, `json` and `toml` kinds count theirs; nesting past 1000 levels is refused; the values may
+spend `max_bytes` on their text, keys and conditions in all, and the walk visits at most one node
+for each byte of it, which bounds SAM's merge of one global into every function. More than 100000
+values, and files not read within 20 s, below errata's 30 s for an extract, make the rule unknown
+with the plugin's message.
+
+Two ready-made rules check a template's names. The first holds when every `Ref` and `Fn::GetAtt`
+names a parameter, a resource or a pseudo parameter the template has. The second holds when
+every condition a resource, an output, an `Fn::If` or a `Condition` names is defined:
+
+```yaml
+checks:
+  - id: refs
+    reason: every Ref and GetAtt names something the template has
+    scope: repo
+    extract:
+      refs: {cfn: {file: template.yaml, names: refs}}
+      targets: {cfn: {file: template.yaml, names: targets}}
+    allow_empty: [refs]
+    assert: subset(refs, targets)
+  - id: conditions
+    reason: every condition a resource or a function names is defined
+    scope: repo
+    extract:
+      named: {cfn: {file: template.yaml, names: conditions}}
+      defined: {cfn: {file: template.yaml, names: defined_conditions}}
+    allow_empty: [named, defined]
+    assert: subset(named, defined)
+```
+
+`refs` gives each name with the key `Ref` or `Fn::GetAtt`, the resource of `Resource.Attribute`
+for a GetAtt, and leaves out `Description` and `Metadata`, which CloudFormation does not
+evaluate. `targets` gives each key of `Parameters` and `Resources` and then the pseudo
+parameters, at line 0, the file as a whole. A name a template with a transform does not declare,
+such as the role SAM makes for a function, is not literal, so a SAM template needs
+`skip_not_literal: [refs]`; so is a name inside a loop, which may be the loop's identifier.
+`Fn::Sub`'s `${Name}` is not read.
+
 ## Limits
 
 A file in a pull request can be large or hostile, and an extractor must not stall or kill the run
@@ -6027,11 +6191,12 @@ long string is bounded, and holds the comments' text, which is never longer than
 file.
 
 The `ini` and `properties` values hold at most `max_bytes` bytes in all, as every extractor's
-do; a git key with no `=` reads as `true` and a byte Java reads as U+FFFD takes three, so the
-values can outgrow the file. At 32 MiB the most memory a shape measured takes is 403 MB, an ansible
-host of many variables, and a properties value of bytes that are not UTF-8 takes 194 MB. A
-64 MiB file read with `max_bytes: 67108864` takes at most 714 MB, for such a value joined over
-1000 lines (383 MB on one line).
+do; a git key with no `=` reads as `true` and a properties byte above 0x7F read as `iso-8859-1`
+takes two, so the values can outgrow the file. At 32 MiB the most memory a shape measured takes is
+403 MB, an ansible host of many variables. A properties value of bytes that are not UTF-8 took
+194 MB when errata read each as U+FFFD, three bytes; read as `iso-8859-1` it takes two, so that
+figure bounds it. A 64 MiB file read with `max_bytes: 67108864` took at most 714 MB, for such a
+value joined over 1000 lines (383 MB on one line), measured the same way.
 
 `max_bytes` sets one extractor's file size limit, in bytes, higher or lower, and every limit
 above that scales with it: the nodes, the regex and Markdown time, and the Markdown counts. The

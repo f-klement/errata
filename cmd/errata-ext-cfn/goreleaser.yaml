@@ -1,0 +1,48 @@
+# The release of errata-ext-cfn, on a tag errata-ext-cfn/v<version> (ADR 0021, What a plugin
+# release publishes; ci/README.md, Plugin releases). ci/release.sh runs it in a clone of the
+# mirror at the tag, with ERRATA_EXT_VERSION set to the tag's version without the v, and
+# --skip=validate, since GoReleaser reads no semver in such a tag: {{ .Version }} would be the
+# whole tag, so every template here reads the variable instead. The asset names are the ones
+# internal/plugin/install fetches (TestReleaseConfigNamesWhatInstallFetches holds them together).
+# `make plugin-release-dry PLUGIN=cfn` builds them locally and uploads nothing.
+version: 2
+
+project_name: errata-ext-cfn
+
+builds:
+  - main: ./cmd/errata-ext-cfn
+    binary: errata-ext-cfn
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/f-klement/errata/internal/ext/cfn.Version={{ .Env.ERRATA_EXT_VERSION }}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+
+# Each platform's asset is the executable itself, not an archive: one sha256 is then the same
+# bytes in the checksums file, errata.lock, the cache and a vendored directory.
+archives:
+  - formats: [binary]
+    name_template: "errata-ext-cfn_{{ .Os }}_{{ .Arch }}"
+
+# The plugin links two modules besides errata's, yaml.v3 and go-toml, whose licences ask that
+# their notices go with it. They ship beside it as one more asset, which the checksums file lists
+# as it lists the executables. ci/release.sh and make plugin-release-dry write the file into build/ before
+# GoReleaser runs, with ci/plugin-notices.sh, from the modules the tag links and the module cache; it
+# is in no commit. GoReleaser fails on a glob that matches nothing.
+checksum:
+  name_template: errata-ext-cfn_checksums.txt
+  extra_files:
+    - glob: ./build/errata-ext-cfn_NOTICES.txt
+      name_template: errata-ext-cfn_NOTICES.txt
+
+release:
+  github:
+    owner: f-klement
+    name: errata
+  name_template: "errata-ext-cfn {{ .Env.ERRATA_EXT_VERSION }}"
+  # errata's own release stays the latest, so the releases page and releases/latest name it.
+  make_latest: false
+  extra_files:
+    - glob: ./build/errata-ext-cfn_NOTICES.txt
+      name_template: errata-ext-cfn_NOTICES.txt

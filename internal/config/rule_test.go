@@ -395,6 +395,9 @@ func TestParseRejectsRules(t *testing.T) {
 		"skip_not_literal names a literal only extractor": {
 			head + ex + "  agree: [v]\n  skip_not_literal: [v]\n", `skip_not_literal names "v", whose kind of extractor, json, returns only literal values, so it has nothing to leave out`,
 		},
+		"a properties encoding errata does not read": {
+			head + "  extract: {v: {properties: {file: a.properties, key: k, encoding: latin1}}}\n" + "  agree: [v]\n", `properties: encoding "latin1" is not one errata reads; write iso-8859-1, as Properties.load and Spring Boot read, or utf-8, as ResourceBundle reads`,
+		},
 		"skip_not_literal names an ini extractor of a dialect that computes nothing": {
 			head + "  extract: {v: {ini: {file: .gitconfig, section: core, key: bare}}}\n" + "  agree: [v]\n  skip_not_literal: [v]\n", `skip_not_literal names "v", whose kind of extractor, ini, git dialect on .gitconfig, returns only literal values, so it has nothing to leave out`,
 		},

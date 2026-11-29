@@ -85,8 +85,9 @@ FALSE docs-name-the-ci-node (repo)
 
 ## Plugins
 
-A reader errata does not build in, such as `csv`, is a plugin. Install it before the first check
-that reads with it:
+A reader errata does not build in is a plugin: `csv` reads CSV and TSV cells, `hcl` Terraform and
+other HCL files, and `cfn` AWS CloudFormation and SAM templates and CodeBuild buildspecs
+([Plugins](docs/reference.md#plugins)). Install one before the first check that reads with it:
 
 ```bash
 errata plugin install csv

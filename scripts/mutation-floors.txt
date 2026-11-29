@@ -107,6 +107,8 @@ internal/check                     85        85      5
 internal/cli                       85        85      5
 internal/config                    85        85      5
 internal/engine                    85        85      5
+# ext/cfn: new with the CloudFormation plugin (#311), held to the floor every reader has.
+internal/ext/cfn                   85        85      5
 # ext/csv: new with the CSV plugin (#51), held to the floor every reader has.
 internal/ext/csv                   85        85      5
 # ext/hcl: new with the HCL plugin (#39), held to the same floor.

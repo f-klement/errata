@@ -13,10 +13,10 @@ import (
 	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
-// javaEscape writes s as Properties.store writes a key (key set) or a
-// value: \ = : # ! escaped, white space escaped in a key and at the start of
-// a value, \t \n \r \f, and every other character outside printable ASCII
-// as \uXXXX, in UTF-16.
+// javaEscape writes s as Properties.store(OutputStream) writes a key (key
+// set) or a value: \ = : # ! escaped, white space escaped in a key and at
+// the start of a value, \t \n \r \f, and every other character outside
+// printable ASCII as \uXXXX, in UTF-16.
 func javaEscape(s string, key bool) string {
 	var b strings.Builder
 	for i, r := range s {

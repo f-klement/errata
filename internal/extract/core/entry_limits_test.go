@@ -150,10 +150,10 @@ func TestINIValueLimitIsTheConstant(t *testing.T) {
 
 // The values hold at most max_bytes in all, as every extractor's do. The
 // planted breaks: a git file whose keys have no =, each of which reads as
-// true, four bytes for its two, and a properties file of bytes that are not
-// UTF-8, each of which reads as U+FFFD, three bytes for one; both read
-// before, 399992 and 2997 bytes from 200000 and 1000, and are read here at a
-// tenth of the git file.
+// true, four bytes for its two, and a properties file of bytes above 0x7F
+// read as ISO 8859-1, each of which reads as two bytes; both read before,
+// 399992 and 1996 bytes from 200000 and 1000, and are read here at a tenth
+// of the git file.
 func TestINIValueBytesLimit(t *testing.T) {
 	for _, c := range []struct {
 		file, body string
@@ -164,7 +164,7 @@ func TestINIValueBytesLimit(t *testing.T) {
 			return extract.Of(ini.Kind, ini.Spec{File: ".gitconfig", Section: "a", Key: "k", MaxBytes: n})
 		}, 20000},
 		{"a.properties", "a=" + strings.Repeat("\xff", 998), func(n int64) extract.Spec {
-			return extract.Of(properties.Kind, properties.Spec{File: "a.properties", Key: "a", MaxBytes: n})
+			return extract.Of(properties.Kind, properties.Spec{File: "a.properties", Key: "a", Encoding: "iso-8859-1", MaxBytes: n})
 		}, 1000},
 	} {
 		s := c.spec(c.limit)

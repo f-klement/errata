@@ -157,8 +157,9 @@ checks:
 
   # Claim: the dev container, the debugger and the editor's tasks start the API and the admin
   # console on the ports their configs set. jsonc reads VS Code's files past their comments and
-  # trailing commas, as the editor reads them.
-  # See docs/reference.md#jsonc-and-json5; #records; #documents-in-strings.
+  # trailing commas, as the editor reads them. Spring Boot reads application.properties as
+  # ISO 8859-1, which encoding: names.
+  # See docs/reference.md#jsonc-and-json5; #records; #documents-in-strings; #properties.
   - id: dev-tools-use-the-service-ports
     reason: >
       A developer who debugs the API on a port the chart does not open tests a setup nobody
@@ -166,7 +167,7 @@ checks:
     scope: repo
     extract:
       api: {yaml: {file: deploy/values.yaml, path: service.port}}
-      admin: {properties: {file: config/application.properties, key: admin.port}}
+      admin: {properties: {file: config/application.properties, key: admin.port, encoding: iso-8859-1}}
       forwarded: {jsonc: {file: .devcontainer/devcontainer.json, path: 'forwardPorts[*]'}}
       launch:
         jsonc: {file: .vscode/launch.json, path: 'configurations[*]', as: record, fields: {name: name, port: env.PORT}}
@@ -197,7 +198,7 @@ checks:
     scope: repo
     extract:
       api: {yaml: {file: deploy/values.yaml, path: service.port}}
-      admin: {properties: {file: config/application.properties, key: admin.port}}
+      admin: {properties: {file: config/application.properties, key: admin.port, encoding: iso-8859-1}}
       consoles:
         json5: {file: web/app.json5, path: 'consoles[*]', as: record, fields: {name: name, port: port}}
       screens:

@@ -325,8 +325,8 @@ func (e EntryExtractor) FromShared(data []byte, _ *Spent) ([]check.Value, error)
 // extractor's values. A reset the query wants drops the values before it;
 // the bytes they held still count against max_bytes, so a file of resets
 // costs no more than one without. A value is mostly a part of the file, but git reads a
-// key with no = as true, four bytes for a key of one, and a byte that is
-// not UTF-8 is three in the U+FFFD Java reads for it.
+// key with no = as true, four bytes for a key of one, and a byte above
+// 0x7F is two in the character ISO 8859-1 reads it as.
 func (e EntryExtractor) FromData(data []byte) ([]check.Value, error) {
 	work := NewMeter(len(data) + len(e.Query.Section) + len(e.Query.Host) + len(e.Query.Key))
 	c := collect{x: e, m: NewMatcher(&e.Query, work), out: []check.Value{}}
@@ -391,7 +391,7 @@ func (c *collect) matchError(en *Entry) error {
 
 // tooManyBytes refuses values that hold more bytes than limit in all.
 func tooManyBytes(file string, limit int64) error {
-	return fmt.Errorf("%s: the values the extractor selects hold more than %d bytes in all, the extractor's max_bytes; a key git reads as true and a byte Java reads as U+FFFD hold more than the file, so narrow the section or the key, or set max_bytes: higher", file, limit)
+	return fmt.Errorf("%s: the values the extractor selects hold more than %d bytes in all, the extractor's max_bytes; a key git reads as true and a byte read as ISO 8859-1 hold more than the file, so narrow the section or the key, or set max_bytes: higher", file, limit)
 }
 
 // errStop ends a read from inside a visit.

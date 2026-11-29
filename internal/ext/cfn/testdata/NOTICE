@@ -1,0 +1,16 @@
+EIP_With_Association.yaml and EIP_With_Association.json are AWS's sample
+templates, copied unchanged from
+https://github.com/aws-cloudformation/aws-cloudformation-templates
+(EC2/EIP_With_Association), under the Apache License 2.0.
+
+sam-hello.yaml is the hello world template of the AWS SAM CLI's
+cookiecutter for Node.js, from https://github.com/aws/aws-sam-cli-app-templates,
+under the Apache License 2.0, rendered as sam init renders it for the
+project sam-app, the runtime nodejs22.x and the architecture x86_64.
+sam-hello-long.yaml is the same template with its !Sub and !GetAtt written
+in the long form, Fn::Sub and Fn::GetAtt.
+
+errata's tests read them; errata's own MIT licence does not cover them.
+They are Copyright Amazon.com, Inc. or its affiliates, licensed under the
+Apache License, Version 2.0, whose text is LICENSE-Apache-2.0 beside this
+file.

@@ -17,8 +17,25 @@ import (
 // name.
 var indexLimits = gitindex.Limits{Bytes: MaxMaxBytes, Entries: DefaultWalk.Entries, Name: maxFileName}
 
-// readIndex is git's index at the repository top top (gitindex.Read).
-func readIndex(top string) (gitindex.Index, error) { return gitindex.Read(top, indexLimits) }
+// readGitIndex is gitindex.Read, a seam a test swaps to count the reads.
+var readGitIndex = gitindex.Read
+
+// indexKey is the run's key of git's index at a repository's top.
+type indexKey struct{ top string }
+
+// readIndex is git's index at the repository top top (gitindex.Read), read
+// once in the run's generation in ctx and shared by every List, witness
+// and tree of it that asks (check.Shared), its error too. Nothing writes
+// the index while the rules of a generation run: only a job that runs
+// alone may, and the run drops what it shared before the next job starts
+// (check.Wrote), so the next read is of the file as that job left it. A
+// job in a copy has a run of its own, so its index is never the
+// repository's. Outside a run each call reads the file. The value is
+// never changed: Index exposes no slice of its own, and Within, Below and
+// Paths build new ones.
+func readIndex(ctx context.Context, top string) (gitindex.Index, error) {
+	return check.Shared(ctx, indexKey{top}, func() (gitindex.Index, error) { return readGitIndex(top, indexLimits) })
+}
 
 // rootIndex is git's index as a run at root reads it (ADR 0018): the index
 // of the repository that holds root, found as git finds it (repositoryOf),
@@ -27,13 +44,13 @@ func readIndex(top string) (gitindex.Index, error) { return gitindex.Read(top, i
 // it lists is relative to root, so nothing above root is matched or
 // named. A root that no repository holds is refused
 // (gitindex.ErrNoRepository).
-func rootIndex(root string) (gitindex.Index, error) {
+func rootIndex(ctx context.Context, root string) (gitindex.Index, error) {
 	real, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return gitindex.Index{}, fmt.Errorf("open the repository root: %w", bare(err))
 	}
 	top, below := repositoryOf(real)
-	ix, err := readIndex(top)
+	ix, err := readIndex(ctx, top)
 	if err != nil || below == "" {
 		return ix, err
 	}
@@ -60,9 +77,10 @@ func HeadTags(ctx context.Context, root, prefix string) ([]string, error) {
 
 // fixtureIndex is the index of the fixture at rel, a path inside the
 // repository root real, on a run of a witness: the real root's index below
-// it (rootIndex, gitindex.Index.Below).
-func fixtureIndex(real, rel string) (gitindex.Index, error) {
-	ix, err := rootIndex(real)
+// it (rootIndex, gitindex.Index.Below). Only the read of the whole index is
+// shared in the run; the cut is made again on each call.
+func fixtureIndex(ctx context.Context, real, rel string) (gitindex.Index, error) {
+	ix, err := rootIndex(ctx, real)
 	if err != nil {
 		return gitindex.Index{}, err
 	}

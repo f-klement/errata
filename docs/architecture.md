@@ -148,12 +148,14 @@ a `goreleaser.yaml` beside it, from which a tag `errata-ext-<name>/vX.Y.Z` relea
 names `internal/plugin/install` fetches. The
 first is `csv`, which reads a cell of a CSV or TSV file with `encoding/csv`; the second is `hcl`,
 which reads an attribute of a Terraform, Packer or Nomad file with HashiCorp's `hcl/v2` and
-evaluates nothing. A plugin package imports `wire` and `core/lineend`, so it numbers lines by
+evaluates nothing; the third is `cfn`, which reads a CloudFormation or SAM template and a CodeBuild
+buildspec with `yaml.v3` and `encoding/json`, and a `samconfig.toml` with go-toml's parser, and
+resolves only a `Ref` of a parameter and a `Fn::FindInMap`. A plugin package imports `wire` and `core/lineend`, so it numbers lines by
 errata's rule, and no other package of errata's. The depguard rule `plugin-is-offline` in
 `.golangci.yml` holds it, `wire` and `core/lineend` to imports that open no file, start no program
 and use no network. depguard reads only this repository's files, so a test of `cmd/errata-ext-hcl`
-holds every package that plugin links from outside the standard library, `hcl/v2` and its
-dependencies among them, to an allow list of its own: the standard packages they import today,
+and one of `cmd/errata-ext-cfn` hold every package their plugin links from outside the standard
+library, such as `hcl/v2` and its dependencies, to an allow list of its own: the standard packages they import today,
 none of which opens a file by name, starts a program or uses the network, and no assembly or cgo
 file, on every platform errata ships for. A test of `internal/plugin/install` holds the modules
 each plugin links to the reviewed licence rows of its `licences.txt`, from which the release
@@ -203,6 +205,8 @@ flowchart TB
     extcsv["internal/ext/csv"]
     cmd_errata_ext_hcl["cmd/errata-ext-hcl"]
     exthcl["internal/ext/hcl"]
+    cmd_errata_ext_cfn["cmd/errata-ext-cfn"]
+    extcfn["internal/ext/cfn"]
     lineend["internal/extract/core/lineend"]
     cli["internal/cli"]
     config["internal/config"]
@@ -253,6 +257,9 @@ flowchart TB
     cmd_errata_ext_hcl --> exthcl
     exthcl --> wire
     exthcl --> lineend
+    cmd_errata_ext_cfn --> extcfn
+    extcfn --> wire
+    extcfn --> lineend
     engine --> protocol
     engine --> rule
     engine --> provider
@@ -396,6 +403,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata` | `main`: signal handling and the exit code | anything else; it calls `cli.Execute` |
 | `cmd/errata-ext-csv` | the CSV plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/csv` and exits with its status | anything else |
 | `cmd/errata-ext-hcl` | the HCL plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/hcl` and exits with its status; its tests hold what it links offline; `licences.txt` holds the reviewed licence of each module it links, from which `ci/plugin-notices.sh` writes its release's notices, and a test of `internal/plugin/install` holds the rows to the modules it links | anything else |
+| `cmd/errata-ext-cfn` | the CloudFormation plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/cfn` and exits with its status; its tests hold what it links offline; `licences.txt` holds the reviewed licence of each module it links, from which `ci/plugin-notices.sh` writes its release's notices, and a test of `internal/plugin/install` holds the rows to the modules it links | anything else |
 | `internal/cli` | flags, wiring, the exit code contract (0 clean, 1 errata, 2 usage) | how a check runs or how output looks |
 | `internal/config` | the `errata.yaml` format, strict decoding, load errors, the line each check starts on; builds each rule's extractors and compiles its assert through `rule.Compile`, so a type error is a load error; the providers its checks name | running anything |
 | `internal/engine` | which checks run, in what order, and which are skipped; the run of each witness on its fixture | the check protocol's details, output formats |
@@ -405,6 +413,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/plugin/install` | `errata plugin install`: the plugin source and its mirrors, the releases API, the checksums file, every download and its 256 MiB bound, the trust of a first pin, a file or a URL with its sum, the cache's and the vendored directory's files and the order they are written in | how a run finds and runs a build; the protocol beyond describe; which rules need a plugin |
 | `internal/ext/csv` | the csv kind of plugin protocol 1: its fields, its specs and their defaults, the read of a file with `encoding/csv` and each cell's line as errata counts it | errata's other packages but `wire` and `core/lineend`; files, programs and the network |
 | `internal/ext/hcl` | the hcl kind of plugin protocol 1: its path and the one way it is written, the parse of a file with `hclsyntax`, the walk of a path through blocks, attributes, objects and lists, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; evaluating an expression; files, programs and the network |
+| `internal/ext/cfn` | the cfn kind of plugin protocol 1: its selectors, key and names, the parse of a template or buildspec in YAML or JSON and of a parameter file, which values are literal, SAM's `Globals` merge, the `Ref` and `Fn::FindInMap` it resolves from the template and its parameter files, the names its functions use and declare, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; deploying or calling AWS; files, programs and the network |
 | `internal/plugin/wire` | the messages of plugin protocols 1 and 2 and their strict decoding | errata's other packages: it imports only the standard library, so a plugin can import it |
 | `internal/program` | starting a program and waiting for it: argv, working directory, environment, stdin, timeout, a bound on each output stream, the kill of the process group | what its exit or its output means; checks, config, output |
 | `internal/rule` | evaluating a rule: run its extractors, compare their values or evaluate its assert, fail closed; the CEL environment, the assert helpers, the embedded time zone database and the limits | how an extractor reads a file, config, output |

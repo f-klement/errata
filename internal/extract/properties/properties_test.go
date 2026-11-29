@@ -33,16 +33,16 @@ func slowOnly(t *testing.T) {
 	extracttest.SlowOnly(t)
 }
 
-// values is the text@line of what s extracts from body in file.
-func values(t *testing.T, file, body string, s Spec) string {
+// values is the text@line of what s extracts from body in a.properties.
+func values(t *testing.T, body string, s Spec) string {
 	t.Helper()
-	return extracttest.Texts(mustRun(t, s, extracttest.Repo(t, map[string]string{file: body})))
+	return extracttest.Texts(mustRun(t, s, extracttest.Repo(t, map[string]string{"a.properties": body})))
 }
 
-// refusal is the error s gives on body in file.
-func refusal(t *testing.T, file, body string, s Spec) string {
+// refusal is the error s gives on body in a.properties.
+func refusal(t *testing.T, body string, s Spec) string {
 	t.Helper()
-	got, err := run(t, s, extracttest.Repo(t, map[string]string{file: body}))
+	got, err := run(t, s, extracttest.Repo(t, map[string]string{"a.properties": body}))
 	if err == nil {
 		t.Fatalf("no error, values %s", extracttest.Texts(got))
 	}
@@ -81,21 +81,21 @@ func TestPropertiesReadsTheJavadocExamples(t *testing.T) {
 		{"cheeses\n", "cheeses", "@1"},
 		{"\\:\\= = x\n", ":=", "x@1"},
 	} {
-		if got := values(t, "a.properties", c.body, props(c.key)); got != c.want {
+		if got := values(t, c.body, props(c.key)); got != c.want {
 			t.Errorf("%q, key %q: got %q, want %q", c.body, c.key, got, c.want)
 		}
 	}
 }
 
 // Each rule of LineReader and loadConvert. Every case was run through
-// Properties.load of Temurin 21.0.12.1, which gives the same values but for
-// the two with a surrogate alone, which Java keeps and UTF-8 cannot hold.
+// Properties.load of Temurin 21.0.12.1, which gives the same values.
 func TestPropertiesLines(t *testing.T) {
 	for _, c := range []struct{ name, body, key, want string }{
 		{"a dotted key", "server.port=8080\nserver.port.x=1\n", "server.port", "8080@1"},
 		{"a key set twice", "a=1\nb=2\na=3\n", "a", "1@1 3@3"},
 		{"comments", "# a=1\n  ! a=2\na=3 # kept\n", "a", "3 # kept@3"},
 		{"a comment is never joined", "# x \\\na=1\n", "a", "1@2"},
+		{"a pair across a continuation", "a=\\uD83D\\\n   \\uDE00\n", "a", "\U0001F600@1"},
 		{"a joined line may start with #", "a=1 \\\n  # 2\n", "a", "1 # 2@1"},
 		{"a lone \\ before a comment", "\\\n#a=1\na=2\n", "a", "2@3"},
 		{"the comment after a lone \\ sets no key", "\\\n#a=1\na=2\n", "#a", ""},
@@ -120,16 +120,13 @@ func TestPropertiesLines(t *testing.T) {
 		{"a unicode escape", "a=\\u0041\\u00e9\\u20AC\n", "a", "Aé€@1"},
 		{"an escaped key", "\\u0061=1\n", "a", "1@1"},
 		{"a surrogate pair", "a=\\uD83D\\uDE00\n", "a", "\U0001F600@1"},
-		{"a surrogate alone", "a=\\uD83Dx\\uDE00\n", "a", "\uFFFDx\uFFFD@1"},
-		{"two high surrogates", "a=\\uD83D\\uD83D\\uDE00\n", "a", "\uFFFD\U0001F600@1"},
-		{"text that is not ASCII", "é=ü\n", "é", "ü@1"},
 		{"blank lines first", "\n\n  \t\n\na=1\n", "a", "1@5"},
 		{"the line of the key", "x=1\n\n  key \\\n = value\n", "key", "value@3"},
 		{"no line break at the end", "a=1", "a", "1@1"},
 		{"a byte order mark is a character", "\xef\xbb\xbfa=1\n", "a", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := values(t, "a.properties", c.body, props(c.key)); got != c.want {
+			if got := values(t, c.body, props(c.key)); got != c.want {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
@@ -138,65 +135,50 @@ func TestPropertiesLines(t *testing.T) {
 
 // The planted breaks: a \u with fewer than four hex digits, in a key and in
 // a value, which Properties.load refuses with IllegalArgumentException.
+// A surrogate escape that no escape pairs is refused too, naming it as
+// written: Java keeps it as a character, which no Go string can hold, so
+// any value errata read for it would be wrong. The planted breaks: such
+// an escape read as U+FFFD, and a low surrogate taken as a high one.
 func TestPropertiesRefusesAMalformedUnicodeEscape(t *testing.T) {
+	const half = " escape is half a surrogate pair, a character Java keeps and UTF-8 cannot hold"
 	for body, want := range map[string]string{
-		"a=\\u12\n":        "a.properties: line 1: the value: a \\u is not followed by four hex digits, which Properties.load refuses",
-		"x=1\na=\\u12g4\n": "a.properties: line 2: the value: a \\u is not followed by four hex digits, which Properties.load refuses",
-		"\\uXYZW=1\n":      "a.properties: line 1: the key: a \\u is not followed by four hex digits, which Properties.load refuses",
-		"a=\\uD83D\\u12":   "a.properties: line 1: the value: a \\u is not followed by four hex digits, which Properties.load refuses",
+		"a=\\u12\n":                 "a.properties: line 1: the value: a \\u is not followed by four hex digits, which Properties.load refuses",
+		"x=1\na=\\u12g4\n":          "a.properties: line 2: the value: a \\u is not followed by four hex digits, which Properties.load refuses",
+		"\\uXYZW=1\n":               "a.properties: line 1: the key: a \\u is not followed by four hex digits, which Properties.load refuses",
+		"a=\\uD83D\\uDE00\\u12":     "a.properties: line 1: the value: a \\u is not followed by four hex digits, which Properties.load refuses",
+		"a=\\uD83Dx\\uDE00\n":       "a.properties: line 1: the value: a \\uD83D" + half,
+		"a=\\uD83D\\uD83D\\uDE00\n": "a.properties: line 1: the value: a \\uD83D" + half,
+		"a=\\ude00\n":               "a.properties: line 1: the value: a \\ude00" + half,
+		"a=\\uDE00\\uDE00\n":        "a.properties: line 1: the value: a \\uDE00" + half,
+		"x=1\n\\uDBFF=1\n":          "a.properties: line 2: the key: a \\uDBFF" + half,
+		"b=\\uD800\na=1\n":          "a.properties: line 1: the value: a \\uD800" + half,
 	} {
-		if got := refusal(t, "a.properties", body, props("a")); got != want {
+		if got := refusal(t, body, props("a")); got != want {
 			t.Errorf("%q: error %q, want %q", body, got, want)
 		}
 	}
 }
 
-// Java's UTF-8 reader puts U+FFFD for each bad sequence, as Temurin 21's
-// Properties.load reads them.
-func TestPropertiesReadsWhatJavaReads(t *testing.T) {
-	for _, c := range []struct{ name, body, want string }{
-		{"a byte that is not UTF-8", "a=\xff\\\n b\n", "�b@1"},
-		{"a cut sequence is one U+FFFD", "a=\xe2\x82x\xf4\x90\x80\x80\n", "�x����@1"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			if got := values(t, "a.properties", c.body, props("a")); got != c.want {
-				t.Errorf("got %q, want %q", got, c.want)
-			}
-		})
-	}
-}
-
-// Each malformed sequence is as long as Java's decoder reads it: a lead
-// byte and as many continuation bytes as could still begin a character, cut
-// at the end of the file.
-func TestPropertiesMalformedSequenceLengths(t *testing.T) {
-	for in, want := range map[string]int{
-		"\xff": 1, "\xc3": 1,
-		"\xe2": 1, "\xe0\x80": 1, "\xe2x": 1, "\xe2\x82": 2, "\xe2\x82x": 2, "\xed\xa0\x80": 3,
-		"\xf0\x80": 1, "\xf0\x9f": 2, "\xf0\x9fx": 2, "\xf0\x9f\x98": 3,
-		"\xf4\x90\x80\x80": 1, "\xf0\x9fx\x80": 2, "\xf0\x9f\x98x": 3,
-		// The first and the last lead byte of each length, cut after a
-		// second byte that may follow it, and a lead byte alone.
-		"\xe0\xa0": 2, "\xef\xbf": 2, "\xf0\x90": 2, "\xf4\x80": 2, "\xf0": 1, "\xf4": 1,
-	} {
-		if got := javaMalformed([]byte(in)); got != want {
-			t.Errorf("%q: %d bytes, want %d", in, got, want)
-		}
-	}
-}
-
-// A \u escape reads hex digits in either case, and a low surrogate before
-// a second one pairs with nothing: each is a U+FFFD of its own.
+// A \u escape reads hex digits in either case, and the surrogates of a
+// pair at both ends of their ranges. A low surrogate before a second one
+// pairs with nothing, nor does a high one at the end, and each is refused.
 func TestPropertiesUnescapeEdges(t *testing.T) {
 	for in, want := range map[string]string{
 		`\uafAF`:       "\uafaf",
 		`\u0f0F`:       "\u0f0f",
-		`\uDC00\uDC00`: "\ufffd\ufffd",
 		`\uD83D\uDE00`: "\U0001F600",
+		`\uD800\uDC00`: "\U00010000",
+		`\uDBFF\uDFFF`: "\U0010FFFF",
 	} {
 		got, err := unescape(nil, []byte(in))
 		if err != nil || string(got) != want {
 			t.Errorf("%s: %q, %v, want %q", in, got, err, want)
+		}
+	}
+	for in, escape := range map[string]string{`\uDC00\uDC00`: `\uDC00`, `x\uD83D`: `\uD83D`, `\uDFFF`: `\uDFFF`, `\uD83D\uE000`: `\uD83D`, `\uD83D\uDBFF`: `\uD83D`} {
+		want := "a " + escape + " escape is half a surrogate pair, a character Java keeps and UTF-8 cannot hold"
+		if _, err := unescape(nil, []byte(in)); err == nil || err.Error() != want {
+			t.Errorf("%s: %v, want %q", in, err, want)
 		}
 	}
 }
@@ -257,7 +239,15 @@ func TestPropertiesMarksAValueInsideATemplateBlock(t *testing.T) {
 // propertiesExtractor is the extractor of key in a.properties.
 func propertiesExtractor(t *testing.T, key string) core.EntryExtractor {
 	t.Helper()
-	e, err := Build(props(key))
+	return encodedExtractor(t, key, "")
+}
+
+// encodedExtractor is the extractor of key in a.properties, read in enc.
+func encodedExtractor(t *testing.T, key, enc string) core.EntryExtractor {
+	t.Helper()
+	s := props(key)
+	s.Encoding = enc
+	e, err := Build(s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,17 +256,34 @@ func propertiesExtractor(t *testing.T, key string) core.EntryExtractor {
 
 // An ordinary file, the tests' own, short and so denser than a real one,
 // charges a few units a byte, under a quarter of workPerByte, without the
-// floor: the budget leaves it room. TestWorkMeterLeavesRoomForOrdinaryFiles
-// is the same for the ini dialects.
+// floor: the budget leaves it room, in each encoding, utf-8's pass over the
+// file too. TestWorkMeterLeavesRoomForOrdinaryFiles is the same for the ini
+// dialects.
 func TestPropertiesWorkMeterLeavesRoomForOrdinaryFiles(t *testing.T) {
-	coretest.LeavesRoom(t, propertiesExtractor(t, "server.port"), "server.port=8080\nspring.datasource.url=jdbc:x \\\n  y\n# c\n")
+	for _, enc := range encodingNames {
+		coretest.LeavesRoom(t, encodedExtractor(t, "server.port", enc), "server.port=8080\nspring.datasource.url=jdbc:x \\\n  y\n# c\n")
+	}
 }
 
 // Each budget below what a read costs refuses it; at its cost it reads what
-// it reads with no meter. TestWorkMeterRefusesAtEveryBudget is the same for
-// the ini dialects.
+// it reads with no meter, in each encoding. TestWorkMeterRefusesAtEveryBudget
+// is the same for the ini dialects.
 func TestPropertiesWorkMeterRefusesAtEveryBudget(t *testing.T) {
-	coretest.RefusesAtEveryBudget(t, propertiesExtractor(t, "server.port"), "# c\nserver.port=8080\nspring.datasource.url=jdbc:x \\\n  y\n")
+	for _, enc := range encodingNames {
+		coretest.RefusesAtEveryBudget(t, encodedExtractor(t, "server.port", enc), "# c\nserver.port=8080\nspring.datasource.url=jdbc:x \\\n  y\n")
+	}
+}
+
+// utf-8 charges its pass over the file a unit a byte, on top of the read
+// every encoding charges: a file of ASCII costs that much more under utf-8
+// than under iso-8859-1, which reads it alike. The planted break: the pass
+// charged nothing.
+func TestPropertiesWorkMeterChargesTheUTF8Pass(t *testing.T) {
+	data := []byte("# c\nserver.port=8080\nspring.datasource.url=jdbc:x \\\n  y\n")
+	latin, utf := coretest.Spent(t, encodedExtractor(t, "server.port", "iso-8859-1"), data), coretest.Spent(t, encodedExtractor(t, "server.port", "utf-8"), data)
+	if utf != latin+int64(len(data)) {
+		t.Errorf("utf-8 spent %d, iso-8859-1 %d, want %d more", utf, latin, len(data))
+	}
 }
 
 // The reader charges each line it reads, a comment line too: 1000 comment
@@ -309,7 +316,7 @@ func TestPropertiesChargesTheLinesBeforeAnEntryFirst(t *testing.T) {
 	data := []byte(strings.Repeat("# c\r", 1000) + "k=1\n")
 	m := core.NewMeter(len(data))
 	var spent int64
-	err := readProperties(data, m, func(*core.Entry) error {
+	err := loader{}.read(data, m, func(*core.Entry) error {
 		spent = m.Spent
 		return nil
 	})
@@ -332,10 +339,10 @@ func TestPropertiesChargesTheSameLinesAlikeInEitherOrder(t *testing.T) {
 	}
 }
 
-// properties decodes a line of bytes that are not UTF-8, three bytes each
-// as U+FFFD, into one buffer sized once, and reads its escapes in place: a
-// file of 256 KiB of them allocates three times its bytes. Growing the line
-// by appends allocates 16 times, and a value buffer of its own 19 times;
+// properties decodes a line of bytes above 0x7F as ISO 8859-1, two bytes
+// each, into one buffer sized once, and reads its escapes in place: a file
+// of 256 KiB of them allocates twice its bytes. Growing the line by appends
+// allocates 16 times, and a value buffer of its own 19 times;
 // decoding the whole file first as well peaked at 1.76 GB at 64 MiB. A
 // value joined over 16384 lines grows its buffer by doubling, under eight
 // times its bytes; sized exactly for each line, it copied the value at
@@ -345,7 +352,7 @@ func TestPropertiesDecodesALineOnce(t *testing.T) {
 		data        []byte
 		value, most int
 	}{
-		{append([]byte("a="), bytes.Repeat([]byte{0xff}, 256<<10)...), 3 * (256 << 10), 4 * (256 << 10)},
+		{append([]byte("a="), bytes.Repeat([]byte{0xff}, 256<<10)...), 2 * (256 << 10), 3 * (256 << 10)},
 		{append([]byte("a="), bytes.Repeat([]byte("x\\\n  "), 16384)...), 16384, 8 * 16384},
 	} {
 		// The fewest bytes of five reads, since the count is the
@@ -356,7 +363,7 @@ func TestPropertiesDecodesALineOnce(t *testing.T) {
 			var before, after runtime.MemStats
 			runtime.ReadMemStats(&before)
 			n := 0
-			err := readProperties(c.data, nil, func(e *core.Entry) error { n += len(e.Value); return nil })
+			err := loader{enc: latin1}.read(c.data, nil, func(e *core.Entry) error { n += len(e.Value); return nil })
 			runtime.ReadMemStats(&after)
 			if err != nil || n != c.value {
 				t.Fatalf("%d bytes, %v", n, err)

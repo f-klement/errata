@@ -6,6 +6,7 @@ package properties
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -21,6 +22,10 @@ import (
 type Spec struct {
 	core.OneFile
 	Key string `json:"key"`
+	// Encoding is the encoding the program's loader reads the file in:
+	// iso-8859-1 or utf-8. Left out, a byte that is not ASCII where it
+	// could decide a value is refused (loader.vouch).
+	Encoding string `json:"encoding,omitempty"`
 }
 
 // Kind is the properties kind, which a rule writes under the key properties.
@@ -93,12 +98,109 @@ func Build(p Spec) (check.Extractor, error) {
 	if p.Key == "" {
 		return nil, errors.New("properties: key is required")
 	}
+	enc, err := parseEncoding(p.Encoding)
+	if err != nil {
+		return nil, err
+	}
+	l := loader{enc: enc, key: []byte(p.Key)}
 	// Java reads every value as written; Spring, Log4j and a template's
 	// engine do not.
-	return core.EntryExtractor{Source: src, Query: core.Query{Key: []byte(p.Key), HasKey: true}, Read: core.TemplateRead(p.File, readProperties), NotLiteral: notLiteral(p.File)}, nil
+	return core.EntryExtractor{Source: src, Query: core.Query{Key: l.key, HasKey: true}, Read: core.TemplateRead(p.File, l.read), NotLiteral: notLiteral(p.File)}, nil
 }
 
-// readProperties reads a .properties file as java.util.Properties.load does
+// An encoding is how the loader that reads a file turns its bytes into
+// characters. Java's loaders differ, and a \uXXXX escape reads the same
+// under all of them:
+//
+//   - java.util.Properties.load(InputStream) takes each byte as the
+//     character of its value, ISO 8859-1 (Properties.LineReader.readLine,
+//     "(char)(byteBuf[off++] & 0xFF) is equivalent to calling a ISO8859-1
+//     decoder", JDK 21);
+//   - Spring Boot reads application.properties with the same
+//     (OriginTrackedPropertiesLoader.CharacterReader, an InputStreamReader of
+//     StandardCharsets.ISO_8859_1, 3.5.x and main);
+//   - ResourceBundle on Java 9 and later reads UTF-8, and on a byte that is
+//     not UTF-8 reads the decoder's buffer again as ISO 8859-1
+//     (PropertyResourceBundle(InputStream) and
+//     sun.util.PropertyResourceBundleCharset's decodeLoop, JDK 21).
+type encoding uint8
+
+const (
+	// asciiOnly is no encoding named: a file whose loader errata does not
+	// know, where a byte that is not ASCII is text errata cannot vouch for.
+	asciiOnly encoding = iota
+	latin1             // iso-8859-1: each byte is the character U+0000 to U+00FF
+	utf8Only           // utf-8: the file is UTF-8, or refused
+)
+
+// parseEncoding is the encoding name sets, asciiOnly for none.
+func parseEncoding(name string) (encoding, error) {
+	switch name {
+	case "":
+		return asciiOnly, nil
+	case "iso-8859-1":
+		return latin1, nil
+	case "utf-8":
+		return utf8Only, nil
+	}
+	return asciiOnly, fmt.Errorf("properties: encoding %s is not one errata reads; write iso-8859-1, as Properties.load and Spring Boot read, or utf-8, as ResourceBundle reads, or leave it out to refuse a byte that is not ASCII", core.Quote(name))
+}
+
+// loader reads a file as the loader of its encoding does, for the spec's key.
+type loader struct {
+	enc encoding
+	key []byte
+}
+
+// errNotASCII is the refusal of a byte that is not ASCII under no encoding.
+const errNotASCII = "%s holds a byte that is not ASCII, which Properties.load and Spring Boot read as ISO 8859-1 and ResourceBundle as UTF-8; set encoding: to iso-8859-1 or utf-8 for the loader that reads the file, or write the character as a \\uXXXX escape"
+
+// vouch refuses an entry, its key unescaped and whether its key and its
+// value hold a byte that is not ASCII, whose text hangs on an encoding no
+// spec named. A key with such a byte is text that is not ASCII under
+// ISO 8859-1 and UTF-8, the encodings Java's loaders read, so it is refused
+// only when the spec's key is not ASCII either; a value only when its key
+// is the spec's. Any other entry reads on, since neither encoding makes it
+// one the spec selects. An encoding whose bytes above 0x7F may decode to
+// ASCII, such as Shift_JIS read through load(Reader), is not one of them.
+func (l loader) vouch(key []byte, keyHigh, valueHigh bool) error {
+	switch {
+	case l.enc != asciiOnly:
+		return nil
+	case keyHigh && !isASCII(l.key):
+		return fmt.Errorf(errNotASCII, "the key")
+	case valueHigh && bytes.Equal(key, l.key):
+		return fmt.Errorf(errNotASCII, "the value")
+	}
+	return nil
+}
+
+func isASCII(b []byte) bool {
+	for _, c := range b {
+		if c >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+// notUTF8 refuses data, read as utf-8, at the line of its first byte that
+// is not UTF-8, charging m for the bytes it looked at.
+func notUTF8(data []byte, lines *core.LineCursor, m *core.Meter) error {
+	if err := m.Charge(len(data)); err != nil || utf8.Valid(data) {
+		return err
+	}
+	i := 0
+	for {
+		r, w := utf8.DecodeRune(data[i:])
+		if r == utf8.RuneError && w == 1 {
+			return core.LineError(lines.At(i), "a byte that is not UTF-8, on which ResourceBundle reads the file as ISO 8859-1 instead")
+		}
+		i += w
+	}
+}
+
+// read reads a .properties file as java.util.Properties.load does
 // (its LineReader and loadConvert, ported step for step), and visits every
 // key and value in file order, at the line where the key starts:
 //
@@ -116,17 +218,24 @@ func Build(p Spec) (check.Extractor, error) {
 //     is dropped; a \u without four hex digits is an error, as in Java.
 //
 // Properties.load keeps the last value of a key set twice; errata returns
-// every one, so an agree rule sees the file disagree with itself. A file is
-// read as UTF-8 text, as load(Reader) reads it with a UTF-8 reader, each
-// sequence that is not UTF-8 one U+FFFD as Java's decoder makes it
-// (appendJava); load(InputStream) reads each byte as one ISO 8859-1
-// character instead. A \uXXXX surrogate pair is its one
-// character, and a surrogate on its own is U+FFFD, since UTF-8 cannot hold
-// one. Lines are numbered at the same line ends, as every extractor numbers
-// them (core.LineCursor), so a file that ends its lines with a lone \r has as
+// every one, so an agree rule sees the file disagree with itself. The bytes
+// are characters as l's encoding says: under iso-8859-1 each byte above
+// 0x7F is the character of its value, under utf-8 the file is UTF-8 or
+// refused, and under none such a byte is kept and refused where it could
+// decide a value (vouch). No byte above 0x7F is a separator, an escape or a
+// line break under any of them, so the lines are read on bytes alike. A
+// \uXXXX surrogate pair is its one character, and a surrogate escape on its
+// own is refused, since UTF-8 cannot hold the character Java keeps for it.
+// Lines are numbered at the same line ends, as every extractor numbers them
+// (core.LineCursor), so a file that ends its lines with a lone \r has as
 // many lines as an editor shows.
-func readProperties(data []byte, m *core.Meter, visit func(*core.Entry) error) error {
-	r := propertiesReader{data: data, lines: core.NewLineCursor(data)}
+func (l loader) read(data []byte, m *core.Meter, visit func(*core.Entry) error) error {
+	r := propertiesReader{data: data, lines: core.NewLineCursor(data), latin1: l.enc == latin1}
+	if l.enc == utf8Only {
+		if err := notUTF8(data, r.lines, m); err != nil {
+			return err
+		}
+	}
 	var e core.Entry
 	// Each logical line is charged its bytes and lineWork for each line end
 	// it took, the comment and blank lines skipped before it too, a lone \r
@@ -140,12 +249,20 @@ func readProperties(data []byte, m *core.Meter, visit func(*core.Entry) error) e
 		// The escapes are read in place: none is shorter than what it
 		// stands for, so each key and value is a part of buf.
 		keyEnd, valueStart := splitProperty(r.buf)
+		// No byte above 0x7F is a separator or white space, so a key holds
+		// one when the line's first is before the value starts, and the
+		// value when its last is at or past that; the escapes are read over
+		// them after.
+		keyHigh, valueHigh := r.firstHigh < valueStart, r.lastHigh >= valueStart
 		var err error
 		if e.Key, err = unescape(r.buf[:0], r.buf[:keyEnd]); err != nil {
 			return core.LineError(r.start, "the key: %v", err)
 		}
 		if e.Value, err = unescape(r.buf[valueStart:valueStart], r.buf[valueStart:]); err != nil {
 			return core.LineError(r.start, "the value: %v", err)
+		}
+		if err := l.vouch(e.Key, keyHigh, valueHigh); err != nil {
+			return core.LineError(r.start, "%v", err)
 		}
 		e.Line = r.start
 		if err := visit(&e); err != nil {
@@ -165,6 +282,12 @@ type propertiesReader struct {
 	lines *core.LineCursor // the line of an offset, past the line ends before it: \n, \r\n and a lone \r
 	buf   []byte
 	start int
+	// latin1 reads each byte above 0x7F as the character of its value, two
+	// bytes of UTF-8; any other encoding keeps the byte.
+	latin1 bool
+	// firstHigh and lastHigh are where in buf the first and the last byte
+	// above 0x7F read into the logical line went, len(buf) and -1 for none.
+	firstHigh, lastHigh int
 }
 
 func isPropertiesSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\f' }
@@ -180,6 +303,7 @@ type lineState struct {
 // logicalLine reports whether there is another logical line, and reads it.
 func (r *propertiesReader) logicalLine() bool {
 	r.buf = r.buf[:0]
+	r.firstHigh, r.lastHigh = maxInt, -1
 	st := lineState{skipSpace: true}
 	for r.pos < len(r.data) {
 		c := r.data[r.pos]
@@ -220,8 +344,11 @@ func (r *propertiesReader) commentStart(c byte) bool {
 	return len(r.buf) == 0 && (c == '#' || c == '!')
 }
 
-// appendChar appends c, the character read before pos and no line break, as
-// Java decodes it.
+// maxInt is past the end of any buffer.
+const maxInt = int(^uint(0) >> 1)
+
+// appendChar appends c, the byte read before pos and no line break, in the
+// reader's encoding.
 func (r *propertiesReader) appendChar(c byte, st *lineState) {
 	if len(r.buf) == 0 {
 		r.start = r.lines.At(r.pos - 1)
@@ -230,25 +357,26 @@ func (r *propertiesReader) appendChar(c byte, st *lineState) {
 		st.sized = true
 		r.reserve()
 	}
-	if c < utf8.RuneSelf {
-		r.buf = append(r.buf, c)
+	if c >= utf8.RuneSelf {
+		r.firstHigh, r.lastHigh = min(r.firstHigh, len(r.buf)), len(r.buf)
+	}
+	if c >= utf8.RuneSelf && r.latin1 {
+		r.buf = utf8.AppendRune(r.buf, rune(c))
 	} else {
-		var n int
-		r.buf, n = appendJava(r.buf, r.data[r.pos-1:])
-		r.pos += n - 1
+		r.buf = append(r.buf, c)
 	}
 	st.backslash = c == '\\' && !st.backslash
 }
 
-// reserve makes room in buf for the physical line from pos-1 on, as Java
-// decodes it, in one allocation, so a line of bytes that are not UTF-8,
-// three bytes each as U+FFFD, is not grown into by appends.
+// reserve makes room in buf for the physical line from pos-1 on, in the
+// reader's encoding, in one allocation, so a line of bytes above 0x7F read
+// as ISO 8859-1, two bytes each, is not grown into by appends.
 func (r *propertiesReader) reserve() {
 	rest := r.data[r.pos-1:]
 	if i := bytes.IndexAny(rest, "\r\n"); i >= 0 {
 		rest = rest[:i]
 	}
-	if need := javaLen(rest); cap(r.buf)-len(r.buf) < need {
+	if need := r.decodedLen(rest); cap(r.buf)-len(r.buf) < need {
 		// At least doubled, for a value joined over many lines; make and
 		// copy, not slices.Grow, whose make is a second allocation under
 		// the race detector.
@@ -256,6 +384,18 @@ func (r *propertiesReader) reserve() {
 		copy(grown, r.buf)
 		r.buf = grown
 	}
+}
+
+// decodedLen is the length of b in the reader's encoding.
+func (r *propertiesReader) decodedLen(b []byte) int {
+	if !r.latin1 {
+		return len(b)
+	}
+	n := len(b)
+	for _, c := range b {
+		n += int(c >> 7) // one more for each byte above 0x7F
+	}
+	return n
 }
 
 // lineBreak reads c, a line break, and reports whether it ends the logical
@@ -345,6 +485,11 @@ func skipSeparator(line []byte, i int, sep bool) int {
 
 var errUnicodeEscape = errors.New("a \\u is not followed by four hex digits, which Properties.load refuses")
 
+// errHalfSurrogate is the refusal of a surrogate escape that no escape
+// pairs: Java keeps it as a character, which a Go string cannot hold, so no
+// value errata returns could be the one Java reads.
+const errHalfSurrogate = "a %s escape is half a surrogate pair, a character Java keeps and UTF-8 cannot hold"
+
 // unescape appends in, with its escapes read as loadConvert reads them, to
 // out.
 func unescape(out, in []byte) ([]byte, error) {
@@ -386,22 +531,25 @@ func escaped(c byte) byte {
 	return c
 }
 
-// appendUnicode appends the \u escape whose u is in[i], and a low surrogate
-// escape after it that completes a pair, to out, and returns the index of
-// the escape's last byte.
+// appendUnicode appends the \u escape whose u is in[i], after its \, and a
+// low surrogate escape after it that completes a pair, to out, and returns
+// the index of the escape's last byte. A high surrogate with no low one
+// after it, or a low one alone, is refused (errHalfSurrogate).
 func appendUnicode(out, in []byte, i int) ([]byte, int, error) {
 	u, ok := hex4(in[i+1:])
 	if !ok {
 		return out, i, errUnicodeEscape
 	}
+	escape := in[i-1 : i+5]
 	i += 4
 	r := rune(u)
 	if utf16.IsSurrogate(r) {
-		r = utf8.RuneError
-		if low, ok := lowSurrogate(in[i+1:]); ok && u < 0xdc00 {
-			r = utf16.DecodeRune(rune(u), rune(low))
-			i += 6
+		low, ok := lowSurrogate(in[i+1:])
+		if !ok || u >= 0xdc00 {
+			return out, i, fmt.Errorf(errHalfSurrogate, escape)
 		}
+		r = utf16.DecodeRune(r, rune(low))
+		i += 6
 	}
 	return utf8.AppendRune(out, r), i, nil
 }
@@ -442,95 +590,4 @@ func lowSurrogate(b []byte) (uint16, bool) {
 	}
 	u, ok := hex4(b[2:])
 	return u, ok && 0xdc00 <= u && u <= 0xdfff
-}
-
-// Java's UTF-8 decoder reads each malformed sequence as one U+FFFD, as
-// long as Java takes it (sun.nio.cs.UTF_8's malformedN, and at the end of
-// the file every byte left): a lead byte and as many of its continuation
-// bytes as could still begin a character, an encoded surrogate whole. No
-// sequence holds \n or \r, so the reader decodes as it reads the lines,
-// and the lines stay the file's.
-
-// appendJava appends the character at the start of b, whose first byte is
-// not ASCII, as Java decodes it, and returns how many bytes of b it took.
-func appendJava(out, b []byte) ([]byte, int) {
-	if r, w := utf8.DecodeRune(b); r != utf8.RuneError || w > 1 {
-		return append(out, b[:w]...), w
-	}
-	return utf8.AppendRune(out, utf8.RuneError), javaMalformed(b)
-}
-
-// javaLen is the length of b as Java decodes it.
-func javaLen(b []byte) int {
-	n := 0
-	for i := 0; i < len(b); {
-		switch r, w := utf8.DecodeRune(b[i:]); {
-		case r != utf8.RuneError || w > 1:
-			n, i = n+w, i+w
-		default:
-			n, i = n+utf8.RuneLen(utf8.RuneError), i+javaMalformed(b[i:])
-		}
-	}
-	return n
-}
-
-func isCont(b byte) bool { return b&0xc0 == 0x80 }
-
-// javaMalformed is how many bytes of b, which starts with no valid UTF-8,
-// Java's decoder reads as one malformed sequence.
-func javaMalformed(b []byte) int {
-	switch b1 := b[0]; {
-	case b1 >= 0xe0 && b1 <= 0xef:
-		return malformed3(b)
-	case b1 >= 0xf0 && b1 <= 0xf4:
-		return malformed4(b)
-	}
-	return 1 // a byte no character starts with, or a two-byte lead cut short
-}
-
-// malformed3 is javaMalformed of b, which starts with the lead byte of a
-// three-byte character.
-func malformed3(b []byte) int {
-	switch {
-	case len(b) < 3:
-		if len(b) > 1 && bad3Second(b[0], b[1]) {
-			return 1
-		}
-		return len(b) // cut by the end of the file
-	case bad3Second(b[0], b[1]):
-		return 1
-	case !isCont(b[2]):
-		return 2
-	}
-	return 3 // an encoded surrogate
-}
-
-// bad3Second reports whether b2 cannot follow b1, the lead byte of a
-// three-byte character, as its second byte.
-func bad3Second(b1, b2 byte) bool { return (b1 == 0xe0 && b2&0xe0 == 0x80) || !isCont(b2) }
-
-// malformed4 is javaMalformed of b, which starts with the lead byte of a
-// four-byte character.
-func malformed4(b []byte) int {
-	switch {
-	case len(b) < 4:
-		if len(b) > 1 && bad4Second(b[0], b[1]) {
-			return 1
-		}
-		if len(b) > 2 && !isCont(b[2]) {
-			return 2
-		}
-		return len(b)
-	case bad4Second(b[0], b[1]):
-		return 1
-	case !isCont(b[2]):
-		return 2
-	}
-	return 3 // the fourth byte is no continuation
-}
-
-// bad4Second reports whether b2 cannot follow b1, the lead byte of a
-// four-byte character, as its second byte.
-func bad4Second(b1, b2 byte) bool {
-	return (b1 == 0xf0 && (b2 < 0x90 || b2 > 0xbf)) || (b1 == 0xf4 && b2&0xf0 != 0x80) || !isCont(b2)
 }

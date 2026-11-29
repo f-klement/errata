@@ -160,6 +160,8 @@ func TestINIPlace(t *testing.T) {
 		{gitINI(".gitconfig", "remote", strPtr("origin"), "url"), gitINI(".gitconfig", "remote", strPtr("Origin"), "url")},
 		{iniSpec("hosts", "s", "k"), Of(ini.Kind, ini.Spec{File: "hosts", Dialect: "plain", Section: "s", Key: "k"})},
 		{Of(properties.Kind, properties.Spec{File: "a.properties", Key: "k"}), Of(properties.Kind, properties.Spec{File: "a.properties", Key: "K"})},
+		{Of(properties.Kind, properties.Spec{File: "a.properties", Key: "k"}), Of(properties.Kind, properties.Spec{File: "a.properties", Key: "k", Encoding: "utf-8"})},
+		{Of(properties.Kind, properties.Spec{File: "a.properties", Key: "k", Encoding: "iso-8859-1"}), Of(properties.Kind, properties.Spec{File: "a.properties", Key: "k", Encoding: "utf-8"})},
 		{Of(envfile.Kind, envfile.Spec{File: ".env", Name: "A"}), Of(envfile.Kind, envfile.Spec{File: ".env"})},
 	}
 	for _, p := range differ {

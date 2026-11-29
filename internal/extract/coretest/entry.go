@@ -74,7 +74,7 @@ func LeavesRoom(t *testing.T, x core.EntryExtractor, body string) {
 // error and no values otherwise, and the values the query wants from the
 // entries the reader visits, which hold no more than bound bytes, git's
 // true aside: the file's size, or more where a reader decodes a byte into
-// more, as Java does a byte that is not UTF-8 into U+FFFD. The query's Wants
+// more, as ISO 8859-1 does a byte above 0x7F into two. The query's Wants
 // is the reference for FromData's matcher, which compares a section once
 // for each header.
 func CheckEntryValues(t *testing.T, e core.EntryExtractor, data []byte, bound int) {
