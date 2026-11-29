@@ -56,53 +56,51 @@ assert: by_file(ignores).all(f, f in by_file(options) && 'RespectIgnoreDifferenc
   unknown. The one exception is a `kind` or `name` that selects no document of a file: in a set the
   file adds no value, where for `file:` it is refused, since a glob over every manifest selects the
   kind in some of them.
-- ADR 0003's bounds hold for the set as one extractor. `max_bytes` (32 MiB by default, at most
-  64 MiB) is what the files hold in all, each read to what the files before it left, and a file's
-  node limit is scaled from those bytes. The values of all the files are held to 100000 and to
+- ADR 0003's bounds hold for the set as one extractor. `max_bytes` (32 MiB by default, at most 64
+  MiB) is what the files hold in all, each read to what the files before it left, and a file's node
+  limit is scaled from those bytes. The values of all the files are held to 100000 and to
   `max_bytes` bytes. The budget on what YAML aliases and merge keys add (1000000 nodes) and the
   budget on a path's filter work (4000000000 bytes) are spent by the files together, each file's
-  read starting at what the files before it spent: a file of merges just under the alias budget
+  read starting at what the files before it spent. A file of merges just under the alias budget
   reads in 0.14 s, and 613 of them, each given the whole budget, took 82 s before the budget was
-  shared. The documents `embedded` parses out of strings
-  ([ADR 0007](0007-embedded-reads-a-document-a-string-holds.md)) count over every file of the set
-  together, as one more file against the set's `max_bytes`, as one file's strings count against
-  its own. A regex extractor's time limit, 10 seconds for each 32 MiB of `max_bytes`, is shared by
-  the searches of every file. One extractor
-  reads at most 10000 files, empty ones too, since each costs an open. The globs are matched
-  against at most 256 MiB of path: each glob's weight times the bytes of the tracked paths it is
-  matched against, those below its literal directory (`deploy/` for `deploy/*.env`, a range of
-  git's sorted index found by binary search), or every tracked path for a glob whose first
-  segment holds a wildcard. A glob without `**` weighs 1 and a glob with `**` weighs its other
-  segments, since the matcher retries what follows the last `**` at each later segment of a path. That
-  weight is multiplied by one for each 8 bytes of the glob's longest segment that holds a `*`,
-  since `path.Match` tries what follows a `*` at each byte where the `*` could end: a segment of
-  a `*` and 251 more bytes took 655 ns a byte of path at a weight of 1, and takes 28 ns a weighed
-  byte on a 2 core worker node at its weight of 32. Each byte of a character class, its brackets
-  included, counts as 3 bytes of the segment, since `path.Match` reads a class again at each byte
-  it tests: twenty classes of 13 bytes after a `*` took 72 ns a weighed byte with each byte counted
-  once, and take 21 ns with 3 cores at their weight of 98. The bound assumes 33 ns. A spec over a
-  bound makes the rule unknown, naming the bound.
-- Each value keeps its own file in its location, so every message and report names the file and
-  line where the value was found, as for one file. In `assert`, each extractor is still a
-  `list(string)`, and `by_file(x)` is a `map(string, list(string))` from each file that gave `x` a
-  value to its values, in order. Its keys come in the order of each file's first value, so a
-  comprehension over them, and the error it reports, is the same on every run; a Go map
-  would hand CEL its keys in an order that changes from run to run. A file that gave no value is
-  no key. `by_file` takes the name of one of the rule's extractors and nothing else, which the
-  load checks.
+  shared. The documents `embedded` parses out of strings ([ADR
+  0007](0007-embedded-reads-a-document-a-string-holds.md)) count over every file of the set
+  together, as one more file against the set's `max_bytes`, as one file's strings count against its
+  own. The searches of every file share a regex extractor's time limit, 10 seconds for each 32 MiB
+  of `max_bytes`. One extractor reads at most 10000 files, empty ones too, since each costs an open.
+  The globs are matched against at most 256 MiB of path: each glob's weight times the bytes of the
+  tracked paths it is matched against, those below its literal directory (`deploy/` for
+  `deploy/*.env`, a range of git's sorted index found by binary search), or every tracked path for a
+  glob whose first segment holds a wildcard. A glob without `**` weighs 1 and a glob with `**`
+  weighs its other segments, since the matcher retries what follows the last `**` at each later
+  segment of a path. That weight is multiplied by one for each 8 bytes of the glob's longest segment
+  that holds a `*`, since `path.Match` tries what follows a `*` at each byte where the `*` could
+  end: a segment of a `*` and 251 more bytes took 655 ns a byte of path at a weight of 1, and takes
+  28 ns a weighed byte on a 2 core worker node at its weight of 32. Each byte of a character class,
+  its brackets included, counts as 3 bytes of the segment, since `path.Match` reads a class again at
+  each byte it tests: twenty classes of 13 bytes after a `*` took 72 ns a weighed byte with each
+  byte counted once, and take 21 ns with 3 cores at their weight of 98. The bound assumes 33 ns. A
+  spec over a bound makes the rule unknown, naming the bound.
+- Each value keeps its own file in its location, so every message and report names the file and line
+  where the value was found, as for one file. In `assert`, each extractor is still a `list(string)`,
+  and `by_file(x)` is a `map(string, list(string))` from each file that gave `x` a value to its
+  values, in order. Its keys come in the order of each file's first value, so a comprehension over
+  them, and the error it reports, is the same on every run. A Go map would hand CEL its keys in an
+  order that changes from run to run. A file that gave no value is no key. `by_file` takes the name
+  of one of the rule's extractors and nothing else, which the load checks.
 
 ## Why an empty set and not unknown
 
-ADR 0001 makes a check that could not evaluate unknown, so the run fails without an erratum. A
-glob that matches nothing has evaluated: errata read the index and found no file, which is a true
-answer. A sparse checkout is the exception: there the index lists files the working tree lacks, so
-a glob that meets one is unknown rather than a set without it. Making it unknown would also refuse a claim of the form "every X, if there is one", such
-as "every Application that ignores a Secret's data syncs with RespectIgnoreDifferences" in a
-repository where none does yet. The case ADR 0001 guards against, a glob gone wrong that silently
-reads nothing, is already caught one level up: an extractor that finds no value makes its rule
-unknown unless the author lists it in `allow_empty`, which says in the config that none is fine.
-A rule that needs the set itself to be non empty pairs the glob with an extractor that
-`allow_empty` does not list.
+ADR 0001 makes a check that could not evaluate unknown, so the run fails without an erratum. A glob
+that matches nothing has evaluated: errata read the index and found no file, which is a true answer.
+A sparse checkout is the exception: there the index lists files the working tree lacks, so a glob
+that meets one is unknown rather than a set without it. Making an empty match unknown would also
+refuse a claim of the form "every X, if there is one", such as "every Application that ignores a
+Secret's data syncs with RespectIgnoreDifferences" in a repository where none does yet. The case ADR
+0001 guards against, a glob gone wrong that silently reads nothing, is already caught one level up:
+an extractor that finds no value makes its rule unknown unless the author lists it in `allow_empty`,
+which says in the config that none is fine. A rule that needs the set itself to be non empty pairs
+the glob with an extractor that `allow_empty` does not list.
 
 ## Considered options
 

@@ -66,11 +66,8 @@ type NamedExtractor struct {
 	// errata it is an extract.Spec, which this package cannot name.
 	Spec any
 	// Description is what the extractor returns, as its kind told the
-	// loader: the label a message names the kind by, whether a value may be
-	// not literal, the shape assert reads each value in with a record's
-	// fields, and the extractors of the rule it reads. The loader gives it
-	// for an extractor that did not build too; it is the zero Description
-	// when the config named no kind.
+	// loader. The loader sets it for an extractor that did not build too; it
+	// is the zero Description when the config named no kind.
 	Description Description
 }
 
@@ -78,9 +75,9 @@ type NamedExtractor struct {
 // field "", or, for x.f, the extractor x and its records' field f. No
 // extractor's name holds a dot (ExtractorName), so the entry splits at its
 // first dot and the part before it is the only name to look up. ok is false
-// when that names no extractor, or the entry ends in the dot, which
-// Validate refuses; the field is then checked against the extractor's
-// fields by Validate, not here.
+// when that names no extractor, or the entry ends in the dot, which Validate
+// refuses. Validate, not AgreeOn, checks the field against the extractor's
+// fields.
 func (r Rule) AgreeOn(entry string) (x NamedExtractor, field string, ok bool) {
 	name, field, dotted := strings.Cut(entry, ".")
 	if dotted && field == "" {
@@ -113,10 +110,10 @@ type Blame struct{ Extractor, Value int }
 
 // LeftOutCount is the part of a rule's message that counts the values
 // skip_not_literal left out: a line for each extractor that left any out, in
-// the order of extracted, or "" when none did. An extractor whose every value
-// was left out says the rule compared nothing from it, which a rule that
-// holds through allow_empty would otherwise not say. The rule ends its
-// message with it, and a report that cuts a message keeps it whole.
+// the order of extracted, or "" when none did. For an extractor whose every
+// value was left out, the line says the rule compared nothing from it, which
+// a rule that holds through allow_empty would otherwise not say. The rule
+// ends its message with it, and a report that cuts a message keeps it whole.
 func LeftOutCount(extracted []Extracted) string {
 	var lines []string
 	for _, x := range extracted {
@@ -190,8 +187,8 @@ const (
 var Normalizations = []Normalization{NormalizeTrim, NormalizeLower}
 
 // Normalized returns text after every normalization of r, in order. It is the
-// form agree compares and assert sees, so a report that groups a rule's Extracted values by it
-// gets the groups agree got.
+// form agree compares and assert sees, so a report that groups a rule's
+// Extracted values by it gets the groups agree got.
 func (r Rule) Normalized(text string) string {
 	for _, n := range r.Normalize {
 		switch n {

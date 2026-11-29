@@ -92,35 +92,10 @@ that reads with it:
 errata plugin install csv
 ```
 
-errata installs a plugin from errata's own GitHub releases, and from nowhere else by name.
-`errata plugin install csv` downloads `errata-ext-csv` for your system, checks it against the
-checksums file published with its release, and writes its version and the sha256 of every
-platform's build into `errata.lock`. Commit the lock. Every run checks the plugin's file against
-the lock before it starts it, and a run never downloads anything: in CI, run `errata plugin
-install` first, or commit the plugins with `errata plugin install --vendor`.
-
-The checksums file comes from the same release page as errata itself, so it proves what that page
-published, as `sha256sum -c checksums.txt` does for errata's download. errata's releases carry no
-signature. Once a version is in the lock, a release or a mirror that later serves other bytes is
-refused.
-
-A plugin's releases are on errata's releases page, tagged `errata-ext-<name>/v<version>`, such as
-`errata-ext-csv/v0.1.0`, and never marked as the latest release. Each holds the plugin's
-executable for every platform errata ships for, `errata-ext-<name>_<os>_<arch>` (`.exe` on
-Windows), the checksums file `errata-ext-<name>_checksums.txt`, and for a plugin that links code
-under another licence, such as `hcl`, that code's notices, `errata-ext-<name>_NOTICES.txt`. A
-mirror holds the same files in a directory named by the tag, `errata-ext-csv/v0.1.0/`.
-
-Set `ERRATA_PLUGIN_SOURCE` to install from a mirror of the releases. A mirror installs any version
-the lock already pins, and the pin checks what it serves. A version the lock does not pin yet is
-refused through a mirror, since the mirror would also serve the checksums file and so choose what
-is pinned: pin each version once from GitHub and commit the lock, or, on a network that cannot
-reach GitHub, pass `--trust-source` to trust the mirror as GitHub would be.
-
-A plugin from elsewhere is installed from a file, `errata plugin install --file
-./errata-ext-name`, or from a URL with the sha256 you give, `errata plugin install --url <url>
---sha256 <sum>`, which errata checks before it keeps the file. Its lock entry says where it came
-from; errata vouches only that the bytes match your sum.
+Commit the `errata.lock` the install writes. A run checks each plugin against it and never
+downloads one, so in CI run `errata plugin install` first or vendor the plugins with `--vendor`.
+[Where a plugin comes from](docs/reference.md#where-a-plugin-comes-from) says what errata fetches
+and what it checks.
 
 ## Features
 
@@ -179,21 +154,11 @@ The words above have one meaning each, fixed in [GLOSSARY.md](GLOSSARY.md).
 
 ## What belongs in errata
 
-Ask where the value a check compares comes from.
-
-- **From a file read as text or as Markdown prose, from YAML, JSON, TOML, XML, INI, Java
-  properties or dotenv, from git, or from a live system:** it is an
-  errata check. That holds in a GitOps repository and in an application repository alike:
-  documented commands, versions pinned in two places, CI wiring, thresholds derived from schedules.
-- **From the language itself** (its parser, its import graph, its types, or an import of the
-  application): it belongs in that language's linter or test suite. Module boundaries, banned
-  imports and type rules are what ruff, eslint, import-linter and `go vet` analyzers are for.
-
-You can still run such a check through the check protocol to have one runner, and errata will run
-it like any other program. It adds no language machinery for it.
-
-errata is not a schema validator, an admission controller or a security policy engine either. Use
-[kubeconform](https://github.com/yannh/kubeconform) and [Kyverno](https://kyverno.io) for those.
+errata checks a claim whose value comes from the repository's files, its git history or a running
+system. A rule that needs a language's parser, imports or types belongs in that language's
+linter, and schemas, admission and security policy belong in tools such as kubeconform and
+Kyverno. [A claim worth checking](docs/handbook.md#a-claim-worth-checking) says which claims are
+errata's.
 
 ## Documentation
 
@@ -204,58 +169,27 @@ errata is not a schema validator, an admission controller or a security policy e
   code, as `errata --help` prints it.
 - [examples/errata.example.yaml](examples/errata.example.yaml) shows every feature twice, over the
   files of a made up service.
-- [docs/plugin-protocol.md](docs/plugin-protocol.md) specifies the protocol errata will speak with
-  a plugin, an extractor kind shipped as an executable of its own; v0.5.0 builds it.
+- [docs/plugin-protocol.md](docs/plugin-protocol.md) specifies the protocol errata speaks with a
+  plugin, an executable of its own that provides an extractor kind or a provider.
+- [docs/architecture.md](docs/architecture.md) draws how a run moves through the packages, the
+  imports between them, the seams, the choices behind each one, and the tests and the gate.
 
-## Local Development
+## Local development
 
 With Go 1.27 or later:
 
 ```bash
-make tools    # golangci-lint, gremlins, govulncheck, goreleaser, syft, ko and jq into ./bin, at pinned versions;
-              # on Linux each release is checked against its checksums file and any signature by cosign, also
-              # put in ./bin; elsewhere the Go tools are built with go install, and on macOS jq and cosign as on Linux
+make tools    # the build and test tools into ./bin, pinned and checked against their releases
 make build    # static binary at ./errata
 ./errata check
+make check    # the whole gate
 ```
 
-### Testing
-
-Tests sit beside the code they test, as Go expects. `make check` is the whole gate, and every
-layer in it catches a different kind of defect:
-
-| Command | What it runs |
-|---|---|
-| `make test` | unit, property and API tests, with the race detector and shuffled order |
-| `make cover` | the same, failing below 90% statement coverage of `internal/`, or on a function of `internal/` or `scripts/` whose CRAP score is 10 or more and not in `scripts/crap-baseline.txt` (`CODING_STANDARDS.md`) |
-| `make slow` | the tests too slow to run under the race detector or once per mutant, run once; it fails when one of them does not run and pass |
-| `make fuzz` | the fuzz targets for the config parser, the check protocol, the JUnit and SARIF writers, assert, the path grammar and each extractor |
-| `make mutation` | Gremlins: changes one operator at a time and fails if the tests still pass, each package judged alone against its floors in `scripts/mutation.sh`. `MUTATION_SCOPE="internal/config internal/cli"` mutates those packages only, and limits `make fuzz` to their targets |
-| `make lint` | golangci-lint with the linters listed, and justified, in `.golangci.yml`, once for each of linux, windows and darwin |
-| `make vuln` | govulncheck over the code paths errata actually calls |
-| `make dogfood` | errata checks this repository |
-| `make release-dry` | every release binary, built locally, uploaded nowhere |
-
-The container image: `docker build -t errata .` builds it from the [Dockerfile](Dockerfile).
-Releases build the same image with [ko](https://ko.build) from the `kos:` section of
-`.goreleaser.yaml`, and attach an SPDX SBOM per binary to the GitHub release; CI checks that both
-recipes use the same base images. `make release-dry` builds the release binaries without publishing.
-
-The API tests in `internal/cli/testdata/script` run the real binary, so they pin the output and
-the exit codes that CI depends on. [docs/architecture.md](docs/architecture.md) says what each
-layer is for.
-
-### Dependency security
-
-Every tool is installed at a pinned version, and every base image is pinned by digest. govulncheck
-runs in the gate. Every night the published image of the last release is scanned with Trivy, and a
-HIGH or CRITICAL finding with a fix produces a patch release once the full gate passes on the bump.
-
-## Architecture
-
-Each package has one job, and the domain types in `internal/check` import nothing else of
-errata's. [docs/architecture.md](docs/architecture.md) draws how a run moves through the
-packages, the imports between them, the seams and the choices behind each one.
+`make check` needs no credentials and no network beyond the Go module proxy. [Testing and
+CI](docs/architecture.md#testing-and-ci) lists what it runs and what each part catches.
+`docker build -t errata .` builds the image from the [Dockerfile](Dockerfile), and
+[DOCKERHUB.md](DOCKERHUB.md#how-it-is-built) says how a release builds it, and
+[Tags](DOCKERHUB.md#tags) when a nightly scan cuts a patch release.
 
 ## Contributing
 
@@ -263,19 +197,11 @@ Bug reports, questions and patches are welcome. **For anything larger than a sma
 issue first**, because the reason behind a surprising choice is usually written down, and reading
 it is cheaper than rediscovering it.
 
-Run `make check` before proposing a change. It needs no credentials and no network beyond the Go
-module proxy.
-
-A few conventions are load bearing, and a change that ignores them will be sent back:
-
-- **Use the words in [GLOSSARY.md](GLOSSARY.md)**, in code, output and documents, and no synonyms
-  for them.
-- **Every check has a reason**, in errata's own suite as in any other.
-- **A change to output or exit codes changes the API tests** in `internal/cli/testdata/script`.
-  Those tests are the contract CI users rely on.
-- **Comments say why, not what.** A comment that guards a trap says what breaks if it is removed.
-- **No dashes as punctuation.** Use a colon, a comma or a full stop. errata's own suite enforces
-  this, so a dash fails `make check` rather than a review.
+Run `make check` before proposing a change, and use the words in [GLOSSARY.md](GLOSSARY.md). A
+reviewer applies [CODING_STANDARDS.md](CODING_STANDARDS.md). A change to output or exit codes
+changes the API tests in `internal/cli/testdata/script`, which are the contract CI users rely on.
+errata's own suite refuses a dash as punctuation, so a dash fails `make check`: use a colon, a
+comma or a full stop instead.
 
 ## License
 

@@ -48,9 +48,9 @@ docker run --rm -v "$PWD:/repo" -w /repo fklement/errata check
 [DOCKERHUB.md](../DOCKERHUB.md) lists its tags, what is in it, and how to add the tools a check
 needs.
 
-A reader that is a plugin, such as `csv`, is installed with `errata plugin install`. The README's
-[Plugins](../README.md#plugins) says where errata fetches one from, what it checks, and how CI
-runs with no network.
+A reader that is a plugin, such as `csv`, is installed with `errata plugin install`. [Where a
+plugin comes from](reference.md#where-a-plugin-comes-from) says where errata fetches one from,
+what it checks, and how CI runs with no network.
 
 ## The first check
 
@@ -133,14 +133,13 @@ errata has three kinds of check, and an entry's keys decide which one it is
 - A **generated check** has `generated`: it runs a generator and holds when what it prints is the
   committed file, byte for byte ([`generated`](reference.md#generated)).
 
-Write a rule whenever an extractor can read the values. A rule names every value it compared with
-the file and the line it came from, so a failure says where to look. A false `all` over an
-extractor names only the values it found false (over `by_file`, every value of each file it found
-false), and `errata check --all-values` names every one. Its extractors fail closed: a file that
-is gone, a pattern that matches nothing or a value the file only computes makes the
-rule unknown, where a script's `grep` that matches nothing passes unless the script guards it.
-It reads files and runs nothing. And `errata list --format json` describes it, so other tools can
-read what it checks.
+Write a rule whenever an extractor can read the values. A rule names each value it compared with
+the file and the line it came from, so a failure says where to look
+([`assert`](reference.md#assert) says which values a false `all` names). Its extractors fail
+closed: a file that is gone, a pattern that matches nothing or a value the file only computes makes
+the rule unknown, where a script's `grep` that matches nothing passes unless the script guards it.
+A rule reads files and runs nothing, and `errata list --format json` describes it, so other tools
+can read what it checks.
 
 Write a program check when the claim needs something no extractor reads: the current date, as in
 [the attested fact](#an-attested-fact-is-older-than-its-lifetime), a network call, or a program
@@ -154,15 +153,28 @@ documentation or a public copy of a private file, and must be what the program p
 
 ## A claim worth checking
 
-The README's [What belongs in errata](../README.md#what-belongs-in-errata) draws the line between
-errata and a language's own tools. Inside that line, a claim is worth a check when these hold:
+Ask first where the value a check compares comes from.
+
+- **From the repository's files, its git history or a running system:** it is an errata check,
+  in a GitOps repository and in an application repository alike. Documented commands, versions
+  pinned in two places, CI wiring and thresholds derived from schedules are all of this kind.
+- **From the language itself** (its parser, its import graph, its types, or an import of the
+  application): it belongs in that language's linter or test suite. Module boundaries, banned
+  imports and type rules are what ruff, eslint, import-linter and `go vet` analyzers are for.
+  Such a check can still run through the check protocol, so that one runner runs everything, but
+  errata adds no language machinery for it.
+
+errata is not a schema validator, an admission controller or a security policy engine either. Use
+[kubeconform](https://github.com/yannh/kubeconform) and [Kyverno](https://kyverno.io) for those.
+
+Inside that line, a claim is worth a check when these hold:
 
 - **It is stated in a place other than its source.** A port in a document and in the config the
   service reads; a version in a README and in the file the build pins it in; a job name in a
   runbook and in the pipeline. The check holds the copy to the source, and the reason says which
   is which, so whoever fixes a failure knows which side to change.
 - **Being wrong costs something.** A sentence an agent acts on, a step an operator follows, a
-  threshold an alert depends on. A claim nobody reads costs nothing when it rots.
+  threshold an alert depends on. A claim nobody reads costs nothing when it goes stale.
 - **The relation, not the value.** A check that compares a derived number with its current value
   holds until the day the number it derives from changes, and then still holds. State how the
   number derives, as [the backup example](#a-derived-number-drifted-from-what-derives-it) does.
@@ -382,11 +394,10 @@ claim at all, so the check has nothing left to hold, and the change that reworde
 removes the check with it. Had the README moved the sentence under another heading, the fix would
 be the rule's `section`.
 
-Every cause of an unknown, for a rule, is in
-[When a rule is unknown](reference.md#when-a-rule-is-unknown): a file that is missing, does not
-parse or is over a [limit](reference.md#limits), a pattern that finds nothing, and a value the
-file only computes. A program check is unknown when it exits with anything but 0 or 1, runs
-past its `timeout`, or cannot be started ([the check protocol](reference.md#the-check-protocol)).
+[When a rule is unknown](reference.md#when-a-rule-is-unknown) lists every cause of an unknown
+for a rule, and [the check protocol](reference.md#the-check-protocol) every cause for a program
+check.
+
 Two keys accept an empty or a computed value on purpose, and are not ways to silence an unknown:
 
 - [`allow_empty`](reference.md#checks) lists an extractor that may find no value, when an absent
@@ -428,13 +439,13 @@ A script often reads the working directory; a program check should read the tree
 
 ## Worked examples
 
-Four claims a repository commonly gets wrong, each written as errata checks. Each example shows
-the files, the checks, what `errata check` prints while the claim is false, and the fix that makes
-it hold. Every block in this section, [The first check](#the-first-check) and
-[Reading a failure and an unknown](#reading-a-failure-and-an-unknown) is a section of a test: each
-example is an API test in `internal/cli/testdata/script`, which runs the checks on the files shown
-here and then on the fixed ones, and errata's own suite fails when a block here differs from the
-test's section.
+Four claims a repository often gets wrong, each written as errata checks. Each example shows the
+files, the checks, what `errata check` prints while the claim is false, and the fix that makes it
+hold. Each example is an API test in `internal/cli/testdata/script`, which runs the checks on the
+files shown here and then on the fixed ones. Every block in this section,
+[The first check](#the-first-check) and
+[Reading a failure and an unknown](#reading-a-failure-and-an-unknown) is a section of such a test,
+and errata's own suite fails when a block here differs from it.
 
 ### A document names the wrong port
 
@@ -507,7 +518,7 @@ places state it at different precision (see
 
 ### A derived number drifted from what derives it
 
-Some numbers are computed by hand from others: a retention count from a schedule, an alert's
+Some numbers are worked out by hand from others: a retention count from a schedule, an alert's
 threshold from an interval, a replica count from a quorum. When the number they come from
 changes, the derived one stays where it was.
 
@@ -666,9 +677,9 @@ The message lists the values of both extractors. A value under `runbook` that is
 With step 1 rewritten for iSCSI and step 4 removed, both checks hold.
 
 A file the runbook names is a claim too: the role's sysctl file must be there for step 3 to mean
-anything. Every other extractor is unknown for a file that is gone, since it was asked for a value
-inside it. [`exists`](reference.md#exists-and-size) is asked whether the file is there, and its
-`false` is an answer, so the rule below is an erratum once the file is gone, not an unknown:
+anything. Every other extractor makes its rule unknown when the file is gone, since it reads a
+value inside the file. [`exists`](reference.md#exists-and-size) reads whether the file is there,
+and its `false` is an answer:
 
 ```yaml
 checks:
@@ -682,7 +693,8 @@ checks:
     assert: sysctl[0] == 'true'
 ```
 
-It holds while the file is there and is an erratum once it is gone.
+The rule holds while the file is there, and once the file is gone it is an erratum, not an
+unknown.
 
 ### An attested fact is older than its lifetime
 

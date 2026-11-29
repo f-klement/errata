@@ -55,26 +55,26 @@ assert: size(patterns) > 0 && by_file(apps).all(f, patterns.exists(p, renovate_m
   into `unicode_node.go`.
 - **The bounds.** minimatch has none that would stop a glob in a config from stalling a run: x
   followed by 18 of `!(a)` took it 2.5 s, since each negation doubles the tree, and `*(a|aa)`
-  repeated backtracks for a time exponential in its length on a string of a's that ends in b. The port refuses such a glob,
-  and the rule is unknown, naming the bound: braces that expand past 64 globs or 16384
-  characters, a segment tree past 4096 nodes, more than 32768 characters of regex source over
-  the glob's segments (x and 10 of `!(a)` pass these two, and 11 do not), and a match past 131072
-  steps. Every alternative a regex tries costs a step, an empty one included, so `x@(|)@(|)...`
-  meets the step bound too. minimatch's tree also asks a parent `isEnd` twice, which makes
-  `a@(a@(...))` compile in time exponential in its depth; the port asks once, with the same
+  repeated backtracks for a time exponential in its length on a string of a's that ends in b. The
+  port refuses such a glob, and the rule is unknown, naming the bound: braces that expand past 64
+  globs or 16384 characters, a segment tree past 4096 nodes, more than 32768 characters of regex
+  source over the glob's segments (x and 10 of `!(a)` pass these two, and 11 do not), and a match
+  past 131072 steps. Every alternative a regex tries costs a step, an empty one included, so
+  `x@(|)@(|)...` meets the step bound too. minimatch's tree also asks a parent `isEnd` twice, which
+  makes `a@(a@(...))` compile in time exponential in its depth; the port asks once, with the same
   answer. A class test's time grows with the class, so the port merges a class's ranges, asks each
   POSIX class's properties once, and counts a class test one step more for each 256 units of its
-  work, a unit for each range it compares and 64 for each property it asks. `x`, 16 of `@(|)`
-  and 119 of `[:word:]` took 2.15 s a match against `xⒶ` through the CI runner on the build node before;
-  over the classes measured since, the step bound stops a match within 17.6 ms there. ast.js
-  copies each node's regex source into its parent's and unescapes every node's body; the port
-  writes a segment's source once, into one buffer, and unescapes only the root's. The node bound refuses as soon as the negations' copies are
-  made, before any source is written, and the source bound as soon as the buffer passes what
-  is left of the 32768 characters. A negation followed by a tail of 500 `b*`, which took
-  1.85 s and 4 GiB before, is refused in 5 ms. The slowest compile measured is 91 ms: four
-  brace sets expanding to 16 globs, each a negation and 249 nested extglobs, until the source
-  bound refused them. A real entry is far inside them: `infra/**/*.yaml` against a
-  path of 32 bytes takes 29 µs.
+  work, a unit for each range it compares and 64 for each property it asks. `x`, 16 of `@(|)` and
+  119 of `[:word:]` took 2.15 s a match against `xⒶ` through the CI runner on the build node before;
+  over the classes measured since, the step bound stops a match within 17.6 ms there. ast.js copies
+  each node's regex source into its parent's and unescapes every node's body; the port writes a
+  segment's source once, into one buffer, and unescapes only the root's. The node bound refuses as
+  soon as the negations' copies are made, before the port writes any source, and the source bound as
+  soon as the buffer passes what is left of the 32768 characters. A negation followed by a tail of
+  500 `b*`, which took 1.85 s and 4 GiB before, is refused in 5 ms. The slowest compile measured is
+  91 ms: four brace sets expanding to 16 globs, each a negation and 249 nested extglobs, until the
+  source bound refused them. A real entry is far inside the bounds: `infra/**/*.yaml` against a path
+  of 32 bytes takes 29 µs.
 - **The evidence.** `internal/rule/testdata/renovate-cases.json` holds 6868 cases, 101 entries of
   every form against 68 strings, each with the answer of Renovate's own function, `true`, `false`
   or `throw`. `renovate-oracle.mjs` beside it writes and checks them. `internal/minimatch`'s
@@ -214,13 +214,13 @@ assert: size(patterns) > 0 && by_file(apps).all(f, patterns.exists(p, renovate_m
   calls of it in one step ran to their end, 10.27 s on the 4 core node, at a cost of 211200. So a
   glob's match costs its steps over 8 where that is more than the product, and a match that spends
   every step costs 16384, which the cost limit pays about 61 times. Since a class test counts its
-  work in steps, a step takes about as long whatever the class. Through the CI runner on the build node,
-  190 calls of one such glob in one step end on the cost limit after 0.47 to 1.15 s over the
+  work in steps, a step takes about as long whatever the class. Through the CI runner on the build
+  node, 190 calls of one such glob in one step end on the cost limit after 0.47 to 1.15 s over the
   classes measured: 0.48 s for the 450 code points above, which the class merges into one range,
   0.65 s for 119 of `[:word:]` against `xⒶ`, which ran a full minute on the 4 core node before
   the work was counted, 0.72 s for 470 code points apart, which no merge shrinks, and 1.15 s, the
-  slowest, for `[:print:]` and 60 code points apart. A compile charged at every call stopped the 450 code points after 2.22 s
-  on the same node.
+  slowest, for `[:print:]` and 60 code points apart. A compile charged at every call stopped the
+  450 code points after 2.22 s on the same node.
 
   The steps charge raises the cost of some ordinary globs: a match that runs a regex with an
   extglob, a class or a `*` can take more steps over 8 than the product over 64. Of 26 ordinary
@@ -265,6 +265,5 @@ the k3s suite convert with it and with file sets; `pinned_charts_are_renovate_tr
 and stay program checks. `internal/minimatch` is pinned to minimatch 10.2.6 and the Unicode tables
 of Node 24.22.2, from Renovate 44.198.2's image. `renovate-oracle.mjs` copies that version's
 `string-match.ts` and `regex.ts`. When Renovate's image moves to a new minimatch or a Node with
-another ICU, both oracles run again under it,
-`testdata/unicode/gen.go` and `gen.mjs` regenerate the tables, and a case whose answer changed is
-ported.
+another ICU, both oracles run again under it, `testdata/unicode/gen.go` and `gen.mjs` regenerate
+the tables, and a case whose answer changed is ported.

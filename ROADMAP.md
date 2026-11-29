@@ -98,6 +98,8 @@ which brings two features with it:
   between slashes or else a minimatch glob, so a check can ask whether a Renovate manager reads
   every file it should.
 
+The consolidation itself:
+
 - Each kind of extractor is registered once, and a rule's extract entry finds its kind by its
   key, so a key no installed reader knows can be named in an unknown result.
 - An extractor describes what it returns once (flat values, maps or records, which are not
@@ -322,7 +324,7 @@ The feature no other tool ships.
 
 - The `live` and `applied` scopes: errata runs a check that needs the running system through an
   installed provider plugin, and a check no installed plugin can run is skipped with its gap.
-- **Fields git cannot remove:** every field another field manager keeps alive after git deleted it,
+- Fields git cannot remove: every field another field manager keeps alive after git deleted it,
   with that manager named.
 - Applies that cannot succeed: immutable field changes and admission rejections, before the push.
 - A running image that is not the pinned image.
@@ -335,7 +337,7 @@ The feature no other tool ships.
 - The reconciler model: whether a reconciler runs, how often, whether it prunes and whether it
   repairs a hand edit. It turns drift into a verdict, so a difference Argo CD repairs in minutes is
   not reported and a field nobody can remove is.
-- Checks in Starlark, if the program boundary proves too clumsy in practice.
+- Checks in Starlark, if writing a check as a program proves too clumsy.
 - Beside it, the errata-ext-baremetal plugin: a bare metal and systemd provider reading files over
   SSH and `systemctl show`, with the operating system vendor as a competing writer.
 
@@ -353,8 +355,8 @@ rule reads an index older than the files it reads.
 
 ## Plugins
 
-The plugin protocol ships in v0.5.0. After that, each plugin is released on its own tag, apart
-from the releases above, and a plugin that is not scheduled has no release yet.
+The plugin protocol shipped in v0.5.0. Each plugin is released on its own tag, apart from the
+releases above, and a plugin that is not scheduled has no release yet.
 
 A plugin is built when a real repository needs it: one errata already checks, or one a user names
 in an issue. Otherwise the plugin that reaches the most repositories for its size is built first.

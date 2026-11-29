@@ -8,19 +8,11 @@
 
 Like errata or find it useful? Offer me a coffee. All features are free either way.
 
-A checker for the claims a repository makes about itself: a document that names the wrong host, a
-command a runbook offers that no longer exists, a threshold that no longer matches the schedule it
-watches, a version pinned in two files that disagree. Built first for GitOps repositories, and
-useful in any repository whose claims can be read from its files, its git history or the system it
-runs.
-
-Each check is a program. errata runs it, prints every claim shown false with the reason the check
-was written, and says how many checks ran, how many it skipped, and the gap behind each skip.
-
-**Source, issues and the full documentation:**
-[github.com/f-klement/errata](https://github.com/f-klement/errata). The
-[handbook](https://github.com/f-klement/errata/blob/main/docs/handbook.md) teaches errata from
-the first check on. This page covers running the image.
+errata checks the claims a repository makes about itself, such as a port in a README against
+the port in the config, and prints each claim it finds false with the reason the check was
+written. The [README](https://github.com/f-klement/errata/blob/main/README.md) says what it does
+and why, and the [handbook](https://github.com/f-klement/errata/blob/main/docs/handbook.md)
+teaches it from the first check on. This page covers the image.
 
 ## Run it
 
@@ -40,44 +32,24 @@ checks:
     run: [bash, -c, '! grep -n "8080" README.md']
 ```
 
-A check exits 0 when its claim is true and 1 when it is false. Anything else, a crash or a timeout,
-is unknown: not an erratum, since the claim was not shown false, but it fails the run.
+This check is a program: it exits 0 when its claim is true and 1 when it is false, and anything
+else is unknown, which fails the run. A check can also be a rule that reads values out of files,
+or a generated check.
 
-## In CI
-
-The [handbook](https://github.com/f-klement/errata/blob/main/docs/handbook.md#ci) has the jobs
-for GitLab CI and GitHub Actions, and the workflow that uploads SARIF to GitHub code scanning.
-Each runs this image.
-
-## Configuration
-
-[docs/cli.md](https://github.com/f-klement/errata/blob/main/docs/cli.md) is the command line
-reference: every command and flag, and the exit codes. `docker run --rm fklement/errata --help`
-prints the same text, and
+`docker run --rm fklement/errata --help` prints every command, flag and exit code, as
+[docs/cli.md](https://github.com/f-klement/errata/blob/main/docs/cli.md) does.
 [docs/reference.md](https://github.com/f-klement/errata/blob/main/docs/reference.md) has every key
-of `errata.yaml`.
+of `errata.yaml`, and the
+[handbook's CI section](https://github.com/f-klement/errata/blob/main/docs/handbook.md#ci) has the
+jobs for GitLab CI and GitHub Actions that run this image.
 
-### What is in the image
+## What is in the image
 
 - `errata`, a static Go binary, on `PATH`.
 - Alpine Linux with bash 5.3, so a check can be a bash or POSIX shell script using `grep`, `sed`,
   `awk` and `find`.
 - It runs as root, so a CI job can write its report into the workspace. Pass `--user` to
   `docker run` to run it as yourself.
-
-### How it is built
-
-Releases are built with [ko](https://ko.build) from the `kos:` section of
-[`.goreleaser.yaml`](https://github.com/f-klement/errata/blob/main/.goreleaser.yaml): errata
-compiled into a static binary on top of `bash:5.3-alpine3.24`, pinned by digest, for `linux/amd64`
-and `linux/arm64`. Each release builds it from the public source at its tag, and the
-[GitHub release](https://github.com/f-klement/errata/releases) carries an SPDX SBOM for each
-binary.
-
-The [`Dockerfile`](https://github.com/f-klement/errata/blob/main/Dockerfile) builds the same image
-with `docker build -t errata .`: the same base images, binary path, user and entrypoint. CI builds it on every change and refuses a base image that differs from the release's.
-
-### Adding tools
 
 A check that needs another program needs an image that has it:
 
@@ -86,15 +58,18 @@ FROM fklement/errata:latest
 RUN apk add --no-cache git python3 jq
 ```
 
-## Upgrading
+## How it is built
 
-```bash
-docker pull fklement/errata:latest
-```
+A release builds the image with [ko](https://ko.build) from the `kos:` section of
+[`.goreleaser.yaml`](https://github.com/f-klement/errata/blob/main/.goreleaser.yaml), from the
+public source at its tag: errata as a static binary on top of `bash:5.3-alpine3.24`, pinned by
+digest, for `linux/amd64` and `linux/arm64`. The
+[GitHub release](https://github.com/f-klement/errata/releases) carries an SPDX SBOM for each
+binary.
 
-Pin a version rather than tracking `latest` if you would rather choose when that happens. A version
-tag never changes after it is pushed. Patch releases ship automatically when a fixed HIGH or
-CRITICAL vulnerability turns up in the last release.
+The [`Dockerfile`](https://github.com/f-klement/errata/blob/main/Dockerfile) builds the same image
+with `docker build -t errata .`: the same base images, binary path, user and entrypoint. CI
+builds it on every change and refuses a base image that differs from the release's.
 
 ## Tags
 
@@ -104,13 +79,9 @@ CRITICAL vulnerability turns up in the last release.
 | `X.Y.Z` | one release |
 | `X.Y.Z-rc.N` | a release candidate, for trying a release before it ships; `latest` never points at one |
 
-## Notes
-
-- **errata never applies anything.** Checks against a running system are designed to be read only,
-  and the planned dry run scope will use dry runs only.
-- **It is not a language linter.** Rules that need a language's parser or types belong in that
-  language's linter. errata checks what files, git and running systems say.
-- Images are published for `linux/amd64` and `linux/arm64`.
+A version tag never changes after it is pushed, so pin one rather than `latest` to choose when you
+upgrade. CI cuts and publishes a patch release on its own when a HIGH or CRITICAL vulnerability
+with a fix turns up in the last release's image.
 
 ## License
 

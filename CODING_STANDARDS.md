@@ -3,6 +3,11 @@
 Rules a reviewer applies to a change. They are judgement calls: anything a tool can check is a
 check in `make check` instead, and is not repeated here.
 
+## The glossary's words, and comments that say why
+
+Code, output and documents use the words in `GLOSSARY.md`, and no synonyms for them. A comment
+says why, not what, and a comment that guards a trap says what breaks if it is removed.
+
 ## Tests run code the way production runs it
 
 A test of a script calls it exactly as its caller does: the same working directory, the same

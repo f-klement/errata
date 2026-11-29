@@ -39,17 +39,15 @@ type Source struct {
 	Limit int64
 }
 
-// CheckSource refuses a file outside the repository: an absolute path, or
-// one whose .. leaves the root. A repository's config must not read files
-// that are not in the repository. A symlink that leads out is refused when
-// the file is read, since only the file system knows where it points. It
-// refuses on every OS a path that Windows reads as absolute or climbing
-// out, such as C:x, as the rule refuses such a value's location
-// (check.Location.Inside), so the config fails at load and not each run.
-// It refuses a path that holds a control character, such as a newline, a
-// direction control or a line or paragraph separator, which a terminal or
-// a report viewer would act on (check.HoldsControl). A max_bytes of zero
-// is the default limit, and one below zero or over maxMaxBytes is refused.
+// CheckSource refuses a file outside the repository, since a repository's
+// config must not read files that are not in it. A symlink that leads out is
+// refused when the file is read, since only the file system knows where it
+// points. A path Windows reads as absolute or climbing out, such as C:x, is
+// refused on every OS, as the rule refuses such a value's location
+// (check.Location.Inside), so the config fails at load and not on each run.
+// A path holding a control character is refused because a terminal or a
+// report viewer would act on it (check.HoldsControl). A max_bytes of zero is
+// the default limit.
 func CheckSource(kind, file string, maxBytes int64) (Source, error) {
 	if file == "" {
 		return Source{}, fmt.Errorf("%s: file is required", kind)
@@ -288,8 +286,8 @@ func (s Source) ReadLimited(r io.Reader) ([]byte, error) {
 	return data, nil
 }
 
-// Head is the first n bytes of the file under root, all of it when it is
-// shorter, and the file's size in bytes, refused as Read refuses the file.
+// Head is the first n bytes of the file under root and the file's size,
+// refused as Read refuses the file.
 func (s Source) Head(ctx context.Context, root string, n int) ([]byte, int64, error) {
 	f, size, err := s.open(ctx, root)
 	if err != nil {

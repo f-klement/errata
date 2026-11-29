@@ -33,11 +33,10 @@ regex extractor, not left to a program check.
 - **The lines.** A match's context is the lines from the one it starts on to the one it ends on,
   `before` lines before them and `after` lines after them, cut to the lines of the file. A match
   that ends with a newline ends on the line the newline ends, and a file's final newline ends its
-  last line and starts none, so whether a file ends with one does not change what a context
-  holds. The main search reads the file the same way: it drops the empty match after a final
-  newline, which would be on no line. `before` and `after` count lines
-  and default to 0, so a context without them is the match's own lines. Neither may be below 0;
-  either may be larger than the file.
+  last line and starts none, so whether a file ends with one does not change what a context holds.
+  The main search reads the file the same way: it drops the empty match after a final newline, which
+  would be on no line. `before` and `after` count lines and default to 0, so a context without them
+  is the match's own lines. Neither may be below 0; either may be larger than the file.
 - **Two patterns.** A match is kept when `with` matches in a line of its context and `without`
   matches in none of them. A context names one of the two or both; one with neither does not
   load. Each is RE2 with the `m` flag, as a regex pattern is, and neither may reference values.
@@ -60,20 +59,19 @@ regex extractor, not left to a program check.
 - **File sets.** With `files:`, each file's lines are its own: a match on the first line of one
   file has no line of the file before it in its context.
 - **The cost.** Each context pattern is one search of the file. Once it finds a match in a line it
-  searches on from the next line, so it reads each line about once whatever it matches: it costs
-  the file times the threads the pattern keeps alive, as a regex does, and one call into RE2 for
-  each line it matches in. errata keeps the lines it matched as one bit for each line, with the count of the bits
-  before every 64, so whether a context holds is two lookups however wide it is: the whole is
-  linear in the file and the matches, and does not depend on `before` or `after`. 32 MiB of empty
-  lines take 8 MB of bits and counts. The context's searches share the time limit of the
-  pattern's search, the regex time of `max_bytes` (ADR 0003), and for a pattern that references
-  values the one limit every value's search shares. A context pattern that runs past it makes the
-  rule unknown, naming the pattern. A file the pattern finds nothing in is not searched for a
-  context at all. On the slowest CI node, over 32 MiB of short lines with 99274 matches, a
-  context as wide as the file took 4.1 s against 2.2 s for the pattern alone; a context of 0
-  lines whose `without` matched in 8 million lines took 5.9 s; 32 MiB of empty lines, each
-  matched by `with: '^$'`, the most calls a file can cost, was refused at 10 s. The process
-  peaked at 257 MiB.
+  searches on from the next line, so it reads each line about once whatever it matches: it costs the
+  file times the threads the pattern keeps alive, as a regex does, and one call into RE2 for each
+  line it matches in. errata keeps the lines it matched as one bit for each line, with the count of
+  the bits before every 64, so whether a context holds is two lookups however wide it is: the whole
+  is linear in the file and the matches, and does not depend on `before` or `after`. 32 MiB of empty
+  lines take 8 MB of bits and counts. The context's searches share the time limit of the pattern's
+  search, the regex time of `max_bytes` (ADR 0003), and for a pattern that references values the one
+  limit every value's search shares. A context pattern that runs past it makes the rule unknown,
+  naming the pattern. errata does not search a file for a context when the pattern finds nothing in
+  it. On the slowest CI node, over 32 MiB of short lines with 99274 matches, a context as wide as
+  the file took 4.1 s against 2.2 s for the pattern alone; a context of 0 lines whose `without`
+  matched in 8 million lines took 5.9 s; 32 MiB of empty lines, each matched by `with: '^$'`, the
+  most calls a file can cost, was refused at 10 s. The process peaked at 257 MiB.
 
 ## Considered options
 

@@ -20,18 +20,17 @@ claim holds. It is not the same as an observation, which only says that a differ
 
 **Unknown.** The verdict of a check that could not evaluate. A program check is unknown when its
 program crashed, did not finish in time, or could not be found. A generated check is unknown when
-its generator exited with any status but 0, did not finish in time, could not be found or wrote
-more than its bound, or when errata could not read its file (a file that is not there is no such
-case: the check is false). A rule is unknown when an extractor
-could not read its file (a file that is not there is no such case for `exists`, whose value it
-is: `false`), reached a limit such as the file size or the regex time, or found no value
-while `allow_empty` does not list it. A rule is also unknown when an extractor returned a not
-literal value while `skip_not_literal` does not list it. An agree rule is also unknown when it has
-no value at all, or one value while no extractor that `allow_empty` lists came back empty. An assert
-rule is also unknown when its expression could not decide: an error anywhere in the expression while
-it ran, or its cost or time limit reached. The claim was not shown false, so an unknown is not an
-erratum. It still fails the run, because a suite that passes on what it could not test passes on a
-subset. Do not call it an error.
+its generator exited with any status but 0, did not finish in time, could not be found or wrote more
+than its bound, or when errata could not read its file (a file that is not there is no such case:
+the check is false). A rule is unknown when an extractor could not read its file (a file that is not
+there is no such case for `exists`, whose value it is: `false`), reached a limit such as the file
+size or the regex time, or found no value while `allow_empty` does not list it. A rule is also
+unknown when an extractor returned a not literal value while `skip_not_literal` does not list it. An
+agree rule is also unknown when it has no value at all, or one value while no extractor that
+`allow_empty` lists came back empty. An assert rule is also unknown when its expression could not
+decide: an error anywhere in the expression while it ran, or its cost or time limit reached. The
+claim was not shown false, so an unknown is not an erratum. It still fails the run, because a suite
+that passes on what it could not test passes on a subset. Do not call it an error.
 
 **Required list.** The ids a config lists under its top-level `required` key: the checks it must
 hold. A config whose checks are not exactly those ids does not load, so a check deleted from the
@@ -48,8 +47,8 @@ check on each of its witnesses: one on which the check reports false holds, one 
 is an erratum of that check, and one on which it is unknown, or whose fixture is not there, is an
 unknown, as is a generated check's witness whose fixture holds no generated file. A rule reads
 the fixture as its root; a program check and a generator start in the repository root with
-`ERRATA_ROOT` at the fixture. Not a test fixture of errata's own, which
-lives in `testdata`.
+`ERRATA_ROOT` at the fixture. A witness is not a test fixture of errata's own; those live in
+`testdata`.
 
 ## Scopes
 
@@ -64,8 +63,8 @@ compares that to the files. It never applies anything.
 
 ## Systems
 
-**Live system.** The running system a repository describes. A Kubernetes cluster, a set of Docker
-containers, a host.
+**Live system.** The running system a repository describes, such as a Kubernetes cluster, a set
+of Docker containers or a host.
 
 **Provider.** The plugin that talks to one kind of live system, such as `errata-ext-kubernetes`. A
 provider implements up to three operations and declares which ones it has. A live or applied check

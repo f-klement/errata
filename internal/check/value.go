@@ -182,8 +182,7 @@ type Value struct {
 }
 
 // Size is what v counts against the bounds on an extractor's values: one
-// node and the bytes of its text, or for a value handed over whole the
-// nodes and bytes of its Data.
+// node and the bytes of its text, or the nodes and bytes of its Data.
 func (v Value) Size() (nodes int, bytes int64) {
 	if v.Data != nil {
 		return v.Data.Size()
@@ -228,8 +227,8 @@ func (v Value) ConditionNote() string {
 	return note(" when ", v.Condition)
 }
 
-// note is label and s quoted, and for an s longer than maxNote its first
-// maxNote bytes, cut back to the start of a character, and ....
+// note is label and s quoted. An s longer than maxNote is cut to its first
+// maxNote bytes, back to the start of a character, and ends in "...".
 func note(label, s string) string {
 	if len(s) <= maxNote {
 		return label + strconv.Quote(s)
@@ -255,11 +254,11 @@ func (e *NoValue) Error() string { return e.Reason }
 // Extractor gets values from one place in the repository. An empty list is
 // not an error: the rule decides whether finding nothing is unknown. An error
 // means the extractor could not read its source, and the rule is unknown.
-// What it returns, and which extractors of its rule it reads, its kind
-// tells beforehand (Description). ctx is the run's: an extractor that waits
-// on something outside errata, as a plugin's process will, stops when it
-// ends. A built in reader reads files in process under ADR 0003's bounds
-// and does not read it.
+// Its kind tells beforehand what it returns and which extractors of its rule
+// it reads (Description). ctx is the run's: an extractor that waits on
+// something outside errata, as a plugin's process does, stops when it ends.
+// A built in reader reads files in process under ADR 0003's bounds and
+// ignores ctx.
 type Extractor interface {
 	Extract(ctx context.Context, root string) ([]Value, error)
 	// ExtractWith is Extract given the values of each extractor its

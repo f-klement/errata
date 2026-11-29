@@ -29,11 +29,10 @@ type typedFile struct {
 	Defaults defaults     `json:"defaults"`
 }
 
-// typedTarget is typedFile as it is written: each extract.Spec in it read
-// as extract.Schema, the struct of every kind's spec under its key. A Spec
-// finds its kind by key when it decodes, which sigs.k8s.io/yaml cannot see
-// when it converts, so without this a kind's string field written 5 would
-// reach the decode as a number.
+// typedTarget is typedFile with each extract.Spec in it read as
+// extract.Schema. A Spec finds its kind by key when it decodes, which
+// sigs.k8s.io/yaml cannot see when it converts, so without this a kind's
+// string field written 5 would reach the decode as a number.
 var typedTarget = asWritten(reflect.TypeFor[typedFile]())
 
 // asWritten is t with each extract.Spec in it, at any depth, replaced by
@@ -401,13 +400,13 @@ type written struct {
 	errs []error
 }
 
-// plainStrings looks at every string field of every check in doc, the first
-// document, and returns an error for each one written as a plain scalar that
-// loads as a string other than the text written. sigs.k8s.io/yaml decodes
-// with yaml/v2, which reads y, yes, on, no and off as bools, 1e3 and 007 as
-// numbers and ~ as null, and then turns the value back into a string for
-// the field, so id: y loads as the id "true" and 007 as "7". The fields come from the types the file
-// decodes into, so a string field added later is looked at too.
+// plainStrings returns an error for each string field of each check in doc,
+// the first document, written as a plain scalar that loads as other text than
+// was written. sigs.k8s.io/yaml decodes with yaml/v2, which reads y, yes, on,
+// no and off as bools, 1e3 and 007 as numbers and ~ as null, then turns the
+// value back into a string, so id: y loads as the id "true" and 007 as "7".
+// The fields come from the types the file decodes into, so a string field
+// added later is looked at too.
 func plainStrings(doc *yaml.Node) []written {
 	seq := topLevel(doc, "checks")
 	if seq == nil {

@@ -61,7 +61,8 @@ errata check --root examples --config examples/errata.example.yaml
   `exists`, `size` and a walk. Its files are a planted break, read only on its witness's run. A
   root that is a directory `.errata`, in any case, is refused the same way: there the directory
   `witness` has no parent named `.errata`, so neither a glob nor a walk could tell that the
-  files below it are fixtures. Such a root serves nothing a run at the top or in another directory cannot.
+  files below it are fixtures. Such a root serves nothing a run at the top or in another
+  directory cannot.
 - **The sparse checkout rule of #187 holds below the root.** What a sparse checkout leaves out
   below the root is cut with the rest, so a glob that may match it is unknown and one that stays
   in the cone reads as in a full checkout, as ADR 0008 has it. A root inside a directory a sparse

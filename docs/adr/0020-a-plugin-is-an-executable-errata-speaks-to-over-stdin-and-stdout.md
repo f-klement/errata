@@ -49,7 +49,7 @@ version, designed with the release that needs it; protocol 1 gives a plugin neit
 ## What a plugin is held to
 
 A plugin is a program errata runs with the user's rights, on the developer's machine and in CI.
-The protocol takes from it every reason to touch anything but its request:
+The protocol gives it no reason to touch anything but its request:
 
 - Its input is the request. It gets the bytes of its files and the values of the extractors its
   description names, never a path to open. Its working directory is an empty directory errata

@@ -24,9 +24,10 @@ The API listens on port <!-- errata: api-port -->8080<!-- /errata -->.
   a line break among them, read as one space. Markers do not nest. A comment whose text starts
   with `errata:` or `/errata` and that is no opener or closer does not parse.
 - In Markdown a marker is a comment the CommonMark parse reads as HTML, inline or a comment block,
-  and its value is the prose between, in one block and one table cell. In a file the comment lexer reads ([reference,
-  `comment`](../reference.md#comment)), a marker is that HTML comment text written inside a comment of the language, and a value
-  runs on only through comments with blanks between them. In HTML and XML a marker is a comment of
+  and its value is the prose between, in one block and one table cell. In a file the comment
+  lexer reads ([reference, `comment`](../reference.md#comment)), a marker is that HTML comment
+  text written inside a comment of the language, and a value runs on only through comments with
+  blanks between them. In HTML and XML a marker is a comment of
   the file. A marker in a code block, a code span or a string literal is no marker; one in any
   other file, reStructuredText and AsciiDoc among them, or in Markdown's other HTML blocks, such
   as a `<div>`, makes the walk unknown, since errata reads no marker there.
@@ -34,14 +35,14 @@ The API listens on port <!-- errata: api-port -->8080<!-- /errata -->.
   its rule through a hook on the kind (`core.Kind.ForRule`, applied by `extract.Spec.ForRule`),
   since an extractor is built from its spec alone and the registry names no reader. Its values
   are the markers that name its rule, each at its file and the line where the value starts.
-- The walk reads git's index as a glob does (ADR 0008): the files a clone holds, unknown in a
-  sparse checkout where the checkout leaves a file out, the fixtures of witnesses only on a
-  witness's run. It passes over a symlink git tracks that a glob matched, whose target it reads
-  under the target's own name when git tracks it, and is unknown for a link `files` names
-  outright, since read under the link's name a marker would be bound to a file the built-in check
-  reads under the target's. It parses only a file that holds the bytes `errata`. A run reads and parses each file
-  once, whichever walks take it in (`check.Shared`, a result the engine's run holds), and each
-  walk filters that result.
+- The walk reads git's index as a glob does (ADR 0008): the files a clone holds, unknown in a sparse
+  checkout where the checkout leaves a file out, the fixtures of witnesses only on a witness's run.
+  It passes over a symlink git tracks that a glob matched, whose target it reads under the target's
+  own name when git tracks it, and is unknown for a link `files` names outright, since read under
+  the link's name a marker would be bound to a file the built-in check reads under the target's. It
+  parses only a file that holds the bytes `errata`. A run reads and parses each file once, whichever
+  walks take it in (`check.Shared`, a result the engine's run holds), and each walk filters that
+  result.
 - A marker it cannot read whole makes the walk fail, and every rule whose walk reads the file is
   unknown (ADR 0001): an unclosed marker, a stray closer, a marker inside another, an id of the
   wrong form, a `<!--` that reads like a marker and is no comment the reader takes for one.
@@ -50,8 +51,9 @@ The API listens on port <!-- errata: api-port -->8080<!-- /errata -->.
   marker there whose file no `marker` extractor of the rule it names reads. The owner chose a
   built-in check with its own id on 2026-11-02, and on 2026-11-03 that it walks only those files:
   a marker outside every rule's `files` is not its to report, so a repository whose test fixtures
-  hold marker text, as errata's own does, narrows `files` and runs clean. It is a rule, one extractor `unbound` under `size(unbound) == 0`, so the engine,
-  the report, errata list and witnesses take it as they take any rule. `required` does not list
+  hold marker text, as errata's own does, narrows `files` and runs clean. It is a rule, one
+  extractor `unbound` under `size(unbound) == 0`, so the engine, the report, errata list and
+  witnesses take it as they take any rule. `required` does not list
   it, and a config check may not take its id while it is added.
 - The bounds of ADR 0003: a walk opens at most 100000 files, reads 2 GiB of them, and finds
   100000 markers; a file over `max_bytes` is read in pieces of 1 MiB for the bytes `errata` alone
@@ -69,8 +71,8 @@ The API listens on port <!-- errata: api-port -->8080<!-- /errata -->.
 - **Walk the working tree, or parse `.gitignore`.** A run would then read build output and
   untracked files, so a rule could pass in CI and fail on a laptop. git's index is what ADR 0008
   reads for globs already.
-- **Skip a file no reader reads.** A marker in it would be a watch silently off, which is what
-  the built-in check exists to catch. errata refuses such a file only when it holds a marker.
+- **Skip a file no reader reads.** A claim tagged in it would go unchecked without a word, which is
+  what the built-in check exists to catch. errata refuses such a file only when it holds a marker.
 - **A check kind of its own for the built-in check.** It would need a row in config's kinds, in the
   engine's dispatch table and in errata list, for what a rule with one extractor already says.
 - **The built-in check over every file git tracks**, with a top level key to exclude some. One
@@ -84,7 +86,7 @@ The API listens on port <!-- errata: api-port -->8080<!-- /errata -->.
   `CLAUDE.md`, would make every rule over the default walk unknown, and `files` has no way to
   leave a file out.
 - **One walk for each rule that reads markers**, and one more for the built-in check. Over 2 GiB
-  of Markdown each walk takes about 48 s on the builder node, so ten such rules would take some
+  of Markdown each walk takes about 48 s on the builder node, so ten such rules would take about
   nine minutes.
 - **A rule's markers unknown only for a broken marker that names it.** An unclosed marker or a
   stray closer may hide a marker of any rule after it, so the walk cannot say what the file holds
@@ -94,6 +96,6 @@ The API listens on port <!-- errata: api-port -->8080<!-- /errata -->.
 
 A claim gets a check from the commit that tags it, and the tag is checked from both sides: a rule
 that reads markers and finds none is unknown unless `allow_empty` lists it, and a marker no rule
-reads is an erratum. A run reads each file once for all its marker rules, and each rule lists git's
-index once against the run's one read of it. The marker syntax is a format a user's
+reads is an erratum. A run reads each file once for all its marker rules, and each rule lists
+git's index once against the run's one read of it. The marker syntax is a format a user's
 documents carry, and changing it later is a breaking change to every tagged claim.

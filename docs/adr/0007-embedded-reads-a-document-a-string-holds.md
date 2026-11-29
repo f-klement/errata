@@ -23,18 +23,17 @@ region:
   the values are what the last step selects.
 - `embedded` takes at most 4 steps. A step past the fourth, a format left out or one errata does
   not read, and a path left out or that does not parse do not load.
-- The string is parsed by the parser a file of its format goes through, with the same
+- errata parses the string with the parser a file of its format goes through, with the same
   refusals: a repeated key, a depth past the limit, a tag that does not fit its scalar. An
   embedded YAML string holds at most one document, since a step has no `kind` or `name` to pick
   one of several. An empty YAML string holds none, so its step selects nothing, which
   `allow_empty` decides.
-- A value a step reads that is not a string (a number, a bool, null, a mapping or a sequence), and
-  a string that does not parse, make the rule unknown (ADR 0001). A YAML timestamp, a `!!binary`
-  and a TOML date or time are strings to a filter, but the file types them apart, so a step
-  refuses them as it refuses a number (since v0.3.0). The message names the file,
-  every path of the chain and the line of the string: `values.yaml: path "runners.config" then
-  toml path "runners[*].cache.s3.BucketName": the toml document in the string at line 4: toml:
-  line 3: ...`.
+- A value a step reads that is not a string (a number, a bool, null, a mapping or a sequence), and a
+  string that does not parse, make the rule unknown (ADR 0001). A YAML timestamp, a `!!binary` and a
+  TOML date or time are strings to a filter, but the file types them apart, so a step refuses them
+  as it refuses a number (since v0.3.0). The message names the file, every path of the chain and the
+  line of the string: `values.yaml: path "runners.config" then toml path
+  "runners[*].cache.s3.BucketName": the toml document in the string at line 4: toml: line 3: ...`.
 - The bounds of ADR 0003 count every document an extractor parses out of strings together, as
   one more file. Their bytes may reach `max_bytes` in all, and the nodes they can hold, each
   counted at its format's bytes per node, may too. The nodes YAML aliases and merge keys add
@@ -65,7 +64,7 @@ region:
   like the data, but the config's types would hold themselves, and the config decoder's walk of
   YAML 1.1 strings ends because no type of the file does.
 - **No limit on the steps.** The bounds already cap the work, but a chain of more than a few
-  steps gives a message no one can follow; the deepest real nesting found is two.
+  steps gives a message no one can follow, and the deepest real nesting found is two.
 - **The inner line alone, or the outer line alone, always.** The inner line points nowhere a
   reader can open. The outer line alone hides which key of a long `config.toml` a rule read. The
   sum is cheap and correct only for a literal block scalar, so only there is it given.

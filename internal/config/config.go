@@ -193,17 +193,17 @@ func place(root, path string) check.Location {
 	return check.Location{File: filepath.ToSlash(rel)}
 }
 
-// firstDocumentError is the error for a file whose first document the
-// document tree, yaml.v3, cannot read. yaml.v3 names the line before a
-// syntax error's (the checks: line for an unclosed { on the line after it),
-// so the error is yaml.v2's when yaml.v2 refuses the file too, worded as
-// toJSON words it: yaml.v2 parses the whole document before it decodes any
-// of it, so a syntax error comes before any alias is expanded. Should
-// yaml.v2 read what yaml.v3 refused, the file is refused with yaml.v3's
-// error, as the alias bound counted nothing. yaml.v2 then decoded it into
-// plain values, not JSON: a scalar an alias names is shared, not copied, and
-// yaml.v2's own guard bounds the nodes aliases add, so the probe costs about
-// the file's own size (TestFirstDocumentProbeIsBounded).
+// firstDocumentError is the error for a file whose first document yaml.v3,
+// the document tree, cannot read. yaml.v3 names the line before a syntax
+// error's (the checks: line for an unclosed { on the line after it), so when
+// yaml.v2 refuses the file too, the error is yaml.v2's, worded as toJSON
+// words it. yaml.v2 parses the whole document before it decodes any of it,
+// so a syntax error comes before any alias is expanded. When yaml.v2 reads
+// what yaml.v3 refused, the file is refused with yaml.v3's error, since the
+// alias bound counted nothing. The probe decodes into plain values, where a
+// scalar an alias names is shared, not copied, and yaml.v2's own guard bounds
+// the nodes aliases add, so it costs about the file's own size
+// (TestFirstDocumentProbeIsBounded).
 func firstDocumentError(raw []byte, v3err error) error {
 	var probe any
 	if err := yamlv2.UnmarshalStrict(raw, &probe); err != nil {
@@ -284,12 +284,11 @@ func decodeFile(raw []byte) (file, *yaml.Node, error) {
 	return f, first, nil
 }
 
-// oneDocument is raw's one YAML document as JSON, and its tree. The
-// document tree keeps each alias as a reference, so its expanded size is
-// counted before toJSON expands it, whenever the first document decoded,
-// even if a later one did not: toJSON reads only the first. A first
-// document the tree cannot read is refused here, so toJSON never expands a
-// tree nobody counted.
+// oneDocument is raw's one YAML document as JSON, and its tree. The tree
+// keeps each alias as a reference, so the first document's expanded size is
+// counted before toJSON, which reads only the first, expands it. That holds
+// even when a later document did not decode. A first document the tree
+// cannot read is refused here, so toJSON never expands a tree nobody counted.
 func oneDocument(raw []byte) (json.RawMessage, *yaml.Node, error) {
 	n, first, derr := documents(raw)
 	if first == nil && derr != nil {
@@ -313,9 +312,9 @@ func oneDocument(raw []byte) (json.RawMessage, *yaml.Node, error) {
 	return doc, first, nil
 }
 
-// checksBuild builds the entries under checks of one file: def and
-// newExtractor build each, seen holds the ids built so far, at is each
-// entry's line and plain what plainStrings found in each.
+// checksBuild builds the entries under checks of one file. seen holds the ids
+// built so far, at is each entry's line, and plain is what plainStrings found
+// in each.
 type checksBuild struct {
 	def          defaults
 	newExtractor Builder
@@ -342,7 +341,7 @@ func (b *checksBuild) checks(entries []json.RawMessage) (checks []check.Check, i
 	return checks, ids, errs
 }
 
-// entry builds entry i, raw, and returns the id it writes, as written, as
+// entry builds entry i, raw, and returns its id as written, which is how
 // required must write it.
 func (b *checksBuild) entry(i int, raw json.RawMessage) (string, check.Check, error) {
 	id := entryID(raw)
@@ -773,9 +772,8 @@ func buildGeneratedKind(e checkEntry, _ map[string]json.RawMessage, _ defaults, 
 	return g, errs
 }
 
-// buildRuleKind builds a rule: its keys that are written but blank, which
-// would load as keys that do nothing, are refused, and buildRule builds
-// the rest.
+// buildRuleKind builds a rule with buildRule, and refuses each key written
+// blank, which would load as a key that does nothing.
 func buildRuleKind(e checkEntry, keys map[string]json.RawMessage, _ defaults, newExtractor Builder) (check.Kind, []error) {
 	var errs []error
 	for _, b := range blankRuleKeys(e) {
@@ -809,9 +807,8 @@ func blankRuleKeys(e checkEntry) []blankKey {
 }
 
 // buildGenerated builds a generated check from its generated key, g, for the
-// check id. The file is held as an extractor's is: inside the repository and
-// at most 4096 bytes long, with max_bytes from 1 to 64 MiB and 32 MiB when
-// left out, which bounds the file and the generator's stdout alike. The
+// check id. The file and its max_bytes are held as an extractor's are
+// (core.CheckSource), and max_bytes bounds the generator's stdout too. The
 // generator's argv takes the placeholders a run takes. A key written null or
 // as no mapping, a file left out and an argv of no argument do not load.
 func buildGenerated(g *generatedEntry, id string) (*check.Generated, []error) {

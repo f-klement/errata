@@ -1,7 +1,5 @@
-// Command errata-ext-hcl is errata's HCL extractor plugin: errata runs it
-// once for each request of plugin protocol 1, with the request on stdin,
-// and reads the reply from stdout (docs/plugin-protocol.md). The kind it
-// provides is internal/ext/hcl's.
+// Command errata-ext-hcl is errata's HCL extractor plugin, speaking plugin
+// protocol 1 (docs/plugin-protocol.md) for the kind internal/ext/hcl provides.
 package main
 
 import (

@@ -8,9 +8,9 @@ reader: a grammar of literal data (strings, numbers, booleans, lists, maps, `nam
 call with literal arguments) shared by every language, and one table row per language giving its
 comments, string forms, assignment and argument spelling, and brackets. Whatever is not a literal
 (a call to compute a value, an import, an expression) comes back marked as not literal, and a rule
-never compares it as if it were the text. Jsonnet and CUE are the one exception: they are evaluated
-by design, and their reference implementations are Go libraries, so errata evaluates them in
-process, with no network, inside the repository, and with a time and memory limit.
+never compares it as if it were the text. Jsonnet and CUE are the one exception: the languages are
+meant to be evaluated, and their reference implementations are Go libraries, so errata evaluates
+them in process, with no network, inside the repository, and with a time and memory limit.
 
 ## Considered options
 
@@ -18,8 +18,8 @@ process, with no network, inside the repository, and with a time and memory limi
   computed values too. It would also make every CI image carry every runtime, execute code from the
   repository being checked, and give a check a different answer on a machine with a different
   interpreter version. A checker that runs the code it checks is no longer a checker of claims.
-- **A parser per language.** Correct, but most languages have no pure Go parser, a cgo parser
-  breaks the six platform static build, and forty parsers are forty dependencies to keep current.
+- **A parser per language.** Correct, but most languages have no pure Go parser, a cgo parser breaks
+  the static build for six platforms, and forty parsers are forty dependencies to keep current.
 - **Regular expressions only.** The regex extractor reads one line well, and it stays. It cannot
   tell a value in a string or a comment from a value in code, so it cannot be the reader for a
   whole file.

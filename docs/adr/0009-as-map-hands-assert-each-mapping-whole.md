@@ -30,14 +30,14 @@ The `exists` holds the rule to the never-automerge rule itself, since `all` over
   scalar or a sequence makes the rule unknown, naming its line, as a mapping does for a flat value.
 - In `assert`, such an extractor is a `list(map(string, dyn))`, one map for each mapping, in file
   order. A value in a map is a map again for a nested mapping, a `list` for a sequence, and a
-  `string` for a scalar: the text a flat value would have ([reference, Values](../reference.md#values)), so `automerge: false`
-  is `'false'`, `prPriority: 5` is `'5'`, and `int()` converts it. JSON `false` and `"false"` are
-  one value, and so are `null` and `"null"`, `'null'`. A key set to null is set, so `has()` is true
-  for it. A key is its text, so YAML's `1` and `0x1` are two keys. A map's keys come in the order
-  the file wrote them, and the keys a YAML merge key adds after the mapping's own, wherever `<<`
-  stands, so a comprehension over it, and the error it reports, is the same on every run.
-  `has(m.key)` tests a key, and reading a key the map lacks is an error, which makes the rule
-  unknown (ADR 0001).
+  `string` for a scalar: the text a flat value would have ([reference,
+  Values](../reference.md#values)), so `automerge: false` is `'false'`, `prPriority: 5` is `'5'`,
+  and `int()` converts it. JSON `false` and `"false"` are one value, and so are `null` and `"null"`,
+  `'null'`. A key set to null is set, so `has()` is true for it. A key is its text, so YAML's `1`
+  and `0x1` are two keys. A map's keys come in the order the file wrote them, and the keys a YAML
+  merge key adds after the mapping's own, wherever `<<` stands, so a comprehension over it, and the
+  error it reports, is the same on every run. `has(m.key)` tests a key, and reading a key the map
+  lacks is an error, which makes the rule unknown (ADR 0001).
 - A value of a map is `dyn` to the checker, which accepts it beside any type, and CEL's equality
   makes a string unequal to a bool or a number without an error. `r.automerge != true` would then
   hold on every input. So `==`, `!=` and `in` between a value the checker types `dyn`, or a map or
@@ -53,7 +53,7 @@ The `exists` holds the rule to the never-automerge rule itself, since `all` over
   It refuses at the operand, or the member, and says to write the string, such as `'true'`, or to
   convert with `int()`. A value the expression writes as `dyn()` itself is left alone, since its
   author chose the type. The pass cannot tell a map's `dyn` from another, such as a member of
-  `[1, 'a']`, so it refuses that too, in any rule, and the message names `dyn()` as the way out. It
+  `[1, 'a']`, so it refuses that too, in any rule, and the message names `dyn()` as the fix. It
   visits each node at most three times, once for `==`, once for `in` and once to trace what a name
   stands for, so its visits stay linear in the expression however often a followed name is read.
   Its work is bounded: past `MaxTraceWork`, 4194304 steps, it stops and the assert does not load,
@@ -69,9 +69,9 @@ The `exists` holds the rule to the never-automerge rule itself, since `all` over
   check is never loaded unchecked.
 - Each map and each node under it keeps its file and line in errata, through the lines of a
   document in a string as ADR 0007 gives them. The message of a false or unknown assert shows each
-  map at its own file and line, shown close to JSON and cut at `check.ShownBytes`, 256 bytes, so
-  an erratum names every member the rule read, the one that decided among them; a report points
-  at each and names it the same way. CEL reads no location.
+  map at its own file and line, printed close to JSON and cut at `check.ShownBytes`, 256 bytes, so
+  an erratum names every member the rule read, the deciding one among them. A report points at
+  each and names it the same way. CEL reads no location.
 - `by_file(x)` over such an extractor is a `map(string, list(map(string, dyn)))`, from each file
   of a `files:` set to its maps (ADR 0008). Each file is read as one, and the maps keep their
   files.

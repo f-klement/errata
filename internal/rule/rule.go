@@ -194,17 +194,11 @@ func extractOne(ctx context.Context, root string, e check.NamedExtractor, read m
 	return values, nil
 }
 
-// bounded refuses values past the bounds of ADR 0003 on what one extractor
-// returns: more than check.MaxValues of them, each node of a value handed
-// over whole counting one; more bytes in all than d's max_bytes; a value at
-// a location that names no path inside the repository (check.Location.Inside);
-// a value at a path that holds a control character, a direction control or
-// a line or paragraph separator (check.HoldsControl); a value handed over
-// whole whose Text, which a message quotes, holds more than check.MaxShown
-// bytes; or a value whose Shown the extractor set, which only the rule
-// sets and a report writes as it is. Each reader checks the first two as it
-// reads, and stops early; this is the check every extractor's values meet,
-// a plugin's too, whatever its reader did.
+// bounded refuses values past ADR 0003's bounds on what one extractor
+// returns: more than check.MaxValues nodes, more bytes in all than d's
+// max_bytes, or a value boundedValue refuses. Each reader checks the first
+// two as it reads and stops early; this is the check every extractor's
+// values meet, a plugin's too, whatever its reader did.
 //
 // git allows a newline in a file's path, and the text report prints a
 // location as it is, so a file named in a pull request could print a line
@@ -232,9 +226,13 @@ func bounded(d check.Description, values []check.Value) error {
 	return nil
 }
 
-// boundedValue refuses a value at a path outside the repository or that
-// holds a control character, a value handed over whole whose text is too
-// long to show, and one whose Shown the extractor set (bounded).
+// boundedValue refuses a value at a location that names no path inside the
+// repository (check.Location.Inside), a value at a path that holds a control
+// character, a direction control or a line or paragraph separator
+// (check.HoldsControl), a value handed over whole whose Text, which a message
+// quotes, holds more than check.MaxShown bytes, and a value whose Shown the
+// extractor set, since only the rule sets Shown and a report writes it as it
+// is.
 func boundedValue(v check.Value) error {
 	if v.At.OutsideOnWindows() {
 		return fmt.Errorf("it returned a value at %s, which is absolute, names a drive or climbs out where a backslash separates names, as on Windows, so it is refused on every OS", newQuoter(nil).quote(v.At.File))
@@ -450,8 +448,9 @@ const quoteContext = 32
 //
 // For two values the windows always differ. Among four or more long values
 // that share prefixes pairwise, two windows can still match; those two also
-// print an FNV-64 fingerprint of the whole value. Finding the prefixes sorts the values once, so it is
-// linear in their bytes times the logarithm of their number.
+// print an FNV-64 fingerprint of the whole value. Finding the prefixes sorts
+// the values once, so it is linear in their bytes times the logarithm of
+// their number.
 type quoter struct {
 	start map[string]int  // where a long value's window starts
 	print map[string]bool // a long value whose window another one shares
@@ -791,12 +790,10 @@ func agreed(r check.Rule) []string {
 }
 
 // onFields is what agree compares, one entry for each of r.Agree: what an
-// extractor returned, or for name.field the field of each of its records,
-// as a flat value at the field's own place. A record without the field
-// adds nothing, and an entry that finds no field is one that found no
-// value, which allow_empty decides by the extractor's name. A field that
-// holds a mapping or a sequence is a problem, since agree compares flat
-// values. An extractor that failed has no entry, as before.
+// extractor returned, or for name.field the field of each of its records
+// (addField). An entry that finds no field is one that found no value,
+// which allow_empty decides by the extractor's name. An extractor that
+// failed has no entry, as before.
 func onFields(r check.Rule, extracted []check.Extracted, problems []string) ([]check.Extracted, []string) {
 	var out []check.Extracted
 	for _, entry := range r.Agree {
@@ -889,8 +886,8 @@ func (gs grouping) outsideMajority() int {
 }
 
 // group collects the values by their normalised text. Groups keep the order
-// of the first value in each, and values keep the order they were found in, so
-// the message is stable for a given set of extractor results.
+// of the first value in each, and values keep the order they were found in,
+// so the message is stable for a given set of extractor results.
 func group(all []found, r check.Rule) grouping {
 	var groups grouping
 	index := map[string]int{}
@@ -936,17 +933,15 @@ type semverReader interface {
 var newSemverReader = func(syn semver.Syntax) semverReader { return &semver.Reader{Syntax: syn} }
 
 // agreeSemver is agree with compare: semver over the distinct values, read
-// in the syntax syn (check.Rule.Syntax). Each
-// must read as a version or a range, or the rule is unknown, naming each
-// one that does not; a value is never compared as text. A semver.Reader
-// reads them, and refuses the value that takes their ranges past
-// semver.MaxIntervals before reading any more. The values agree as
-// semver.Agree decides. Any message lists each value with its places and
-// what it was read as, each clipped as the quoter clips a value. A rule that
-// held on ranges alone says so in its note. blamed is the group a false
-// rule blames: of the two semver.Agree found not to agree, the later, which
-// disagrees with a value before it; for ranges alone, the first range at
-// which the ranges before it stop overlapping; -1 for any other verdict.
+// in the syntax syn (check.Rule.Syntax). Each must read as a version or a
+// range, or the rule is unknown, naming each one that does not; a value is
+// never compared as text. The reader refuses the value that takes their
+// ranges past semver.MaxIntervals before reading any more. The values agree
+// as semver.Agree decides. A rule that held on ranges alone says so in its
+// note. blamed is the group a false rule blames: of the two semver.Agree
+// found not to agree, the later, which disagrees with a value before it; for
+// ranges alone, the first range at which the ranges before it stop
+// overlapping; -1 for any other verdict.
 func agreeSemver(groups []distinct, syn semver.Syntax) (verdict check.Verdict, message, note string, blamed int) {
 	texts := make([]string, len(groups))
 	for i, g := range groups {

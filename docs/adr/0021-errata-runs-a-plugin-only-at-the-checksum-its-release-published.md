@@ -41,7 +41,7 @@ tree is clean, which holds anyway, since the release builds in a fresh clone of 
 tag. The release is still made on the whole tag, `GORELEASER_CURRENT_TAG` as errata's script sets
 it today. Describe's `version` is that bare version, without the `v`.
 
-An executable rather than an archive is what lets one sha256 mean one thing everywhere: the line in
+Shipping an executable rather than an archive lets one sha256 mean one thing everywhere: the line in
 the checksums file, the lock's pin, the file in the cache and the file in a vendored directory are
 the same bytes. With an archive, the lock would pin the archive, and a vendored directory, which
 holds the unpacked executable, could only be checked against a second sum errata computed itself.
@@ -91,8 +91,8 @@ comes from, since nothing else names it (A plugin from elsewhere, below).
 A vendored directory in the repository takes the cache's place. The plugin host's ticket sets its
 layout, with one rule from this record: a vendored file's path carries its sum, as the cache's does
 (The cache holds a file under its sum, below), and `--vendor` never renames over an existing file.
-errata never fetches into it during a run: `errata plugin install --vendor` writes it, and
-a person commits it. errata checks a vendored executable against the lock before every run, as it
+errata never fetches into it during a run: `errata plugin install --vendor` writes it, and a
+person commits it. errata checks a vendored executable against the lock before every run, as it
 checks the cache's. A vendored executable opens no new door: whoever can change it and the lock in
 one commit can as well add a program check to `errata.yaml`, which runs the repository's own code,
 so the vendored directory is held to the same review as the rest of the repository.
@@ -107,9 +107,9 @@ with one command before it runs, `errata plugin install` with no name.
 
 At install, for a plugin from a release:
 
-1. The checksums file is read whole, up to 64 KiB, and parsed strictly: every line is 64 lower
-   case hex digits, two spaces and an asset name, and a name that appears twice is refused, even
-   with the same sum. That is stricter than `scripts/fetch-tool.sh`, which refuses a name only
+1. errata reads the checksums file whole, up to 64 KiB, and parses it strictly: every line is 64
+   lower case hex digits, two spaces and an asset name, and a name that appears twice is refused,
+   even with the same sum. That is stricter than `scripts/fetch-tool.sh`, which refuses a name only
    when it is given two different sums. A line is a platform's when its name is
    `errata-ext-<name>_<os>_<arch>`, with `.exe` for Windows, and `<os>_<arch>` one of the six
    platforms errata ships for; it is the notices line when its name is
@@ -122,10 +122,10 @@ At install, for a plugin from a release:
    release that changed after it was pinned, or a mirror that serves other bytes, and the install
    is refused, naming what differs. errata never rewrites a pin to match a release: a person
    deletes the lock entry, and the next install pins anew.
-4. The asset is downloaded into a temporary file in the cache's directory, at most 256 MiB, as
-   every download errata makes is, hashed as it is written, and refused when its sha256 is not the
+4. errata downloads the asset into a temporary file in the cache's directory, at most 256 MiB,
+   as it does every download, hashes it as it writes it, and refuses it when its sha256 is not the
    line's.
-5. The temporary file is synced to disk and made executable and read only.
+5. errata syncs the temporary file to disk and makes it executable and read only.
 6. errata sends the temporary file the describe request, under the rules a run's requests have
    (the plugin protocol): an environment of the Go runtime's variables alone, an empty working
    directory, and the 10 s bound of a describe. The name it gives must be the one installed, its
@@ -141,15 +141,15 @@ At install, for a plugin from a release:
    the sha256 of every platform's asset.
 
 At every run, before the plugin's first request of the run, errata finds the executable from the
-lock's pin, in the vendored directory or in the cache. It resolves the path's links, and the
-result must stay under the directory it was found in, as a reader refuses a link out of the
-repository; `Lstat` must then find a regular file there (a link, a directory or a device is
-refused). errata hashes that file and compares
-the sum with the lock's pin for the platform it runs on. A difference makes every rule of the
-plugin's kind unknown, naming both sums and the path. A plugin the lock does not pin is not run,
-even when an executable of its name is in the cache: the lock decides what a commit runs. Hashing
-costs about 0.2 s for a 33 MiB executable (errata's own binary at the base of this change,
-`sha256sum` on the developer workstation), and a plugin is hashed once a run, not once a request.
+lock's pin, in the vendored directory or in the cache. It resolves the path's links, and the result
+must stay under the directory it was found in, as a reader refuses a link out of the repository;
+`Lstat` must then find a regular file there (a link, a directory or a device is refused). errata
+hashes that file and compares the sum with the lock's pin for the platform it runs on. A difference
+makes every rule of the plugin's kind unknown, naming both sums and the path. A plugin the lock does
+not pin is not run, even when an executable of its name is in the cache: the lock decides what a
+commit runs. Hashing costs about 0.2 s for a 33 MiB executable (errata's own binary at the base of
+this change, `sha256sum` on the developer workstation), and errata hashes a plugin once a run, not
+once a request.
 
 ## The cache holds a file under its sum
 
@@ -180,7 +180,7 @@ both sets of vendored files stay whole, each under its own sum.
 A run checks a path and then starts it many times, so a process with the user's rights that
 writes the file on purpose between the two runs its own bytes. errata itself never does, and that
 process could as well replace errata's binary or the user's shell profile, so the check is against
-corruption and stale caches, not against a local attacker, and errata makes no more of it. The
+corruption and stale caches, not against a local attacker, and errata claims no more for it. The
 resolved path keeps the file the user's: a link, in any part of the path, to a place outside the
 vendored directory or the cache, such as one another user can write, is refused.
 
@@ -243,8 +243,8 @@ in the cache's directory and hashes the copy as it writes it, so the bytes it ha
 keeps are one read of a file an author may be rebuilding. It sends the copy describe, as step 6 of
 a release does (the name it gives must be the file's name after `errata-ext-`, and its protocol one
 errata speaks), renames it into the cache under its sum, and writes a lock entry with `source:
-file`, its version as describe gave it, and the sha256 of this platform only.
-There is nothing to fetch it from again, so a teammate whose cache lacks it, on this platform or
+file`, its version as describe gave it, and the sha256 of this platform only. There is nothing to
+fetch it from again, so a teammate whose cache lacks it, on this platform or
 another, is told the plugin is not installed and that its entry came from a file. This is the form
 for an author testing a build.
 
@@ -263,10 +263,10 @@ what errata checks, so the transport cannot change what runs; `https://` is stil
 lock is committed and every CI run would fetch from that URL, and a plain HTTP answer that any proxy
 can rewrite would turn those runs into refusals.
 
-The given sum is checked before anything is written where errata keeps plugins:
+errata checks the given sum before it writes anything where it keeps plugins:
 
-1. The download goes into a temporary file in the cache's directory, at most 256 MiB, and is hashed
-   as it is written.
+1. The download goes into a temporary file in the cache's directory, at most 256 MiB, and errata
+   hashes it as it writes it.
 2. When its sha256 is not the one given, the temporary file is removed and the install refused,
    naming both sums. The cache, the vendored directory and the lock are as they were.
 3. Only then is the temporary file synced, made executable and read only, and sent describe, with
@@ -378,8 +378,8 @@ handbook's install section links to them rather than saying it twice:
   published beside the checksums and Rekor's public log all carry that repository's path, which
   the public mirror is kept free of, and errata's source would have to pin that identity, or the
   repository's numeric id; and verifying in errata brings sigstore-go, its TUF client and a trust
-  root into the core binary, the weight plugins exist to keep out. errata's own
-  releases would be signed the same way, or the split would protect a plugin and not the errata
+  root into the core binary, the weight plugins exist to keep out. errata's own releases would be
+  signed the same way, or the split would protect a plugin and not the errata
   that installs it. Not chosen (owner, 2026-11-19).
 - **One ed25519 key that signs the checksums file**, the public key compiled into errata and the
   private key in one CI variable, entered once, beside the mirror's token. Go's standard library

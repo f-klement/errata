@@ -137,14 +137,14 @@ func byFileMacro(extractors []string) cel.EnvOption {
 	}))
 }
 
-// Compile type checks expr over the extractors of a rule, each a
-// list(string) but those whose Description gives each value whole, each a
-// list(map(string, dyn)), and returns it ready to evaluate. Each of these is
-// a load error: a name that is not an extractor, a type error, a result
+// Compile type checks expr over the extractors of a rule and returns it
+// ready to evaluate. Each extractor is a list(string), or a
+// list(map(string, dyn)) when its Description gives each value whole. These
+// are load errors: a name that is not an extractor, a type error, a result
 // that is not a bool and a parse error, each with the expression and a caret
 // under the column; an extractor the expression never uses, unless another
-// extractor that built reads its values (Description.Reads); an extractor
-// name that check.ExtractorName refuses.
+// extractor that built reads its values (Description.Reads); and an
+// extractor name that check.ExtractorName refuses.
 func Compile(expr string, extractors []check.NamedExtractor) (check.Assertion, error) {
 	a, err := compileWith(expr, extractors, limits{cost: CostLimit, timeout: EvalTimeout, grace: stopGrace})
 	if err != nil {
@@ -308,10 +308,9 @@ func traceChecks(expr string, ast *cel.Ast, lim limits, fields map[string][]stri
 	return errors.Join(errs...)
 }
 
-// usedExtractors refuses an extractor of set that the expression, whose
-// free variables are used, does not use and no other extractor reads or
-// may read, and
-// is the extractors the expression reads through by_file.
+// usedExtractors is the extractors the expression reads through by_file. It
+// refuses an extractor of set that the expression, whose free variables are
+// used, does not use, and that no other extractor reads or may read.
 func usedExtractors(set extractorSet, used map[string]bool) ([]string, error) {
 	var (
 		grouped []string
@@ -576,18 +575,13 @@ func shownFields(fields []string) string {
 // refusals is mapLiterals, and the number of nodes it and tr visited. Each
 // node is visited at most once as a compared operand, once as the right
 // side of in and once by the tracer, so the visits are linear in the
-// expression however often a followed name is read: without that, a chain
+// expression however often a followed name is read. Without that, a chain
 // of binds that each name the last one k times took k to the power of its
-// depth, 56 s for 400 bytes. The work is bounded by MaxTraceWork: past it
-// the tracer stops and the assert does not load, so the tracing costs at
-// most what the budget costs, 158 ms on the build node, the slowest of three
-// shapes driven past it. The tracer traces each access path, a name and the
+// depth, 56 s for 400 bytes. Past MaxTraceWork the tracer stops and the
+// assert does not load. The tracer traces each access path, a name and the
 // fields and literal indexes read from it, once, and each comprehension's
 // range once for each path, so on the shapes measured the work grows as the
-// square of the expression. At MaxLength the most work measured was 311335
-// steps, under a tenth of the budget, and the slowest load 27 ms on the
-// build node, over every split of nine shapes among their literals, ranges
-// and reads.
+// square of the expression. ADR 0009 has the measurements.
 func refusals(expr string, tr *tracer) ([]error, int) {
 	r := &refuser{
 		expr: expr, checked: tr.checked, follow: tr.targets,
@@ -780,8 +774,8 @@ func holdsDyn(t *types.Type) bool {
 	}
 }
 
-// neverEqual reports whether a value of type t is never equal to a value of
-// a map: a string, a list or a map.
+// neverEqual reports whether a value of type t never equals a map's value,
+// which is always a string, a list or a map.
 func neverEqual(t *types.Type) bool {
 	switch t.Kind() {
 	case types.BoolKind, types.IntKind, types.UintKind, types.DoubleKind, types.NullTypeKind,
@@ -1251,30 +1245,28 @@ type outcome struct {
 
 // Eval evaluates the compiled expression under the cost limit and the
 // timeout. CEL looks at the context every interruptEvery comprehension steps,
-// and Eval waits a grace after the timeout for that look. Every helper reads
-// an argument of at most MaxArgument bytes. The strings extension's
-// functions are linear in what they read, and a search compares at most 10
-// pairs of code points for each unit of the cost limit. charAt, substring,
-// indexOf and lastIndexOf copy what they read into code points, 4 bytes
-// each, so at most 40 MB under CostLimit, and every result is at most
-// MaxBuilt bytes. A refused call costs what its arguments would, so the cost
-// limit bounds refusals as it bounds calls. So a step is short and the look
-// comes soon. renovate_match is the longest call:
-// the slowest compile measured took 91 ms on the 4 core node, and a match
-// at most 17.6 ms on the build node. So a step of many of them is not. CEL
-// checks the cost limit after each call, and the cost charges a glob's
-// compile and match and a regex's match, whose program is bounded
+// and Eval waits a grace after the timeout for that look, so a step must be
+// short. Every helper reads an argument of at most MaxArgument bytes. The
+// strings extension's functions are linear in what they read, and a search
+// compares at most 10 pairs of code points for each unit of the cost limit.
+// charAt, substring, indexOf and lastIndexOf copy what they read into code
+// points, 4 bytes each, so at most 40 MB under CostLimit, and every result
+// is at most MaxBuilt bytes. A refused call costs what its arguments would,
+// so the cost limit bounds refusals as it bounds calls.
+//
+// renovate_match is the longest call, so a step of many of them is not
+// short. CEL checks the cost limit after each call, and the cost charges a
+// glob's compile and match and a regex's match, whose program is bounded
 // (renovateWork.cost, maxRegexInsts), so the limit stops such a step after
-// at most about 5 s of work. Through the CI runner on the 4 core node that
-// is 4.1 s of compiles of the slowest glob, 5 s of the short glob slowest
-// to compile for its length, and 3.7 s of regexes at the instruction
-// bound; on the build node, 1.15 s of matches of the slowest cached glob
-// measured (renovateStepDivisor). Each call also looks at ctx through the
-// log (renovateThroughLog), so a step that runs past the timeout ends
-// within one regex match, at most about 120 ms. An evaluation that does
-// not look within the grace, such as one in a call that does not
-// return, keeps its goroutine until it ends, and Eval returns without it; the
-// run goes on. An error that && or || absorbed is still the result.
+// at most about 5 s of work (ADR 0014 has the measurements;
+// renovateStepDivisor). Each call also looks at ctx through the log
+// (renovateThroughLog), so a step that runs past the timeout ends within one
+// regex match, at most about 120 ms.
+//
+// An evaluation that does not look within the grace, such as one in a call
+// that does not return, keeps its goroutine until it ends; Eval returns
+// without it and the run goes on. An error that && or || absorbed is still
+// the result.
 func (a *assertion) Eval(parent context.Context, extracted []check.Extracted) (bool, error) {
 	return a.evaluate(parent, extracted, &errorLog{})
 }

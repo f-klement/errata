@@ -79,9 +79,9 @@ extract:
 - **allow_empty** names the extractor. It decides an extractor that found no record, and a field
   that none of its records holds: under `assert` every field the config names, under `agree` the
   field `agree` names. The config names each field, so one that no record holds is a path that
-  misses or a key the file renamed, and `!has(r.f) || ...` would hold on every record. A per field
-  opt out was the other way; `allow_empty` already says "this may come back empty" for the
-  extractor, and a second key would say it again for each field.
+  misses or a key the file renamed, and `!has(r.f) || ...` would hold on every record. The
+  alternative was a per field opt out, but `allow_empty` already says "this may come back empty" for
+  the extractor, and a second key would say it again for each field.
 - **skip_not_literal.** The yaml, json, toml and regex readers never mark a value not literal, so a
   record never holds one, and the key stays refused for such an extractor.
 - **by_file and file sets.** Over `files:`, each record is at its own file, and `by_file(x)` maps

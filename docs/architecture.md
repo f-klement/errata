@@ -66,11 +66,12 @@ load, or an `--output` file errata cannot write. `errata list` takes the same lo
 check as loaded, defaults filled in, through `report.ListFormats`; it runs nothing. A write that
 fails gives exit 2 even when a check failed, since a report errata was asked for is missing.
 
-Each check names its scope, and a live or applied check names its provider, the plugin that
-reaches the running system. A check whose provider is not installed or does not provide the
-operation its scope needs is skipped with its gap, what the run lacks to reach that scope; [GLOSSARY.md](../GLOSSARY.md) defines provider, gap and
-coverage. The text report prints the coverage line, which counts the checks that ran and those
-skipped, and lists each skipped check with its gap under it.
+Each check names its scope, and a live or applied check names its provider, the plugin that reaches
+the running system. A check whose provider is not installed or does not provide the operation its
+scope needs is skipped with its gap, what the run lacks to reach that scope;
+[GLOSSARY.md](../GLOSSARY.md) defines provider, gap and coverage. The text report prints the
+coverage line, which counts the checks that ran and those skipped, and lists each skipped check with
+its gap under it.
 
 A witness (ADR [0015](adr/0015-a-check-names-witnesses-on-which-it-must-report-false.md)) is a
 fixture under `.errata/witness/` on which its check must report false. The engine runs the check
@@ -771,17 +772,16 @@ the Go runtime's variables of errata's environment, under the protocol's timeout
 it reads nothing errata did not send it.
 
 **Only the install reaches the network.** `errata plugin install` fetches, and a run never does
-([ADR 0021](adr/0021-errata-runs-a-plugin-only-at-the-checksum-its-release-published.md)), so
-one package, `internal/plugin/install`, imports `net/http`, and the depguard rule
-`only-install-fetches` refuses `net`, `net/http`, `crypto/tls`, `net/rpc`, `net/smtp`,
-`log/syslog` and `golang.org/x/net` in every other package of `internal` and `cmd`;
-`golang.org/x/net/html`, `net/url` and `net/netip`, which open no connection, stay allowed, and
-`only-cli-installs` lets no file but `internal/cli/plugin.go` import `internal/plugin/install`.
-A run's verdict
-then cannot depend on a network, and a reviewer finds every request errata makes in one place. The
-install checks a build against the release's checksums file, or the lock's pin once there is one,
-before it describes or keeps it; writes each file by rename under its sum, never over a good file
-in the cache or over any file in the vendored directory; and writes the lock last.
+([ADR 0021](adr/0021-errata-runs-a-plugin-only-at-the-checksum-its-release-published.md)), so one
+package, `internal/plugin/install`, imports `net/http`, and the depguard rule `only-install-fetches`
+refuses `net`, `net/http`, `crypto/tls`, `net/rpc`, `net/smtp`, `log/syslog` and `golang.org/x/net`
+in every other package of `internal` and `cmd`; `golang.org/x/net/html`, `net/url` and `net/netip`,
+which open no connection, stay allowed, and `only-cli-installs` lets no file but
+`internal/cli/plugin.go` import `internal/plugin/install`. A run's verdict then cannot depend on a
+network, and a reviewer finds every request errata makes in one place. The install checks a build
+against the release's checksums file, or the lock's pin once there is one, before it describes or
+keeps it; writes each file by rename under its sum, never over a good file in the cache or over any
+file in the vendored directory; and writes the lock last.
 
 **cobra for the CLI, not Bubble Tea.** Bubble Tea is a framework for interactive terminal
 programs. errata runs in CI first, where there is no terminal, and its contract is an exit code and
@@ -791,16 +791,16 @@ touching the engine.
 
 **Strict YAML decoding.** `sigs.k8s.io/yaml` with `UnmarshalStrict` rejects an unknown key. A
 misspelt `reson:` that the decoder ignored would load a check without its reason, and a misspelt
-`scope:` would change what the check needs. Both would fail silently. That library is also the one
-`client-go` uses, so the Kubernetes provider adds no second YAML stack. It decodes through
+`scope:` would change what the check needs, and neither would report anything. That library is also
+the one `client-go` uses, so the Kubernetes provider adds no second YAML stack. It decodes through
 `encoding/json`, which matches `Agree:` to `agree` regardless of case and keeps one of the two when
 both are present, so `config` captures the JSON before that decode and refuses a key that differs
 from a known one only in case. The library also reads only the first YAML document, so `config`
-counts the documents with `go.yaml.in/yaml/v3`'s decoder and refuses a file with a second one
-rather than drop the checks after it. A decoder, not a scan of the lines, because only a decoder
-knows every line break YAML has and an encoding such as UTF-16; FuzzParse holds the count to what
-`go.yaml.in/yaml/v2`, the library's own decoder, reads. The same decoder gives the line each check
-starts on, which a SARIF result of a program check points at. yaml/v2 reads YAML 1.1, and the
+counts the documents with `go.yaml.in/yaml/v3`'s decoder and refuses a file with a second one rather
+than drop the checks after it. It counts with a decoder, not a scan of the lines, because only a
+decoder knows every line break YAML has and an encoding such as UTF-16; FuzzParse holds the count to
+what `go.yaml.in/yaml/v2`, the library's own decoder, reads. The same decoder gives the line each
+check starts on, which a SARIF result of a program check points at. yaml/v2 reads YAML 1.1, and the
 library turns a bool, a number or null back into a string where the field takes one, so `id: y`
 loaded as `true`. `config` walks the yaml/v3 nodes against the types the file decodes into and
 decodes each plain scalar in a string field on its own; one that loads as a string other than its
@@ -809,9 +809,10 @@ text, such as `y` as `true` or `007` as `7`, is refused.
 **A check that cannot evaluate is unknown, and an unknown fails the run.** A crashing program, a
 timeout or a missing binary gives `VerdictUnknown`. It is kept apart from the errata, which hold
 only claims shown false, and it fails the run all the same (ADR
-[0001](adr/0001-an-unknown-fails-the-run-without-being-an-erratum.md)). A skip is only for a scope that the provider a check names cannot reach, and the coverage line names each one with its gap. A skip passes the run
-unless `--fail-on-skip` sets `check.Report.SkipsFail`; `Report.Failed` then counts it, and each
-reporter writes it as a failure, so the output agrees with the exit code.
+[0001](adr/0001-an-unknown-fails-the-run-without-being-an-erratum.md)). A skip is only for a scope
+that the provider a check names cannot reach, and the coverage line names each one with its gap. A
+skip passes the run unless `--fail-on-skip` sets `check.Report.SkipsFail`; `Report.Failed` then
+counts it, and each reporter writes it as a failure, so the output agrees with the exit code.
 
 **A rule's extractors are `check.Extractor` values.** `config` decodes `extract:` into
 `extract.Spec` and calls `extract.Build`, so `check` keeps importing nothing from errata and
@@ -865,27 +866,28 @@ then moves the run's generation on (`check.Wrote`) and drops every result the ru
 `check.Shared`, such as a marker walk's read of git's index and of each marked file, so the next
 read goes to the disk and every verdict is the one a run that keeps nothing gives. A check in a
 copy writes nothing the run reads, and runs in a run of its own (`check.WithRun`), so what it
-reads under the copy's root is dropped with the copy. A witness's run shares nothing, since each check opens its fixture again. A read that finds another read of
-the same file under way waits for it, so checks that run at once read a file once.
+reads under the copy's root is dropped with the copy. A witness's run shares nothing, since each
+check opens its fixture again. A read that finds another read of the same file under way waits for
+it, so checks that run at once read a file once.
 
 **Rules run at once; the report keeps the config's order.** A config of seventeen rules ran one
-after another on one core while the others sat idle. `engine.Execute` lists a job for each check
-and each of its witnesses, in the order of the config, and runs the rules' jobs on a pool of
-`GOMAXPROCS` workers, each taking the next job and writing its result at the job's own index. So
-the report's order does not depend on which job ends first, and on one core the one worker runs
-the jobs in the config's order, as before. A check of any other kind than a rule (a program, a
-generated check, or a kind with no runner) that runs in the repository runs alone: every job
-before it that reads the repository ends first (a job in a copy only makes its copy), and none
-after it starts until it ends, since a generator may write a file a rule reads. A rule only
-reads, so what rules share has to be safe for concurrent use: the run's store (`check.Shared`),
-the shared read, and the marker walks' one read of git's index (`core.Tracked`) each take a lock
-or a `sync.Once`. A result's time is still its own check's wall
-time, so the JUnit times of a run on several cores add up to more than the run took; for the same
-reason a CEL evaluation's wall clock limit now also counts the time it waits beside other rules. Up
-to `GOMAXPROCS` rules hold what they read at once, so a run's peak memory grows with its cores; ADR
-[0003](adr/0003-extractors-bound-time-and-size-and-let-memory-fail-closed.md) lets it fail closed.
-A check that panics on the pool panics again on the goroutine that called `engine.Execute`, once
-the pool's workers are done, so the caller's deferred cleanup runs as it did one at a time.
+after another on one core while the others sat idle. `engine.Execute` lists a job for each check and
+each of its witnesses, in the order of the config, and runs the rules' jobs on a pool of
+`GOMAXPROCS` workers, each taking the next job and writing its result at the job's own index. So the
+report's order does not depend on which job ends first, and on one core the one worker runs the jobs
+in the config's order, as before. A check of any other kind than a rule (a program, a generated
+check, or a kind with no runner) that runs in the repository runs alone: every job before it that
+reads the repository ends first (a job in a copy only makes its copy), and none after it starts
+until it ends, since a generator may write a file a rule reads. A rule only reads, so what rules
+share has to be safe for concurrent use: the run's store (`check.Shared`), the shared read, and the
+marker walks' one read of git's index (`core.Tracked`) each take a lock or a `sync.Once`. A result's
+time is still its own check's wall time, so the JUnit times of a run on several cores add up to more
+than the run took; for the same reason a CEL evaluation's wall clock limit now also counts the time
+it waits beside other rules. Up to `GOMAXPROCS` rules hold what they read at once, so a run's peak
+memory grows with its cores; ADR
+[0003](adr/0003-extractors-bound-time-and-size-and-let-memory-fail-closed.md) lets it fail closed. A
+check that panics on the pool panics again on the goroutine that called `engine.Execute`, once the
+pool's workers are done, so the caller's deferred cleanup runs as it did one at a time.
 
 **A program runs in a copy of the tree when it pays.** A config whose time goes to test suites
 spent it one suite after another: the GitOps repository's 22 program and generated checks took
@@ -900,8 +902,8 @@ its verdict and message are the ones it gives in place. A check with `in_place`,
 when copies cannot pay or `treecopy.Open` finds a tree it cannot copy truly (no git, no commit,
 submodules, a sparse checkout, a filter such as LFS, more than 32 MiB ignored, `GIT_DIR` set),
 runs alone in the repository as above, once every rule before it has ended and every copy
-before it is made, and the tree is read again after it. A copy that cannot
-be made leaves its check unknown. ADR
+before it is made, and the run reads the tree again after it. A copy that cannot be made leaves its
+check unknown. ADR
 [0019](adr/0019-a-program-check-runs-in-a-copy-of-the-tree.md) has the measurements and the
 choices.
 
@@ -956,6 +958,20 @@ flowchart LR
     precheck --> plint["lint"]
 ```
 
+Each target also runs alone:
+
+| Command | What it runs |
+|---|---|
+| `make test` | unit, property and API tests, with the race detector and shuffled order |
+| `make cover` | the same, failing below 90% statement coverage of `internal/`, or on a function of `internal/` or `scripts/` whose CRAP score is 10 or more and not in `scripts/crap-baseline.txt` (`CODING_STANDARDS.md`) |
+| `make slow` | the tests too slow to run under the race detector or once per mutant, run once; it fails when one of them does not run and pass |
+| `make fuzz` | the fuzz targets for the config parser, the check protocol, the JUnit and SARIF writers, assert, the path grammar and each extractor |
+| `make mutation` | Gremlins: changes one operator at a time and fails if the tests still pass, each package judged alone against its floors in `scripts/mutation-floors.txt`. `MUTATION_SCOPE="internal/config internal/cli"` mutates those packages only, and limits `make fuzz` to their targets |
+| `make lint` | golangci-lint with the linters listed, and justified, in `.golangci.yml`, once for each of linux, windows and darwin |
+| `make vuln` | govulncheck over the code paths errata actually calls |
+| `make dogfood` | errata checks this repository |
+| `make release-dry` | every release binary, built locally, uploaded nowhere |
+
 Tests live beside the code as `_test.go` files, which is the Go convention and gives a test access
 to unexported helpers such as `protocol.message`. The API tests in `testscript` run the real
 binary.
@@ -970,10 +986,9 @@ of its own: a mutant of one reader reruns that reader's tests, not every reader'
 the package of the code it checks, so a mutant there is killed where it is: the tests that read
 files through every kind to check a bound of `core`, such as the source checks or the path's
 filters, are `core`'s external tests (`package core_test`), which import the readers and reach what
-only they need through `export_test.go`. Such a test skips under the tag:
-`make test` runs it, or `make slow` when it skips under `-race` too. The replay of measured inputs
-keeps its cases that stop on the regex clock under the tag, since the clock's counter is a mutant
-only they kill.
+only they need through `export_test.go`. Such a test skips under the tag: `make test` runs it, or
+`make slow` when it skips under `-race` too. The replay of measured inputs keeps its cases that stop
+on the regex clock under the tag, since the clock's counter is a mutant only they kill.
 
 A mutant that breaks a bound can make a test allocate without limit faster than Gremlins' timeout
 fires, and the kernel then kills the whole run. So under the tag each package's tests link

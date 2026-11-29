@@ -1,8 +1,8 @@
 # errata reference
 
-The reference manual: every key of `errata.yaml`, every check and rule key, every extractor with
+This manual documents every key of `errata.yaml`, every check and rule key, every extractor with
 its fields, limits and values a file only computes, the check protocol, scopes, the command line,
-exit codes and the output formats, each in a section of its own, for looking up. The
+exit codes and the output formats, each in a section of its own. The
 [README](../README.md) introduces errata, the [handbook](handbook.md) teaches it in the order a
 new user needs it, with four checks worked through from the files to the fix, and
 [GLOSSARY.md](../GLOSSARY.md) fixes the meaning of each word used here.
@@ -68,6 +68,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [`env`](#env)
   - [`exists` and `size`](#exists-and-size)
 - [Plugins](#plugins)
+  - [Where a plugin comes from](#where-a-plugin-comes-from)
   - [`errata.lock`](#erratalock)
   - [Where errata looks for a plugin](#where-errata-looks-for-a-plugin)
   - [How a plugin runs](#how-a-plugin-runs)
@@ -134,7 +135,7 @@ An id under `required` that no check has, and a check whose id `required` does n
 stop the load: `errata check` exits 2 before it runs anything, and the message names every such
 id. An empty or null `required`, and an id listed twice, do not load either. An id under
 `required` is held to the quoting rule above, as `id` is. A config without the key loads any
-number of checks, as before. `required` says which checks the config holds, not which ones run:
+number of checks. `required` says which checks the config holds, not which ones run:
 a check whose scope the run cannot reach is still skipped, with its gap in the coverage.
 
 The list sits in `errata.yaml` itself. Written as above, one id a line, the change that deletes a
@@ -165,7 +166,7 @@ checks:
 A check with no `run` and no rule key is a program check and runs `defaults.run`, with its
 placeholders replaced: `no-latest-tags` runs `python3 scripts/check-invariants.py --only
 no_latest_tags`. A check with a `run` of its own keeps it, and a rule takes no default. Without
-`defaults.run`, a check with neither `run` nor a rule key does not load, as before.
+`defaults.run`, a check with neither `run` nor a rule key does not load.
 
 | Placeholder | Becomes |
 |---|---|
@@ -289,11 +290,12 @@ verdict above.
 
 ### `witness`
 
-A check that cannot fail passes on every repository, and a suite of such checks goes green on
-nothing: a regex that never matches under `allow_empty`, an assert that is true of any list, a
-program that reads the wrong directory. A witness shows that a check can fail. The check names a
-fixture, a small tree the repository commits under `.errata/witness/`, with a break planted in it,
-and every `errata check` runs the check on that fixture as well and requires it to report false:
+A check that cannot fail passes on every repository, and a suite of such checks passes whatever the
+repository holds: a regex that never matches under `allow_empty`, an assert that is true of any
+list, a program that reads the wrong directory. A witness shows that a check can fail. The check
+names a fixture, a small tree the repository commits under `.errata/witness/`, with a break planted
+in it, and every `errata check` runs the check on that fixture as well and requires it to report
+false:
 
 ```yaml
 checks:
@@ -389,7 +391,7 @@ check may write to the tree, so when it runs in the repository it runs alone: ev
 it ends first, and none after it starts until it ends. When a config has two or more of them and
 the pool has two workers or more, errata runs each one, and each of their witnesses, in a copy of
 the repository of its own, on the pool beside the rules. Nothing a check writes in its copy
-reaches the repository or another check, and the copy is removed when the check ends.
+reaches the repository or another check, and errata removes the copy when the check ends.
 [ADR 0019](adr/0019-a-program-check-runs-in-a-copy-of-the-tree.md) says why.
 
 A program check whose last run took less than a second gains less from running beside another
@@ -421,7 +423,7 @@ lays:
 So a check finds the dependencies it needs installed, and nothing it writes, into an ignored
 entry or anywhere else, reaches the repository. The ignored entries may hold 32 MiB at most: a
 repository whose ignored files hold more, such as a workstation's tree with build output or a
-nested clone, runs every check in place, as before. When a check in place grows them past 32
+nested clone, runs every check in place. When a check in place grows them past 32
 MiB, the checks after it run in place too. A copy costs about 0.1 s and the size of the tracked
 tree, whatever the size of `.git`.
 
@@ -439,8 +441,8 @@ resolves against the copy's `.git`, where the file it names is missing, so a val
 `user.email` or a URL rewrite from such a file can differ; and a rule or check after it does not
 read what it wrote.
 
-errata runs every check in the repository, as before, when copies cannot pay or cannot be true
-to the tree: a config with fewer than two program and generated checks to run, including their
+errata runs every check in the repository when copies would not save time or would not hold the
+tree as it is: a config with fewer than two program and generated checks to run, including their
 witnesses, that took a second or more; a pool of one worker; no `git` on the `PATH`, as in
 errata's image; a root in no git repository or in one with no commit; a repository with a
 `.gitmodules`, whose submodules a copy would hold empty; a sparse checkout, or one that was
@@ -453,8 +455,8 @@ be made once errata has chosen copies, such as on a full disk, leaves its check 
 why.
 
 Set `in_place: true` on a check that must write a file for a check after it to read, or that
-keeps state in the repository for its next run. It runs in the repository, alone, as every
-program did before copies: the checks before it end first, and a rule after it reads what it
+keeps state in the repository for its next run. It runs in the repository, alone: the checks
+before it end first, and a rule after it reads what it
 wrote. A check in place among checks in copies waits only until the checks in copies before it
 have made their copies, which then run on beside it, and errata reads the disk again after it,
 so the copies made after it hold what it wrote. A check whose last run took under a second runs
@@ -518,7 +520,7 @@ a file only computes](#values-a-file-only-computes)). An agree rule that has few
 to compare is unknown too, so `agree: [tags]` over a regular expression with one match is unknown
 and over two matches compares them. The exception is an agree rule where an extractor that
 `allow_empty` lists came back empty: one value left is true. With no value at all an agree rule is
-unknown, even when `allow_empty` lists every extractor. An assert rule has no such floor: an
+unknown, even when `allow_empty` lists every extractor. An assert rule has no such minimum: an
 extractor that `allow_empty` lists and that finds nothing is an empty list, and the expression
 decides, even when every extractor came back empty. Two extractors that read the same place, or a
 name listed twice in `agree` or `allow_empty`, do not load. The same place is the same file,
@@ -1188,7 +1190,7 @@ there, as at the top
   roots inside it. A worktree's `.git` file is followed as at the top. errata reads no `GIT_DIR`,
   and applies neither git's owner test (`safe.directory`) nor `GIT_CEILING_DIRECTORIES`.
 - Every path is relative to the root, as `file:` and `files:` write it, in messages and reports
-  too, so output for a root at the top is what it was. A directory a sparse checkout leaves out
+  too, so output for a root at the top is unchanged. A directory a sparse checkout leaves out
   at the root or above it is named from the repository's top, and the message says so.
 - Nothing above the root is read or matched. `**` matches only below it, an entry such as
   `../*.yaml` does not load, and a tracked symlink below the root that leads above it is refused
@@ -1238,8 +1240,8 @@ A path that does not parse does not load, and the message names the column: `pat
 column 6: recursive descent (..) is not supported`.
 
 A key that is absent, an index past the end, a key on a sequence and an index on a mapping all
-select nothing. Nothing is zero values: the rule is unknown unless `allow_empty` lists the
-extractor.
+select nothing. Selecting nothing gives zero values: the rule is unknown unless `allow_empty` lists
+the extractor.
 
 A path that selects a mapping or a sequence is an error and the rule is unknown, since neither has a
 value to compare. Add `[*]` to take its members.
@@ -1639,8 +1641,8 @@ string and how a record of several paths uses the same maps.
 ### Records
 
 Two fields of one element are often a pair: a Gatus endpoint's `name` and `group` make the key an
-app pushes to, and a regex match's name and source groups belong together. Read as two flat
-lists, the pairing is lost. A record keeps it: one mapping for each element, whose keys are the
+app pushes to, and a regex match's name and source groups belong together. Two flat lists lose
+the pairing. A record keeps it: one mapping for each element, whose keys are the
 fields the rule names. A `yaml`, `json`, `jsonc`, `json5` or `toml` extractor with `as: record` reads each path in
 `fields` from every node its path selects, after any `embedded` step:
 
@@ -2936,8 +2938,8 @@ Where a marker may stand depends on the file:
   so `**8080**` reads `8080`, and it stays in one block and one table cell: a marker opened in one
   paragraph or cell and closed in the next is unknown. A marker inside a fenced or indented code
   block or a code span is no marker. One inside other HTML, such as a `<div>` block, makes the
-  rule unknown: errata reads markers only in comments the Markdown parse gives it, and pairing
-  one with its closer across the HTML's own text is not built.
+  rule unknown: errata reads markers only in comments the Markdown parse gives it, and does not
+  pair one with its closer across the HTML's own text.
 - In a file the comment lexer reads (see [`comment`](#comment)), a marker is written
   inside a comment of the language, as the same HTML comment text: `// Listens on <!-- errata:
   api-port -->8080<!-- /errata -->.` A marker inside a string literal is no marker, and that
@@ -2959,7 +2961,7 @@ and is passed over without a word: `ERRATA:` in capitals, a blank before the col
 in a link reference definition, which the Markdown parse does not read as HTML. Only one whose
 closer is right is refused, as a closer with no marker open.
 
-A marker that no rule reads tags a claim that nothing checks, which is a check silently off. So
+A marker that no rule reads tags a claim that nothing checks, and nothing would report it. So
 whenever a rule reads markers, errata adds a check of its own, `errata-unbound-markers`, after the
 config's checks. It walks the files the `marker` extractors of every rule walk, together, and is
 false for each marker there whose file no `marker` extractor of the rule it names reads. That is a
@@ -3403,12 +3405,12 @@ finds many, or copies of one large file, costs no more than reading one file of 
 | `Cargo.toml` | `rust` | `package.rust-version` and `workspace.package.rust-version`; `rust-version.workspace = true` gives nothing, since the workspace's line holds the version; only when `files` names it |
 
 The search leaves the three manifests out because they state a range a tool must satisfy, such as
-`>=20`, not the version a repository pins. A file of one version gives the first field of its
-first line that holds one, and a later line is no value, since nvm, rbenv, goenv, tfenv, jenv,
-bazelisk and bun read nothing after it. In every file of lines a `#` starts a comment, a blank line
-is passed over, and fields are split at white space, so a CRLF file reads as an LF one. A version
-comes back as the file wrote it: `v20.11.1`, `20` and `>=20` are three texts, and comparing them as
-versions is a comparison's work, not the reader's.
+`>=20`, not the version a repository pins. A file of one version gives the first field of its first
+line that holds one, and a later line is no value, since nvm, rbenv, goenv, tfenv, jenv, bazelisk
+and bun read nothing after it. In every file of lines a `#` starts a comment, a blank line is passed
+over, and fields are split at white space, so a CRLF file reads as an LF one. A version comes back
+as the file wrote it: `v20.11.1`, `20` and `>=20` are three texts, and the reader does not compare
+them as versions.
 
 `tool` is spelled as the tool's command is: `node` and `go`. asdf's plugins are named `nodejs` and
 `golang`, and a `.tool-versions` line under either name pins the tool; `tool: nodejs` and
@@ -3498,8 +3500,8 @@ The text of a not literal version the build computes is the line that says so, a
 it, with the spaces and tabs around it taken off: `dynamic = ["version", "readme"]`, or
 `version = { workspace = true }`, a comment after it on the line included. In a `dynamic` list
 written over several lines, it is the line of the `"version"` entry, such as `"version",`. That
-line is no version, so the check above does not apply to it: TOML puts a tab between a key and
-its value as readily as a space. The reports escape what a terminal or a viewer would act on in
+line is no version, so the check above does not apply to it: TOML allows a tab between a key and
+its value as well as a space. The reports escape what a terminal or a viewer would act on in
 it. A placeholder that `poetry-dynamic-versioning` replaces is the version the file writes, and
 the check applies.
 
@@ -4599,7 +4601,7 @@ every entry, and an entry matches itself. What else matches is the host's to dec
   files turns the flag off and no scoped line sets it, since a file outside the repository may
   set it too.
 
-A grant that hangs on such an entry, `%sudo ALL = ALL` or `ALL, !%wheel ALL = /c`, is returned not
+A grant that depends on such an entry, `%sudo ALL = ALL` or `ALL, !%wheel ALL = /c`, is returned not
 literal, as [Values a file only computes](#values-a-file-only-computes) says: the rule is unknown,
 or with `skip_not_literal` the grant is left out and the rule judges what the file grants the
 entry by name. A `user:` that names a netgroup takes only that netgroup and `ALL`.
@@ -4660,7 +4662,7 @@ A template file is read as the file it renders, as [`ini`](#ini) says, so `sudoe
 sudoers. A line that holds only one of its engine's tags, such as `{% for u in users %}`, is
 passed over, and a value with the engine's marks, or inside one of its blocks, is not literal, as
 is a record with any such part. A user list entry the engine renders, such as `{{ user }}`, may be
-any user, so `user:` returns a grant that hangs on it, not literal. A host's name, its groups, and
+any user, so `user:` returns a grant that depends on it, not literal. A host's name, its groups, and
 a file outside the repository are the host's, never the file's; the sections above say how each
 reaches a rule.
 
@@ -5649,9 +5651,41 @@ type do not load. A map field reaches the plugin in the order the config writes 
 [The plugin protocol](plugin-protocol.md) is how errata speaks to one.
 
 A run starts a plugin it finds installed and never fetches one. `errata plugin install` fetches
-it, writes the lock and the cache, and with `--vendor` the vendored directory; the README's
-[Plugins](../README.md#plugins) says where it fetches from and [the command's
-reference](cli.md#errata-plugin-install) gives its flags.
+it, writes the lock and the cache, and with `--vendor` the vendored directory. [Where a plugin
+comes from](#where-a-plugin-comes-from) says what it fetches and what it checks, and [the
+command's reference](cli.md#errata-plugin-install) gives its flags.
+
+### Where a plugin comes from
+
+errata installs a plugin by name from errata's own GitHub releases, and from nowhere else.
+`errata plugin install csv` downloads `errata-ext-csv` for your system, checks it against the
+checksums file published with its release, and writes its version and the sha256 of every
+platform's build into [`errata.lock`](#erratalock). Commit the lock. Every run checks the
+plugin's file against the lock before it starts it. In CI, run `errata
+plugin install` first, or commit the plugins with `errata plugin install --vendor`.
+
+The checksums file comes from the same release page as errata itself, so it proves what that page
+published, as `sha256sum -c checksums.txt` does for errata's download. errata's releases carry no
+signature. Once a version is in the lock, a release or a mirror that later serves other bytes is
+refused.
+
+A plugin's releases are on errata's releases page, tagged `errata-ext-<name>/v<version>`, such as
+`errata-ext-csv/v0.1.0`, and never marked as the latest release. Each holds the plugin's
+executable for every platform errata ships for, `errata-ext-<name>_<os>_<arch>` (`.exe` on
+Windows), and the checksums file `errata-ext-<name>_checksums.txt`. A plugin that links code under
+another licence, such as `hcl`, also carries that code's notices, `errata-ext-<name>_NOTICES.txt`.
+A mirror holds the same files in a directory named by the tag, such as `errata-ext-csv/v0.1.0/`.
+
+Set `ERRATA_PLUGIN_SOURCE` to install from a mirror of the releases. A mirror installs any version
+the lock already pins, and the pin checks what it serves. errata refuses a version the lock does
+not pin yet through a mirror, since the mirror would also serve the checksums file and so choose
+what is pinned. Pin each version once from GitHub and commit the lock, or, on a network that
+cannot reach GitHub, pass `--trust-source` to trust the mirror as errata trusts GitHub.
+
+A plugin from elsewhere is installed from a file, `errata plugin install --file
+./errata-ext-name`, or from a URL with the sha256 you give, `errata plugin install --url <url>
+--sha256 <sum>`, which errata checks before it keeps the file. Its lock entry says where it came
+from; errata vouches only that the bytes match your sum.
 
 ### `errata.lock`
 
@@ -5733,7 +5767,9 @@ refused as unused.
 
 Each request starts the plugin once, in an empty directory of its own, with an environment that
 holds only `GOMAXPROCS`, `GOMEMLIMIT` and `GOGC` when errata has them, and `SYSTEMROOT` on
-Windows. A CI job's tokens, `HOME` and `PATH` do not reach it. The plugin protocol's
+Windows. A CI job's tokens, `HOME` and `PATH` do not reach it. A provider's read and predict
+requests also get the variables its line's `env=` field records ([`errata.lock`](#erratalock)).
+The plugin protocol's
 [bounds](plugin-protocol.md#bounds) stop it: 10 s for describe and build, 30 s for an extract, a
 bound on stdout for each request, and 1 MiB of stderr, whose last 256 bytes a message quotes.
 
@@ -6013,20 +6049,21 @@ extract:
 ## When a rule is unknown
 
 A file that is missing, does not parse or is over a limit makes the rule unknown, except a missing
-file for `exists`, which is the value `false` (see [`exists` and `size`](#exists-and-size)). So does a YAML or
-JSON file that repeats a key in one mapping, and a TOML file that defines a key or a table twice or
-holds a number or a date out of range. errata finds a repeated key itself, with one hash map per
-mapping, since the checks of the YAML and TOML libraries compare every key with every other. A YAML
-file also makes the rule unknown for a key that is a mapping or a sequence, two alias keys of one
-name in a mapping, a tag its value does not fit (`!!int x`), a merge key that names something other
-than mappings, and an alias inside the anchor it names. errata refuses these inside a value a merge
-key would add but the mapping sets itself, at any depth of merges, which yaml.v3 skips; that
+file for `exists`, which is the value `false` (see [`exists` and `size`](#exists-and-size)). So does
+a YAML or JSON file that repeats a key in one mapping, and a TOML file that defines a key or a table
+twice or holds a number or a date out of range. errata finds a repeated key itself, with one hash
+map per mapping, since the checks of the YAML and TOML libraries compare every key with every other.
+A YAML file also makes the rule unknown for a key that is a mapping or a sequence, two alias keys of
+one name in a mapping, a tag its value does not fit (`!!int x`), a merge key that names something
+other than mappings, and an alias inside the anchor it names. errata refuses these inside a value a
+merge key would add but the mapping sets itself, at any depth of merges, which yaml.v3 skips; that
 includes an alias merged into the anchor it names, which yaml.v3 reads when the key that would
 repeat the anchor is one the mapping sets. errata's messages quote at most 64 bytes of the file's
-text, since a key or a number can be as long as the file; a parser's message is cut at 256 bytes. A file that parses but holds
-no match gives zero values, which the rule decides about. A value the file only computes makes
-the rule unknown too, unless `skip_not_literal` lists its extractor (see
-[Values a file only computes](#values-a-file-only-computes)).
+text, since a key or a number can be as long as the file; a parser's message is cut at 256 bytes. A
+file that parses but holds no match gives zero values, and the rule is unknown unless `allow_empty`
+lists the extractor; an agree rule with no value at all is unknown whatever `allow_empty` lists.
+A value the file only computes makes the rule unknown too, unless `skip_not_literal` lists its
+extractor (see [Values a file only computes](#values-a-file-only-computes)).
 
 An XML file also makes the rule unknown when it is not well formed, as encoding/xml reads it in
 strict mode, or not namespace well formed: no root element or a second one, an element left open,
@@ -6051,7 +6088,7 @@ that does not lex ([`jenkins`](#jenkins)). A Markdown file parses whatever it ho
 |---|---|
 | 0 | the claim is true |
 | 1 | the claim is false |
-| anything else, or a timeout | unknown: the check could not evaluate. Not an erratum, but it fails the run |
+| anything else, a timeout, or a program that cannot be started | unknown: the check could not evaluate. Not an erratum, but it fails the run |
 | none: an interrupt, `SIGTERM` or `SIGHUP` stopped errata before the program finished | unknown, with a message that starts `cancelled:` and names no timeout |
 
 Stdout is the message. If stdout is a JSON object with a `message` string, errata uses that string.
@@ -6486,6 +6523,5 @@ file as compact JSON. errata measures that, with 40 bytes for each fingerprint, 
 bytes, 2% under 10 MB read as 10,000,000 bytes. Past it, errata leaves out results from the end;
 if the file does not fit with none, it cuts each rule's help to 1,024 characters and each
 notification's message and reason to 200, then leaves out notifications. A warning notification
-counts what was left out or cut. Code scanning does not display notifications, so read the file or
-the job to see it.
+counts what was left out or cut; read the file or the job to see it.
 

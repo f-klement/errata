@@ -8,20 +8,20 @@ after work the cost does not count, still ran until the cost limit stopped it: 4
 timeout on the 4 core node for the slowest glob ADR 0014 names. Each call now looks at the timeout
 itself:
 
-- When the rule loads, after the notes that keep an error `&&` or `||` absorbed, errata rewrites every call
-  `renovate_match(s, p)` as `@errata_renovate_match(s, p, @errata_log)`. A name that starts with
-  `@` cannot be written in an expression. `@errata_log` is the hidden variable the notes already
-  read, one per evaluation, and it now carries the evaluation's context as well, and its pattern
-  cache (ADR 0014). The hidden function's first two parameters are dyn, so a value typed dyn that
-  is not a string reaches its binding, which refuses it with the message plain CEL gives,
-  `no such overload: renovate_match(int, string)`, and not one naming the hidden function.
+- When the rule loads, after the notes that keep an error `&&` or `||` absorbed, errata rewrites
+  every call `renovate_match(s, p)` as `@errata_renovate_match(s, p, @errata_log)`. A name that
+  starts with `@` cannot be written in an expression. `@errata_log` is the hidden variable the notes
+  already read, one per evaluation, and it now carries the evaluation's context as well, and its
+  pattern cache (ADR 0014). The hidden function's first two parameters are dyn, so a value typed dyn
+  that is not a string reaches its binding, which refuses it with the message plain CEL gives, `no
+  such overload: renovate_match(int, string)`, and not one naming the hidden function.
 - The hidden call looks at the context before it starts and before a regex runs. A glob is
   compiled by `minimatch.CompileContext`, which looks at each brace set it expands, before it
   parses each segment, and at each node of a segment's tree as it builds the regex source, and
   matched by `(*Glob).MatchSteps`, which looks every 1024 steps under the context of the call that
   runs it, so a glob the cache compiled under an earlier call still stops. A call whose context
-  is done returns an error, and the rule is unknown on the timeout, as for any other stop. A
-  compile that was stopped is not cached.
+  is done returns an error, and the rule is unknown on the timeout, as for any other stop. The
+  cache does not keep a compile that was stopped.
 - A call that ended after the timeout is charged only the bytes it reads, so the calls that
   stop at once do not reach the cost limit first, and the message names the timeout.
 
@@ -54,18 +54,17 @@ node, and 3.2 ms for the braces before brace expansion looked at each set.
 ## What still runs past the timeout
 
 Go's `regexp` takes no context, so a regex that has started runs to its end. ADR 0014 bounds its
-program to 4096 instructions, and a call at that bound against 1024 bytes runs about 60 ms on
-that node and 96 to 120 ms on the nodes ADR 0014 measured. So an evaluation ends at most one
-regex match past its timeout. A glob runs past a look by at most the work between two looks: one
-brace set, one node of the source build, the preparation of a segment's tree before the build,
-or 1024 steps of the match. A class test counts its work in steps (ADR 0014), so 1024 steps take
-at most about 0.14 ms on the build node over the classes measured, where 119 of `[:word:]` took 17 ms
-before. Through the CI runner on that node, a deadline at a random point of one match, 30 times
-for each of 11 such globs, was followed by the call's return within 3.1 ms; 5 of the 330 calls
-returned a verdict after the deadline, at most 1.1 ms after it. Under a timeout of 200 ms, 190
-calls of each glob in one step ended 0.5 to 1.0 ms past it, on the timeout. A helper other than
-`renovate_match` looks at no context; the bounds on what each reads (MaxArgument, MaxBuilt) keep
-its calls short.
+program to 4096 instructions, and a call at that bound against 1024 bytes runs about 60 ms on that
+node and 96 to 120 ms on the nodes ADR 0014 measured. So an evaluation ends at most one regex match
+past its timeout. A glob runs past a look by at most the work between two looks: one brace set, one
+node of the source build, the preparation of a segment's tree before the build, or 1024 steps of the
+match. A class test counts its work in steps (ADR 0014), so 1024 steps take at most about 0.14 ms on
+the build node over the classes measured, where 119 of `[:word:]` took 17 ms before. Through the CI
+runner on that node, a deadline at a random point of one match, 30 times for each of 11 such globs,
+was followed by the call's return within 3.1 ms; 5 of the 330 calls returned a verdict after the
+deadline, at most 1.1 ms after it. Under a timeout of 200 ms, 190 calls of each glob in one step
+ended 0.5 to 1.0 ms past it, on the timeout. A helper other than `renovate_match` looks at no
+context; the bounds on what each reads (MaxArgument, MaxBuilt) keep its calls short.
 
 ## Why not cel-go's AsyncBinding
 
@@ -90,8 +89,8 @@ a test holds that a rule with `renovate_match` costs what it did in plain CEL. O
 less: when an argument is an error, cel-go returns before it reads the log, and the hidden call
 is not charged at all, where renovate_match was charged 1 and the bytes of its strings. So
 `renovate_match(v[0], v[9])` over a list of two values costs 4 rather than 5 and the bytes of
-`v[0]`: 4 rather than 6 for a value of one byte, and 4 rather than 17 for one of 12. No work stands behind such a
-call, since its binding never runs.
+`v[0]`: 4 rather than 6 for a value of one byte, and 4 rather than 17 for one of 12. Such a call
+does no work, since its binding never runs.
 
 ## Considered options
 
@@ -111,7 +110,6 @@ The hidden log is the one value each evaluation hands its helpers: the context, 
 cache of ADR 0014. A helper that has to stop at the timeout takes the same rewrite. The strings
 extension's functions take it too: each call is rewritten as a hidden call that takes the log, so a
 guard that refuses a call notes the refusal there, and the rule names it when the cost limit then
-stops the evaluation.
-`internal/minimatch` gains `CompileContext` and `(*Glob).MatchSteps`, which take the context;
-`Match` is the two under a context that is never done. ADR 0014's statement of the overrun points
-here.
+stops the evaluation. `internal/minimatch` gains `CompileContext` and `(*Glob).MatchSteps`, which
+take the context; `Match` is the two under a context that is never done. ADR 0014's statement of the
+overrun points here.

@@ -173,9 +173,9 @@ func readersOf(t table) env.Readers {
 	return r
 }
 
-// parsers are the yaml, json and toml readers' parsers, which tool_version
-// and package_version read their JSON and TOML files with, and the yaml,
-// json and toml readers the documents embedded in strings.
+// parsers are the yaml, json and toml readers' parsers. Kinds that read those
+// formats get them here, since a reader imports no other, and the readers
+// parse documents embedded in strings with them.
 var parsers = core.Parsers{
 	YAML: func(data []byte, expanded int) ([]*core.Node, int, error) {
 		return yaml.ParseNoted(data, expanded, nil)
@@ -186,9 +186,9 @@ var parsers = core.Parsers{
 	NotedYAML11Bools: yaml.ParseNotedBools(gitlabci.PsychBool),
 }
 
-// Parsers is the table of parsers the facade gives the readers, which a
-// test of another package builds a reader with, so that it reads documents
-// in strings as production does.
+// Parsers is the table of parsers the facade gives the readers. A test of
+// another package builds a reader with it, so the reader parses documents in
+// strings as production does.
 func Parsers() core.Parsers { return parsers }
 
 // with is build given w, the parsers or readers it takes beside its spec.
@@ -314,16 +314,16 @@ func registry(ks ...*kind) table {
 func Keys() []string { return append([]string(nil), kinds.keys...) }
 
 // Schema is the struct type an extract: entry is written as: one optional
-// field for each kind, under its key, of the kind's spec type. config
-// reads a rule's YAML against it, so a string field of a kind is held as
-// written, and checks each key's case and each string's YAML 1.1 reading
-// against it, as it does for every other key of a check.
+// field for each kind, under its key, of the kind's spec type. config reads
+// a rule's YAML against it, so a kind's string field keeps the text as
+// written. config also checks each key's case and each string's YAML 1.1
+// reading against it, as for every other key of a check.
 func Schema() reflect.Type { return kinds.schema }
 
 // Spec is one named entry under a rule's extract:: the kind its key
-// chooses, and the kind's spec. Exactly one kind is set for Build to
-// build it; an entry that sets none, or more than one, decodes, so the
-// load error names the extractor (Build). The zero Spec sets none.
+// chooses, and the kind's spec. Build needs exactly one kind set. An entry
+// that sets none, or more than one, still decodes, so that Build's load error
+// can name the extractor. The zero Spec sets none.
 type Spec struct {
 	set []entry
 }
@@ -345,11 +345,10 @@ func Of[S any](k core.Kind[S], s S) Spec {
 	return Spec{set: []entry{{r, s}}}
 }
 
-// With is s with the kind k set to spec beside any kind s sets: an entry
-// of a plugin's kind, which config decodes with the plugin's kind
-// (internal/plugin) since kinds lists only the built in ones. Build then
-// returns the plugin's extractor as it returns a built in reader's, and an
-// entry that sets a built in kind too is refused as one that sets two.
+// With is s with the kind k set to spec beside any kind s sets. config uses
+// it for an entry of a plugin's kind (internal/plugin), since kinds lists
+// only the built in ones. An entry that also sets a built in kind is refused
+// as one that sets two.
 func (s Spec) With(k *check.ExtractorKind, spec any) Spec {
 	out := Spec{set: slices.Clone(s.set)}
 	out.set = append(out.set, entry{k, spec})
@@ -501,10 +500,9 @@ func (s Spec) Place() Spec {
 // Resolved returns s with the defaults Build fills in written out: the
 // max_bytes of the kind it sets, core.DefaultMaxBytes when s leaves it out,
 // and for ini and etc the dialect Build chooses by the file's name when s
-// names none.
-// errata list prints it, so a consumer reads the limit and the dialect a
-// check runs with, not only what its author wrote. s is not changed, and
-// what Resolved returns shares no slice, map or pointer with it.
+// names none. errata list prints it, so a consumer reads the limit and the
+// dialect a check runs with. s is not changed, and what Resolved returns
+// shares no slice, map or pointer with it.
 func (s Spec) Resolved() Spec {
 	return s.each(func(k *kind, v any) any { return k.Resolve(v) })
 }
@@ -520,9 +518,8 @@ func Build(s Spec) (check.Extractor, error) {
 	return s.set[0].kind.Build(s.set[0].spec)
 }
 
-// Describe is what the extractor s builds returns, as its kind tells it
-// from the spec (check.Description). It is the zero Description when s
-// sets no kind or more than one.
+// Describe is what the extractor s builds returns, as its kind tells it from
+// the spec. It is the zero Description when s sets no kind or more than one.
 func (s Spec) Describe() check.Description {
 	if len(s.set) != 1 {
 		return check.Description{}

@@ -84,7 +84,8 @@ wants the file there.
 ## Size is still worth having
 
 k3s holds `claude_md_files_stay_small` today with `size(bytes(root_md[0])) <= 7000` over a regex
-capture of the whole file. That works for its two files, and counts something else:
+capture of the whole file. That works for its two files, but it counts something other than the
+size:
 
 - the regex reads every CRLF as LF, so a file of CRLF lines counts one byte fewer for each line;
 - a file over `max_bytes`, 32 MiB by default and 64 MiB at most, is unknown, where its size is
@@ -124,9 +125,9 @@ file whose name holds one of the characters, such as `app/[slug]/page.tsx`, cann
 
 `exists` and `size` are the seventeenth and eighteenth keys a rule's extractor may set, and a
 missing file is `false` from v0.2.1; changing that later is a breaking change to every rule that
-reads it. A directory at the name is unknown for both kinds. On a file system that ignores case, as macOS
-and Windows set theirs up by default, `exists: {file: Values.yaml}` is `true` when `values.yaml`
-is there, where Linux CI finds nothing, as every reader would read it. Neither takes
-`max_bytes`, since neither reads a byte, and a config that sets it does not
-load. A location now prints without a line when it has none, so a message names `legacy/old.conf`,
-not `legacy/old.conf:0`.
+reads it. A directory at the name is unknown for both kinds. On a file system that ignores case, as
+macOS and Windows set theirs up by default, `exists: {file: Values.yaml}` is `true` when
+`values.yaml` is there, where Linux CI finds nothing, as every reader would read it. Neither kind
+takes `max_bytes`, since neither reads a byte, and a config that sets it does not load. A location
+now prints without a line when it has none, so a message names `legacy/old.conf`, not
+`legacy/old.conf:0`.

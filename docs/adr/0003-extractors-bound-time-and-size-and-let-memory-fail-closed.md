@@ -7,8 +7,8 @@ on an extractor raises or lowers it, never above 64 MiB), a node count per forma
 cap, a budget on what YAML aliases expand to, a cap on values per extractor and on regex capture
 groups, and a time limit on a regex search that scales with the size cap. A file past a bound makes
 its rule unknown, which fails the run. errata does not promise a ceiling on peak memory. It depends
-on the shape of the file as well as its size, and a file that exhausts memory ends the process,
-which fails the CI job: the run fails closed, it never passes.
+on the shape of the file as well as its size. A file that exhausts memory ends the process, which
+fails the CI job: the run fails closed and never passes.
 
 ## Considered options
 
@@ -18,7 +18,7 @@ which fails the CI job: the run fails closed, it never passes.
   refused. A model of another library's cost is wrong wherever that library changes.
 - **State a measured memory ceiling per format.** Two further rounds each measured a denser shape
   past the figure stated in the round before (a YAML ceiling stated as 0.76 GB, then 1.47 GB, then
-  measured at 2.0 GB). A number that the next reviewer beats is a claim errata cannot keep.
+  measured at 2.0 GB). errata cannot keep a claim that the next reviewer beats.
 - **Cap the process's memory.** Go's memory limit is a garbage collection target, not a hard
   limit, so it does not stop an allocation; a hard limit belongs to the CI runner, where the
   operator can set it.

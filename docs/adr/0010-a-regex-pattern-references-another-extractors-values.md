@@ -86,8 +86,8 @@ assert: releases.all(r, r in tracked)
   matches what a JavaScript `RegExp` matches. Renovate compiles a `matchString` with `regEx`
   (`lib/util/regex.ts`), which uses the `re2` module where that loads, as it does in Renovate's
   images, and `RegExp` otherwise (checked for ADR 0014); errata reads every value as Go's RE2
-  either way. The key has refusals of its own. At load, a reference that
-  stands before capture group 1 is refused, since a value's own groups would then come first and
+  either way. The key has refusals of its own. At load, errata refuses a reference that stands
+  before capture group 1, since a value's own groups would then come first and
   group 1 would be a value's. When the rule runs, a value that is no RE2 pattern by itself, which
   keeps it from closing the group that holds it, and one that ends inside `\Q`, which would run on
   into the pattern around it, make the rule unknown, naming the value and where it was found, and
@@ -125,6 +125,6 @@ assert: releases.all(r, r in tracked)
 longer always run in name order, so a rule that references runs in an order of its own, which its
 report shows. An extractor that reads other extractors' values names them in its description
 (`check.Description.Reads`, since v0.2.3), and a later kind, or a plugin, can read them in the
-same way. The regex extractor keeps one search per pattern in
-`core.Each`, so a change to what one search returns, such as a match with its context, is made
-in `Search` and reaches a referencing pattern with it.
+same way. The regex extractor keeps one search per pattern in `core.Each`, so a change to what one
+search returns, such as a match with its context, goes into `Search` and reaches a referencing
+pattern with it.

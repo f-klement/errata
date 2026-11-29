@@ -34,14 +34,14 @@ repository, and wrote an entry under the repository's `.git/worktrees`.
 
 The ignored entries are copied, up to 32 MiB in all. Left out, a test suite that needs
 `node_modules`, a virtual environment or a `.env` would fail in the copy and pass in place. The
-first pass linked them, at the cost of a link an entry, but a check that wrote into an ignored
-file wrote the repository's, so the copy did not isolate where it claimed to. Copied, a copy costs
-what the ignored files weigh, so a tree that ignores more than the budget runs every check in
-place, as before copies. The budget is 32 MiB because the trees that gain from copies sit far
-below it and the ones above it sit far above: the GitOps repository as CI checks it out ignores
-1.9 MiB (a Django project it clones into `config/landingpage`), errata's CI checkout none, while a
-developer's GitOps tree ignores 2.9 GiB (nested clones) and errata's own 341 MiB (`bin/`). At the
-budget a copy writes about twice what its tracked tree weighs (10.1 and 17.4 MiB a copy, below). The walk that weighs the
+first pass linked them, at the cost of a link an entry, but a check that wrote into an ignored file
+wrote the repository's, so the copy did not isolate where it claimed to. Copied, a copy costs what
+the ignored files weigh, so a tree that ignores more than the budget runs every check in place, as
+before copies. The budget is 32 MiB because the trees that gain from copies sit far below it and the
+ones above it sit far above: the GitOps repository as CI checks it out ignores 1.9 MiB (a Django
+project it clones into `config/landingpage`), errata's CI checkout none, while a developer's GitOps
+tree ignores 2.9 GiB (nested clones) and errata's own 341 MiB (`bin/`). At the budget a copy writes
+about twice what its tracked tree weighs (10.1 and 17.4 MiB a copy, below). The walk that weighs the
 ignored files stops at the budget, so a large `node_modules` costs the walk to 32 MiB.
 
 The pool's worker *n* makes its copies in `copy-n` of the repository's directory of the cache,
@@ -52,8 +52,9 @@ on the same repository at once finds the locks taken and makes its copies in `sp
 `spare-1` and so on, each under a lock of its own, so a spare a killed run left is emptied when a
 run next takes it, and each run, when it opens the tree, removes the spares no run holds. On
 Windows, where errata takes no lock, every copy is in a new directory of its own, at a path that
-changes from run to run, and one a killed run left stays. git's status and the listings of flagged and ignored files are read once, when errata opens
-the tree and again after a check in place, not once for each copy.
+changes from run to run, and one a killed run left stays. errata reads git's status and the
+listings of flagged and ignored files once when it opens the tree, and again after a check in
+place, not once for each copy.
 
 Measured on the build node on 2026-11-19, median of 15 (first pass):
 
@@ -114,7 +115,7 @@ path is the slot's from run to run, so Go's build cache stays warm. Left to the 
 two checks moved between copies and the repository as `go vet` fell under a second and rose over
 it, and the first run on each set of paths built cold once (15 s), never again.
 
-It runs in the repository, as before, whenever a copy could not be true to the tree: no `git`, a
+A check runs in the repository, as before, whenever a copy could not match the tree: no `git`, a
 root in no repository or one with no commit, submodules (a copy would hold them empty), a sparse
 checkout (a copy would hold it whole), a tracked path with a `filter` attribute such as Git LFS
 (its filter would run for every copy), a config that sets `core.worktree`, `core.splitIndex`,

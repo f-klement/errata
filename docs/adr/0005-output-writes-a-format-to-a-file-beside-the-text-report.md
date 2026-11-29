@@ -11,7 +11,7 @@ keeps choosing what goes to stdout:
 errata check --output junit=errata.xml --output sarif=errata.sarif
 ```
 
-The exit code, and the content of each format, are what they are without the flag.
+The flag changes neither the exit code nor the content of any format.
 
 ## The rules
 

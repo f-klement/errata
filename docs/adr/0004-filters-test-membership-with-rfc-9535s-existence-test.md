@@ -16,8 +16,8 @@ after a dot that holds `-`. These are errata's two extensions.
 - **An `in` operator, `'docker' in @.tags`**, as Jayway JsonPath has it. (JSONPath Plus runs a
   filter as JavaScript, where `in` tests a property name, and spells membership
   `@.tags.includes('docker')`.) It reads well, but it is not RFC 9535, so a path would mean one
-  thing to errata and fail to parse in other tools. It also needs its own rules for a mapping and for a missing list, which the
-  existence test already has.
+  thing to errata and fail to parse in other tools. It also needs its own rules for a mapping and
+  for a missing list, which the existence test already has.
 - **A `contains()` function.** RFC 9535 functions are typed, and the five it defines do not test
   membership. A function of errata's own is the same departure as `in`, behind a different
   spelling.
@@ -29,7 +29,7 @@ after a dot that holds `-`. These are errata's two extensions.
 
 The bounds of ADR 0003 apply to nested filters. Filters nest at most 4 deep, since parsing a filter
 and testing a member recurse once for each level. The work of a test that a path exists depends on
-the file, since `[*]` and an inner filter fan out, so it is charged step by step as it runs,
-against the same 4000000000 byte budget as the filter around it, where a comparison's cost is
-known before any member is tested. `||`, parentheses, functions and comparisons other than `==`
+the file, since `[*]` and an inner filter fan out. errata charges it step by step as it runs,
+against the same 4000000000 byte budget as the filter around it. A comparison's cost, by contrast,
+is known before any member is tested. `||`, parentheses, functions and comparisons other than `==`
 stay refused. RFC 9535 has each, so adding one later keeps the language a subset.

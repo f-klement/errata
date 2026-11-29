@@ -2,9 +2,9 @@
 
 A check that could not evaluate (its program crashed, did not finish in time, or could not be found)
 gets the verdict unknown. We keep unknowns out of the errata, because the errata are the claims a
-check showed to be false and an unknown showed nothing, and we still make an unknown fail the run
-with exit code 1, because a suite that passes on what it could not test goes green on a subset and
-says nothing about it.
+check showed to be false, and an unknown showed nothing. An unknown still fails the run with exit
+code 1, because a suite that passes on what it could not test goes green on a subset and does not
+say so.
 
 ## Considered options
 

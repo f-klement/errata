@@ -1,11 +1,11 @@
 # The plugin protocol
 
 This is versions 1 and 2 of the protocol errata speaks with a plugin: an executable that provides
-one extractor kind, the provider operations of one kind of live system, or both, released on tags
-of its own. v0.5.0 builds the host that speaks it; no
-release of errata runs a plugin yet. [ADR 0020](adr/0020-a-plugin-is-an-executable-errata-speaks-to-over-stdin-and-stdout.md)
-says why a plugin is an executable spoken to over stdin and stdout, and not a Go plugin or a
-WebAssembly module.
+one extractor kind, the provider operations of one kind of live system, or both, released on tags of
+its own. errata has run plugins since v0.5.0. [ADR
+0020](adr/0020-a-plugin-is-an-executable-errata-speaks-to-over-stdin-and-stdout.md) says why a
+plugin is an executable spoken to over stdin and stdout, and not a Go plugin or a WebAssembly
+module.
 
 Protocol 1 is for offline extractor plugins, which read only the files errata sends them. It
 gives a plugin no network and no credentials. Protocol 2 adds the provider operations render, read

@@ -16,11 +16,10 @@ check beside rules and program checks, the generated check:
 ```
 
 errata reads the file, runs the generator, holds its stdout, and compares the two byte for byte.
-The file is read first, so a generator that writes the file and prints it is compared with the
-file as committed and not with what it just wrote.
-The check holds when they are equal and is an erratum when they differ, with the first line and
-column where they part, both sides quoted to the end of that line, and that line as the result's
-place in SARIF.
+errata reads the file first, so a generator that writes the file and prints it is compared with the
+file as committed and not with what it just wrote. The check holds when they are equal and is an
+erratum when they differ, with the first line and column where they part, both sides quoted to the
+end of that line, and that line as the result's place in SARIF.
 
 ## Why this does not break ADR 0002
 
@@ -32,22 +31,22 @@ one. errata has run the programs a config names since v0.1.0, through the check 
 generated check adds one thing to the check protocol: errata decides the verdict by comparing the
 output with a file, where a program check reports its own verdict through its exit code.
 
-The limits are what keep that honest:
+Four limits keep it that way:
 
 - **argv only, never a shell.** `generated.run` is a list of arguments, as `run` is. errata
   starts its first argument with the rest as they are written. It never joins them into a
   command line, so no argument is split, globbed or expanded. The placeholders a `run` takes
   (`<errata.id>`, `<errata.id_underscored>`) are replaced inside one argument, as there.
-- **The rules of a program check, through the same code.** The generator and a program check
-  start through one function, `Run` in `internal/program`: the repository root as the working
-  directory, or the root of a copy of the repository when the run uses copies (ADR
-  [0019](0019-a-program-check-runs-in-a-copy-of-the-tree.md)); errata's environment with `ERRATA_ROOT`, `ERRATA_CHECK_ID` and `ERRATA_SCOPE` added;
-  the check's `timeout`, 30 seconds when it sets none; on Linux and macOS a process group of its
-  own, which the timeout kills while the program runs and errata kills once the program exits, so
-  a child left running does not outlive the check unless it leaves the group, as `setsid` does,
-  for both kinds. On Windows errata starts no process group, and a child left running there runs
-  on. Stdin is the null device for both, so a generator that reads stdin reads an empty file at
-  once and does not wait for the timeout.
+- **The rules of a program check, through the same code.** The generator and a program check start
+  through one function, `Run` in `internal/program`: the repository root as the working directory,
+  or the root of a copy of the repository when the run uses copies (ADR
+  [0019](0019-a-program-check-runs-in-a-copy-of-the-tree.md)); errata's environment with
+  `ERRATA_ROOT`, `ERRATA_CHECK_ID` and `ERRATA_SCOPE` added; the check's `timeout`, 30 seconds when
+  it sets none; on Linux and macOS a process group of its own, which the timeout kills while the
+  program runs and errata kills once the program exits, so a child left running does not outlive the
+  check unless it leaves the group, as `setsid` does, for both kinds. On Windows errata starts no
+  process group, and a child left running there runs on. Stdin is the null device for both, so a
+  generator that reads stdin reads an empty file at once and does not wait for the timeout.
 - **The output compared, never run.** errata does not execute, parse, evaluate or write
   what the generator prints. It compares the bytes with the file's, and quotes at most 64 bytes of
   each side in a message. A failing generator's message ends with its stderr's last lines, cut
@@ -57,8 +56,8 @@ The limits are what keep that honest:
   each on its own. The byte after the bound on either stream stops the generator, as a timeout
   does. A program check's output is bounded too, at 32 MiB a stream, but the bound drains
   rather than stops: errata drops the bytes past it and lets the program run to its exit,
-  whose code is the verdict, and the message says which stream it cut. A generator is
-  stopped because errata could not compare a cut output with the file.
+  whose code is the verdict, and the message says which stream it cut. errata stops a generator
+  because it could not compare a cut output with the file.
 
 ## What each outcome is
 
@@ -118,9 +117,9 @@ reader sees what will run before it does.
 
 ## Consequences
 
-A config can run a third kind of program, and the warning in [Checks](../reference.md#checks) about the programs a config
-runs on a ref you do not trust covers generators too. `type` in `errata list --format json` has
-a third value, `generated`, which the listing's version 1 allows. A generator must print the file to
-stdout, so a generator that only writes a file needs a mode that prints it, as
-`build-architecture.py` gained `--stdout`. Changing a verdict above, such as reading a missing file
-as unknown, is a breaking change to every check of this kind.
+A config can run a third kind of program, and the warning in [Checks](../reference.md#checks) about
+the programs a config runs on a ref you do not trust covers generators too. `type` in `errata list
+--format json` has a third value, `generated`, which the listing's version 1 allows. A generator
+must print the file to stdout, so a generator that only writes a file needs a mode that prints it,
+as `build-architecture.py` gained `--stdout`. Changing a verdict above, such as reading a missing
+file as unknown, is a breaking change to every check of this kind.
