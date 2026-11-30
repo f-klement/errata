@@ -65,7 +65,8 @@ type BuildOne func(src Source, inSet bool) (FileReader, error)
 
 // BuildOneOrSet builds the extractor of a spec of kind that reads where w
 // says: build's for its file, or a FileSet over its files that reads each
-// with build's. A spec that sets both is refused.
+// with build's. A spec that sets both is refused, and a refusal returns no
+// extractor.
 func BuildOneOrSet(kind string, w Where, build BuildOne) (check.Extractor, error) {
 	if w.Files == nil {
 		src, err := CheckSource(kind, w.File, w.MaxBytes)
@@ -81,7 +82,12 @@ func BuildOneOrSet(kind string, w Where, build BuildOne) (check.Extractor, error
 	if w.File != "" {
 		return nil, fmt.Errorf("%s: file and files are both set; write file for one file, or files for the files a list or a glob names", kind)
 	}
-	return BuildFileSet(kind, w.Files, w.MaxBytes, build)
+	s, err := BuildFileSet(kind, w.Files, w.MaxBytes, build)
+	if err != nil {
+		// A refusal leaves no extractor, not an empty FileSet.
+		return nil, err
+	}
+	return s, nil
 }
 
 // FileSet is an extractor that reads every file a files: key names, each

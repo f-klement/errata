@@ -9,9 +9,14 @@ import (
 	"github.com/f-klement/errata/internal/extract/core"
 )
 
+// imagesName is the name that makes the fuzz target read every job's
+// images with Images, in place of a keyword or a variable.
+const imagesName = "images"
+
 // Any main file and included file resolve without a crash, into values
 // each at a line inside the file it names, for any job and any variable or
-// key the spec loads with. The seeds hold each keyword the resolver reads.
+// key the spec loads with, and Images for the name imagesName. The seeds
+// hold each keyword the resolver reads.
 func FuzzGitLabCI(f *testing.F) {
 	seeds := []struct{ main, inc, job, name string }{
 		{"include: a.yml\nvariables:\n  V: top\njob:\n  extends: .t\n  variables:\n    V: job\n", ".t:\n  image: x\n", "job", "V"},
@@ -20,6 +25,7 @@ func FuzzGitLabCI(f *testing.F) {
 		{"include: [{local: /a.yml}, {template: t.yml}]\njob: {image: {name: n}}\n", "variables: {V: {value: $X, expand: false}}\n", "job", "image.name"},
 		{".a: &a {variables: {V: 3.10}}\njob:\n  <<: *a\n  trigger: {include: c.yml}\n", "include: a.yml\n", "job", "V"},
 		{"spec:\n  inputs: {t: {}}\n---\njob: {image: '$[[ inputs.t ]]'}\n", "", "job", "image"},
+		{"include: a.yml\ndefault: {services: [s, {name: t}]}\njob: {extends: .t, image: {name: $I}}\n", ".t: {services: [[u]]}\n", "", imagesName},
 	}
 	for _, s := range seeds {
 		f.Add(s.main, s.inc, s.job, s.name)
@@ -30,6 +36,9 @@ func FuzzGitLabCI(f *testing.F) {
 			s.Key, s.Variable = "", name
 		}
 		x, err := Build(s, yamlParse)
+		if name == imagesName {
+			x, err = Images(s.File, s.MaxBytes, yamlParse)
+		}
 		if err != nil {
 			return
 		}

@@ -54,7 +54,7 @@ func (e extractor) fromData(data []byte) ([]check.Value, error) {
 		return nil, err
 	}
 	if e.every {
-		return w.everyJob(top, jobs, e.variable, e.maxValues())
+		return e.whole(w, top, jobs)
 	}
 	job, err := e.jobOf(jobs)
 	if err != nil {
@@ -73,6 +73,15 @@ func (e extractor) fromData(data []byte) ([]check.Value, error) {
 		return nil, err
 	}
 	return w.values(cands, m)
+}
+
+// whole is what e reads of every job: their images, or the variable each
+// job and step sees.
+func (e extractor) whole(w *workflow, top, jobs *core.Node) ([]check.Value, error) {
+	if e.images {
+		return w.everyImage(jobs, e.maxValues())
+	}
+	return w.everyJob(top, jobs, e.variable, e.maxValues())
 }
 
 // jobOf is the job the extractor names, a mapping.
@@ -225,11 +234,16 @@ type allValues struct {
 
 // add writes the candidates as values of the matrix m, each with origin.
 func (a *allValues) add(cands []candidate, m *jobMatrix, origin string) error {
-	w := a.w
-	vs, err := w.values(cands, m)
+	vs, err := a.w.values(cands, m)
 	if err != nil {
 		return err
 	}
+	return a.keep(vs, origin)
+}
+
+// keep adds vs, each with origin, within the limits on all the values.
+func (a *allValues) keep(vs []check.Value, origin string) error {
+	w := a.w
 	for _, v := range vs {
 		if len(a.out) == a.limit {
 			return core.TooManyValues(w.file)

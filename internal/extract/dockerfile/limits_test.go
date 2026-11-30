@@ -152,8 +152,9 @@ func TestValueLimits(t *testing.T) {
 // BuildKit's parser sees it, so the refusal allocates less than the file,
 // where the parse of the densest shape, ENV pairs of no value, allocates
 // some 470 times the file; a file at the limit reads. The default limit
-// is 1 MiB, for Build's extractor and Every's. Planted breaks: the check
-// left out, the limit taken as max_bytes itself in Build and in Every.
+// is 1 MiB, for Build's extractor, Every's and Images'. Planted breaks:
+// the check left out, the limit taken as max_bytes itself in Build, in
+// Every and in Images.
 func TestRefusesAFileOverTheParseLimit(t *testing.T) {
 	const maxBytes, limit = 1 << 20, 1 << 15
 	x := entryExtractor(t, Spec{OneFile: core.OneFile{File: "Dockerfile", MaxBytes: maxBytes}, Instruction: "ENV"})
@@ -178,6 +179,12 @@ func TestRefusesAFileOverTheParseLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = every.(core.EntryExtractor).FromData(over)
+	extracttest.WantError(t, err, "over the limit of 1048576 that BuildKit's parser is given")
+	images, err := Images("Dockerfile", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = images.(core.EntryExtractor).FromData(over)
 	extracttest.WantError(t, err, "over the limit of 1048576 that BuildKit's parser is given")
 }
 

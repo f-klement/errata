@@ -189,7 +189,11 @@ func (w *world) stalls() (string, time.Duration) {
 }
 
 // serveStalling answers r as github.com does when it stalls as mode says,
-// until the client gives up.
+// until the client gives up, and then closes the connection with no more
+// of an answer (abort). A handler that returned instead would let net/http
+// answer 200 with an empty body once the client's close_notify cancels
+// the request, and a client that reads that answer before its socket
+// closes takes it for an empty checksums file.
 func (w *world) serveStalling(rw http.ResponseWriter, r *http.Request, mode string, pause time.Duration) {
 	w.mu.Lock()
 	data, ok := w.assets[r.URL.EscapedPath()]
@@ -199,20 +203,17 @@ func (w *world) serveStalling(rw http.ResponseWriter, r *http.Request, mode stri
 		return
 	}
 	if mode == "header" {
-		<-r.Context().Done()
-		return
+		abort(r)
 	}
 	rw.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	if mode == "silent" {
 		rw.WriteHeader(http.StatusOK)
 		rw.(http.Flusher).Flush()
-		<-r.Context().Done()
-		return
+		abort(r)
 	}
 	for i := range data {
 		if i > 0 && mode == "body" {
-			<-r.Context().Done()
-			return
+			abort(r)
 		}
 		if mode == "slow" {
 			time.Sleep(pause)
@@ -222,6 +223,14 @@ func (w *world) serveStalling(rw http.ResponseWriter, r *http.Request, mode stri
 		}
 		rw.(http.Flusher).Flush()
 	}
+}
+
+// abort waits for r's client to give up, and then ends the handler with
+// http.ErrAbortHandler, on which net/http closes the connection and
+// writes nothing more.
+func abort(r *http.Request) {
+	<-r.Context().Done()
+	panic(http.ErrAbortHandler)
 }
 
 // servePage answers a page of the releases API.

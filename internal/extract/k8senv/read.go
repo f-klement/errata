@@ -2,7 +2,6 @@ package k8senv
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/f-klement/errata/internal/check"
@@ -96,7 +95,7 @@ func (r *reading) object(obj *core.Node) error {
 // before, so the last env: entry of the name is the value; without one, each
 // envFrom source whose prefix starts the name may give it.
 func (r *reading) containerValues(obj *core.Node, c workload.Container) error {
-	origin := originOf(obj, c)
+	origin := workload.Origin(obj, c)
 	v, found, err := r.lastValue(c.Node)
 	if err != nil {
 		return err
@@ -242,45 +241,6 @@ func sourceText(src *core.Node) string {
 		}
 	}
 	return "envFrom"
-}
-
-// groupNames are how an origin names a container of each group.
-var groupNames = [...]string{workload.Regular: "container", workload.Init: "init container", workload.Ephemeral: "ephemeral container"}
-
-// identifier is a kind an origin writes bare: letters and digits, a
-// letter first, and 63 bytes at most, the longest kind a CustomResource
-// Definition takes. Every kind Kubernetes defines is one.
-var identifier = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,62}$`)
-
-// originOf names the object and the container a value holds for:
-// Deployment "prod/api" container "web". A kind that is no identifier is
-// quoted and clipped, as the name is, since an origin is written as it is
-// and the file's text could otherwise put a line break or an escape
-// sequence into the report.
-func originOf(obj *core.Node, c workload.Container) string {
-	kind := scalar(obj.Member("kind"))
-	switch {
-	case kind == "":
-		kind = "object"
-	case !identifier.MatchString(kind):
-		kind = core.Quote(kind)
-	}
-	name := scalar(obj.Member("metadata", "name"))
-	if ns := scalar(obj.Member("metadata", "namespace")); ns != "" && name != "" {
-		name = ns + "/" + name
-	}
-	if name != "" {
-		kind += " " + core.Quote(name)
-	}
-	return kind + " " + groupNames[c.Group] + " " + core.Quote(c.Name)
-}
-
-// scalar is n's text when it is a scalar, else "".
-func scalar(n *core.Node) string {
-	if n == nil || n.Shape != core.Scalar {
-		return ""
-	}
-	return n.Text
 }
 
 // add keeps v, at its line of the file, with origin, within the limit on

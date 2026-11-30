@@ -41,10 +41,13 @@ const kindKey = "github-actions"
 
 // Kind is the github-actions kind, which a rule writes under the key
 // github-actions. It is an env reader, fourth in env's list.
+// It is an image reader too, of every job's container and services
+// (Images).
 var Kind = core.Kind[Spec]{Key: kindKey, Place: Place, Resolve: Resolve, Describe: Describe,
-	Env: &check.EnvChoice{Order: 40, Chooses: chooses}, EnvRead: envRead}
+	Env: &check.EnvChoice{Order: 40, Chooses: chooses}, EnvRead: envRead,
+	Image: &imageChoice, ImageRead: imageRead}
 
-// chooses takes, for the env kind, a .yml or .yaml file in
+// chooses takes, for the env and the image kinds, a .yml or .yaml file in
 // .github/workflows, and none below it, which GitHub does not run.
 func chooses(file string) bool {
 	ext := path.Ext(file)
@@ -185,6 +188,7 @@ type extractor struct {
 	key                 []string // the key's parts, when variable is ""
 	parse               Parser
 	every               bool // the variable in every job and step, as Every builds it
+	images              bool // with every, every job's images, as Images builds it
 	// valueLimit is the most values Every returns, 0 for core.MaxValues:
 	// a test lowers it to witness the bound with a small file. The refusal
 	// still names core.MaxValues.

@@ -330,24 +330,40 @@ func chose(name string, protocol int) {
 }
 
 // provide answers a render, read or predict request by its spec's mode.
-// With no mode it replies with a file op holding the op and the protocol,
-// a file env holding its environment, and each file of the request under
-// in/.
+// With no mode it replies with echo, or with render for a spec that names
+// a dir.
 func provide(in []byte) {
 	var req wire.ProviderRequest
 	if err := wire.Decode(in, &req); err != nil {
 		fail(err)
 	}
 	var s struct {
-		Mode string `json:"mode"`
-		Size int    `json:"size"`
-		Null bool   `json:"null"`
+		Mode     string          `json:"mode"`
+		Size     int             `json:"size"`
+		Null     bool            `json:"null"`
+		Dir      string          `json:"dir"`
+		Kind     string          `json:"kind"`
+		Name     string          `json:"name"`
+		Settings json.RawMessage `json:"settings"`
 	}
 	if err := json.Unmarshal(req.Spec, &s); err != nil {
 		fail(err)
 	}
+	var settings []struct{ Key, Value string }
+	_ = json.Unmarshal(s.Settings, &settings)
+	for _, st := range settings {
+		if st.Key == "mode" {
+			s.Mode = st.Value
+		}
+	}
 	msg := "no cluster\nhere"
+	if req.Op == wire.OpRead && s.Kind != "" {
+		live(s.Kind, s.Name)
+		return
+	}
 	switch s.Mode {
+	case "elsewhere":
+		reply(wire.ProviderReply{Files: []wire.File{{Path: "z.yaml", Data: []byte("kind: A\nmetadata: {name: a}\n")}}})
 	case "error":
 		reply(wire.ProviderReply{Error: &msg})
 	case "gap":
@@ -362,16 +378,80 @@ func provide(in []byte) {
 		time.Sleep(time.Minute)
 	case "longest":
 		longest(req.MaxBytes, s.Size, s.Null)
+	case "":
+		if req.Op == wire.OpPredict && s.Settings != nil {
+			predicted(req)
+			return
+		}
+		if s.Dir == "" {
+			reply(wire.ProviderReply{Files: echo(req)})
+			return
+		}
+		render(req, s.Dir)
 	default:
-		out := []wire.File{
-			{Path: "op", Data: []byte(req.Op + " " + strconv.Itoa(req.Protocol) + " " + strconv.FormatInt(req.MaxBytes, 10))},
-			{Path: "env", Data: []byte(strings.Join(os.Environ(), "\n"))},
-		}
-		for _, f := range req.Files {
-			out = append(out, wire.File{Path: "in/" + f.Path, Data: f.Data})
-		}
-		reply(wire.ProviderReply{Files: out})
+		reply(wire.ProviderReply{Files: echo(req)})
 	}
+}
+
+// live answers a read of a kind's objects as a cluster would: None has
+// none, Gap is a cluster not reached, Other replies with an object of
+// another kind, and any other kind has an object named name, or api and
+// web, in the namespace prod, with 3 replicas.
+func live(kind, name string) {
+	msg := "no cluster here"
+	switch kind {
+	case "None":
+		reply(wire.ProviderReply{Files: []wire.File{}})
+		return
+	case "Gap":
+		reply(wire.ProviderReply{Gap: &msg})
+		return
+	}
+	names := []string{name}
+	if name == "" {
+		names = []string{"api", "web"}
+	}
+	var out []wire.File
+	for _, n := range names {
+		k := kind
+		if kind == "Other" {
+			k = "Service"
+		}
+		doc := `{"apiVersion": "apps/v1", "kind": "` + k + `", "metadata": {"name": "` + n + `", "namespace": "prod"}, "spec": {"replicas": 3}}`
+		out = append(out, wire.File{Path: "apps/v1/" + k + "/prod/" + n + ".json", Data: []byte(doc)})
+	}
+	reply(wire.ProviderReply{Files: out})
+}
+
+// echo is a file op holding the request's op and protocol, a file env
+// holding the fake's environment, and each file of the request under in/.
+func echo(req wire.ProviderRequest) []wire.File {
+	out := []wire.File{
+		{Path: "op", Data: []byte(req.Op + " " + strconv.Itoa(req.Protocol) + " " + strconv.FormatInt(req.MaxBytes, 10))},
+		{Path: "env", Data: []byte(strings.Join(os.Environ(), "\n"))},
+	}
+	for _, f := range req.Files {
+		out = append(out, wire.File{Path: "in/" + f.Path, Data: f.Data})
+	}
+	return out
+}
+
+// render answers a render request whose spec names dir as a renderer
+// would: each file under dir is a source of the objects its bytes hold,
+// returned under its own path, and dir/spec.yaml also holds the request's
+// spec as an object of kind Spec.
+func render(req wire.ProviderRequest, dir string) {
+	var out []wire.File
+	for _, f := range req.Files {
+		if !strings.HasPrefix(f.Path, dir+"/") {
+			continue
+		}
+		if f.Path == dir+"/spec.yaml" {
+			f.Data = append(f.Data, "\n---\n{\"kind\": \"Spec\", \"metadata\": {\"name\": \"spec\"}, \"spec\": "+string(req.Spec)+"}\n"...)
+		}
+		out = append(out, f)
+	}
+	reply(wire.ProviderReply{Files: out})
 }
 
 // longest writes the longest reply whose files errata admits for maxBytes:
@@ -411,4 +491,19 @@ func nextPath(path []byte) []byte {
 		next[i] = letters[0]
 	}
 	return append(next, letters[0])
+}
+
+// predicted answers a predict request whose spec holds settings as a
+// cluster would: each file comes back under its own path, each object as
+// it was sent, and the first file also holds the request's spec as an
+// object of kind Spec.
+func predicted(req wire.ProviderRequest) {
+	out := make([]wire.File, len(req.Files))
+	for i, f := range req.Files {
+		if i == 0 {
+			f.Data = append(f.Data, "\n---\n{\"kind\": \"Spec\", \"metadata\": {\"name\": \"spec\"}, \"spec\": "+string(req.Spec)+"}\n"...)
+		}
+		out[i] = f
+	}
+	reply(wire.ProviderReply{Files: out})
 }

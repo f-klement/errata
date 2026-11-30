@@ -353,7 +353,7 @@ func assertProgram(env *cel.Env, ast *cel.Ast, names []string, lim limits) (cel.
 	}
 	program, err := env.Program(noted,
 		cel.CostLimit(lim.cost),
-		cel.CostTrackerOptions(append(append(append(append(append(setCosts(), semverCosts()...), renovateCost()...), stringCosts()...), calendarCost()), noteCost, memberCost)...),
+		cel.CostTrackerOptions(append(append(append(append(append(append(setCosts(), semverCosts()...), imageCosts()...), renovateCost()...), stringCosts()...), calendarCost()), noteCost, memberCost)...),
 		cel.InterruptCheckFrequency(interruptEvery),
 	)
 	if err != nil {

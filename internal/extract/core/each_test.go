@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -86,9 +87,14 @@ func TestEachHoldsValuesToMaxBytes(t *testing.T) {
 
 // The matches of every pattern together are held to MaxValues. Planted
 // break: the count of each pattern's matches alone, which Search holds.
+// The Each has an hour, not the extractor's 10 s: the two searches find
+// 200002 matches between them, and on a loaded 2 GiB runner pod they once
+// ran out of the 10 s, which is not what this test is about.
 func TestEachHoldsMatchesToMaxValues(t *testing.T) {
 	half := MaxValues/2 + 1
-	e := mustEach(t, "f", 0, "(", ")", `a`, `a`)
+	e := newEach("regex", "(", ")", time.Hour)
+	add(t, &e, `a`, `a`)
+	e = e.In(sourceOf("f"))
 	_, err := e.FromData([]byte(strings.Repeat("a", half)))
 	extracttest.WantError(t, err, "selects more than 100000 values")
 	if vs, err := e.FromData([]byte(strings.Repeat("a", half-1))); err != nil || len(vs) != MaxValues {
@@ -198,4 +204,146 @@ func TestEachRefusesAContextPastItsLimit(t *testing.T) {
 	data := "k1\n" + strings.Repeat("a", 1<<20) + "c\n"
 	_, err = e.In(Source{File: "f", Limit: DefaultMaxBytes}).Around(a).FromData([]byte(data))
 	extracttest.WantError(t, err, "f: matching took more than 100ms, "+eachLimit+", and stopped in the search of the context's with pattern")
+}
+
+// compiles reports whether a call of the patterns of e for value compiled
+// one: what it allocated is at least a tenth of what a compile of the
+// pattern allocates, the least of three, since the runtime can allocate
+// beside the test on a loaded node.
+func compiles(e Each, value string) (bool, error) {
+	var err error
+	fresh := ^uint64(0)
+	for range 3 {
+		fresh = min(fresh, extracttest.Allocated(func() { _, _ = compileOnce(e.kind, EachPattern(e.before, value, e.after)) }))
+	}
+	n := extracttest.Allocated(func() { _, err = e.compiled.of(e.kind, value, EachPattern(e.before, value, e.after)) })
+	return n >= fresh/10, err
+}
+
+// compilesAgain is compiles for a value e has searched for: a call that
+// keeps nothing compiles in each of three tries, so it reports a compile
+// only when all three did, which a loaded node's noise does not fake.
+func compilesAgain(e Each, value string) (bool, error) {
+	again, err := compiles(e, value)
+	for i := 0; again && i < 2; i++ {
+		again, err = compiles(e, value)
+	}
+	return again, err
+}
+
+// An Each compiles a value's pattern at its first search and keeps it for
+// the files of a set that In gives it, a refusal too, which is the same
+// refusal each time. Planted break: of not keeping what it compiled.
+func TestEachCompilesAPatternOnce(t *testing.T) {
+	e := newEach("regex", `^\s*image:\s*(`, `)\b`, time.Hour)
+	for _, v := range []string{`app\.one`, `b(`} {
+		first, err := compiles(e.In(sourceOf("f")), v)
+		if !first {
+			t.Errorf("%s: the first search compiled no pattern", v)
+		}
+		again, errAgain := compilesAgain(e.In(sourceOf("g")), v)
+		if again {
+			t.Errorf("%s: the search of the second file compiled the pattern again", v)
+		}
+		if (err == nil) != (errAgain == nil) || err != nil && err.Error() != errAgain.Error() {
+			t.Errorf("%s: refused with %v, then with %v", v, err, errAgain)
+		}
+	}
+	_, err := compiles(e, `b(`)
+	extracttest.WantError(t, err, "regex: pattern \"^\\\\s*image:\\\\s*((?:b())\\\\b\": error parsing regexp")
+}
+
+// The patterns an Each keeps belong to it: another Each, as the next call
+// of the extractor makes, compiles its own. Planted break: one memo shared
+// by every Each.
+func TestEachKeepsItsOwnPatterns(t *testing.T) {
+	a, b := newEach("regex", "(", ")", time.Hour), newEach("regex", "(", ")", time.Hour)
+	if first, _ := compiles(a, "x"); !first {
+		t.Fatal("the first search compiled no pattern")
+	}
+	if first, _ := compiles(b, "x"); !first {
+		t.Error("an Each of its own found the pattern another compiled")
+	}
+}
+
+// An Each keeps patterns of memoWeight in all, so 100000 values of a set
+// never hold their patterns compiled at once: past the bound a pattern is
+// compiled for each search and dropped, and so is every pattern after it,
+// though it would fit. Planted breaks: no bound; a pattern past the bound
+// leaving the memo open.
+func TestEachKeepsPatternsWithinABound(t *testing.T) {
+	e := newEach("regex", "(", ")", time.Hour)
+	// The pattern has a literal prefix and looks back at nothing, so its
+	// search keeps two programs: it fits at half the bound in weight.
+	fits := strings.Repeat("a", memoWeight/2-weight(EachPattern("(", "a", ")"))+1)
+	for range 2 {
+		if _, err := compiles(e, fits); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if e.compiled.held != memoWeight {
+		t.Fatalf("held a weight of %d, want the %d of the one that fits", e.compiled.held, memoWeight)
+	}
+	for i := range 2 {
+		if again, _ := compiles(e, "b"); !again {
+			t.Errorf("search %d of a pattern past the bound found it kept", i+1)
+		}
+	}
+	if e.compiled.held != memoWeight || len(e.compiled.byValue) != 1 {
+		t.Errorf("past the bound held a weight of %d, %d patterns", e.compiled.held, len(e.compiled.byValue))
+	}
+	e = newEach("regex", "(", ")", time.Hour)
+	if _, err := compiles(e, fits+"a"); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		if again, _ := compiles(e, "b"); !again {
+			t.Errorf("search %d of a pattern after one past the bound found it kept", i+1)
+		}
+	}
+}
+
+// A pattern weighs what it compiles to, not its text: .{1000} is 7 bytes
+// and 1000 instructions, and 64 KiB of such patterns kept held 888 MB. The
+// memo keeps at most memoWeight/1000 of them. Planted break: weighing a
+// pattern by the bytes of its text.
+func TestEachWeighsAPatternByItsProgram(t *testing.T) {
+	e := newEach("regex", "(", ")", time.Hour)
+	for i := range 100 {
+		v := ".{1000}b" + strconv.Itoa(i)
+		if _, err := e.compiled.of(e.kind, v, EachPattern(e.before, v, e.after)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(e.compiled.byValue); n == 0 || n > memoWeight/1000 {
+		t.Errorf("kept %d patterns of 1000 instructions each, want 1 to %d", n, memoWeight/1000)
+	}
+}
+
+// A pattern weighs its program once for each program its search keeps
+// once every search has built them: \b after a literal prefix keeps four,
+// ^ two, a literal prefix two and neither one. The memo of small values
+// with \b held 42 MB when each was counted once. Planted break: every
+// search counted as one program.
+func TestEachWeighsAPatternByThePrograms(t *testing.T) {
+	for _, c := range []struct {
+		value string
+		n     int
+	}{{`b0\b`, 4}, {`^b0`, 2}, {`b0`, 2}, {`.b0`, 1}, {`b(`, 1}} {
+		e := newEach("regex", "(", ")", time.Hour)
+		p := EachPattern(e.before, c.value, e.after)
+		_, _ = e.compiled.of(e.kind, c.value, p) // b( is refused; only the weight counts
+		if want := c.n * weight(p); e.compiled.held != want {
+			t.Errorf("%s: held %d, want %d programs of %d", c.value, e.compiled.held, c.n, weight(p))
+		}
+	}
+}
+
+// A unit counts for each range of a class, which an instruction holds as
+// it is: \pL is one instruction holding some 650 ranges. Planted break:
+// a class counted as its one instruction.
+func TestEachWeighsAClassByItsRanges(t *testing.T) {
+	if w := weight(EachPattern("(", `\pL`, ")")); w <= 600 {
+		t.Errorf(`\pL weighs %d, want above 600`, w)
+	}
 }

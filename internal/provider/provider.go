@@ -6,6 +6,8 @@
 package provider
 
 import (
+	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -28,14 +30,158 @@ type ReconcilerModel struct {
 	SelfHeals bool
 }
 
-// Provider is one kind of live system. Render, read and predict are methods
-// of the plugin host's own type (plugin.Provider), which sends a plugin
-// those requests; they join this interface when a caller outside the host
-// shapes their signatures.
+// Provider is one kind of live system. Render turns files into the objects
+// they describe, with no cluster and no network; a provider whose
+// Capabilities say Render is false returns an error from it. A provider
+// that predicts is a Predictor too. Read is sent by the plugin's own type
+// (plugin.Provider) until a caller in core needs it here.
 type Provider interface {
 	Name() string
 	Capabilities() Capabilities
 	Reconciler() ReconcilerModel
+	Render(ctx context.Context, src Source) ([]Object, error)
+}
+
+// File is one file a render reads: its path relative to the root, with /
+// between names, as messages print it, and its bytes. errata reads the
+// file, with the checks a reader's file gets, and a provider never opens one.
+type File struct {
+	Path string
+	Data []byte
+}
+
+// Setting is one of the provider's own settings for a render, such as a
+// Helm release name or a values file, in the order the config writes them,
+// since a later values file overrides an earlier one.
+type Setting struct {
+	Key, Value string
+}
+
+// Source is what one render reads. Dir is the directory to render, a Helm
+// chart or a kustomization, relative to the root; Files are every file the
+// render may read, under Dir or beside it, such as a kustomization's base.
+// A file it would need that Files does not hold, such as a chart dependency
+// not vendored under the chart's charts directory or a remote base, is not
+// fetched: the render fails. MaxBytes bounds the work as an extractor
+// entry's max_bytes does. Applied is set when errata sends the objects to
+// the provider's predict next, and Predict are then that predict's
+// settings, so the provider renders for where the objects are applied: a
+// chart's namespace is the provider's to hold to the predict's, since the
+// settings of both are its own (ADR 0026).
+type Source struct {
+	Dir      string
+	Files    []File
+	Settings []Setting
+	MaxBytes int64
+	Applied  bool
+	Predict  []Setting
+}
+
+// Object is one object a render produced. File is the path of the Source
+// file it came from, a chart's template or a kustomization's resource, and
+// a value read from it is at that file's line 0, since a rendered line is
+// not a line of the file. Doc is the object as YAML decodes it.
+type Object struct {
+	File       string
+	APIVersion string
+	Kind       string
+	Namespace  string
+	Name       string
+	Doc        map[string]any
+}
+
+// Check holds the objects a render returned to src, as errata holds a
+// plugin's values to its request: each object came from one of src's files
+// and names its kind and name, the two fields every selector reads.
+func (src Source) Check(objs []Object) error {
+	return checkObjects("rendered", "render", src.Files, objs)
+}
+
+// Predictor is a provider that predicts: Predict asks the live system what
+// it would store if the objects of p were applied, by a dry run, and
+// returns those objects. errata never applies anything, and a Predictor
+// never does: an apply that is not a dry run is a defect of the provider
+// (ADR 0023). gap is set instead when the live system cannot be reached at
+// all, such as no cluster configured or no permission, which skips the
+// check that asked rather than making it unknown.
+type Predictor interface {
+	Predict(ctx context.Context, p Prediction) (objs []Object, gap string, err error)
+}
+
+// Prediction is what one predict sends. Files are the objects an apply
+// would send, each a file of YAML documents under the path of the file
+// they came from: a manifest as the repository holds it, or a render's
+// objects under the template or resource each came from. A predict never
+// renders, so it reads no chart and no kustomization. Settings are the
+// provider's own, such as the field manager of Kubernetes' dry run, and
+// MaxBytes bounds the reply as Source's bounds a render's. Render are the
+// settings of the render the files came from, none for manifests, so the
+// provider can apply a chart where it was rendered for.
+type Prediction struct {
+	Files    []File
+	Settings []Setting
+	MaxBytes int64
+	Render   []Setting
+}
+
+// Check holds the objects a predict returned to p as Source.Check holds a
+// render's.
+func (p Prediction) Check(objs []Object) error {
+	return checkObjects("predicted", "predict", p.Files, objs)
+}
+
+// checkObjects holds objs, which the operation op returned, to files, the
+// files it was sent: each object came from one of them and names its kind
+// and name. what names the objects in a message.
+func checkObjects(what, op string, files []File, objs []Object) error {
+	paths := make(map[string]bool, len(files))
+	for _, f := range files {
+		paths[f.Path] = true
+	}
+	for i, o := range objs {
+		if !paths[o.File] {
+			return fmt.Errorf("%s object %d (%s %s) names the file %q, which the %s was not given", what, i+1, o.Kind, o.Name, o.File, op)
+		}
+		if o.Kind == "" || o.Name == "" {
+			return fmt.Errorf("%s object %d from %s has no kind or no name", what, i+1, o.File)
+		}
+	}
+	return nil
+}
+
+// Query is what one read selects in the live system: the objects of Kind,
+// in the group and version APIVersion names when it is set, in Namespace,
+// every namespace when it is "", and Name alone when it is set, as the k8s
+// reader's object selects them in a manifest. MaxBytes bounds the reply as
+// Source's does a render's.
+type Query struct {
+	APIVersion string `json:"apiVersion,omitempty"`
+	Kind       string `json:"kind"`
+	Namespace  string `json:"namespace,omitempty"`
+	Name       string `json:"name,omitempty"`
+	MaxBytes   int64  `json:"-"`
+}
+
+// Reader is a provider that reads objects from its live system. ReadObjects
+// returns the objects q selects, each with File the path of the reply's
+// file it came in, which names no file of the repository, or gap, why the
+// system cannot be reached at all.
+type Reader interface {
+	ReadObjects(ctx context.Context, q Query) (objs []Object, gap string, err error)
+}
+
+// Check holds the objects a read returned to q: each names its kind and
+// name, and those q names are q's.
+func (q Query) Check(objs []Object) error {
+	for i, o := range objs {
+		switch {
+		case o.Kind == "" || o.Name == "":
+			return fmt.Errorf("read object %d from %s has no kind or no name", i+1, o.File)
+		case o.Kind != q.Kind, q.Namespace != "" && o.Namespace != q.Namespace, q.Name != "" && o.Name != q.Name:
+			return fmt.Errorf("read object %d from %s is %s %s/%s, which the read did not select", i+1, o.File, o.Kind, o.Namespace, o.Name)
+		}
+	}
+	return nil
 }
 
 // Explained is a provider that says itself why it cannot run or what it

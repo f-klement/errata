@@ -24,6 +24,8 @@ required:
   - unit-log-level-matches-env-file
   - quadlet-image-matches-compose
   - compose-prod-runs-the-api-port
+  - api-image-agrees
+  - worker-runs-the-api-image
   - backup-alert-covers-one-run
   - api-container-port-matches-service
   - migrate-log-level-matches-api
@@ -302,6 +304,40 @@ checks:
       probe: {compose: {file: deploy/compose.yaml, overrides: [deploy/compose.prod.yaml], service: probe, key: environment.API_PORT, profiles: [prod]}}
       dev: {envfile: {file: .env, name: API_PORT}}
     agree: [api, probe, dev]
+
+  # Claim: compose, the cluster and the chart run one API image. image reads every image a
+  # file names, each file by the readers its name chooses: compose the services of
+  # compose.yaml, k8s the containers of the manifest, and helm-values the chart's repository
+  # and tag, joined into one reference. readers: keeps the values file to its own reader.
+  # compare: image reads each value as docker does, so the spellings of one image agree.
+  # See docs/reference.md#image; #compare.
+  - id: api-image-agrees
+    reason: >
+      A release bumps the API image in three places. One left behind runs last release's API
+      beside this one, against a schema it does not know.
+    scope: repo
+    extract:
+      images:
+        image:
+          files: [deploy/compose.yaml, deploy/api-pod.yaml, deploy/values.yaml]
+          readers: {deploy/values.yaml: helm-values}
+    agree: [images]
+    compare: image
+
+  # Claim: the worker runs the image the API's pod runs. yaml reads the worker's image from
+  # the manifest, and image the images of the API's pod, init container included, with k8s
+  # alone since readers: names it.
+  # See docs/reference.md#image; #compare.
+  - id: worker-runs-the-api-image
+    reason: >
+      The worker runs jobs the API queues. On another image it reads the queue with code
+      that may no longer match the API's.
+    scope: repo
+    extract:
+      worker: {yaml: {file: deploy/manifests.yaml, kind: Deployment, name: worker, path: "spec.template.spec.containers[0].image"}}
+      api: {image: {files: [deploy/api-pod.yaml], readers: {deploy/api-pod.yaml: k8s}}}
+    agree: [worker, api]
+    compare: image
 
   # Claim: the backup alert's threshold lies between one run of the backup timer and two.
   # calendar_interval reads OnCalendar= as systemd reads a calendar event, here every six hours.

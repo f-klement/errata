@@ -1,0 +1,10 @@
+{
+  "name": "errata-dotenv-oracle",
+  "private": true,
+  "description": "The loaders the dotenv plugin's node, expand and vite corpora come from; see oracle.mjs.",
+  "dependencies": {
+    "dotenv": "16.6.1",
+    "dotenv-expand": "11.0.7",
+    "vite": "7.3.8"
+  }
+}

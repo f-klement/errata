@@ -50,7 +50,7 @@ func TestAProviderPluginSpeaksProtocol2(t *testing.T) {
 		t.Fatalf("Name %q, Label %q, Fault %v", v.Name(), v.Label(), v.Fault())
 	}
 	ctx := context.Background()
-	files, err := v.Render(ctx, nil, []wire.File{{Path: "chart/a.yaml", Data: []byte("a: 1")}}, 0)
+	files, err := v.RenderFiles(ctx, nil, []wire.File{{Path: "chart/a.yaml", Data: []byte("a: 1")}}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestAProviderPluginSpeaksProtocol2(t *testing.T) {
 	if op, _ := fileText(files, "op"); op != "read 2 1000" {
 		t.Errorf("read's op file is %q", op)
 	}
-	files, _, err = v.Predict(ctx, nil, nil, 0)
+	files, _, err = v.PredictFiles(ctx, nil, nil, 0)
 	if op, _ := fileText(files, "op"); err != nil || op != "predict 2 33554432" {
 		t.Errorf("predict's op file is %q, %v", op, err)
 	}
@@ -83,9 +83,9 @@ func TestOnlyReadAndPredictGetTheVariablesTheirPluginNames(t *testing.T) {
 	unset(t, "FAKE_ABSENT")
 	v := kubeProvider(t)
 	ctx := context.Background()
-	render, _ := v.Render(ctx, nil, nil, 0)
+	render, _ := v.RenderFiles(ctx, nil, nil, 0)
 	read, _, _ := v.Read(ctx, nil, 0)
-	predict, _, _ := v.Predict(ctx, nil, nil, 0)
+	predict, _, _ := v.PredictFiles(ctx, nil, nil, 0)
 	for op, files := range map[string][]wire.File{"render": render, "read": read, "predict": predict} {
 		env, ok := fileText(files, "env")
 		if !ok {
@@ -110,13 +110,13 @@ func TestAProviderReplyIsChecked(t *testing.T) {
 	v := kubeProvider(t)
 	ctx := context.Background()
 	spec := func(s string) json.RawMessage { return json.RawMessage(s) }
-	if _, err := v.Render(ctx, spec(`{"mode": "error"}`), nil, 0); err == nil || err.Error() != `plugin errata-ext-kube 0.1.0 could not render: "no cluster\nhere"` {
+	if _, err := v.RenderFiles(ctx, spec(`{"mode": "error"}`), nil, 0); err == nil || err.Error() != `plugin errata-ext-kube 0.1.0 could not render: "no cluster\nhere"` {
 		t.Errorf("error: %v", err)
 	}
 	if _, gap, err := v.Read(ctx, spec(`{"mode": "gap"}`), 0); err != nil || gap != `plugin errata-ext-kube 0.1.0 says "no cluster\nhere"` {
 		t.Errorf("gap: %q, %v", gap, err)
 	}
-	if _, err := v.Render(ctx, spec(`{"mode": "gap"}`), nil, 0); err == nil || !strings.Contains(err.Error(), "a render reply holds no gap") {
+	if _, err := v.RenderFiles(ctx, spec(`{"mode": "gap"}`), nil, 0); err == nil || !strings.Contains(err.Error(), "a render reply holds no gap") {
 		t.Errorf("render's gap: %v", err)
 	}
 	for mode, want := range map[string]string{
@@ -124,16 +124,16 @@ func TestAProviderReplyIsChecked(t *testing.T) {
 		`{"mode": "dup"}`:               `the path "a" appears twice`,
 		`{"mode": "big", "size": 1000}`: "the files' paths and bytes come to 1001 bytes, more than max_bytes, 1000",
 	} {
-		if _, _, err := v.Predict(ctx, spec(mode), nil, 1000); err == nil || !strings.Contains(err.Error(), "replied to predict with a reply errata refuses: "+want) {
+		if _, _, err := v.PredictFiles(ctx, spec(mode), nil, 1000); err == nil || !strings.Contains(err.Error(), "replied to predict with a reply errata refuses: "+want) {
 			t.Errorf("%s: %v", mode, err)
 		}
 	}
-	if _, _, err := v.Predict(ctx, spec(`{"mode": "big", "size": 999}`), nil, 1000); err != nil {
+	if _, _, err := v.PredictFiles(ctx, spec(`{"mode": "big", "size": 999}`), nil, 1000); err != nil {
 		t.Errorf("a reply at the bound: %v", err)
 	}
 	// A reply of 1 MiB, base64 in JSON, is past 1 MiB of stdout and within
 	// the bound.
-	if _, _, err := v.Predict(ctx, spec(`{"mode": "big", "size": 1048000}`), nil, 1<<20); err != nil {
+	if _, _, err := v.PredictFiles(ctx, spec(`{"mode": "big", "size": 1048000}`), nil, 1<<20); err != nil {
 		t.Errorf("a reply of 1 MiB: %v", err)
 	}
 }

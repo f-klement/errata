@@ -454,3 +454,37 @@ func TestTemplate(t *testing.T) {
 	_, err = read(t, Spec{Instruction: "ENV"}, "FROM {{ base }}\n")
 	extracttest.WantError(t, err, "FROM takes an image")
 }
+
+// images reads data with Images, as the file Dockerfile.
+func images(t *testing.T, data string) (string, error) {
+	t.Helper()
+	x, err := Images("Dockerfile", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vs, err := x.(core.EntryExtractor).FromData([]byte(data))
+	return show(vs), err
+}
+
+// Images gives each image a stage pulls, with its stage as its origin: an
+// ARG's default filled in, a build argument no ARG sets left as written
+// and not literal, and no value for scratch or an earlier stage by its
+// name in any case. SCRATCH is an image, as BuildKit reads it, and so is
+// a stage's own name before the stage takes it. Planted breaks: the stage
+// test asked after the stage takes its name; the stage compared in its
+// own case; scratch compared in any case; the images selection visiting
+// an ENV; the origin left off.
+func TestImages(t *testing.T) {
+	data := "ARG V=1.27\nARG BASE\nFROM nginx:$V AS build\nENV A=1\nFROM build\nFROM scratch\nFROM Build AS x\nFROM SCRATCH\nFROM app AS app\nFROM $BASE AS last\n"
+	got, err := images(t, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `nginx:1.27@3 [stage "build"] SCRATCH@8 [stage 4] app@9 [stage "app"] !$BASE@10 [stage "last"]`; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	got, err = images(t, "FROM scratch\n")
+	if got != "" || err != nil {
+		t.Errorf("a Dockerfile FROM scratch alone: %q, %v; want no value", got, err)
+	}
+}

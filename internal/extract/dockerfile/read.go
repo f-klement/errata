@@ -19,6 +19,7 @@ import (
 // as an entry of kind EntryName when everyKey is set, in every stage or,
 // when staged, in the stage of index or name. every visits each ENV and
 // ARG instead, with its stage as its origin, for the env kind.
+// images visits each FROM's image a stage pulls, for the image kind.
 type selection struct {
 	instruction string
 	everyKey    bool
@@ -26,6 +27,7 @@ type selection struct {
 	index       int
 	name        string
 	every       bool
+	images      bool
 	template    bool // the file is a template, whose engine's lines are no instructions
 	// parseLimit is the largest file BuildKit's parser is given, a
 	// parseShare of max_bytes.
@@ -247,29 +249,61 @@ func (r *reading) from(n *parser.Node) error {
 	if err != nil {
 		return err
 	}
+	image, literal, line, err := r.fromImage(n, words)
+	if err != nil {
+		return err
+	}
 	st := stage{vars: scope{}, name: name}
-	at := r.positions(n)
-	line, err := r.lineOf(&at, words[0])
-	if err != nil {
-		return err
-	}
-	image, literal, err := r.expandWith(words[0], r.global, r.unsetInFrom)
-	if err != nil {
-		return err
-	}
-	if len(words) > 1 {
-		image, literal = strings.Join(words, " "), false
-	}
 	if literal {
 		if st.vars, err = r.inherited(image); err != nil {
 			return err
 		}
 	}
+	pulls := r.pulls(image, literal)
 	if err := r.start(st, line); err != nil {
 		return err
 	}
+	if r.sel.images && !pulls {
+		return nil
+	}
 	return r.emit(command.From, "", image, line, !literal)
 }
+
+// fromImage is the image a FROM of words names, expanded against the
+// ARGs before the first FROM, whether it is literal, and the line it
+// starts on. An image of several words, which only a template writes, is
+// those words as written and not literal.
+func (r *reading) fromImage(n *parser.Node, words []string) (string, bool, int, error) {
+	at := r.positions(n)
+	line, err := r.lineOf(&at, words[0])
+	if err != nil {
+		return "", false, 0, err
+	}
+	image, literal, err := r.expandWith(words[0], r.global, r.unsetInFrom)
+	if err != nil {
+		return "", false, 0, err
+	}
+	if len(words) > 1 {
+		return strings.Join(words, " "), false, line, nil
+	}
+	return image, literal, line, nil
+}
+
+// pulls reports whether a FROM of image pulls it, as BuildKit decides
+// before the stage FROM starts takes its name: an image that is not
+// literal may, and scratch, docker's empty image, and the name of an
+// earlier stage, in any case, do not.
+func (r *reading) pulls(image string, literal bool) bool {
+	if !literal {
+		return true
+	}
+	_, stage := r.named[strings.ToLower(image)]
+	return !stage && image != emptyImage
+}
+
+// emptyImage is the image docker build reads as no image, written exactly
+// so (BuildKit's emptyImageName).
+const emptyImage = "scratch"
 
 // fromWords is FROM's image words and its stage name, lower case, or ""
 // for a stage FROM names none. The image is one word, or in a template
@@ -521,6 +555,11 @@ func (r *reading) emit(in, key, value string, line int, notLiteral bool) error {
 			return nil
 		}
 		r.e.Origin = r.origin()
+	case r.sel.images:
+		if in != command.From {
+			return nil
+		}
+		r.e.Origin, r.e.Kind = r.origin(), core.EntryName
 	case !strings.EqualFold(in, r.sel.instruction) || !r.selected():
 		return nil
 	case r.sel.everyKey:

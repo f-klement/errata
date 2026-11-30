@@ -150,7 +150,11 @@ first is `csv`, which reads a cell of a CSV or TSV file with `encoding/csv`; the
 which reads an attribute of a Terraform, Packer or Nomad file with HashiCorp's `hcl/v2` and
 evaluates nothing; the third is `cfn`, which reads a CloudFormation or SAM template and a CodeBuild
 buildspec with `yaml.v3` and `encoding/json`, and a `samconfig.toml` with go-toml's parser, and
-resolves only a `Ref` of a parameter and a `Fn::FindInMap`. A plugin package imports `wire` and `core/lineend`, so it numbers lines by
+resolves only a `Ref` of a parameter and a `Fn::FindInMap`; the fourth is `cron`, which reads the
+schedule of each job of a crontab with a scanner of its own, ported from the parsers of Vixie cron,
+cronie and busybox crond, and refuses what they read differently; the fifth is `kubernetes`, a
+provider that speaks protocol 2 and renders a Helm chart or a kustomization with Helm's and
+Kustomize's libraries. A plugin package imports `wire` and `core/lineend`, so it numbers lines by
 errata's rule, and no other package of errata's. The depguard rule `plugin-is-offline` in
 `.golangci.yml` holds it, `wire` and `core/lineend` to imports that open no file, start no program
 and use no network. depguard reads only this repository's files, so a test of `cmd/errata-ext-hcl`
@@ -162,6 +166,50 @@ each plugin links to the reviewed licence rows of its `licences.txt`, from which
 writes its notices; a plugin without the file has no rows, so it may link no module besides
 errata's.
 
+`internal/ext/kubernetes` is the exception to `plugin-is-offline`
+([ADR 0024](adr/0024-the-kubernetes-plugin-stays-offline-by-guards.md)). Helm and Kustomize link
+packages that open files, start programs and use the network, so its own depguard rule,
+`kubernetes-renders`, names every package it imports, and a test of `cmd/errata-ext-kubernetes`
+holds each import outside the offline set of every package the plugin links to the rows of
+`testdata/beyond-offline.txt`. The package stays offline by refusing what would reach out: a
+kustomization location errata did not send, `lookup`, and a chart dependency that is not vendored;
+and it empties `PATH` and closes the HTTP proxy before a render.
+
+`internal/ext/kubernetes/cluster` is the plugin's one path to a cluster, for its read
+([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a-package-render-cannot-link.md))
+and its predict ([ADR 0026](adr/0026-a-predict-is-sent-the-objects-an-apply-sends-and-never-renders.md)):
+the kubeconfig loaded as kubectl loads it, from the variables the plugin names, a dynamic client,
+and a RESTMapper from the cluster's discovery, every request held to a guard: for a read one that
+lets a GET through alone, for a predict one that lets through a GET and a PATCH with `dryRun=All`
+alone, since a predict is a server-side apply dry run, sent only to a kind kube-apiserver serves
+itself, and never applies. Both refuse a request that upgrades the connection, holds a `watch` or
+`follow` query key, or has a `proxy`, `exec`, `attach`, `portforward`, `log` or `watch` path
+segment. The render package does not import it: the command hands its operations to
+`kubernetes.Main` as an `Online`, and a test of `cmd/errata-ext-kubernetes` fails when the render
+package links it or the client-go packages only it imports. Its depguard rule is
+`kubernetes-reads`. `clustertest` is a fake API server on the loopback for the tests.
+
+**rendered** (`internal/rendered`) holds the extractor kinds that read the objects a provider
+returns. `rendered` hands the files an entry names to the provider's `Render`; `applied` hands
+them, or with a `dir` the objects a render returned, to its `Predict` (a `provider.Predictor`).
+Each reads a path in the objects returned with the `k8s` reader, each value at the file its object
+came from. An applied entry with `kept` reads instead the fields git cannot remove: it walks the
+predicted object's `metadata.managedFields` beside the object the predict was sent, and needs no
+setting of the provider's to tell git's manager from the others. It decodes the files sent with
+apimachinery's YAML or JSON decoder, the Kubernetes plugin's own, so a key YAML 1.1 reads as a
+boolean is the key the server holds. A predict that cannot reach its system is
+`check.Unreached`, as a live read is, and an applied entry's description's scope holds it to an
+applied rule of the same provider. The package
+imports `extract` for the readers' parsers, so `extract` cannot list it; `config` sets its kinds
+beside an entry's built in kinds as it sets a plugin's, with the provider the entry names.
+
+**live** (`internal/live`) is the extractor kind that reads live objects. It asks the provider's
+read for the objects an entry selects (`provider.Reader`) and reads a path in them with the `k8s`
+reader, each value at its object's reply path and marked as no file of the repository. A provider
+that cannot reach its system is `check.Unreached`, which `rule` makes the rule's gap. `config`
+sets it beside an entry's built in kinds as it sets `rendered`, and its description's scope holds
+it to a live rule of the same provider.
+
 **report** (`internal/report`) writes a `check.Report` as text, JUnit or SARIF, and a listing as
 text or JSON.
 
@@ -171,9 +219,12 @@ nothing from errata, so any package can read them.
 
 **provider** (`internal/provider`) is the interface a live system plugs into. It declares
 capabilities, which `provider.Reach` reads to skip a `live` or `applied` check whose provider
-cannot reach its scope. The concrete providers are plugins, which `internal/plugin` wraps; such a
-provider is also a `provider.Explained`, which says itself why it is missing, lacks an operation
-or cannot run, so the plugin host alone names a plugin and the command that installs it.
+cannot reach its scope, and `Render`, which turns the files errata read into the objects they
+describe, with no cluster and no network. A `Predictor` also predicts what an apply of objects
+would store, by a dry run. The concrete providers are plugins, which
+`internal/plugin` wraps; such a provider is also a `provider.Explained`, which says itself why it
+is missing, lacks an operation or cannot run, so the plugin host alone names a plugin and the
+command that installs it.
 
 ## Package dependencies
 
@@ -181,7 +232,7 @@ Dependencies point one way: `cli` imports the packages below it, and `check` imp
 errata. `config` imports `extract` and `rule`, because loading a rule builds its extractors and
 compiles its assert. `extract` imports one reader package for each kind of extractor, each reader
 imports `extract/core`, and no reader imports another, so a reader can become a program of its
-own. `rule` owns CEL and imports `check`, `semver` and `minimatch`, nothing else of errata's: it
+own. `rule` owns CEL and imports `check`, `semver`, `minimatch` and `imageref`, nothing else of errata's: it
 evaluates over the values its extractors return and never learns how a file is read. `check`
 holds the types that cross those seams, `Value`, `Location`, `Extractor` and `Assertion`, so
 `rule` and `report` read a value's place without importing `extract`. `report` takes errata's
@@ -201,12 +252,19 @@ with any other title.
 flowchart TB
     %% packages: TestArchitectureDrawsEveryImport compares this graph with the imports
     cmd_errata["cmd/errata"]
+    cmd_errata_ext_cron["cmd/errata-ext-cron"]
+    extcron["internal/ext/cron"]
     cmd_errata_ext_csv["cmd/errata-ext-csv"]
     extcsv["internal/ext/csv"]
     cmd_errata_ext_hcl["cmd/errata-ext-hcl"]
     exthcl["internal/ext/hcl"]
     cmd_errata_ext_cfn["cmd/errata-ext-cfn"]
     extcfn["internal/ext/cfn"]
+    cmd_errata_ext_dotenv["cmd/errata-ext-dotenv"]
+    extdotenv["internal/ext/dotenv"]
+    cmd_errata_ext_kubernetes["cmd/errata-ext-kubernetes"]
+    extkubernetes["internal/ext/kubernetes"]
+    extcluster["internal/ext/kubernetes/cluster"]
     lineend["internal/extract/core/lineend"]
     cli["internal/cli"]
     config["internal/config"]
@@ -214,6 +272,7 @@ flowchart TB
     rule["internal/rule"]
     semver["internal/semver"]
     minimatch["internal/minimatch"]
+    imageref["internal/imageref"]
     protocol["internal/protocol"]
     program["internal/program"]
     plugin["internal/plugin"]
@@ -221,19 +280,21 @@ flowchart TB
     install["internal/plugin/install"]
     treecopy["internal/treecopy"]
     provider["internal/provider"]
+    rendered["internal/rendered"]
+    live["internal/live"]
     report["internal/report"]
     extract["internal/extract"]
     core["internal/extract/core"]
     check["internal/check"]
     subgraph testonly ["imported only by test files"]
         heapcap["internal/heapcap"]
+        clustertest["internal/ext/kubernetes/cluster/clustertest"]
     end
     cmd_errata --> cli
     cli --> config
     cli --> engine
     cli --> report
     cli --> check
-    cli --> extract
     cli --> plugin
     cli --> install
     cli --> program
@@ -246,11 +307,24 @@ flowchart TB
     config --> check
     config --> plugin
     config --> provider
+    config --> rendered
+    rendered --> extract
+    rendered --> core
+    rendered --> check
+    rendered --> provider
+    config --> live
+    live --> extract
+    live --> core
+    live --> check
+    live --> provider
     plugin --> program
     plugin --> wire
     plugin --> core
     plugin --> check
     plugin --> provider
+    cmd_errata_ext_cron --> extcron
+    extcron --> wire
+    extcron --> lineend
     cmd_errata_ext_csv --> extcsv
     extcsv --> wire
     extcsv --> lineend
@@ -260,6 +334,13 @@ flowchart TB
     cmd_errata_ext_cfn --> extcfn
     extcfn --> wire
     extcfn --> lineend
+    cmd_errata_ext_dotenv --> extdotenv
+    extdotenv --> wire
+    extdotenv --> lineend
+    cmd_errata_ext_kubernetes --> extkubernetes
+    cmd_errata_ext_kubernetes --> extcluster
+    extkubernetes --> wire
+    extcluster --> wire
     engine --> protocol
     engine --> rule
     engine --> provider
@@ -269,6 +350,7 @@ flowchart TB
     treecopy --> program
     rule --> semver
     rule --> minimatch
+    rule --> imageref
     rule --> check
     protocol --> program
     protocol --> core
@@ -323,6 +405,7 @@ flowchart TB
         dockerfile["internal/extract/dockerfile"]
         compose["internal/extract/compose"]
         env["internal/extract/env"]
+        image["internal/extract/image"]
         filestat["internal/extract/filestat"]
     end
     subgraph below ["below core: core's own, kept apart"]
@@ -338,6 +421,8 @@ flowchart TB
         gomod["internal/extract/core/gomod"]
         litparse["internal/extract/core/litparse"]
         workload["internal/extract/core/workload"]
+        helmvalues["internal/extract/core/helmvalues"]
+        yaml11["internal/extract/core/yaml11"]
     end
     subgraph testonly ["imported only by test files"]
         coretest["internal/extract/coretest"]
@@ -346,7 +431,11 @@ flowchart TB
     core["internal/extract/core"]
     check["internal/check"]
     config["internal/config"]
+    rendered["internal/rendered"]
+    live["internal/live"]
     config --> marker
+    rendered --> k8s
+    live --> k8s
     extract --> readers
     readers --> core
     readers --> check
@@ -380,6 +469,10 @@ flowchart TB
     workload --> core
     k8s --> workload
     k8senv --> workload
+    helmvalues --> core
+    helmvalues --> check
+    helmvalues --> yaml11
+    extract --> helmvalues
     coretest --> core
     extracttest --> check
     extracttest --> lineend
@@ -401,9 +494,12 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | Package | Owns | Knows nothing about |
 |---|---|---|
 | `cmd/errata` | `main`: signal handling and the exit code | anything else; it calls `cli.Execute` |
+| `cmd/errata-ext-cron` | the crontab plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/cron` and exits with its status | anything else |
 | `cmd/errata-ext-csv` | the CSV plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/csv` and exits with its status | anything else |
+| `cmd/errata-ext-kubernetes` | the Kubernetes plugin's `main`, as `cmd/errata-ext-hcl`'s, which hands `internal/ext/kubernetes/cluster`'s read and predict to the render package as a `kubernetes.Online`; its tests hold the render package off the read path, hold each import outside the offline set of what it links to `testdata/beyond-offline.txt`, render through errata from a pin, and render in a network namespace with no network | anything else |
 | `cmd/errata-ext-hcl` | the HCL plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/hcl` and exits with its status; its tests hold what it links offline; `licences.txt` holds the reviewed licence of each module it links, from which `ci/plugin-notices.sh` writes its release's notices, and a test of `internal/plugin/install` holds the rows to the modules it links | anything else |
 | `cmd/errata-ext-cfn` | the CloudFormation plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/cfn` and exits with its status; its tests hold what it links offline; `licences.txt` holds the reviewed licence of each module it links, from which `ci/plugin-notices.sh` writes its release's notices, and a test of `internal/plugin/install` holds the rows to the modules it links | anything else |
+| `cmd/errata-ext-dotenv` | the dotenv plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/dotenv` and exits with its status | anything else |
 | `internal/cli` | flags, wiring, the exit code contract (0 clean, 1 errata, 2 usage) | how a check runs or how output looks |
 | `internal/config` | the `errata.yaml` format, strict decoding, load errors, the line each check starts on; builds each rule's extractors and compiles its assert through `rule.Compile`, so a type error is a load error; the providers its checks name | running anything |
 | `internal/engine` | which checks run, in what order, and which are skipped; the run of each witness on its fixture | the check protocol's details, output formats |
@@ -411,13 +507,19 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/treecopy` | a throwaway copy of the repository's working tree for a check to run in, at a stable path for each slot of the pool in the user's cache: a git repository of its own that borrows the objects through alternates, on the same branch, with the working tree's changes, untracked files and ignored files copied on top and git's index when a tracked file differs; whether a tree can be copied truly (ADR [0019](adr/0019-a-program-check-runs-in-a-copy-of-the-tree.md)) | checks, the pool, what a check writes, which checks pay for a copy |
 | `internal/plugin` | the plugin host: `errata.lock` and its writing, where a build sits and the check of its sha256, the describe, build and extract requests, and render, read and predict, the check of each reply against the protocol and the rule's bounds, a plugin's extractor kind, a plugin as a `provider.Provider`, the variables read and predict get | the plugin's format; fetching a build or the network; which rules need it |
 | `internal/plugin/install` | `errata plugin install`: the plugin source and its mirrors, the releases API, the checksums file, every download and its 256 MiB bound, the trust of a first pin, a file or a URL with its sum, the cache's and the vendored directory's files and the order they are written in | how a run finds and runs a build; the protocol beyond describe; which rules need a plugin |
+| `internal/ext/cron` | the cron kind of plugin protocol 1: its fields and specs, the user and system formats, the lines, settings and time fields of a crontab as Vixie cron, cronie and busybox crond read them, which of them they read differently and so refuse, and each job's line | errata's other packages but `wire` and `core/lineend`; what a schedule's interval is (`rule`'s `cron_interval`); files, programs and the network |
 | `internal/ext/csv` | the csv kind of plugin protocol 1: its fields, its specs and their defaults, the read of a file with `encoding/csv` and each cell's line as errata counts it | errata's other packages but `wire` and `core/lineend`; files, programs and the network |
+| `internal/ext/kubernetes` | the render operation of plugin protocol 2: a Helm chart or a kustomization rendered in memory with Helm's and Kustomize's libraries, its settings, the objects grouped by the file they came from, and the guards that keep it offline | errata's other packages but `wire`; a cluster and the network; extract |
+| `internal/ext/kubernetes/cluster` | the Kubernetes plugin's path to a cluster and its read operation: the kubeconfig loaded through the variables the plugin names, the dynamic client and the RESTMapper built from discovery, the guard every request passes, the request timeout and the operation's deadline, which failures are a gap, the read's spec, its gets and paged lists, and one file for each object under the reply's bound; the predict's settings, its server-side apply dry run under the field manager, the one place that builds patch options, and the objects the server would store under the file each came from | rendering, which a predict is sent the output of; an apply that is no dry run; errata's other packages but `wire` |
+| `internal/ext/kubernetes/cluster/clustertest` | a fake Kubernetes API server on the loopback for the tests: discovery, gets and paged lists of the resources it is given, and a status every request can be made to get | the plugin; every binary |
 | `internal/ext/hcl` | the hcl kind of plugin protocol 1: its path and the one way it is written, the parse of a file with `hclsyntax`, the walk of a path through blocks, attributes, objects and lists, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; evaluating an expression; files, programs and the network |
 | `internal/ext/cfn` | the cfn kind of plugin protocol 1: its selectors, key and names, the parse of a template or buildspec in YAML or JSON and of a parameter file, which values are literal, SAM's `Globals` merge, the `Ref` and `Fn::FindInMap` it resolves from the template and its parameter files, the names its functions use and declare, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; deploying or calling AWS; files, programs and the network |
+| `internal/ext/dotenv` | the dotenv kind of plugin protocol 1: its spec and dialects, the read of a file as node's dotenv, dotenv-expand, Vite, python-dotenv and ruby's dotenv read it at the releases it pins, which values are literal, the bound on expansion, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; reading the environment; running a command; files, programs and the network |
 | `internal/plugin/wire` | the messages of plugin protocols 1 and 2 and their strict decoding | errata's other packages: it imports only the standard library, so a plugin can import it |
 | `internal/program` | starting a program and waiting for it: argv, working directory, environment, stdin, timeout, a bound on each output stream, the kill of the process group | what its exit or its output means; checks, config, output |
 | `internal/rule` | evaluating a rule: run its extractors, compare their values or evaluate its assert, fail closed; the CEL environment, the assert helpers, the embedded time zone database and the limits | how an extractor reads a file, config, output |
 | `internal/semver` | versions and ranges as npm, Cargo, PEP 440, Go modules and RubyGems write them: their order, precision, satisfaction and overlap, for agree's `compare: semver` and the assert helpers alike | files, rules, CEL |
+| `internal/imageref` | a container image reference's parts as docker and containerd read them, parsed with github.com/distribution/reference: registry, repository, tag and digest, with Docker Hub's docker.io, library/ and latest filled in; and when references name one image, for agree's `compare: image` and the assert helper `image_ref()` alike | files, rules, CEL |
 | `internal/minimatch` | a port of minimatch, the glob matcher Renovate reads a file pattern with, its quirks included, under bounds on brace expansion, nodes, regex source and steps; `rule`'s Renovate helpers match with it | files, rules, CEL |
 | `internal/extract` | the kinds of extractor a rule names: the list of kinds, each a reader's `core.Kind` with its `Build`, and the `Spec` a rule's entry decodes into, which finds its kind by key and dispatches `Build`, `Place`, `Resolved` and `Describe` to it | how any kind reads a file; rules, config, output |
 | `internal/extract/core` | what every reader shares: the source held inside the repository and to its size cap, the walk of the repository and the directories it passes over, the limits on nodes, values, depth and bytes, the tree and the path grammar with its filters, the line index, quoting, the clocked regex search, the entry extractor and work meter of the INI, properties and env file readers, the files git's index tracks, read without git, and the parse of a manifest under its node limit, which package_version and dependency share | any one format |
@@ -441,7 +543,9 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/extract/marker` | the values the markers in the files git tracks tag for one rule, and the markers no rule reads | the other readers |
 | `internal/extract/core/htmlparse` | the HTML parse the html, text and markdown readers share: golang.org/x/net/html's tokenizer with each token's offsets from its raw bytes, under a token limit, leaving out what a browser does not show | any one reader |
 | `internal/extract/core/gomod` | the go.mod and go.work parse the tool_version and dependency readers share: golang.org/x/mod/modfile, the go command's parser, under a limit on the lines and tokens a file can hold, with each module version kept as the file writes it and a panic in modfile turned into a refusal | any one reader |
-| `internal/extract/core/workload` | the objects of a manifest file, its documents and the items of its `List`s, and which file name parses as JSON; the walk from a Kubernetes object in core's tree to its pod spec, where each built in workload kind puts it and under `spec.template` for any other, and to its containers, init containers and ephemeral containers by name, each with its line; and which text the kubelet changes when it expands `$(NAME)` and `$$` | any one reader; files, and the cluster the objects describe |
+| `internal/extract/core/workload` | the objects of a manifest file, its documents and the items of its `List`s, and which file name parses as JSON; the walk from a Kubernetes object in core's tree to its pod spec, where each built in workload kind puts it and under `spec.template` for any other, and to its containers, init containers and ephemeral containers by name, each with its line; which text the kubelet changes when it expands `$(NAME)` and `$$`; and the origin a container's value names, its object and its name (`Origin`), which the k8s-env and k8s readers write alike | any one reader; files, and the cluster the objects describe |
+| `internal/extract/core/helmvalues` | the container images a Helm chart's values name, as `helm create` and the Bitnami charts write them: a string under a key named `image` or ending in `Image`, and a mapping holding a `repository` joined with its `registry`, `tag` and `digest`, each at its line with its path of keys; what the chart's template computes or the charts render two ways, a missing tag, a digest, a key the shapes do not know, a part Helm's YAML 1.1 reads as other text, a `{{` and every image of a tree that sets `global.imageRegistry`, marked not literal; and the `helm-values` reader of a values file the image kind asks | any one reader; the chart's templates, Helm and the registries |
+| `internal/extract/core/yaml11` | what a loader that reads YAML with sigs.k8s.io/yaml, as Helm, kubectl and kustomize do, makes of a plain scalar, asked of that library itself: whether it keeps the text as a value printed | any one reader; errata's own YAML tree, and the files |
 | `internal/extract/core/mdparse` | the Markdown parse the text and markdown readers share: goldmark's CommonMark, with GitHub's tables on request, under a guard on its time, nodes and continuations, and the prose that maps text built from the file back to its lines | any one reader |
 | `internal/extract/xml` | XML, with an XPath 1.0 subset of its own | the other readers |
 | `internal/extract/ini`, `internal/extract/properties` | one reader each of entries for core's entry extractor: INI in the plain, git, ansible, tox, php and systemd dialects (the last with Podman's grammar for a Quadlet file), and Java properties; `ini` also declares the `systemd` kind, a unit read in the systemd dialect with its drop-ins and its `Environment=` split into variables, and its environment files | each other |
@@ -452,19 +556,22 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/extract/toolversion` | the files that pin a tool's version, read by their names: its own line reader, core/gomod's go.mod parse (golang.org/x/mod/modfile), and the JSON and TOML parsers the facade hands it for the manifests and rust-toolchain.toml | the other readers, whose parsers it gets from the facade |
 | `internal/extract/packageversion` | the version a package gives itself in each of its manifests (package.json, pyproject.toml, Cargo.toml, a VERSION file), read by the file's name, with the versions the build computes marked not literal | the other readers, whose parsers it gets from the facade |
 | `internal/extract/dependency` | one package's version in every manifest and lockfile a rule lists (Go, npm, pnpm, Yarn, Python, Cargo, Bundler, Composer), each file read by the reader its base name chooses, each value marked a range or a resolved version in its origin, and a range rewritten as its tool reads it; a go.mod's module path, go.mod and go.work read through core/gomod's parse; the Gemfile read through core's lexer table | the other readers, whose parsers it gets from the facade, and any registry or package manager |
-| `internal/extract/gitlabci` | the value one job of a GitLab CI file sees: local includes, extends, `!reference`, defaults and the variable precedence, read with the YAML parser the facade hands it | the other readers, whose parser it gets from the facade; the network |
-| `internal/extract/githubactions` | the value one step or job of a GitHub Actions workflow sees: env: precedence, the matrix's jobs, and the values only GitHub evaluates marked or unknown, read with the YAML parser the facade hands it | the other readers, whose parser it gets from the facade; the network |
+| `internal/extract/gitlabci` | the value one job of a GitLab CI file sees: local includes, extends, `!reference`, defaults and the variable precedence, read with the YAML parser the facade hands it; and every job's image and services, for the image kind | the other readers, whose parser it gets from the facade; the network |
+| `internal/extract/githubactions` | the value one step or job of a GitHub Actions workflow sees: env: precedence, the matrix's jobs, and the values only GitHub evaluates marked or unknown, read with the YAML parser the facade hands it; and every job's container and services, for the image kind | the other readers, whose parser it gets from the facade; the network |
 | `internal/extract/etc` | the keyword and value family of Unix configuration files (sshd, ssh, sysctl, resolv, limits, logrotate, nsswitch, modprobe, chrony, ntp), each read in its tool's dialect, with the files a file includes inside the repository and the drop-ins of a directory read in the tool's order, each value's block as its condition, and OpenSSH's Match and Host blocks decided for one connection | the other readers; the host the files configure |
 | `internal/extract/sudoers` | sudoers and the drop-ins of sudoers.d, read as sudo reads them: Defaults settings with their scopes as conditions, and the commands user specifications grant one user list entry as records, with the four kinds of alias resolved and `#include`, `@include`, `#includedir` and `@includedir` followed inside the repository in sudo's order | the other readers; the host's users, groups and host name |
 | `internal/extract/table` | one column of the rows of a Unix field table (fstab, passwd, group, hosts, exports, crypttab), split into the columns its man page names as the table's tool splits a line, a row selected by the values its columns hold, a list column's items each one value, and a template's computed cells marked | the other readers; the host the tables configure, and what it resolves: a UUID or LABEL, a netgroup, an nss compat line |
 | `internal/extract/udev` | udev rules files read as systemd-udevd reads them: rules joined over lines, match and assignment keys with the operators udev takes, the rules it drops, GOTO and LABEL, the files of rules.d directories in udev's order, and each value with its rule's match keys and the GOTOs before it as its condition | the other readers; the devices the rules apply to and the host's users and groups |
-| `internal/extract/k8s` | the objects of Kubernetes manifest files, YAML, JSON and `List` items, selected by apiVersion, kind, namespace and name, and through core/workload's walk a container, its ports and mounts, or a pod's volume by name, with what the kubelet expands and a template computes marked not literal | the other readers, whose parsers it gets from the facade; Helm and Kustomize renders, and the cluster |
+| `internal/extract/k8s` | the objects of Kubernetes manifest files, YAML, JSON and `List` items, selected by apiVersion, kind, namespace and name, and through core/workload's walk a container, its ports and mounts, or a pod's volume by name, with what the kubelet expands and a template computes marked not literal | the other readers, whose parsers it gets from the facade; Helm and Kustomize renders, which `internal/rendered` hands it, and the cluster |
 | `internal/extract/dockerfile` | the values of one instruction of a Dockerfile, FROM, EXPOSE, LABEL, ENV or ARG, in every stage or in one, parsed with BuildKit's own parser and each word expanded with BuildKit's shell lexer against the ARG and ENV values before it, each value at the line its word is on, and the values only the build knows marked not literal | the other readers; the build, the base image and the build arguments |
 | `internal/extract/compose` | one service's value in a Docker Compose project's effective configuration, which compose-go builds from the main file, its overrides, extends, include, profiles and the `.env` files' variables, at the file and line that set it, which it reconstructs by loading each contributing file alone and walking that file's YAML; the files compose-go may open, each read and bounded first and handed to compose-go as a copy in a temporary directory, the only tree it opens files in (ADR [0022](adr/0022-the-compose-reader-hands-compose-go-a-copy-of-the-files-errata-read.md)) | the other readers, whose YAML parser it gets from the facade; the process's environment and any file outside the repository, which compose-go never sees |
 | `internal/extract/env` | one variable across the files a rule lists: the reader each file's name or shebang chooses, a glob over git's tracked files, and each value's origin, its reader and its job, step or stage | the readers, which the facade hands it as functions |
+| `internal/extract/image` | every container image reference across the files a rule lists: a glob over git's tracked files, every image reader a file's name chooses or the one `readers:` gives it, each value's origin starting with its reader's name, and the bounds on files, bytes and values | the readers, which the facade hands it as functions; the registries, and what a reference means, which `internal/imageref` reads |
 | `internal/extract/filestat` | the `exists` and `size` kinds: whether a file is at a name and how many bytes it holds, from core's `Stat`, without opening the file | the other readers |
 | `internal/extract/extracttest`, `internal/extract/coretest` | what the extractors' tests share; only test files import them, and Gremlins and the `make cover` total leave them alone | any reader: `coretest` imports `core` alone, and `extracttest` nothing of errata's but `check` and `core/lineend`, since `core`'s own tests import it |
-| `internal/provider` | the provider interface, capabilities, the reconciler model, scope gating and the gap it names | any concrete live system and how a plugin is run |
+| `internal/provider` | the provider interface, capabilities, the reconciler model, scope gating and the gap it names, what a render reads and returns | any concrete live system and how a plugin is run |
+| `internal/rendered` | the rendered and applied kinds: the files an entry names read under errata's bounds, handed to a provider's `Render`, or to its `Predict`, after a render for an applied entry with a dir, and a path read in the objects with the `k8s` reader, each value at its object's file | rendering and predicting themselves, which the provider does; the plugin protocol |
+| `internal/live` | the live kind: an entry's selector handed to a provider's read, a path read in the objects with the `k8s` reader, each value at its object's reply path, a provider not reached as `check.Unreached`, and no object as an error | reaching the system, which the provider does; the plugin protocol |
 | `internal/report` | output formats: `text`, `junit` and `sarif` for a run, `text` and `json` for `errata list` | where the results came from |
 | `internal/heapcap` | the heap watchdog that every package's tests link under the `mutation` tag only | errata's own code: only test files built with the tag import it |
 | `internal/check` | the domain types: `Check`, `Rule`, `Extractor`, `Assertion`, `Value`, `Location`, `Extracted`, `Scope`, `Verdict`, `Result`, `Report`, and `ExtractorKind` with the `Description` and `Shape` it gives of what an extractor returns | every other package |
@@ -488,11 +595,14 @@ Four seams carry the design:
    without the engine changing.
 2. **`provider.Provider`.** It declares capabilities, so the engine can skip a `live` or `applied`
    check by name when the provider it names cannot reach it. A plugin speaking protocol 2 is one
-   (`plugin.Provider`, [ADR 0023](adr/0023-a-provider-is-a-plugin-that-speaks-protocol-2.md)); its
-   render, read and predict live on that type, since only the plugin host sends them. A provider
-   that is also a `provider.Explained` gives `Reach` its own fault and its own reason for a gap,
-   which `plugin.Provider` asserts it does; a provider that is not one is judged by its
-   capabilities alone.
+   (`plugin.Provider`, [ADR 0023](adr/0023-a-provider-is-a-plugin-that-speaks-protocol-2.md)).
+   `Render` takes a `Source`, the directory to render with the bytes of every file it may read
+   and the provider's settings, and returns `Object`s, each naming the file it came from;
+   `Source.Check` holds them to the files given, as the plugin host holds a plugin's values to
+   its request. Read and predict live on `plugin.Provider` alone until a caller in core needs
+   them. A provider that is also a `provider.Explained` gives `Reach` its own fault and its own
+   reason for a gap, which `plugin.Provider` asserts it does; a provider that is not one is judged
+   by its capabilities alone.
 3. **`report.Reporter`.** Text, JUnit and SARIF are three implementations over the same
    `check.Report`; an interactive view would be a fourth. `report.Formats` makes each with
    errata's version, which SARIF writes as the driver's version.
@@ -549,6 +659,7 @@ classDiagram
         Name()
         Capabilities() Capabilities
         Reconciler() ReconcilerModel
+        Render(ctx, Source) Objects
     }
     class Explained {
         <<interface>>
@@ -627,6 +738,7 @@ flowchart LR
         k_dockerfile["dockerfile"]
         k_compose["compose"]
         k_env["env"]
+        k_image["image"]
         k_exists["exists"]
         k_size["size"]
     end
@@ -635,6 +747,7 @@ flowchart LR
     kinds -->|"register"| ek["check.ExtractorKind: Decode, Build, Place, Resolve, Describe"]
     ek -->|"registry"| table["the table: order, byKey, schema"]
     table -->|"the kinds that declare Env"| envreaders["envReaders, which the env kind asks"]
+    table -->|"the kinds that declare Image, and helm-values"| imagereaders["imageReaders, which the image kind asks"]
     entry["an extract: entry in errata.yaml"] -->|"Spec.UnmarshalJSON finds the kind by key"| table
     table -->|"extract.Build"| x["check.Extractor"]
 ```
@@ -645,10 +758,16 @@ reads one variable across several files, each with the reader its name or sheban
 `envfile`, `shell`, `gitlab-ci`, `github-actions`, `jenkins`, `systemd`, `k8s-env`, `dockerfile` and `compose` declare themselves env
 readers, each at an
 `Order` of its own (`k8s-env` chooses no file by its name, so only `readers:` gives it one), and the facade hands them to `env` as functions, so `env` imports none of them.
+The `image` kind reads every container image reference in several files the same way, with one
+difference: every reader a file's name chooses reads it, not the first. `dockerfile`, `compose`,
+`gitlab-ci`, `github-actions` and `k8s` declare themselves image readers, and the facade adds `helm-values`, which is no kind: it is
+`core/helmvalues`'s reader of a chart's values file, kept below core so that every reader that
+meets Helm values inline joins an image's parts as it does.
 A reader that needs another format's parser, such as `tool_version` reading a `package.json`, gets
 it from the facade in `core.Parsers` for the same reason. Wherever two kinds must share more than a
 parser, the shared code goes below `core`, as `core/gitindex`, `core/clip`, `core/markup`,
-`core/mdparse`, `core/htmlparse`, `core/gomod` and `core/workload` do, never in a reader.
+`core/mdparse`, `core/htmlparse`, `core/gomod`, `core/workload`, `core/helmvalues` and
+`core/yaml11` do, never in a reader.
 
 `core` holds these, in the order a read meets them:
 

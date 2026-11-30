@@ -108,8 +108,8 @@ func (c *config) jobValues(job, name string) ([]check.Value, error) {
 }
 
 // appendJob appends vs, the values of job, to out, each with its job as
-// its origin, within limit values and max_bytes in all, which total
-// counts.
+// its origin, before the origin it has, within limit values and max_bytes
+// in all, which total counts.
 func (c *config) appendJob(out []check.Value, total *int64, vs []check.Value, job string, limit int) ([]check.Value, error) {
 	for _, v := range vs {
 		if len(out) == limit {
@@ -118,7 +118,7 @@ func (c *config) appendJob(out []check.Value, total *int64, vs []check.Value, jo
 		if *total += int64(len(v.Text)); *total > c.limit {
 			return nil, fmt.Errorf("%s: the values of every job hold more than %d bytes in all, the extractor's max_bytes; a job repeats each value it inherits, so set max_bytes: higher", c.main, c.limit)
 		}
-		v.Origin = "job " + core.Quote(job)
+		v.Origin = strings.TrimSpace("job " + core.Quote(job) + " " + v.Origin)
 		out = append(out, v)
 	}
 	return out, nil

@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/f-klement/errata/internal/extract"
+	"github.com/f-klement/errata/internal/config"
 	"github.com/f-klement/errata/internal/plugin"
 	"github.com/f-klement/errata/internal/plugin/install"
 )
@@ -81,7 +81,7 @@ func installer(root string, cmd *cobra.Command) (*install.Installer, error) {
 		Root:     absRoot,
 		Cache:    cache,
 		Token:    os.Getenv(plugin.TokenEnv),
-		Builtin:  extract.Keys(),
+		Builtin:  config.Keys(),
 		Platform: plugin.Platform(),
 		Out:      cmd.OutOrStdout(),
 	}, nil

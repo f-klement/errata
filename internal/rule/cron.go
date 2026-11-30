@@ -229,8 +229,10 @@ func (f cronField) hashHigh(step int, stepped bool) (int, error) {
 }
 
 // rangeBounds is the bounds of a value or a range, a-b, of the field. A
-// value with a step runs to the field's end: 5/15 is 5-59/15, as cronie and
-// Kubernetes read it.
+// value with a step runs to the field's end: 5/15 is 5-59/15, as Kubernetes
+// (robfig/cron) reads it. busybox crond reads it as 5 alone, and cronie,
+// Vixie cron 4.1 and Debian's cron refuse it, so the cron plugin refuses it
+// in a crontab.
 func (f cronField) rangeBounds(base string, stepped bool) (int, int, error) {
 	first, last, ranged := strings.Cut(base, "-")
 	lo, err := f.value(first)

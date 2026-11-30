@@ -39,10 +39,13 @@ const kindKey = "gitlab-ci"
 
 // Kind is the gitlab-ci kind, which a rule writes under the key gitlab-ci.
 // It is an env reader, third in env's list.
+// It is an image reader too, of every job's image and services (Images).
 var Kind = core.Kind[Spec]{Key: kindKey, Place: Place, Resolve: Resolve, Describe: Describe,
-	Env: &check.EnvChoice{Order: 30, Chooses: chooses}, EnvRead: envRead}
+	Env: &check.EnvChoice{Order: 30, Chooses: chooses}, EnvRead: envRead,
+	Image: &imageChoice, ImageRead: imageRead}
 
-// chooses takes, for the env kind, a file named .gitlab-ci.yml.
+// chooses takes, for the env and the image kinds, a file named
+// .gitlab-ci.yml.
 func chooses(file string) bool { return path.Base(file) == ".gitlab-ci.yml" }
 
 // envRead is the env kind's reader of the variable name in file: Every's,
@@ -191,6 +194,7 @@ type extractor struct {
 	key           []string // the keyword and the keys below it, when variable is ""
 	parse         Parser
 	every         bool // the variable in every job, as Every builds it
+	images        bool // every job's images, as Images builds it
 	// valueLimit is the most values Every returns, 0 for core.MaxValues:
 	// a test lowers it to witness the bound with a small file, which the
 	// mutation run's heap cap holds to 256 MiB. The refusal still names
@@ -253,11 +257,22 @@ func (e extractor) resolve(read func(core.Source) ([]byte, error), list func(cor
 	if err := c.checkDefaults(); err != nil {
 		return nil, err
 	}
-	if e.every {
+	return c.read(e)
+}
+
+// read is the values e reads of the configuration c: every job's images,
+// the variable in every job, or what the job sees of the variable or the
+// key.
+func (c *config) read(e extractor) ([]check.Value, error) {
+	switch {
+	case e.images:
+		return c.everyImage(e.maxValues())
+	case e.every:
 		c.every = true
 		return c.everyJob(e.variable, e.maxValues())
 	}
 	var cands []candidate
+	var err error
 	if e.variable != "" {
 		cands, err = c.variable(e.job, e.variable)
 	} else {

@@ -73,3 +73,36 @@ func TestPropertyK8sValuesSitAtTheirLine(t *testing.T) {
 		})
 	})
 }
+
+// Any manifest reads with Images without a crash, into images each at a
+// line of the file and each naming its container, or is refused, in YAML
+// and JSON.
+func FuzzK8sImages(f *testing.F) {
+	f.Add("kind: List\nitems:\n- kind: Pod\n  spec: {containers: [{name: a, image: x}]}\n", false)
+	f.Add("kind: Deployment\nspec:\n  template:\n    spec:\n      initContainers: [{name: i, image: ~}, {image: 1}]\n", false)
+	f.Add("x: &a {name: c, image: \"nginx:1\"}\nkind: Pod\nspec: {containers: [*a, *a]}\n", false)
+	f.Add("{\"kind\": \"Pod\", \"spec\": {\"ephemeralContainers\": [{\"name\": \"e\", \"image\": \"a\"}]}}", true)
+	f.Fuzz(func(t *testing.T, body string, json bool) {
+		file := "m.yaml"
+		if json {
+			file = "m.json"
+		}
+		x, err := Images(file, 1<<16, parsers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(body) > 1<<16 {
+			return
+		}
+		got, err := x.(core.FileReader).FromShared([]byte(body), &core.Spent{})
+		if err != nil {
+			return
+		}
+		lines := core.LastLine([]byte(body))
+		for _, v := range got {
+			if v.At.File != file || v.At.Line < 1 || v.At.Line > lines || v.Origin == "" {
+				t.Fatalf("%q at %s:%d of %d lines, from %q", v.Text, v.At.File, v.At.Line, lines, v.Origin)
+			}
+		}
+	})
+}

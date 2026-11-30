@@ -109,10 +109,19 @@ internal/config                    85        85      5
 internal/engine                    85        85      5
 # ext/cfn: new with the CloudFormation plugin (#311), held to the floor every reader has.
 internal/ext/cfn                   85        85      5
+# ext/cron: new with the crontab plugin (#47), held to the floor every reader has.
+internal/ext/cron                  85        85      5
 # ext/csv: new with the CSV plugin (#51), held to the floor every reader has.
 internal/ext/csv                   85        85      5
 # ext/hcl: new with the HCL plugin (#39), held to the same floor.
 internal/ext/hcl                   85        85      5
+# ext/dotenv: new with the dotenv plugin (#305), held to the same floor.
+internal/ext/dotenv                85        85      5
+
+# ext/kubernetes: new with the Kubernetes plugin (#16), held to the same floor.
+internal/ext/kubernetes            85        85      5
+# ext/kubernetes/cluster: new with the plugin's read (#17), held to the same floor.
+internal/ext/kubernetes/cluster    85        85      5
 # The facade: 100%, efficacy 100%, 22 of 22 covered since tool_version (#46) on
 # 2026-10-23. It read 65.00% before, 7 of its 20 mutants after the first func
 # literal of the kinds table, with a floor of 64, until the comparisons that say
@@ -141,6 +150,8 @@ internal/extract/core/htmlparse    85        85      5
 # gomod: new in v0.3.0 (#45), the go.mod parse tool_version and dependency
 # share, moved out of core.
 internal/extract/core/gomod        85        85      5
+# core/helmvalues: new in v0.6.0 (#93), held to the floor every package has.
+internal/extract/core/helmvalues   85        85      5
 internal/extract/core/lexer        85        85      5
 # lineend: new for the lone CR rule, where a line ends, split from core so
 # extracttest counts lines by it.
@@ -154,12 +165,17 @@ internal/extract/core/mdparse      85        85      5      from internal/extrac
 # workload: new in v0.6.0 (#91), the walk from a Kubernetes object to its
 # containers, which the Kubernetes readers share.
 internal/extract/core/workload     85        85      5
+# yaml11: new in v0.6.0 (#55), what sigs.k8s.io/yaml makes of a plain
+# scalar, which the Kubernetes and Helm readers share.
+internal/extract/core/yaml11       85        85      5
 # dependency: new in v0.3.0 (#45), held to the floor every reader has.
 internal/extract/dependency        85        85      5
 # dockerfile: new in v0.6.0 (#53), held to the floor every reader has.
 internal/extract/dockerfile        85        85      5
 # env: 100%, efficacy 100%, on 2026-10-25.
 internal/extract/env               85        85      5
+# image: new in v0.6.0 (#93), held to the floor every reader has.
+internal/extract/image             85        85      5
 # envfile: 100% on a dry run.
 internal/extract/envfile           85        85      5
 # etc: new in v0.4.0 (#104), held to the floor every reader has.
@@ -233,6 +249,8 @@ internal/extract/udev              85        85      5
 internal/extract/xml               85        85      5
 # yaml: 100%, efficacy 96.70%, on 2026-10-22.
 internal/extract/yaml              85        85      5
+# imageref: new in v0.6.0 (#93), held to the floor every package has.
+internal/imageref                  85        85      5
 # minimatch: 98.42%, 15 of its 950 not covered (2 of them indexFrom's
 # unreachable guard in brace.go), efficacy 92.51%, on 2026-10-30.
 internal/minimatch                 85        85      5      mutant 8.6 measuring 122 measured 3010608824
@@ -255,8 +273,11 @@ internal/program                   85        85      5
 # the 20 stays until the gate's next mutation run measures the package. It gave
 # about 14 s, room the limit floor's 10 s does not leave on a loaded node, and
 # costs nothing: a killed mutant ends when its test fails, not at the timeout.
+# live: new with the plugin's read (#17), held to the floor every package has.
+internal/live                      85        85      5
 internal/protocol                  85        85      20
 internal/provider                  85        85      5
+internal/rendered                  85        85      5
 internal/report                    85        85      5      mutant 8.7 measuring 29 measured 3010608824
 internal/rule                      85        85      5      mutant 15.7 measuring 59 measured 3010608824
 internal/semver                    85        85      5

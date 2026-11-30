@@ -99,6 +99,10 @@ host it is the operating system vendor, whose update reverts a setting.
 **Field manager.** The recorded name of the writer of one field on a Kubernetes object. Kubernetes
 stores these names in `metadata.managedFields`. Two managers can own one field.
 
+**Kept field.** A field of a predicted object that another field manager owns and the repository's
+files do not write. An apply removes only what its own manager owns, so git cannot remove a kept
+field. The `applied` kind reads them with `kept: true`.
+
 ## Rules
 
 **Rule.** A check the user writes in YAML. It names extractors and states how their values must
@@ -176,6 +180,12 @@ for a reader that sniffs, as `shell` does with a `#!` line, the test of a file's
 chooses it when no name test does. Of the readers a file chooses, the one of lowest order reads it;
 a rule's `readers:` key overrides the choice.
 
+**Image reader.** A reader the `image` extractor asks for every image reference in a file:
+`dockerfile`, `helm-values`, `compose`, `gitlab-ci`, `github-actions` and `k8s`. A kind is one when it declares an image choice (in code,
+`check.ImageChoice`), its order and the test a file's name passes to choose it; `helm-values` is
+no kind, and the facade adds it. Unlike an env reader, every image reader a file chooses reads it,
+since a chart's `values.yaml` and a `compose.yaml` are YAML too; a rule's `readers:` key gives a file one.
+
 **Reference.** A `(?{name})` in a `regex` pattern, which stands for the values of another
 extractor of the rule. The rule runs that extractor first, and the pattern is searched once for
 each value, with the value in the reference's place, quoted as text unless `values_as: pattern`
@@ -233,6 +243,13 @@ npm, Cargo, PEP 440, Go or RubyGems. A rule that names none reads the syntax of 
 rules winning where they differ, so `>1.2` starts at 1.3.0; under `syntax: pep440` it admits
 1.2.1, as pip does.
 
+**Image reference.** The name of a container image as a Dockerfile's `FROM`, a manifest's container
+or Helm values write it: a registry, a repository, a tag and a digest, such as
+`ghcr.io/org/app:2.1@sha256:...`. errata reads one as docker does, so `nginx` is
+`docker.io/library/nginx:latest`. An agree rule with `compare: image` reads each value as one, and
+references agree when they name one repository and one tag, with one digest where both write one.
+The `image` extractor returns every reference the files of a rule name.
+
 **Not literal.** A value a file only computes, such as `E_ALL` in php.ini, which PHP reads as a
 number, or `{posargs}` in tox.ini. Its text is what the file wrote, not what the file means, so a
 rule never compares it. A rule that lists the extractor in `skip_not_literal` leaves such values
@@ -252,8 +269,9 @@ such as a build argument with no default or `$TARGETARCH`, `etc` a value OpenSSH
 `%h/.ssh/keys`, `table` a cell of a template's line the engine writes or may leave out, `udev` a value udev substitutes in, such as `disk/%k`, `k8s` a command, an arg, an env value or a subPathExpr the kubelet expands, such as `$(PORT)`, `compose` a value that names a variable the project's `.env` files do not set, such as `${TAG:-latest}`, `literal` a value a program computes, such
 as `os.environ["PORT"]`, or a name the file changes after it assigns it, `code` the same and a Go
 value only the running program knows, such as `os.Getenv("PORT")` or a `var` the file assigns,
-and `env` any of these
-that the reader of its file marks.
+`env` any of these
+that the reader of its file marks, and `image` a base image a build argument names, a chart's
+image whose tag its template fills in, and any of these its reader marks.
 
 **Condition.** What must hold for a value to be the one a reader names, for a reader that returns
 one value for each case a file chooses between: a GitLab CI rule's `if $CI_COMMIT_TAG`, a
@@ -305,9 +323,11 @@ repository or another check. A check with `in_place: true` runs in the repositor
 
 **Gap.** What a run lacks to reach a check's scope: the provider operation it needs, read for a live
 check and predict for an applied one, which the provider the check names does not supply because it
-is not installed or provides other operations. The gap names the operation and the plugin. A check whose scope the run cannot reach is skipped, and its
-gap is printed in the coverage. A skip does not fail the run unless `errata check` is given
-`--fail-on-skip`.
+is not installed or provides other operations. The gap names the operation and the plugin. A live or
+applied rule's gap can also come from the read or the predict itself, when the provider reaches no
+live system: no cluster is configured, or the cluster refuses the read or the dry run apply. A check
+whose scope the run cannot reach is skipped, and its gap is printed in the coverage. A skip does not
+fail the run unless `errata check` is given `--fail-on-skip`.
 
 **Coverage.** The count of checks that ran and the count that were skipped, with the gap for each
 skip, and, when a check names witnesses, the count of witnesses that held. A witness is not

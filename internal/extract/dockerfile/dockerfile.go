@@ -42,9 +42,11 @@ type Spec struct {
 const kindKey = "dockerfile"
 
 // Kind is the dockerfile kind, which a rule writes under the key
-// dockerfile. It is an env reader, after k8s-env.
+// dockerfile. It is an env reader, after k8s-env, and the first image
+// reader.
 var Kind = core.Kind[Spec]{Key: kindKey, Place: Place, Resolve: Resolve, Describe: Describe,
-	Env: &check.EnvChoice{Order: 80, Chooses: chooses}, EnvRead: envRead}
+	Env: &check.EnvChoice{Order: 80, Chooses: chooses}, EnvRead: envRead,
+	Image: &check.ImageChoice{Order: 10, Chooses: chooses}, ImageRead: imageRead}
 
 // chooses takes, for the env kind, the names docker build and podman read
 // a Dockerfile under, a template suffix taken off: Dockerfile and
@@ -79,6 +81,11 @@ var notDockerfile = []string{".dockerignore", ".md", ".orig", ".rej", ".bak"}
 // envRead is the env kind's reader of the variable name in file: Every's.
 func envRead(file, name string, maxBytes int64, _ core.Parsers) (check.Extractor, error) {
 	return Every(file, name, maxBytes)
+}
+
+// imageRead is the image kind's reader of file: Images'.
+func imageRead(file string, maxBytes int64, _ core.Parsers) (check.Extractor, error) {
+	return Images(file, maxBytes)
 }
 
 // Place is s with only what decides where it reads: the file cleaned, no
@@ -196,6 +203,22 @@ func Every(file, name string, maxBytes int64) (check.Extractor, error) {
 	}
 	sel := selection{every: true, template: isTemplate(file), parseLimit: src.Limit / parseShare}
 	return core.EntryExtractor{Source: src, Query: core.Query{Key: []byte(name), HasKey: true}, Read: core.TemplateRead(file, sel.read), NotLiteral: core.TemplateNotLiteral(file, computed), Keyed: true}, nil
+}
+
+// Images builds the extractor of the image each stage of the Dockerfile
+// pulls: each FROM's image, with its stage as its origin, as Every names
+// it. A FROM of scratch, docker's empty image, or of an earlier stage by
+// its name, as BuildKit finds one in any case, pulls nothing and gives no
+// value. An image that names a build argument no ARG sets is the word as
+// written, not literal; an ARG's default fills one in. The image extractor
+// builds it.
+func Images(file string, maxBytes int64) (check.Extractor, error) {
+	src, err := core.OneFile{File: file, MaxBytes: maxBytes}.Check(kindKey)
+	if err != nil {
+		return nil, err
+	}
+	sel := selection{images: true, template: isTemplate(file), parseLimit: src.Limit / parseShare}
+	return core.EntryExtractor{Source: src, Read: core.TemplateRead(file, sel.read), NotLiteral: core.TemplateNotLiteral(file, computed)}, nil
 }
 
 // isTemplate reports whether file is a template's, by its name.

@@ -80,6 +80,24 @@ b: {k: {n: 1}, l: x, m: {n: 1.0}}
 	})
 }
 
+// yamlTag is the short tag of key's value in the mapping data holds, or ""
+// when there is none. The mapping may hold more keys than key: text such
+// as !!binary followed by a line ? ends v's value and opens a key of its
+// own.
+func yamlTag(data, key string) string {
+	var doc yaml.Node
+	if yaml.Unmarshal([]byte(data), &doc) != nil || len(doc.Content) != 1 {
+		return ""
+	}
+	m := doc.Content[0].Content
+	for i := 0; i+1 < len(m); i += 2 {
+		if m[i].Value == key {
+			return m[i+1].ShortTag()
+		}
+	}
+	return ""
+}
+
 // FuzzNumber checks the type and the value errata gives a scalar against
 // what encoding/json, yaml.v3 and go-toml decode from the same text, as the
 // value of one key. A number errata reads must be the one the decoder reads,
@@ -119,11 +137,9 @@ func FuzzNumber(f *testing.F) {
 				// yaml.v3 decodes a timestamp as a time.Time, and binary
 				// data as the string it decodes to, so only the tag tells it.
 				want := core.FormText
-				var doc yaml.Node
 				if _, ok := y["v"].(time.Time); ok {
 					want = core.FormDateTime
-				} else if yaml.Unmarshal([]byte(data), &doc) == nil && len(doc.Content) == 1 && len(doc.Content[0].Content) == 2 &&
-					doc.Content[0].Content[1].ShortTag() == "!!binary" {
+				} else if yamlTag(data, "v") == "!!binary" {
 					want = core.FormBinary
 				}
 				checkForm(t, "yaml", docs[0].Field["v"], want)

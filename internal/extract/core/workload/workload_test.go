@@ -280,3 +280,27 @@ items: {kind: Pod}
 		t.Errorf("Objects(nil) = %v", got)
 	}
 }
+
+// Origin names the object by its kind, its namespace and its name, and the
+// container by its group and its name; a kind that is no identifier is
+// quoted, and an object with no kind or no name is named by what it has.
+// Planted breaks: the namespace written without a name; the group's name
+// left out; an identifier of 64 bytes written bare.
+func TestOrigin(t *testing.T) {
+	for src, want := range map[string]string{
+		"kind: Deployment\nmetadata: {name: api, namespace: prod}\nspec: {template: {spec: {initContainers: [{name: c}]}}}": `Deployment "prod/api" init container "c"`,
+		"kind: Pod\nmetadata: {namespace: prod}\nspec: {ephemeralContainers: [{name: c}]}":                                  `Pod ephemeral container "c"`,
+		"metadata: {name: x}\nspec: {template: {spec: {containers: [{name: c}]}}}":                                          `object "x" container "c"`,
+		"kind: " + strings.Repeat("P", 64) + "\nspec: {template: {spec: {containers: [{name: c}]}}}":                        `"` + strings.Repeat("P", 64) + `" container "c"`,
+		"kind: Pod\nmetadata: [x]\nspec: {containers: [{}]}":                                                                `Pod container ""`,
+	} {
+		obj := parse(t, src)
+		cs := Of(obj)
+		if len(cs) != 1 {
+			t.Fatalf("%q: %d containers", src, len(cs))
+		}
+		if got := Origin(obj, cs[0]); got != want {
+			t.Errorf("%q:\ngot  %s\nwant %s", src, got, want)
+		}
+	}
+}

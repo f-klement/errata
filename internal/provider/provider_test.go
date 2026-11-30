@@ -1,8 +1,10 @@
 package provider
 
 import (
+	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"pgregory.net/rapid"
@@ -18,6 +20,9 @@ type fake struct {
 func (f fake) Name() string               { return f.name }
 func (f fake) Capabilities() Capabilities { return f.caps }
 func (fake) Reconciler() ReconcilerModel  { return ReconcilerModel{} }
+func (fake) Render(context.Context, Source) ([]Object, error) {
+	return nil, errors.New("fake renders nothing")
+}
 
 // faulty is a provider errata found and cannot run.
 type faulty struct{ fake }
@@ -122,4 +127,67 @@ func TestPropertyAnotherProviderTakesNothingAway(t *testing.T) {
 			t.Fatalf("adding a provider lost %s for %s: %q", scope, name, again)
 		}
 	})
+}
+
+func TestSourceCheck(t *testing.T) {
+	src := Source{Dir: "chart", Files: []File{{Path: "chart/Chart.yaml"}, {Path: "chart/templates/cm.yaml"}}}
+	cm := Object{File: "chart/templates/cm.yaml", APIVersion: "v1", Kind: "ConfigMap", Name: "a"}
+	cases := []struct {
+		name string
+		objs []Object
+		want string
+	}{
+		{"none", nil, ""},
+		{"from a given file", []Object{cm, {File: "chart/Chart.yaml", Kind: "ConfigMap", Name: "b"}}, ""},
+		{"from a file not given", []Object{cm, {File: "chart/templates/other.yaml", Kind: "Secret", Name: "s"}}, `rendered object 2 (Secret s) names the file "chart/templates/other.yaml", which the render was not given`},
+		{"no kind", []Object{{File: "chart/templates/cm.yaml", Name: "a"}}, "rendered object 1 from chart/templates/cm.yaml has no kind or no name"},
+		{"no name", []Object{{File: "chart/templates/cm.yaml", Kind: "ConfigMap"}}, "rendered object 1 from chart/templates/cm.yaml has no kind or no name"},
+	}
+	for _, tc := range cases {
+		err := src.Check(tc.objs)
+		if tc.want == "" {
+			if err != nil {
+				t.Errorf("%s: %v", tc.name, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: got %v, want %q", tc.name, err, tc.want)
+		}
+	}
+}
+
+// A provider that cannot render says so through its error, and the fakes
+// the engine's tests use satisfy the interface with Render.
+func TestFakeRenders(t *testing.T) {
+	var p Provider = fake{}
+	if objs, err := p.Render(context.Background(), Source{}); err == nil || objs != nil {
+		t.Fatalf("Render = %v, %v; want the fake's error", objs, err)
+	}
+}
+
+// A read's objects each name a kind and a name, and those of the kind,
+// namespace and name the query selects. Planted breaks: the namespace
+// compared when the query names none; the name not compared.
+func TestQueryCheckHoldsObjectsToTheSelector(t *testing.T) {
+	obj := func(kind, ns, name string) Object {
+		return Object{File: "f.json", Kind: kind, Namespace: ns, Name: name}
+	}
+	for _, c := range []struct {
+		q    Query
+		objs []Object
+		want string
+	}{
+		{Query{Kind: "Deployment"}, []Object{obj("Deployment", "a", "x"), obj("Deployment", "b", "y")}, ""},
+		{Query{Kind: "Deployment", Namespace: "a", Name: "x"}, []Object{obj("Deployment", "a", "x")}, ""},
+		{Query{Kind: "Deployment"}, []Object{obj("Deployment", "a", "")}, "read object 1 from f.json has no kind or no name"},
+		{Query{Kind: "Deployment"}, []Object{obj("Service", "a", "x")}, "read object 1 from f.json is Service a/x, which the read did not select"},
+		{Query{Kind: "Deployment", Namespace: "a"}, []Object{obj("Deployment", "a", "x"), obj("Deployment", "b", "x")}, "read object 2"},
+		{Query{Kind: "Deployment", Name: "x"}, []Object{obj("Deployment", "a", "y")}, "which the read did not select"},
+	} {
+		err := c.q.Check(c.objs)
+		if (c.want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%+v: %v, want %q", c.q, err, c.want)
+		}
+	}
 }

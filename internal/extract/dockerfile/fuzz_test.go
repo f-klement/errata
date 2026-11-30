@@ -18,7 +18,8 @@ import (
 // it, and never panics; two reads give the same values. Each word of an
 // instruction the reader reads that holds no quote, escape or variable
 // sits on the line the reader gives it, as errata counts lines: its text
-// is on that line of the file (extracttest.RawLine).
+// is on that line of the file (extracttest.RawLine). Images reads each
+// file too, under the same checks.
 func FuzzDockerfile(f *testing.F) {
 	f.Add("ARG V=1\nFROM a:$V AS b\nENV A=1 \\\n  B=2\nLABEL c=\"d\"\nEXPOSE 80\n", "ENV", "", "b")
 	f.Add("# escape=`\nFROM a\nENV P=C:\\x `\n# c\n\n Q=1\n", "ENV", "Q", "")
@@ -28,6 +29,7 @@ func FuzzDockerfile(f *testing.F) {
 	f.Add("ARG A=${B:-c}\nFROM a\nENV --unset A\nEXPOSE ${A} 1 \\\\\n", "EXPOSE", "", "")
 	f.Fuzz(func(t *testing.T, data, instruction, key, stage string) {
 		checkWordLines(t, []byte(data))
+		checkImages(t, []byte(data))
 		// A parse limit of 16 KiB, max_bytes divided by parseShare.
 		e, err := Build(Spec{OneFile: core.OneFile{File: "Dockerfile", MaxBytes: parseShare * 16 << 10}, Instruction: instruction, Key: key, Stage: stage})
 		if err != nil {
@@ -51,6 +53,21 @@ func FuzzDockerfile(f *testing.F) {
 			}
 		}
 	})
+}
+
+// checkImages holds Images to what every reader holds: each value inside
+// the file at its line, within the read's budget, or the file refused.
+func checkImages(t *testing.T, data []byte) {
+	t.Helper()
+	e, err := Images("Dockerfile", parseShare*16<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := e.(core.EntryExtractor)
+	if _, err := x.FromData(data); err != nil && strings.Contains(err.Error(), "units of work") {
+		return
+	}
+	coretest.CheckEntryValues(t, x, data, 1<<20+core.WorkPerByte*len(data))
 }
 
 // plain is a word the parser and the lexer leave as written.

@@ -49,9 +49,11 @@ unleash:
   workers: 2
   exclude-files:
     - cmd/errata/main.go
+    - cmd/errata-ext-cron/main.go
     - cmd/errata-ext-csv/main.go
     - cmd/errata-ext-hcl/main.go
     - cmd/errata-ext-cfn/main.go
+    - cmd/errata-ext-dotenv/main.go
     # The heap watchdog every test binary links under the mutation tag: a
     # mutant of it would only change when other mutants stop.
     - ^internal/heapcap/
@@ -59,6 +61,7 @@ unleash:
     # and they have no tests of their own.
     - ^internal/extract/extracttest/
     - ^internal/extract/coretest/
+    - ^internal/ext/kubernetes/cluster/clustertest/
     # Generated copies of the sources: make public-dry and make release-dry.
     - ^public/
     - ^dist/

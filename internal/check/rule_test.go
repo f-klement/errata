@@ -2,6 +2,7 @@ package check
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +41,18 @@ func record(c *Check) {
 	c.Rule().Extractors[0].Description.Shape, c.Rule().Extractors[0].Description.Fields = ShapeRecord, []string{"name", "group"}
 }
 
+// live makes the rule's first extractor read the live system through
+// kubernetes.
+func live(c *Check) {
+	c.Rule().Extractors[0].Description.Scope, c.Rule().Extractors[0].Description.Provider = ScopeLive, "kubernetes"
+}
+
+// applied makes the rule's first extractor read what an apply through
+// kubernetes would produce.
+func applied(c *Check) {
+	c.Rule().Extractors[0].Description.Scope, c.Rule().Extractors[0].Description.Provider = ScopeApplied, "kubernetes"
+}
+
 // Each case plants one break in an otherwise valid rule and names the refusal
 // it must produce.
 func TestValidateRule(t *testing.T) {
@@ -63,8 +76,18 @@ func TestValidateRule(t *testing.T) {
 			c.Rule().Extractors[1].Description.NotLiteral = false
 			c.Rule().SkipNotLiteral = []string{"service", "secret"}
 		}, `skip_not_literal names "service", whose extractor returns only literal values, so it has nothing to leave out`},
-		{"live rule", func(c *Check) { c.Scope = ScopeLive }, `scope "live": a rule reads files, so its scope is repo; a live extractor comes with a provider`},
-		{"applied rule", func(c *Check) { c.Scope = ScopeApplied }, `scope "applied": a rule reads files, so its scope is repo`},
+		{"live rule that reads no live system", func(c *Check) { c.Scope, c.Provider = ScopeLive, "kubernetes" }, "a live rule reads the live system: give it an extractor that does"},
+		{"valid live rule", func(c *Check) { c.Scope, c.Provider = ScopeLive, "kubernetes"; live(c) }, ""},
+		{"live extractor in a repo rule", func(c *Check) { live(c) }, `extractor "secret" reads a live system, so the rule's scope is live, not repo`},
+		{"live extractor of another provider", func(c *Check) { c.Scope, c.Provider = ScopeLive, "nomad"; live(c) },
+			`extractor "secret" reads through the provider kubernetes, and the rule names nomad`},
+		{"applied rule that predicts nothing", func(c *Check) { c.Scope, c.Provider = ScopeApplied, "kubernetes" }, "an applied rule reads what an apply would produce: give it an extractor that does, such as applied:"},
+		{"valid applied rule", func(c *Check) { c.Scope, c.Provider = ScopeApplied, "kubernetes"; applied(c) }, ""},
+		{"applied extractor in a repo rule", func(c *Check) { applied(c) }, `extractor "secret" reads what an apply would produce, so the rule's scope is applied, not repo`},
+		{"applied extractor in a live rule", func(c *Check) { c.Scope, c.Provider = ScopeLive, "kubernetes"; applied(c) },
+			`extractor "secret" reads what an apply would produce, so the rule's scope is applied, not live`},
+		{"applied extractor of another provider", func(c *Check) { c.Scope, c.Provider = ScopeApplied, "nomad"; applied(c) },
+			`extractor "secret" reads through the provider kubernetes, and the rule names nomad; an applied rule`},
 		{"timeout on a rule", func(c *Check) { c.Timeout = time.Second }, "timeout applies to a program check and a generated check"},
 		{"in_place on a rule", func(c *Check) { c.InPlace = true }, "in_place applies to a program check and a generated check"},
 		{"no extractor", func(c *Check) { c.Rule().Extractors = nil; c.Rule().Agree = nil; c.Rule().Assert = "x" }, "extract is required for a rule"},
@@ -150,9 +173,9 @@ func TestValidateRule(t *testing.T) {
 		{"extractor agree leaves out", func(c *Check) { c.Rule().Agree = []string{"service"} }, `extractor "secret" is declared but agree does not name it`},
 		{"valid compare semver", func(c *Check) { c.Rule().Compare = CompareSemver }, ""},
 		{"valid compare text", func(c *Check) { c.Rule().Compare = CompareText }, ""},
-		{"unknown compare", func(c *Check) { c.Rule().Compare = "version" }, `compare "version" must be one of text, semver`},
+		{"unknown compare", func(c *Check) { c.Rule().Compare = "version" }, `compare "version" must be one of text, semver, image`},
 		{"compare on assert", func(c *Check) { c.Rule().Agree = nil; c.Rule().Assert = "x"; c.Rule().Compare = CompareText },
-			`compare "text" applies to agree; assert compares in its expression, with semver() and semver_satisfies() for versions`},
+			`compare "text" applies to agree; assert compares in its expression, with semver() and semver_satisfies() for versions and image_ref() for image references`},
 		{"unknown normalize", func(c *Check) { c.Rule().Normalize = []Normalization{NormalizeTrim, "upper"} }, `normalize "upper" must be one of trim, lower`},
 		{"missing reason", func(c *Check) { c.Reason = "" }, "reason is required"},
 		{"bad id", func(c *Check) { c.ID = "Garage" }, "lower-case words"},
@@ -176,6 +199,26 @@ func TestValidateRule(t *testing.T) {
 				t.Fatalf("error = %v, want it to name the check", err)
 			}
 		})
+	}
+}
+
+// A live or applied rule whose one extractor of its scope reads through
+// another provider is refused for that alone: it is not also told to give
+// itself an extractor of its scope. Planted break: scopeErrors adding the
+// no-extractor message beside another error.
+func TestValidateRuleRefusesAnotherProvidersExtractorOnce(t *testing.T) {
+	for _, scope := range []Scope{ScopeLive, ScopeApplied} {
+		c := validRule()
+		c.Scope, c.Provider = scope, "nomad"
+		if scope == ScopeLive {
+			live(&c)
+		} else {
+			applied(&c)
+		}
+		err := c.Validate()
+		if err == nil || !strings.Contains(err.Error(), "reads through the provider kubernetes, and the rule names nomad") || strings.Contains(err.Error(), "give it an extractor that does") {
+			t.Errorf("%s: error = %v, want the provider refused alone", scope, err)
+		}
 	}
 }
 
@@ -303,5 +346,18 @@ func TestValidateSkipNotLiteralKinds(t *testing.T) {
 	err = c.Validate()
 	if want := `skip_not_literal names "secret", whose kind of extractor, ini, git dialect on .gitconfig, returns only literal values, so it has nothing to leave out`; err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("error = %v, want it to contain %q", err, want)
+	}
+}
+
+// A live rule with no extractor is refused for that alone, not also for
+// reading no live system. Planted break: liveErrors counting a rule with
+// no extractor.
+func TestALiveRuleWithNoExtractorIsRefusedOnce(t *testing.T) {
+	c := validRule()
+	c.Scope, c.Provider = ScopeLive, "kubernetes"
+	c.Rule().Extractors, c.Rule().Agree, c.Rule().Assert = nil, nil, "x"
+	got := fmt.Sprint(c.Rule().Validate(c))
+	if !strings.Contains(got, "extract is required for a rule") || strings.Contains(got, "a live rule reads the live system") {
+		t.Errorf("errors %s, want extract required alone", got)
 	}
 }

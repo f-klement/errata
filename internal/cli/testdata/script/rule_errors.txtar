@@ -62,7 +62,7 @@ stderr 'check "allow-empty-program": keys of two kinds of check: run makes a pro
 stderr 'check "blank-assert": assert is blank: write the expression or remove the key'
 
 ! exec errata check -c live-rule.yaml
-stderr 'check "live-rule": .*scope "live": a rule reads files, so its scope is repo; a live extractor comes with a provider'
+stderr 'check "live-rule": .*a live rule reads the live system: give it an extractor that does'
 
 ! exec errata check -c no-provider.yaml
 stderr 'check "no-provider": provider is required on a check of scope applied: name the plugin that reaches the running system'

@@ -19,8 +19,8 @@ type Rule struct {
 	// name, or one field of a record extractor's records as name.field
 	// (AgreeOn).
 	Agree []string
-	// Compare is how agree compares the values: CompareText or
-	// CompareSemver. The loader sets CompareText on an agree rule that names
+	// Compare is how agree compares the values: CompareText,
+	// CompareSemver or CompareImage. The loader sets CompareText on an agree rule that names
 	// none, and "" reads as CompareText.
 	Compare Compare
 	// Syntax is the ecosystem whose rules compare: semver reads the values
@@ -143,11 +143,14 @@ const (
 	// CompareSemver: the values are versions and ranges, which agree at the
 	// precision each states (internal/semver).
 	CompareSemver Compare = "semver"
+	// CompareImage: the values are container image references, which agree
+	// when they name one image (internal/imageref).
+	CompareImage Compare = "image"
 )
 
 // Compares lists every value compare: accepts, in the order the load error
 // names them.
-var Compares = []Compare{CompareText, CompareSemver}
+var Compares = []Compare{CompareText, CompareSemver, CompareImage}
 
 // Syntaxes lists every value syntax: accepts, in the order the load error
 // names them: internal/semver's syntaxes, which a test in internal/rule
@@ -217,14 +220,55 @@ func (*Rule) Name() string { return "rule" }
 // Nouns are rule and rules.
 func (*Rule) Nouns() (one, many string) { return "rule", "rules" }
 
-// ScopeRefusal refuses every scope but repo. Every extractor reads a file
-// under the root, so a live rule would be true about the running system
-// without having read it.
-func (*Rule) ScopeRefusal(s Scope) string {
-	if s != ScopeRepo {
-		return "a rule reads files, so its scope is repo; a live extractor comes with a provider"
+// ScopeRefusal refuses no scope: a live or applied rule is the kind's to
+// take, and Validate holds it to reading the system of its scope through
+// its provider (scopeErrors).
+func (*Rule) ScopeRefusal(Scope) string { return "" }
+
+// systemKinds are, for each scope whose extractors reach a provider's
+// system, what such an extractor reads, a rule of the scope and what it
+// reads, and a kind that does.
+var systemKinds = map[Scope]struct{ reads, rule, ruleReads, kind string }{
+	ScopeLive:    {"a live system", "a live rule", "the live system", "live:"},
+	ScopeApplied: {"what an apply would produce", "an applied rule", "what an apply would produce", "applied:"},
+}
+
+// scopeErrors are the problems with what c's extractors read against its
+// scope: an extractor that reaches a provider's system, live or applied,
+// in a rule of another scope, or through another provider than c's, and a
+// live or applied rule with no extractor of its scope, which would be true
+// of the system without reading it.
+func (r *Rule) scopeErrors(c Check) []error {
+	var errs []error
+	reached := false
+	for _, e := range r.Extractors {
+		ok, err := entryScopeError(c, e)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		reached = reached || ok
 	}
-	return ""
+	if sys, ok := systemKinds[c.Scope]; ok && !reached && len(r.Extractors) > 0 && len(errs) == 0 {
+		errs = append(errs, fmt.Errorf("%s reads %s: give it an extractor that does, such as %s, or make its scope repo", sys.rule, sys.ruleReads, sys.kind))
+	}
+	return errs
+}
+
+// entryScopeError is whether e reads the system c's scope names through
+// c's provider, and the problem with e in a rule of c's scope and
+// provider when e reaches a provider's system.
+func entryScopeError(c Check, e NamedExtractor) (bool, error) {
+	d := e.Description
+	sys, ok := systemKinds[d.Scope]
+	switch {
+	case !ok:
+		return false, nil
+	case c.Scope != d.Scope:
+		return false, fmt.Errorf("extractor %q reads %s, so the rule's scope is %s, not %s", e.Name, sys.reads, d.Scope, c.Scope)
+	case d.Provider != c.Provider:
+		return false, fmt.Errorf("extractor %q reads through the provider %s, and the rule names %s; %s reads one provider's system", e.Name, d.Provider, c.Provider, sys.rule)
+	}
+	return true, nil
 }
 
 // ListFields are extract, each entry by its name, the relation, and the
@@ -315,6 +359,7 @@ func (r *Rule) Validate(c Check) []error {
 	errs = append(errs, r.coverageErrors(a.compared, hasAgree, hasAssert)...)
 	errs = append(errs, r.compareErrors(hasAssert)...)
 	errs = append(errs, r.syntaxErrors(hasAssert)...)
+	errs = append(errs, r.scopeErrors(c)...)
 	return append(errs, r.normalizeErrors()...)
 }
 
@@ -532,7 +577,7 @@ func (r *Rule) coverageErrors(compared map[string]bool, hasAgree, hasAssert bool
 func (r *Rule) compareErrors(hasAssert bool) []error {
 	switch {
 	case r.Compare != "" && hasAssert:
-		return []error{fmt.Errorf("compare %q applies to agree; assert compares in its expression, with semver() and semver_satisfies() for versions", r.Compare)}
+		return []error{fmt.Errorf("compare %q applies to agree; assert compares in its expression, with semver() and semver_satisfies() for versions and image_ref() for image references", r.Compare)}
 	case r.Compare != "" && !slices.Contains(Compares, r.Compare):
 		return []error{fmt.Errorf("compare %q must be one of %s", r.Compare, joinCompares())}
 	}

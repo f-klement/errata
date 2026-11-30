@@ -417,7 +417,10 @@ func TestParseRejectsRules(t *testing.T) {
 			head + ex + "  agree: [v]\n  assert: '  '\n", "assert is blank: write the expression or remove the key",
 		},
 		"live rule": {
-			"checks:\n- id: bad-rule\n  reason: r\n  scope: live\n" + ex + "  agree: [v]\n", `scope "live": a rule reads files, so its scope is repo`,
+			"checks:\n- id: bad-rule\n  reason: r\n  scope: live\n" + ex + "  agree: [v]\n", "a live rule reads the live system: give it an extractor that does",
+		},
+		"applied rule": {
+			"checks:\n- id: bad-rule\n  reason: r\n  scope: applied\n" + ex + "  agree: [v]\n", "an applied rule reads what an apply would produce: give it an extractor that does",
 		},
 		"key in another case on a check": {
 			head + ex + "  Agree: [v]\n", `key "Agree" must be spelled "agree"`,
@@ -474,13 +477,13 @@ func TestParseRejectsRules(t *testing.T) {
 			`extractors "a" and "b" read the same place`,
 		},
 		"compare unknown": {
-			head + ex + "  agree: [v]\n  compare: version\n", `compare "version" must be one of text, semver`,
+			head + ex + "  agree: [v]\n  compare: version\n", `compare "version" must be one of text, semver, image`,
 		},
 		"compare in another case": {
-			head + ex + "  agree: [v]\n  compare: SemVer\n", `compare "SemVer" must be one of text, semver`,
+			head + ex + "  agree: [v]\n  compare: SemVer\n", `compare "SemVer" must be one of text, semver, image`,
 		},
 		"compare blank": {
-			head + ex + "  agree: [v]\n  compare: ''\n", "compare is blank: write text or semver, or remove the key for text",
+			head + ex + "  agree: [v]\n  compare: ''\n", "compare is blank: write text, semver or image, or remove the key for text",
 		},
 		"compare on assert": {
 			head + ex + "  assert: size(v) > 0\n  compare: semver\n", `compare "semver" applies to agree; assert compares in its expression`,
@@ -778,6 +781,30 @@ checks:
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("parse: error = %v, want it to contain %q", err, want)
 		}
+	}
+}
+
+// An extractor over a files: list that is refused is one error, the
+// refusal, for files: as for file:. skip_not_literal naming it adds no
+// second error about its values, since it built no extractor to have any.
+// Planted break: core.BuildOneOrSet returning the empty FileSet beside the
+// refusal, which made the yaml extractor below two errors.
+func TestRefusedFileSetIsOneError(t *testing.T) {
+	const yaml = `
+checks:
+  - id: r2
+    reason: r
+    scope: repo
+    extract:
+      imgs: {yaml: {files: [../a.yaml], path: image}}
+      tags: {yaml: {file: b.yaml, path: image}}
+    agree: [imgs, tags]
+    skip_not_literal: [imgs]
+`
+	_, err := parseRaw([]byte(yaml))
+	want := `checks[0]: check "r2": extractor "imgs": yaml: file "../a.yaml" is outside the repository`
+	if err == nil || !strings.HasPrefix(err.Error(), want) || strings.Count(err.Error(), "\n") != 0 {
+		t.Errorf("parse: error = %v, want the one error %q", err, want)
 	}
 }
 

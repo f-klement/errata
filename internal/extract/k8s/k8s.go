@@ -45,8 +45,10 @@ type Object struct {
 // kindKey is the kind's key.
 const kindKey = "k8s"
 
-// Kind is the k8s kind, which a rule writes under the key k8s.
-var Kind = core.Kind[Spec]{Key: kindKey, Place: Place, Resolve: Resolve, Describe: Describe}
+// Kind is the k8s kind, which a rule writes under the key k8s. It is an
+// image reader, the last.
+var Kind = core.Kind[Spec]{Key: kindKey, Place: Place, Resolve: Resolve, Describe: Describe,
+	Image: &imageChoice, ImageRead: imageRead}
 
 // Place is s with only what decides where it reads: its where part as
 // core.Where.Place writes it.

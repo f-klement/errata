@@ -48,9 +48,11 @@ linters:
         # no machine state, zone files included, can reach a verdict. An allow list, because a
         # deny list misses a package that reads a file without os (net/http's http.Dir did). Each
         # standard package ends in $, an exact match, since a bare io would admit io/ioutil.
-        # errata's own packages stop at check, semver and minimatch: extract reads files.
-        # internal/semver and internal/minimatch are held to the same list, since rule's
-        # verdicts rest on them.
+        # errata's own packages stop at check, semver, minimatch and imageref: extract reads
+        # files. internal/semver, internal/minimatch and internal/imageref are held to the same
+        # list, since rule's verdicts rest on them; imageref parses with
+        # github.com/distribution/reference, which docker and containerd parse with and which
+        # reads no file.
         rule-reads-no-files:
           list-mode: strict
           # Both globs: the second needs a directory between rule/ and the file, so it
@@ -60,6 +62,7 @@ linters:
             - "**/internal/rule/**/*.go"
             - "**/internal/semver/*.go"
             - "**/internal/minimatch/*.go"
+            - "**/internal/imageref/*.go"
             - "!$test"
           allow:
             - archive/zip$
@@ -85,7 +88,9 @@ linters:
             - unicode/utf16$
             - unicode/utf8$
             - cel.dev/cel-go
+            - github.com/distribution/reference$
             - github.com/f-klement/errata/internal/check$
+            - github.com/f-klement/errata/internal/imageref$
             - github.com/f-klement/errata/internal/minimatch$
             - github.com/f-klement/errata/internal/semver$
         # A plugin built from this repository reads only the bytes a request
@@ -112,9 +117,13 @@ linters:
             - "**/internal/ext/**/*.go"
             - "**/internal/plugin/wire/*.go"
             - "**/internal/extract/core/lineend/*.go"
+            - "!**/internal/ext/kubernetes/*.go"
+            - "!**/internal/ext/kubernetes/cluster/*.go"
+            - "!**/internal/ext/kubernetes/cluster/**/*.go"
             - "!$test"
           allow:
             - bytes$
+            - cmp$
             - encoding/csv$
             - encoding/json$
             - errors$
@@ -136,12 +145,94 @@ linters:
             - github.com/zclconf/go-cty/cty$
             - go.yaml.in/yaml/v3$
             - github.com/pelletier/go-toml/v2/unstable$
-        # errata plugin install fetches, and a run never does (ADR 0021), so one package
-        # reaches the network: internal/plugin/install. Every other package of internal and cmd
-        # is held off the packages that open a connection (net, net/http, crypto/tls, net/rpc,
-        # net/smtp, log/syslog, and golang.org/x/net but for golang.org/x/net/html, which parses
-        # and opens none), so a verdict cannot depend on a network. net/url and net/netip open
-        # none. only-cli-installs holds every file but internal/cli/plugin.go off the installer
+        # errata-ext-kubernetes renders with Helm's and Kustomize's libraries,
+        # which link packages that open files, start programs and use the
+        # network, so it cannot be held to plugin-is-offline (ADR 0024). This
+        # rule names every import of its package; the package stays offline by
+        # what it refuses, each refusal tested, and a test of
+        # cmd/errata-ext-kubernetes holds every package it links to the
+        # imports beyond the offline set that testdata/beyond-offline.txt lists,
+        # so a new import of the network, a program or a file fails there.
+        # os is for Offline, which empties PATH and closes the HTTP proxy.
+        kubernetes-renders:
+          list-mode: strict
+          files:
+            - "**/internal/ext/kubernetes/*.go"
+            - "!$test"
+          allow:
+            - cmp$
+            - context$
+            - encoding/json$
+            - fmt$
+            - errors$
+            - maps$
+            - io$
+            - os$
+            - path$
+            - slices$
+            - strconv$
+            - strings$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - helm.sh/helm/v4/pkg/chart/common$
+            - helm.sh/helm/v4/pkg/chart/common/util$
+            - helm.sh/helm/v4/pkg/chart/loader/archive$
+            - helm.sh/helm/v4/pkg/chart/v2$
+            - helm.sh/helm/v4/pkg/chart/v2/loader$
+            - helm.sh/helm/v4/pkg/chart/v2/util$
+            - helm.sh/helm/v4/pkg/engine$
+            - sigs.k8s.io/kustomize/api/krusty$
+            - sigs.k8s.io/kustomize/api/resource$
+            - sigs.k8s.io/kustomize/api/types$
+            - sigs.k8s.io/kustomize/kyaml/filesys$
+            - sigs.k8s.io/kustomize/kyaml/yaml$
+            - sigs.k8s.io/yaml$
+        # The Kubernetes plugin's read reaches a cluster, which is its purpose
+        # (ADR 0023), so its one package that does, cluster, imports the
+        # network. It is held to this allow list, and the render package may
+        # not link it: a test of cmd/errata-ext-kubernetes fails when it does
+        # (ADR 0025). Its clustertest is a fake API server on the loopback for
+        # the tests, linked by no binary.
+        kubernetes-reads:
+          list-mode: strict
+          files:
+            - "**/internal/ext/kubernetes/cluster/*.go"
+            - "!$test"
+          allow:
+            - bytes$
+            - context$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - net$
+            - net/http$
+            - path$
+            - slices$
+            - strconv$
+            - strings$
+            - time$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - k8s.io/apimachinery/pkg/api/errors$
+            - k8s.io/apimachinery/pkg/api/meta$
+            - k8s.io/apimachinery/pkg/apis/meta/v1$
+            - k8s.io/apimachinery/pkg/apis/meta/v1/unstructured$
+            - k8s.io/apimachinery/pkg/runtime/schema$
+            - k8s.io/apimachinery/pkg/types$
+            - k8s.io/apimachinery/pkg/util/yaml$
+            - k8s.io/client-go/discovery$
+            - k8s.io/client-go/dynamic$
+            - k8s.io/client-go/rest$
+            - k8s.io/client-go/restmapper$
+            - k8s.io/client-go/tools/clientcmd$
+        # errata plugin install fetches, and a run never does (ADR 0021), so one package of
+        # errata's binary reaches the network: internal/plugin/install. Every other package of
+        # internal and cmd is held off the packages that open a connection (net, net/http,
+        # crypto/tls, net/rpc, net/smtp, log/syslog, and golang.org/x/net but for
+        # golang.org/x/net/html, which parses and opens none), so a verdict cannot depend on a
+        # network. net/url and net/netip open none. The Kubernetes plugin's cluster package is
+        # left out: it runs in the plugin's process, for its read, which errata starts with the
+        # variables the plugin names (ADR 0023), and kubernetes-reads above holds it.
+        # only-cli-installs holds every file but internal/cli/plugin.go off the installer
         # itself, so no other package fetches through it.
         only-install-fetches:
           list-mode: lax
@@ -149,6 +240,8 @@ linters:
             - "**/internal/**/*.go"
             - "**/cmd/**/*.go"
             - "!**/internal/plugin/install/*.go"
+            - "!**/internal/ext/kubernetes/cluster/*.go"
+            - "!**/internal/ext/kubernetes/cluster/**/*.go"
             - "!$test"
           deny:
             - pkg: net$

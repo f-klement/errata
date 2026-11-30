@@ -131,7 +131,7 @@ func LoadWith(ctx context.Context, root, path string, build Builder) (Config, er
 	if err != nil {
 		return Config{}, err
 	}
-	plugins, err := plugin.Open(root, extract.Keys())
+	plugins, err := plugin.Open(root, Keys())
 	if err != nil {
 		return Config{}, err
 	}
@@ -798,7 +798,7 @@ type blankKey struct {
 func blankRuleKeys(e checkEntry) []blankKey {
 	return []blankKey{
 		{"assert", strings.TrimSpace(e.Assert) == "", "assert is blank: write the expression or remove the key"},
-		{"compare", e.Compare == "", "compare is blank: write text or semver, or remove the key for text"},
+		{"compare", e.Compare == "", "compare is blank: write text, semver or image, or remove the key for text"},
 		{"syntax", e.Syntax == "", "syntax is blank: write " + strings.Join(check.Syntaxes, ", ") + ", or remove the key for the reading of all five"},
 		{"normalize", len(e.Normalize) == 0, "normalize lists no option: name trim, lower or both, or remove the key"},
 		{"allow_empty", len(e.AllowEmpty) == 0, "allow_empty lists no extractor: name the extractors that may find no value, or remove the key"},

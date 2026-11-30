@@ -36,6 +36,13 @@ type ExtractorKind struct {
 	// EnvRead, set with Env, builds the kind's extractor of the variable
 	// name in file, reading at most maxBytes.
 	EnvRead func(file, name string, maxBytes int64) (Extractor, error)
+	// Image, when set, is how the image kind chooses the kind as a reader
+	// of a file's image references, which it lists under Key. It is the
+	// declaration the kind writes, not a copy of it.
+	Image *ImageChoice
+	// ImageRead, set with Image, builds the kind's extractor of every image
+	// reference file names, reading at most maxBytes.
+	ImageRead func(file string, maxBytes int64) (Extractor, error)
 }
 
 // EnvChoice is how the env kind chooses a kind as the reader of a file:
@@ -59,4 +66,19 @@ type EnvChoice struct {
 	// sniff in Order, as shell takes a file that starts with a #! line.
 	Sniffs     func(head []byte) bool
 	SniffBytes int
+}
+
+// ImageChoice is how the image kind chooses a kind as a reader of a file's
+// image references: the kind's place in image's order, and the test a
+// file's name passes to choose it. Every reader whose Chooses takes a file
+// reads it, so a manifest that is also a Helm release's values gives the
+// references each reader finds. The kind's ImageRead sits beside it on the
+// kind, as EnvRead sits beside EnvChoice.
+type ImageChoice struct {
+	// Order is the reader's place among image's readers, lowest first: in
+	// the list a message gives, and the order a file's readers read it in.
+	Order int
+	// Chooses reports whether a file's name chooses the reader. file is
+	// cleaned, with slashes.
+	Chooses func(file string) bool
 }

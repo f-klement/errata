@@ -1,0 +1,4 @@
+# The loader the dotenv plugin's ruby corpus comes from; see oracle.rb.
+source "https://rubygems.org"
+
+gem "dotenv", "3.2.0"

@@ -20,6 +20,9 @@ type fakeProvider struct{ caps provider.Capabilities }
 func (fakeProvider) Name() string                          { return "fake" }
 func (f fakeProvider) Capabilities() provider.Capabilities { return f.caps }
 func (fakeProvider) Reconciler() provider.ReconcilerModel  { return provider.ReconcilerModel{} }
+func (fakeProvider) Render(context.Context, provider.Source) ([]provider.Object, error) {
+	return nil, nil
+}
 
 // alwaysTrue records which checks the engine handed to the runner.
 func alwaysTrue(ran *[]string) Runner {

@@ -48,6 +48,14 @@ type Kind[S any] struct {
 	// extract wires, since no reader imports another: the gitlab-ci and
 	// github-actions readers read their YAML with the yaml reader's.
 	EnvRead func(file, name string, maxBytes int64, p Parsers) (check.Extractor, error)
+	// Image, when set, makes the kind a reader the image kind asks: image
+	// reads a file with it when the file's name chooses it, or when a
+	// rule's readers: names its Key. extract hands it on as it is.
+	Image *check.ImageChoice
+	// ImageRead, set with Image, builds the kind's extractor of every image
+	// reference in file, each value the reference as the file writes it,
+	// reading at most maxBytes, with the parsers extract wires.
+	ImageRead func(file string, maxBytes int64, p Parsers) (check.Extractor, error)
 }
 
 // PlaceFiles is the file or the files of a spec that takes either, as a

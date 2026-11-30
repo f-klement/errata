@@ -33,6 +33,7 @@ import (
 //	subset(a, b)        every member of a is in b
 //	duration * int      a duration scaled by a whole number, and int * duration
 //	semver(s), semver_satisfies(v, r)  versions and ranges (semver.go)
+//	image_ref(s)        the parts of a container image reference (image.go)
 //	renovate_match(s, p)  whether Renovate matches s with the pattern p (renovate.go)
 //
 // A helper that cannot read its argument returns an error, which makes the
@@ -138,6 +139,7 @@ func helpers() []cel.EnvOption {
 	}
 	opts = append(opts, cel.Function("same_set", same...), cel.Function("subset", sub...))
 	opts = append(opts, semverHelpers()...)
+	opts = append(opts, imageHelpers()...)
 	opts = append(opts, renovateHelpers()...)
 	for name, id := range timeZoneOverloads {
 		opts = append(opts, cel.Function(name, cel.MemberOverload(id, []*cel.Type{cel.TimestampType, cel.StringType}, cel.IntType,

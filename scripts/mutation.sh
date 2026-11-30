@@ -3,7 +3,7 @@
 #
 # Usage: scripts/mutation.sh [--diff <base>] [--deadline <epoch seconds>] [--jobs <n>] [--most <n>]
 #                            [--memory-request <quantity>] [--narrow on|off] [--show-killed yes|no]
-#                            [--redundant yes|no] all | none | <package directory>...
+#                            [--redundant yes|no] all | none | <package directory>[@<k>/<n>]...
 #   make mutation                                   every package, as locally and weekly
 #   make mutation MUTATION_SCOPE="internal/config"  the packages listed
 #   make mutation MUTATION_SCOPE="internal/config" MUTATION_DIFF=<commit>
@@ -24,6 +24,8 @@
 #   make mutation MUTATION_SCOPE=<pkg> MUTATION_REDUNDANT=yes
 #                                                   after each pass, the tests that add no
 #                                                   block and no kill (--redundant yes, below)
+#   make mutation MUTATION_SCOPE="internal/extract/core@1/2"
+#                                                   shard 1 of 2 of the package (Shards, below)
 #
 # Each package is one pass, `gremlins unleash <package directory>`, judged alone against its
 # floors (scripts/mutation-floors.txt, read below). A package directory is one under internal/
@@ -83,6 +85,20 @@
 # package's verdict, the LEFT OUT for time line and the exit status are the same either way,
 # and its log is printed whole, in the order of the scope, once every package has ended. The
 # weekly pass runs one package at a time, so each package's memory line is its own.
+#
+# Shards. A scope entry <package>@<k>/<n> mutates shard k of n of one package, so a package
+# whose whole pass would outlast a CI job's timeout can run in n jobs (internal/extract/core in
+# the weekly pass, .gitlab-ci.yml). The package's own non-test Go files in the copy below, which
+# holds what git lists, are split by line count: largest first, the name breaking a tie,
+# each into the shard with the fewest lines so far, the lowest numbered on a tie. Every job
+# computes the same split from the same tree, and a new file lands in one shard with no list to
+# edit. A shard's pass is the package's pass with the other shards' files excluded (config_for),
+# so its coverage pass, its limit per mutant and its narrowing are the package's. It is judged
+# alone, against the package's floors, on its own counts, as a diff run is judged on a part of
+# a package. Its verdict line names the entry, <package>@<k>/<n>. Each shard times the same
+# pass and the same mutant, so only shard 1 prints the package's floors row. gremlins v0.6.0
+# selects mutants only by file and by diff, so a shard is a set of files, not a range of
+# mutants.
 set -eu
 GREMLINS=${GREMLINS:-gremlins}
 
@@ -118,6 +134,21 @@ quantity_bytes() {
     esac
     [ "$n" -le $((1099511627776 / m)) ] || return 2
     echo $((n * m))
+}
+
+# shard_spec <entry>: sets shard_k and shard_n from <package>@<k>/<n>, and refuses any other
+# form: k and n whole numbers with no leading zero, n at least 2, k from 1 to n.
+shard_spec() {
+    spec=${1##*@}
+    case "$spec" in
+        [1-9]*/[1-9]*) shard_k=${spec%%/*} shard_n=${spec#*/} ;;
+        *) refuse "'$1' names no shard: a shard is <package>@<k>/<n>, such as internal/extract/core@1/2" ;;
+    esac
+    case "$shard_k$shard_n" in
+        *[!0-9]*) refuse "'$1' names no shard: a shard is <package>@<k>/<n>, such as internal/extract/core@1/2" ;;
+    esac
+    [ "$shard_n" -ge 2 ] || refuse "'$1' is one shard of one, the package itself; name the package alone"
+    [ "$shard_k" -le "$shard_n" ] || refuse "'$1' names shard $shard_k of $shard_n, past the last"
 }
 
 diff_base="" deadline="" jobs=1 most="" mem_request="" narrow=yes show_killed="" reach_ok="" redundant=""
@@ -199,12 +230,14 @@ case "$*" in
     none) ;;
     *)
         for p in "$@"; do
-            case "$p" in
+            d=${p%@*}
+            [ "$d" = "$p" ] || shard_spec "$p"
+            case "$d" in
                 all|none) refuse "'$p' stands alone; the scope was: $*" ;;
                 */|*//*|./*|*/./*|*/.|../*|*/../*|*/..) refuse "'$p' is not a package directory such as internal/config" ;;
                 internal/*|scripts/*)
-                    [ -d "$p" ] || refuse "$p is not a package directory in this tree"
-                    has_go "$p" || refuse "$p holds no Go file, so it is not a package directory" ;;
+                    [ -d "$d" ] || refuse "$d is not a package directory in this tree"
+                    has_go "$d" || refuse "$d holds no Go file, so it is not a package directory" ;;
                 *) refuse "'$p' is not a package directory such as internal/config" ;;
             esac
         done ;;
@@ -338,7 +371,7 @@ if [ -n "$diff_base" ]; then
     GIT_INDEX_FILE=$work/diff.index git read-tree HEAD
     GIT_INDEX_FILE=$work/diff.index git add -A
     for p in "$@"; do
-        diff_for "$p"
+        diff_for "${p%@*}"
     done
     # The `git` gremlins finds first on PATH. It answers the one call gremlins makes, `git diff
     # --merge-base <base>`, with the package's diff from diff_for, and leaves a mark that it did,
@@ -530,9 +563,10 @@ bad_rows=$(printf '%s\n' "$floors_table" | awk '{
 
 # floors_for <package>: efficacy, mcover, base_coef, row_mutant, row_measuring and row_pass from
 # the package's row, whose form is checked above; false when the table has no row for it, or
-# more than one. The times are empty when the row has none.
+# more than one. The times are empty when the row has none. A shard, <package>@<k>/<n>, reads
+# its package's row.
 floors_for() {
-    row=$(printf '%s\n' "$floors_table" | awk -v p="$1" '$1 == p {
+    row=$(printf '%s\n' "$floors_table" | awk -v p="${1%@*}" '$1 == p {
         n++; r = $2 " " $3 " " $4; m = "-"; g = "-"; q = "-"
         for (i = 5; i < NF; i += 2) {
             if ($i == "mutant") m = $(i + 1)
@@ -784,6 +818,8 @@ config_for() {
     {
         echo "    - /"
         awk -v pre="    - ^$1/" 'index($0, pre) == 1 && length($0) > length(pre) { print "    - ^" substr($0, length(pre) + 1) }' .gremlins.yaml
+        # A shard's pass leaves out the other shards' files (Shards, above).
+        [ ! -e "$pw/shard.out" ] || sed -e 's/[].[\\*^$+?(){}|]/\\&/g' -e 's/^/    - ^/' -e 's/$/$/' "$pw/shard.out"
     } >"$pw/excludes"
     awk -v extra="$pw/excludes" '
         { print }
@@ -1382,12 +1418,19 @@ unleash() {
         name="$name, the lines changed since $diff_base"
     fi
     echo "==> mutation: $name"
+    if [ -e "$pw/shard" ]; then
+        read -r shard_k shard_n <"$pw/shard"
+        echo "==> mutation: $p@$shard_k/$shard_n: shard $shard_k of $shard_n, by line count, mutates $(tr '\n' ' ' <"$pw/shard.in")and leaves out $(tr '\n' ' ' <"$pw/shard.out" | sed 's/ $//')"
+    fi
     if [ -n "$mutant_s" ]; then
         echo "==> mutation: $p: a mutant took $mutant_s s to build and test, $(workers) at once, so each gets at least $(limit_floor) s"
     fi
     if [ -n "$mutant1_s" ]; then
         [ "$(workers)" -eq 1 ] || echo "==> mutation: $p: a mutant took $mutant1_s s to build and test, 1 at once"
-        floors_row "$p" "$mutant1_s" "$measuring_s" "$pass_s" >"$pw/row.line"
+        # Every shard times the package's pass and mutant; one row is the package's.
+        if [ ! -e "$pw/shard" ] || [ "$(cut -d' ' -f1 "$pw/shard")" = 1 ]; then
+            floors_row "$p" "$mutant1_s" "$measuring_s" "$pass_s" >"$pw/row.line"
+        fi
     fi
     config_for "$p" "$coef"
     # With a deadline, a dry run counts the mutants first, and a package whose pass would not
@@ -1483,19 +1526,50 @@ fi
 
 # A package with no row is refused before the first pass, not an hour into a run.
 for p in "$@"; do
-    excluded_whole "$p" || floors_for "$p" \
-        || refuse "$p has no row in $FLOORS_FILE, or more than one: add one, with its efficacy floor, mutant coverage floor and least coefficient; $FLOORS_FORM"
+    excluded_whole "${p%@*}" || floors_for "$p" \
+        || refuse "${p%@*} has no row in $FLOORS_FILE, or more than one: add one, with its efficacy floor, mutant coverage floor and least coefficient; $FLOORS_FORM"
 done
 
 # Each package in scope gets a directory of its own, $work/p/<its place in the scope>: its name,
 # its scratch files (pw), its summary line, and a file `left` when it was left out for time.
 # The summary is put together from them in the order of the scope, however the packages ran.
+# shard_split <package> <k> <n> <directory>: into <directory>, shard.in, the files of shard k of
+# n of the package, and shard.out, the other shards' files, each a name relative to the package
+# (Shards, above); refuses a split that leaves shard k with no file.
+shard_split() {
+    # The run is in the copy by now, which holds what git lists: tracked files and untracked
+    # ones git does not ignore.
+    for f in "$1"/*.go; do echo "$f"; done >"$4/shard.listed"
+    awk -v pre="$1/" 'index($0, pre) == 1 { f = substr($0, length(pre) + 1); if (f !~ /\// && f ~ /\.go$/ && f !~ /_test\.go$/) print f }' \
+        "$4/shard.listed" >"$4/shard.names"
+    : >"$4/shard.lines"
+    while IFS= read -r f; do
+        [ ! -e "$1/$f" ] || echo "$(wc -l <"$1/$f") $f" >>"$4/shard.lines"
+    done <"$4/shard.names"
+    LC_ALL=C sort -k1,1nr -k2,2 "$4/shard.lines" >"$4/shard.sorted"
+    : >"$4/shard.in"
+    : >"$4/shard.out"
+    awk -v k="$2" -v n="$3" -v in_f="$4/shard.in" -v out_f="$4/shard.out" '{
+        best = 1
+        for (s = 2; s <= n; s++) if (tot[s] + 0 < tot[best] + 0) best = s
+        tot[best] += $1
+        if (best == k) print $2 > in_f; else print $2 > out_f
+    }' "$4/shard.sorted"
+    [ -s "$4/shard.in" ] || refuse "$1@$2/$3 holds no file: the package's $(grep -c . "$4/shard.sorted") Go files split $3 ways leave shard $2 empty"
+}
+
 mkdir "$work/p"
 i=0 run=""
 for p in "$@"; do
     i=$((i + 1))
     mkdir "$work/p/$i"
-    echo "$p" >"$work/p/$i/name"
+    echo "${p%@*}" >"$work/p/$i/name"
+    if [ "${p%@*}" != "$p" ]; then
+        shard_spec "$p"
+        echo "$shard_k $shard_n" >"$work/p/$i/shard"
+        shard_split "${p%@*}" "$shard_k" "$shard_n" "$work/p/$i"
+    fi
+    p=${p%@*}
     if excluded_whole "$p"; then
         echo "$p: skipped, .gremlins.yaml excludes it whole." >"$work/p/$i/summary"
         continue
@@ -1806,7 +1880,9 @@ left=""
 i=0
 for p in "$@"; do
     i=$((i + 1))
-    [ ! -e "$work/p/$i/summary" ] || cat "$work/p/$i/summary" >>"$work/summary"
+    # A shard's lines name its entry, <package>@<k>/<n>, not the package.
+    [ ! -e "$work/p/$i/summary" ] || awk -v b="${p%@*}: " -v e="$p: " 'index($0, b) == 1 { $0 = e substr($0, length(b) + 1) } { print }' \
+        "$work/p/$i/summary" >>"$work/summary"
     [ ! -e "$work/p/$i/left" ] || left="$left $p"
 done
 

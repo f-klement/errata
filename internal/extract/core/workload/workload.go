@@ -11,6 +11,7 @@ package workload
 
 import (
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/f-klement/errata/internal/extract/core"
@@ -32,6 +33,38 @@ var groups = [...]string{Regular: "containers", Init: "initContainers", Ephemera
 
 // Key is the key g is written under in a pod spec, such as initContainers.
 func (g Group) Key() string { return groups[g] }
+
+// groupNames are how an origin names a container of each group.
+var groupNames = [...]string{Regular: "container", Init: "init container", Ephemeral: "ephemeral container"}
+
+// identifier is a kind an origin writes bare: letters and digits, a
+// letter first, and 63 bytes at most, the longest kind a CustomResource
+// Definition takes. Every kind Kubernetes defines is one.
+var identifier = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,62}$`)
+
+// Origin names the object obj and its container c, as a value that holds
+// for the container names them: Deployment "prod/api" container "web". A
+// kind that is no identifier is quoted and clipped, as the name is, since
+// an origin is written as it is and the file's text could otherwise put a
+// line break or an escape sequence into the report.
+func Origin(obj *core.Node, c Container) string {
+	kind := text(obj, "kind")
+	switch {
+	case kind == "":
+		kind = "object"
+	case !identifier.MatchString(kind):
+		kind = core.Quote(kind)
+	}
+	meta := mapping(obj, "metadata")
+	name := text(meta, "name")
+	if ns := text(meta, "namespace"); ns != "" && name != "" {
+		name = ns + "/" + name
+	}
+	if name != "" {
+		kind += " " + core.Quote(name)
+	}
+	return kind + " " + groupNames[c.Group] + " " + core.Quote(c.Name)
+}
 
 // Container is one container of a pod spec.
 type Container struct {

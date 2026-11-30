@@ -86,8 +86,10 @@ FALSE docs-name-the-ci-node (repo)
 ## Plugins
 
 A reader errata does not build in is a plugin: `csv` reads CSV and TSV cells, `hcl` Terraform and
-other HCL files, and `cfn` AWS CloudFormation and SAM templates and CodeBuild buildspecs
-([Plugins](docs/reference.md#plugins)). Install one before the first check that reads with it:
+other HCL files, `cfn` AWS CloudFormation and SAM templates and CodeBuild buildspecs, `cron` a
+crontab's schedules as Vixie cron, cronie and busybox crond read them, and `dotenv` a dotenv file
+as Node, Python, Ruby or Vite reads it ([Plugins](docs/reference.md#plugins)).
+Install one before the first check that reads with it:
 
 ```bash
 errata plugin install csv
@@ -117,8 +119,17 @@ and what it checks.
   of scope `applied` asks what an apply would produce, by a dry run only. Each names its
   provider, the plugin that reaches the system (`provider: kubernetes` for
   `errata-ext-kubernetes`). errata runs the check when that plugin is installed and provides
-  read, for `live`, or predict, for `applied`, and otherwise skips it with the gap. See
-  [Scopes](docs/reference.md#scopes).
+  read, for `live`, or predict, for `applied`, and otherwise skips it with the gap. A live rule
+  reads an object's field from the cluster with a [`live`](docs/reference.md#live) entry and can
+  compare it with the chart in the repository; no cluster, or no permission to read it, skips the
+  rule with the gap. errata never applies anything: an applied check's predict is a server-side
+  apply with `dryRun=All` under the reconciler's field manager, which the entry names
+  (`argocd-controller` for Argo CD, `kustomize-controller` or `helm-controller` for Flux), sent
+  only to a kind the API server serves itself, which Kubernetes holds to the dry run. The
+  Kubernetes plugin refuses a kind an aggregated API server serves, and refuses, before it leaves
+  the process, any request that would change the cluster. No cluster or no permission to apply is
+  a gap. See
+  [Scopes](docs/reference.md#scopes) and [`applied`](docs/reference.md#applied).
 - **Rules in YAML.** A rule reads values out of files, with [an extractor for each
   task](docs/handbook.md#the-extractors-by-task): structured and flat config files, the versions
   a repository pins, the variables CI jobs and scripts set, the prose, structure, comments and

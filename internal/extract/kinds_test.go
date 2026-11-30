@@ -346,6 +346,7 @@ var describes = []string{
 	`{"dockerfile": {"file": "Dockerfile.j2", "instruction": "ENV", "key": "A"}}`,
 	`{"compose": {"file": "compose.yaml", "service": "web", "key": "image"}}`,
 	`{"env": {"name": "A", "files": [".env"]}}`,
+	`{"image": {"files": ["Dockerfile", "d/*.yaml"], "readers": {"d/*.yaml": "k8s"}}}`,
 	`{"exists": {"file": "a"}}`,
 	`{"size": {"file": "a"}}`,
 	`{"marker": {}}`,
@@ -362,6 +363,7 @@ var mayNotLiteral = map[string]bool{
 	`{"gitlab-ci": {"file": ".gitlab-ci.yml", "job": "j", "key": "image"}}`:                true,
 	`{"github-actions": {"file": "ci.yml", "job": "j", "key": "runs-on"}}`:                 true,
 	`{"env": {"name": "A", "files": [".env"]}}`:                                            true,
+	`{"image": {"files": ["Dockerfile", "d/*.yaml"], "readers": {"d/*.yaml": "k8s"}}}`:     true,
 	`{"systemd": {"file": "api.service", "section": "Service", "key": "ExecStart"}}`:       true,
 	`{"k8s-env": {"file": "deploy.yaml", "variable": "A", "container": "web"}}`:            true,
 	`{"literal": {"file": "settings.py", "path": "DEBUG"}}`:                                true,
@@ -492,13 +494,14 @@ func TestDescribeCarriesMaxBytes(t *testing.T) {
 // gitlab-ci among them since it reads the files a pipeline includes, and
 // etc since it reads the files a configuration file includes, udev, which
 // reads rules.d directories in udev's order,
-// systemd, which reads a unit's drop-ins, and compose, which reads the
-// files a project includes and extends, and so
+// systemd, which reads a unit's drop-ins, compose, which reads the
+// files a project includes and extends, env and image, which ask other
+// readers, and so
 // are a spec of files:, which builds a core.FileSet of FileReaders, and a
 // regex that searches for another extractor's values, which reads once
 // those values are known. Planted break: text's FromShared removed.
 func TestEveryOneFileReaderIsAFileReader(t *testing.T) {
-	ownFiles := map[string]bool{"tool_version": true, "package_version": true, "dependency": true, "env": true, "exists": true, "size": true, "gitlab-ci": true, "marker": true, "etc": true, "systemd": true, "sudoers": true, "udev": true, "compose": true}
+	ownFiles := map[string]bool{"tool_version": true, "package_version": true, "dependency": true, "env": true, "image": true, "exists": true, "size": true, "gitlab-ci": true, "marker": true, "etc": true, "systemd": true, "sudoers": true, "udev": true, "compose": true}
 	seen := map[string]bool{}
 	// describes holds json only as a file set.
 	for _, raw := range append(slices.Clone(describes), `{"json": {"file": "a.json", "path": "a"}}`) {

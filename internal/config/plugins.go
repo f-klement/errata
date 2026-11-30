@@ -37,14 +37,15 @@ func (p pluginSpecs) of(i int) entryPlugins { return p[i] }
 
 // readPlugins finds every entry of a plugin's kind under the checks of a
 // config, decodes each with the kind its plugin describes, and sends each
-// plugin's entries in one build request. first is the config's document,
+// plugin's entries in one build request. It decodes an entry of the
+// rendered, applied and live kinds too, which reach a provider plugin and so are set
+// beside the built in kinds as a plugin's is (providerKinds). first is the config's document,
 // which holds each entry as it was written: a field of a plugin's kind is
 // read from it as the fields of a built in kind are read from the file,
 // with the case of its keys, the YAML 1.1 reading of its strings and the
 // order of a map's keys checked or kept (pluginJSON).
 func readPlugins(ctx context.Context, set *plugin.Set, checks []json.RawMessage, first *yaml.Node) pluginSpecs {
-	out := pluginSpecs{}
-	var built []any
+	r := pluginReader{ctx: ctx, set: set, first: first, own: providerKinds(ctx, set), out: pluginSpecs{}}
 	for i, raw := range checks {
 		var e struct {
 			ID      string                                `json:"id"`
@@ -54,28 +55,47 @@ func readPlugins(ctx context.Context, set *plugin.Set, checks []json.RawMessage,
 			continue // the check's own decode refuses it
 		}
 		for _, name := range slices.Sorted(maps.Keys(e.Extract)) {
-			entry := e.Extract[name]
-			for _, key := range slices.Sorted(maps.Keys(entry)) {
-				value := entry[key]
-				if !set.Has(key) {
-					continue
-				}
-				kind := set.Kind(ctx, key)
-				path := "extract." + name + "." + key
-				spec, err := decodePlugin(kind, value, entryNode(first, i, name, key), path)
-				if err == nil {
-					spec = kind.ForRule(spec, e.ID)
-					built = append(built, spec)
-				}
-				if out[i] == nil {
-					out[i] = entryPlugins{}
-				}
-				out[i][name] = append(out[i][name], pluginSpec{kind, spec, err})
-			}
+			r.entry(i, e.ID, name, e.Extract[name])
 		}
 	}
-	plugin.Build(ctx, built)
-	return out
+	plugin.Build(ctx, r.built)
+	return r.out
+}
+
+// pluginReader gathers the entries readPlugins decodes: out by check, and
+// built, the specs of plugins' kinds that go to their build requests.
+type pluginReader struct {
+	ctx   context.Context
+	set   *plugin.Set
+	first *yaml.Node
+	own   map[string]*check.ExtractorKind
+	out   pluginSpecs
+	built []any
+}
+
+// entry decodes each extractor of the entry name in check i, whose rule is
+// id, that a plugin or errata's rendered, applied or live kind reads; a built in kind's is left to
+// the check's own decode.
+func (r *pluginReader) entry(i int, id, name string, entry map[string]json.RawMessage) {
+	for _, key := range slices.Sorted(maps.Keys(entry)) {
+		kind, own := r.own[key]
+		if !own {
+			if !r.set.Has(key) {
+				continue
+			}
+			kind = r.set.Kind(r.ctx, key)
+		}
+		path := "extract." + name + "." + key
+		spec, err := decodePlugin(kind, entry[key], entryNode(r.first, i, name, key), path)
+		if err == nil && !own {
+			spec = kind.ForRule(spec, id)
+			r.built = append(r.built, spec)
+		}
+		if r.out[i] == nil {
+			r.out[i] = entryPlugins{}
+		}
+		r.out[i][name] = append(r.out[i][name], pluginSpec{kind, spec, err})
+	}
 }
 
 // decodePlugin decodes the entry under a plugin's kind, raw as the file's

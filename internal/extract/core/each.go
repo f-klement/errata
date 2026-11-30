@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"regexp/syntax"
 	"slices"
 	"time"
 
@@ -18,9 +19,10 @@ import (
 // shares one time limit, the one a search of the file has, so the cost of
 // the values times the file stays under it however many values there are.
 //
-// A pattern is compiled just before its search and dropped after it, so an
-// Each holds the values and one compiled pattern at a time: 100000
-// patterns compiled at once held 351 MB.
+// A value's pattern is compiled at its first search and kept for the
+// searches of the other files of a set, up to memoWeight of compiled
+// patterns; a pattern past that is compiled for each search and dropped
+// after it, since 100000 patterns compiled at once held 351 MB.
 type Each struct {
 	Source
 	kind, before, after string
@@ -33,6 +35,10 @@ type Each struct {
 	TimeLimit time.Duration
 	// around is the context a match must have to be kept, nil for none.
 	around *Around
+	// compiled is the patterns compiled so far, which In's copies share.
+	// An Each belongs to one extractor call, and its files are read one
+	// after another, so no lock guards it.
+	compiled *patterns
 }
 
 // Around is e keeping only the matches with the context a gives, nil for
@@ -76,7 +82,94 @@ func NewEach(kind, before, after string, maxBytes int64) Each {
 // newEach is NewEach with the time limit given, which a test shortens.
 func newEach(kind, before, after string, limit time.Duration) Each {
 	return Each{kind: kind, before: before, after: after,
-		deadline: time.Now().Add(limit), TimeLimit: limit}
+		deadline: time.Now().Add(limit), TimeLimit: limit,
+		compiled: &patterns{byValue: map[string]compiledPattern{}}}
+}
+
+// memoWeight is the most an Each keeps compiled, in the units weight
+// counts, each program a kept search holds counted (programs). The text of
+// a pattern does not bound what its compile holds: counted repetition
+// grows the program with the count, and .{1000} is 7 bytes and 1000
+// instructions, so 64 KiB of such patterns held 888 MB. At this weight,
+// with every search's programs built over a file that holds its value, the
+// patterns kept held 0.8 to 11.5 MB, small values the most at about 3 KB a
+// pattern and 176 B a unit, against the 55 MB one compile of a value can
+// hold. Counting one program a search, small values with \b held 42 MB.
+const memoWeight = 1 << 16
+
+// patterns is the patterns of an Each compiled so far, by value, and the
+// weight of those patterns. Once a pattern does not fit, full is set and
+// no pattern after it is weighed or kept.
+type patterns struct {
+	byValue map[string]compiledPattern
+	held    int
+	full    bool
+}
+
+// compiledPattern is the search compileOnce made of a pattern, or its
+// refusal.
+type compiledPattern struct {
+	search Search
+	err    error
+}
+
+// of is the search of pattern, the pattern of value: compiled by compileOnce
+// at the first call, and kept while the patterns kept weigh memoWeight at
+// most, a pattern weighing its program once for each program its search
+// holds. A refusal is kept as a search is, and is the same refusal at each
+// call.
+func (p *patterns) of(kind, value, pattern string) (Search, error) {
+	if c, ok := p.byValue[value]; ok {
+		return c.search, c.err
+	}
+	s, err := compileOnce(kind, pattern)
+	if p.full {
+		return s, err
+	}
+	if w := p.held + weight(pattern)*programs(s); w <= memoWeight {
+		p.held = w
+		p.byValue[value] = compiledPattern{s, err}
+	} else {
+		p.full = true
+	}
+	return s, err
+}
+
+// weight is the size of pattern compiled: an instruction of its program for
+// each unit, and a unit more for each rune of a class, which an instruction
+// holds as it is ([\p{L}] holds 1300). The program is of the simplified
+// parse, which writes x{n} out as n copies of x, as regexp does. A pattern
+// that does not parse weighs 1, since its refusal holds only its message.
+func weight(pattern string) int {
+	re, err := syntax.Parse("(?m)"+pattern, syntax.Perl)
+	if err != nil {
+		return 1
+	}
+	prog, err := syntax.Compile(re.Simplify())
+	if err != nil {
+		return 1
+	}
+	n := 0
+	for _, in := range prog.Inst {
+		n += 1 + len(in.Rune)/2
+	}
+	return n
+}
+
+// programs is the count of programs s holds once its searches have built
+// them all, each about weight of its pattern: re; after, when the pattern
+// looks back; and the anchored forms, which a pattern with a literal
+// prefix builds at its first try, at and, when it looks back, after
+// again. A refusal holds none and counts 1.
+func programs(s Search) int {
+	n := 1
+	if s.after != nil {
+		n = 2
+	}
+	if s.prefix != nil {
+		n *= 2
+	}
+	return n
 }
 
 // Add puts in the value that value gives, in RE2 syntax, once it has
@@ -159,7 +252,7 @@ func (e Each) matchAll(data []byte) ([]Match, error) {
 
 // matchValue is the matches in data of the pattern of v, the value at i.
 func (e Each) matchValue(data []byte, i int, v string) ([]Match, error) {
-	s, err := compileOnce(e.kind, EachPattern(e.before, v, e.after))
+	s, err := e.compiled.of(e.kind, v, EachPattern(e.before, v, e.after))
 	if err != nil {
 		return nil, &PatternError{Index: i, Err: err}
 	}

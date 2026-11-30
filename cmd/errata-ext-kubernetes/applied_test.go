@@ -1,0 +1,190 @@
+package main
+
+import (
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/f-klement/errata/internal/cli"
+	"github.com/f-klement/errata/internal/ext/kubernetes/cluster/clustertest"
+	"github.com/f-klement/errata/internal/plugin"
+)
+
+// appliedConfig holds an applied rule: the chart, rendered for prod and
+// applied there as Argo CD would apply it, leaves the Deployment paused as
+// want.yaml says. The chart sets no paused field: the value is the one
+// another manager keeps on the server, which only a predict shows. The
+// predict names Argo CD's field manager and no namespace, so it applies in
+// the render's.
+const appliedConfig = `checks:
+  - id: paused
+    reason: an apply of the chart keeps the rollout paused
+    scope: applied
+    provider: kubernetes
+    extract:
+      applied: {applied: {provider: kubernetes, dir: deploy/web, files: ["deploy/web/**"], settings: {release: api, namespace: prod}, predict: {field_manager: argocd-controller}, object: {kind: Deployment, name: api}, path: spec.paused}}
+      want: {yaml: {file: want.yaml, path: paused}}
+    agree: [applied, want]
+`
+
+// appliedRepo is a repository holding appliedConfig, the chart and
+// want.yaml's paused, and the environment of errata check naming the
+// cluster at server, or none for "".
+func appliedRepo(t *testing.T, server, paused string) string {
+	t.Helper()
+	return placedRepo(t, server, paused, inProd, "")
+}
+
+// inProd is the settings and predict of appliedConfig's entry.
+const inProd = "settings: {release: api, namespace: prod}, predict: {field_manager: argocd-controller}"
+
+// placedRepo is appliedRepo with where, which replaces the entry's
+// settings and predict, and template, which replaces the chart's Deployment when it
+// is not "".
+func placedRepo(t *testing.T, server, paused, where, template string) string {
+	t.Helper()
+	t.Setenv("KUBERNETES_SERVICE_HOST", "")
+	t.Setenv("KUBERNETES_SERVICE_PORT", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("KUBECONFIG", t.TempDir()+"/absent")
+	if server != "" {
+		t.Setenv("KUBECONFIG", clustertest.WriteKubeconfig(t, server))
+	}
+	f := files()
+	f["errata.yaml"] = strings.Replace(appliedConfig, inProd, where, 1)
+	f["want.yaml"] = "paused: " + paused + "\n"
+	if template != "" {
+		f["deploy/web/templates/deploy.yaml"] = template
+	}
+	return repo(t, f)
+}
+
+// paused is a cluster that runs api in prod with 3 replicas, its rollout
+// paused by another manager, and serves Deployments itself.
+func paused(t *testing.T) *clustertest.Server {
+	t.Helper()
+	s := clustertest.New(t, clustertest.Deployments, clustertest.APIServices)
+	s.Register("", clustertest.Deployments)
+	s.Add(clustertest.Deployments, map[string]any{"metadata": map[string]any{"name": "api", "namespace": "prod"}, "spec": map[string]any{"replicas": 3, "paused": true}})
+	return s
+}
+
+// errata renders the chart offline, sends the objects to the plugin's
+// predict, and an applied rule holds when what the server would store says
+// what the repository says, and fails naming the template when it does
+// not. Every request the run sends that is no GET is a dry run, and the
+// cluster holds what it held. Planted breaks: main handing Main no
+// Predict; the rule's scope refused; the render's objects read in place of
+// the predict's.
+func TestErrataPredictsAnApplyThroughThePlugin(t *testing.T) {
+	s := paused(t)
+	code, out := check(t, appliedRepo(t, s.URL, "true"))
+	if code != cli.ExitOK || !strings.Contains(out, "ran 1, skipped 0") {
+		t.Fatalf("exit %d, want 0 with the rule run:\n%s", code, out)
+	}
+	code, out = check(t, appliedRepo(t, s.URL, "false"))
+	if code != cli.ExitErrata || !strings.Contains(out, `"true" at deploy/web/templates/deploy.yaml (applied)`) {
+		t.Fatalf("exit %d, want 1 naming the template:\n%s", code, out)
+	}
+	writes := s.Writes()
+	if len(writes) == 0 {
+		t.Error("the server got no apply")
+	}
+	for _, w := range writes {
+		if !strings.HasPrefix(w, "PATCH ") || !strings.Contains(w, "dryRun=All") {
+			t.Errorf("the run sent %s, which is no dry run", w)
+		}
+	}
+	if held := s.Objects(clustertest.Deployments); len(held) != 1 || held[0]["spec"].(map[string]any)["replicas"] != 3 {
+		t.Errorf("the cluster changed: %v", held)
+	}
+}
+
+// No cluster, a cluster that refuses the credentials, and a provider that
+// is not installed skip the applied rule with the gap, as for a live rule.
+// Planted breaks: the applied extractor returning the reply's gap as an
+// error, which made the rule unknown; the engine not asking an applied
+// rule's provider for predict before it runs.
+func TestNoClusterOrNoPermissionSkipsTheAppliedRule(t *testing.T) {
+	code, out := check(t, appliedRepo(t, "", "true"))
+	if code != cli.ExitOK || !strings.Contains(out, "skipped paused (applied): ") || !strings.Contains(out, "no cluster: no kubeconfig names one") {
+		t.Errorf("no cluster: exit %d, want 0 with the rule skipped:\n%s", code, out)
+	}
+	s := paused(t)
+	s.Fail(http.StatusForbidden)
+	code, out = check(t, appliedRepo(t, s.URL, "true"))
+	if code != cli.ExitOK || !strings.Contains(out, "skipped paused (applied): ") {
+		t.Errorf("403: exit %d, want 0 with the rule skipped:\n%s", code, out)
+	}
+	root := appliedRepo(t, s.URL, "true")
+	for _, p := range []string{plugin.LockFile, plugin.VendorDir} {
+		if err := os.RemoveAll(filepath.Join(root, p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, out = check(t, root)
+	if code != cli.ExitOK || !strings.Contains(out, "skipped paused (applied): ") || !strings.Contains(out, "not installed") {
+		t.Errorf("no plugin: exit %d, want 0 with the rule skipped:\n%s", code, out)
+	}
+}
+
+// releaseNamespace is the chart's Deployment written in the release's
+// namespace, as most library charts write their objects.
+const releaseNamespace = "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: {{ .Release.Name }}, namespace: {{ .Release.Namespace }}}\nspec: {replicas: {{ .Values.replicas }}}\n"
+
+// An applied chart is rendered for the namespace its predict applies in,
+// so a template that writes .Release.Namespace sends the dry run to the
+// object in prod, whether the entry names prod under settings or under
+// predict, and so does an object that writes no namespace. Two
+// namespaces, and none, make the rule unknown with the plugin's word:
+// errata does not guess default. Planted breaks: the render not told the
+// predict's settings (D1: the chart rendered for default, where the
+// cluster holds no api); the predict not told the render's.
+func TestAnAppliedChartIsRenderedWhereItIsApplied(t *testing.T) {
+	s := paused(t)
+	for _, tc := range []struct{ name, where, template string }{
+		{"D1, the predict naming prod", "settings: {release: api}, predict: {field_manager: argocd-controller, namespace: prod}", releaseNamespace},
+		{"D2, the render naming prod", inProd, releaseNamespace},
+		{"D3, no namespace written", "settings: {release: api}, predict: {field_manager: argocd-controller, namespace: prod}", ""},
+		{"the render naming prod, no namespace written", inProd, ""},
+	} {
+		if code, out := check(t, placedRepo(t, s.URL, "true", tc.where, tc.template)); code != cli.ExitOK || !strings.Contains(out, "ran 1, skipped 0") {
+			t.Errorf("%s: exit %d, want 0 with the rule run:\n%s", tc.name, code, out)
+		}
+	}
+	for _, tc := range []struct{ name, where, want string }{
+		{"two", "settings: {release: api, namespace: prod}, predict: {field_manager: argocd-controller, namespace: staging}", "settings render for the namespace prod and predict applies in staging"},
+		{"none", "settings: {release: api}, predict: {field_manager: argocd-controller}", "neither settings nor predict names one"},
+	} {
+		if code, out := check(t, placedRepo(t, s.URL, "true", tc.where, releaseNamespace)); code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN paused") || !strings.Contains(out, tc.want) {
+			t.Errorf("%s: exit %d, want 1 with the rule unknown naming %q:\n%s", tc.name, code, tc.want, out)
+		}
+	}
+	for _, w := range s.Writes() {
+		if !strings.Contains(w, "/namespaces/prod/") {
+			t.Errorf("the run sent %s, outside prod", w)
+		}
+	}
+}
+
+// An applied entry whose predict names no field_manager makes the rule
+// unknown, with the plugin's word naming the managers of Argo CD and Flux,
+// and nothing reaches the cluster: a default manager would be the wrong
+// one for every user of another reconciler, and its prediction would keep
+// the fields that reconciler's apply removes. Planted break: no
+// field_manager let through.
+func TestAnAppliedEntryNamesItsFieldManager(t *testing.T) {
+	s := paused(t)
+	for _, where := range []string{"settings: {release: api, namespace: prod}", "settings: {release: api}, predict: {namespace: prod}"} {
+		code, out := check(t, placedRepo(t, s.URL, "true", where, ""))
+		if code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN paused") || !strings.Contains(out, "names no field_manager") ||
+			!strings.Contains(out, "argocd-controller for Argo CD, kustomize-controller for a Flux Kustomization, helm-controller for a Flux HelmRelease") {
+			t.Errorf("%s: exit %d, want 1 with the rule unknown naming the managers:\n%s", where, code, out)
+		}
+	}
+	if r := s.Requests(); len(r) != 0 {
+		t.Errorf("the run asked the cluster %v", r)
+	}
+}

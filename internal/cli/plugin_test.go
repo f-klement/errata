@@ -145,3 +145,108 @@ func TestAnUpgradeNamesTheVariablesItAdds(t *testing.T) {
 		t.Errorf("the install does not say %q:\n%s", want, out.String())
 	}
 }
+
+// A rendered entry hands its files to the provider plugin it names, and
+// reads a path in the objects that come back, each at its source file: the
+// rule holds when the rendered replicas agree with want.yaml and fails
+// naming the template when they do not. One whose plugin is not installed
+// makes its rule unknown, saying how to install it. Planted breaks: config
+// leaving the rendered key to the check's decode, which refused it as an
+// unknown kind; the provider looked up by the check's provider: key.
+func TestARenderedEntryRendersThroughItsPlugin(t *testing.T) {
+	bin := t.TempDir()
+	renderer, _ := fakePlugin(t, bin, "renderer")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	root := t.TempDir()
+	var out, errs bytes.Buffer
+	if code := Execute(t.Context(), []string{"plugin", "install", "--root", root, "--file", renderer}, &out, &errs); code != ExitOK {
+		t.Fatalf("install: exit %d: %s", code, errs.String())
+	}
+	files := map[string]string{
+		"c/api.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: api}\nspec: {replicas: 3}\n",
+		"want.yaml":  "replicas: 3\n",
+		"errata.yaml": `checks:
+  - id: replicas
+    reason: r
+    scope: repo
+    extract:
+      rendered: {rendered: {provider: renderer, dir: c, files: ["c/**"], settings: {release: api}, object: {kind: Deployment}, path: spec.replicas}}
+      want: {yaml: {file: want.yaml, path: replicas}}
+    agree: [rendered, want]
+  - id: missing
+    reason: r
+    scope: repo
+    extract:
+      rendered: {rendered: {provider: nope, dir: c, files: ["c/**"], object: {kind: Deployment}, path: spec.replicas}}
+      want: {yaml: {file: want.yaml, path: replicas}}
+    agree: [rendered, want]
+`,
+	}
+	run := func() (int, string) {
+		for name, text := range files {
+			if err := os.MkdirAll(filepath.Join(root, filepath.Dir(name)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
+			git := exec.CommandContext(t.Context(), "git", args...)
+			git.Dir = root
+			git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+			if b, err := git.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, b)
+			}
+		}
+		var out bytes.Buffer
+		code := Execute(t.Context(), []string{"check", "--root", root}, &out, &out)
+		return code, out.String()
+	}
+	code, got := run()
+	if code != ExitErrata || !strings.Contains(got, "said: extractor \"rendered\": rendered: errata-ext-nope is not installed; install it with errata plugin install nope") || !strings.Contains(got, "0 errata, 1 unknown. Coverage: ran 2, skipped 0.") {
+		t.Fatalf("exit %d, want 1 with missing unknown and replicas holding:\n%s", code, got)
+	}
+	files["want.yaml"] = "replicas: 4\n"
+	code, got = run()
+	if code != ExitErrata || !strings.Contains(got, `"3" at c/api.yaml (rendered)`) {
+		t.Fatalf("exit %d, want 1 naming the 3 at c/api.yaml:\n%s", code, got)
+	}
+}
+
+// A live entry reads its objects through the provider plugin it names, a
+// gap in the read skips its rule, and a live entry in a repo rule does not
+// load. Planted breaks: config leaving the live key to the check's decode,
+// which refused it as an unknown kind; scopeErrors not called.
+func TestALiveEntryReadsThroughItsPlugin(t *testing.T) {
+	kube, _ := fakePlugin(t, t.TempDir(), "kube")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	root := t.TempDir()
+	var out, errs bytes.Buffer
+	if code := Execute(t.Context(), []string{"plugin", "install", "--root", root, "--file", kube}, &out, &errs); code != ExitOK {
+		t.Fatalf("install: exit %d: %s", code, errs.String())
+	}
+	rule := func(id, scope, kind string) string {
+		return "  - id: " + id + "\n    reason: r\n    scope: " + scope + "\n    provider: kube\n    extract:\n" +
+			"      running: {live: {provider: kube, object: {kind: " + kind + ", namespace: prod, name: api}, path: spec.replicas}}\n" +
+			"      want: {yaml: {file: want.yaml, path: replicas}}\n    agree: [running, want]\n"
+	}
+	run := func(config string) (int, string) {
+		for name, text := range map[string]string{"want.yaml": "replicas: 3\n", "errata.yaml": "checks:\n" + config} {
+			if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var out bytes.Buffer
+		code := Execute(t.Context(), []string{"check", "--root", root, "--config", filepath.Join(root, "errata.yaml")}, &out, &out)
+		return code, out.String()
+	}
+	code, got := run(rule("running", "live", "Deployment") + rule("unreached", "live", "Gap"))
+	if code != ExitOK || !strings.Contains(got, "Coverage: ran 1, skipped 1.") || !strings.Contains(got, "skipped unreached (live): plugin errata-ext-kube 0.1.0 says \"no cluster here\"") {
+		t.Fatalf("exit %d, want 0 with running holding and unreached skipped:\n%s", code, got)
+	}
+	code, got = run(strings.Replace(rule("repo", "repo", "Deployment"), "    provider: kube\n", "", 1))
+	if code != ExitUsage || !strings.Contains(got, `extractor "running" reads a live system, so the rule's scope is live, not repo`) {
+		t.Fatalf("exit %d, want a refusal of the live entry in a repo rule:\n%s", code, got)
+	}
+}

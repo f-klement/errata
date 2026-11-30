@@ -61,20 +61,27 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [`table`](#table)
   - [`udev`](#udev)
   - [`k8s`](#k8s)
+  - [`rendered`](#rendered)
+  - [`live`](#live)
+  - [`applied`](#applied)
   - [`dockerfile`](#dockerfile)
   - [`compose`](#compose)
   - [`systemd`](#systemd)
   - [`k8s-env`](#k8s-env)
   - [`env`](#env)
+  - [`image`](#image)
   - [`exists` and `size`](#exists-and-size)
 - [Plugins](#plugins)
   - [Where a plugin comes from](#where-a-plugin-comes-from)
   - [`errata.lock`](#erratalock)
   - [Where errata looks for a plugin](#where-errata-looks-for-a-plugin)
   - [How a plugin runs](#how-a-plugin-runs)
+  - [The `cron` plugin](#the-cron-plugin)
   - [The `csv` plugin](#the-csv-plugin)
   - [The `hcl` plugin](#the-hcl-plugin)
   - [The `cfn` plugin](#the-cfn-plugin)
+  - [The `dotenv` plugin](#the-dotenv-plugin)
+  - [The `kubernetes` plugin](#the-kubernetes-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -210,14 +217,14 @@ Every check has these keys:
 |---|---|---|
 | `id` | yes | lower-case words joined by single hyphens, unique in the file |
 | `reason` | yes | why the check exists and what breaks without it |
-| `scope` | yes | `repo`, `live` or `applied`; a rule and a generated check are always `repo` |
+| `scope` | yes | `repo`, `live` or `applied`; a generated check is always `repo`, and a rule is `live` or `applied` only when it holds a [`live`](#live) or [`applied`](#applied) entry |
 | `provider` | scope `live` or `applied` | the plugin that reaches the running system, by its name: `kubernetes` for `errata-ext-kubernetes`. Lower case letters, digits, `_` and `-`, starting with a letter. A repo check does not load with it: see [Scopes](#scopes) |
 | `run` | program check, unless the file sets a [default run](#defaults) | the command, as a list of arguments, run from the repository root |
 | `timeout` | no | program check and generated check: a positive Go duration such as `10s` or `2m`; default `30s`. Zero or less does not load |
 | `generated` | generated check | the committed file and its generator: see [`generated`](#generated) |
 | `extract` | rule | the rule's extractors, each under a name of its own that is a CEL identifier (see [assert](#assert)) |
 | `agree` | rule: this or `assert` | the extractors whose values must all agree |
-| `compare` | no | agree only: how the values must agree, `text` (the default) or `semver` (see [`compare`](#compare)) |
+| `compare` | no | agree only: how the values must agree, `text` (the default), `semver` or `image` (see [`compare`](#compare)) |
 | `syntax` | no | `compare: semver` only: the ecosystem whose rules read the values, `npm`, `cargo`, `pep440`, `go` or `rubygems`; unset, errata reads all five (see [`compare`](#compare)) |
 | `assert` | rule: this or `agree` | a [CEL](https://cel.dev) expression over the extracted values that must be true |
 | `allow_empty` | no | rule only: the extractors that may find no value, such as `[client]` |
@@ -709,6 +716,57 @@ names a rule's syntax, `any` for one that sets none.
 below), so the two never read one value two ways. Each call costs 1 and the bytes it reads toward
 the expression's cost limit.
 
+`compare: image` makes `agree` read every value as a container image reference, so a Dockerfile's
+`FROM` and a manifest's container that name one image in two spellings agree:
+
+```yaml
+checks:
+  - id: api-image-agrees
+    reason: The image CI builds from is the one the cluster runs.
+    scope: repo
+    extract:
+      base:   {dockerfile: {file: Dockerfile, instruction: FROM, stage: runtime}}
+      deploy: {k8s: {file: deploy/api.yaml, object: {kind: Deployment, name: api}, container: api, path: image}}
+    agree: [base, deploy]
+    compare: image
+```
+
+errata reads a reference with github.com/distribution/reference, the package docker and
+containerd read one with, by the grammar of the OCI distribution specification: a registry, a
+repository, a tag after `:` and a digest after `@`, a tag and a digest together included. It fills
+in what docker fills in: a reference with no registry is on `docker.io`, a repository of one part
+on `docker.io` is in `library/`, `index.docker.io` is `docker.io`, and a reference with neither a
+tag nor a digest has the tag `latest`. So `nginx`, `nginx:latest` and
+`docker.io/library/nginx:latest` agree. References agree when their registries, repositories and
+tags are equal, a registry in any case since a host name is one in any case (`GHCR.IO/org/app`
+and `ghcr.io/org/app` agree), and their digests too where both write one: `redis:7` agrees with
+`redis:7@sha256:...`, and two references of `redis:7` with different digests do not. A reference
+with a digest and no tag has no tag, so `nginx@sha256:...` and `nginx:1.27@sha256:...` do not
+agree, though docker would pull the same image for both; write the tag in both places, or compare
+with `assert` and `image_ref()`.
+
+When the references do not agree, the message names the first pair that does not and what differs,
+the repository, the tag or the digest, then lists each value with every place it was found at and
+the reference errata read it as:
+
+```text
+FALSE api-image-agrees (repo)
+  why:  The image CI builds from is the one the cluster runs.
+  said: agree: the image references "nginx:1.27" and "nginx:1.26" name two tags
+          "nginx:1.27" (docker.io/library/nginx:1.27) at Dockerfile:8 (base)
+          "nginx:1.26" (docker.io/library/nginx:1.26) at deploy/api.yaml:19 (deploy)
+```
+
+A value that is no reference makes the rule unknown, and the message names the value with the
+reason: one with an upper case letter in its repository, an empty tag, a digest of the wrong
+length, more than 1024 bytes, any text the grammar has no place for, such as `${REGISTRY}/app`
+or `{{ .Values.image.tag }}`, or a first component with a dot that is no host, such as
+`a_b.c/app`, which the grammar keeps off Docker Hub and gives no registry. errata never compares it as text, and never reads the parts of such
+a value as though they were written out: a reference that names a variable or a template's tag
+is not literal where the extractor reads it (see [Values a file only computes](#values-a-file-only-computes)), so
+the rule is unknown unless `skip_not_literal` leaves it out. `normalize` applies before a value is
+read. `assert` reads references with the same code, through `image_ref()`.
+
 ### `assert`
 
 `assert` states a relation that equality cannot: a derived number, an order, a set. This one says
@@ -752,6 +810,7 @@ or a timestamp does not load (see [Mappings whole](#mappings-whole)).
 | `semver(s)` | the version `s`, which `<`, `<=`, `>`, `>=`, `==` and `!=` compare with another `semver()`, a missing number as 0, so `semver('20') == semver('20.0.0')`; `string()` writes it |
 | `semver_satisfies(v, r)` | true when the version `v` satisfies the range `r`, as `compare: semver` decides (see [`compare`](#compare)) |
 | `semver_satisfies(v, r, s)` | the same, reading `v` and `r` in the syntax `s`, one of `'npm'`, `'cargo'`, `'pep440'`, `'go'` and `'rubygems'`, as `compare: semver` with that `syntax` does; any other `s` is an error |
+| `image_ref(s)` | the container image reference `s` as a map with `registry`, `repository`, `name` (the registry and the repository joined by `/`), `tag` and `digest`, read as `compare: image` reads it: `image_ref('nginx')` is `docker.io`, `library/nginx`, `docker.io/library/nginx`, `latest` and `''`; the tag is `''` for a reference that writes a digest alone; a value that is no reference is an error; each call costs 1 and the bytes it reads |
 | `by_file(x)` | the values of the extractor `x` grouped by the file each came from, as a map from file to list (see [A set of files](#a-set-of-files)) |
 | `renovate_match(s, p)` | true when Renovate matches the string `s` with the pattern `p`, as it reads one entry of `managerFilePatterns` or `matchPackageNames` (see [Renovate's patterns](#renovates-patterns)) |
 | `s.split(sep)`, `s.split(sep, n)` | the parts of `s` between each `sep`, as a list; with `n`, at most `n` parts, the last holding the rest, and none for `n` of 0 |
@@ -817,7 +876,9 @@ call returns. The rule is unknown either way. Apart from `format`'s count, a cal
 let through is never refused.
 
 `cron_interval` reads the minute, hour and day of week fields: numbers, `*`, ranges, lists, steps
-such as `*/15` and `5/15`, day names, and Jenkins' `H` and `H/N`. A step past the field's range
+such as `*/15` and `5/15`, day names, and Jenkins' `H` and `H/N`. `5/15` reads as Kubernetes reads it,
+every 15 minutes from minute 5; busybox crond reads it as `5` alone, and cronie, Vixie cron 4.1
+and Debian's cron refuse it, so the [`cron` plugin](#the-cron-plugin) refuses it in a crontab. A step past the field's range
 selects only its first value, as cronie and Kubernetes read it, so `*/90 * * * *` runs once an
 hour. Day of month and month must be
 `*`, because months differ in length. `@hourly`, `@daily`, `@midnight` and `@weekly` are read as
@@ -960,7 +1021,7 @@ An extractor reads one file of the repository and returns a list of values, each
 the line where it starts, or the file alone for `exists` and `size`; `yaml`, `json`, `jsonc`,
 `json5`, `toml` and `regex` read every file `files:` names instead of one (see [A set of files](#a-set-of-files)),
 `tool_version` reads every file that pins one tool, `package_version` each manifest of the package,
-`dependency` one package in every manifest and lockfile a rule lists, `env` one variable in every file a rule lists, `etc` a configuration file and the files it includes, or the drop-ins `files:` names, and `marker` the markers that name its rule in every
+`dependency` one package in every manifest and lockfile a rule lists, `env` one variable in every file a rule lists, `image` every container image in every file a rule lists, `etc` a configuration file and the files it includes, or the drop-ins `files:` names, and `marker` the markers that name its rule in every
 file git tracks (see [`marker`](#marker)); `exists` and `size` look at one file and read
 none of it. A rule names its extractors under `extract:` and sets exactly one key in each, the
 extractor's kind:
@@ -1059,11 +1120,12 @@ extract:
 | [`k8s-env`](#k8s-env) | `file`, `variable`, and `container` for the containers of one name | the value each container of the manifest's Kubernetes workloads sees of an environment variable from its `env:` and `envFrom:`, each naming the object and the container (see [`k8s-env`](#k8s-env)) |
 | [`compose`](#compose) | `file`, `service`, `key`, `overrides` for the files merged over it, and `profiles` | every value below the key in the service's effective configuration, each at the file and line that set it (see [`compose`](#compose)) |
 | [`env`](#env) | `name`, `files`, and `readers` to give a file its reader | every value of one variable in the files, each read by the reader its name chooses, and each naming its reader and its job, step or stage (see [`env`](#env)) |
+| [`image`](#image) | `files`, and `readers` to give a file its reader | every container image reference the files name, each read by every reader its name chooses, and each naming its reader and the stage, container or values key it holds for (see [`image`](#image)) |
 | [`exists`](#exists-and-size) | `file` | `true` when a regular file is there, and `false` when none is, not an unknown (see [`exists` and `size`](#exists-and-size)) |
 | [`size`](#exists-and-size) | `file` | the size of the regular file in bytes, in decimal (see [`exists` and `size`](#exists-and-size)) |
 
 Each key but `exists` and `size`, which read no byte, also takes `max_bytes`, the largest file it
-reads; for `files:`, `tool_version`, `package_version`, `dependency` and `env`, the files it reads in all, and
+reads; for `files:`, `tool_version`, `package_version`, `dependency`, `env` and `image`, the files it reads in all, and
 for `gitlab-ci` the file and the files it includes in all
 (see [Limits](#limits)).
 
@@ -1389,8 +1451,9 @@ template file ([`table`](#table)), `k8s` for a command, an arg, an env value or 
 expands, such as `$(PORT)`, and in a template file ([`k8s`](#k8s)), `compose` for a value that names a variable the project's
 `.env` files do not set ([`compose`](#compose)), `literal` for a
 value a program computes, such as `os.environ["PORT"]` or `"v" + VERSION` ([`literal`](#literal)), `code` for
-the same and for a Go value only the running program knows, such as `os.Getenv("PORT")` ([`code`](#code)), and `env` for
-any of these that the reader of its file marks; a `${{ }}` read with `yaml:` is still plain text,
+the same and for a Go value only the running program knows, such as `os.Getenv("PORT")` ([`code`](#code)), `env` for
+any of these that the reader of its file marks, and `image` for a base image a build argument
+names, a chart's image whose tag its template fills in, and in a template file ([`image`](#image)); a `${{ }}` read with `yaml:` is still plain text,
 and two workflows that use the same expression agree.
 
 PHP reads `error_reporting = E_ALL` as the number the constant stands for, so the text `E_ALL` is
@@ -3770,6 +3833,24 @@ of letters, digits and `_` reads the same in both. Where the two differ:
 - systemd joins what follows a closing quote to the value: `E="x" y=2` sets `E` to `xy=2`.
   compose sets `E` to `x` and reads `y=2` as the next assignment.
 
+#### How the loaders differ from compose
+
+The [`dotenv`](#the-dotenv-plugin) plugin reads a dotenv file as Node's, Python's, Ruby's or
+Vite's loader does. A plain `KEY=value` line of letters, digits and `_` reads the same in all of
+them and in compose. Where they differ:
+
+| | compose (`envfile`) | `node` | `vite` | `python` | `ruby` |
+|---|---|---|---|---|---|
+| `` ` `` | part of the value | a quote, as `'` | as `node` | part of the value | part of the value |
+| `#` in an unquoted value | a comment after a space | a comment wherever it is: `a#b` is `a` | as `node` | a comment after a space or tab | as `node` |
+| a quoted value across lines | in `'` and `"` | in `'`, `"` and `` ` `` | as `node` | in `'` and `"` | in `'` and `"` |
+| escapes in `'` | `\'` is `'` | none | as `node` | `\'` and `\\` | none: `\'` stays as written |
+| escapes in `"` | `\n`, `\t`, `\r`, `\a`, `\b`, `\f`, `\v`, `\"`, `\\`, `\$`, octal | `\n` and `\r` are line breaks; any other `\` stays, `\"` included | as `node` | `\n`, `\r`, `\t`, `\a`, `\b`, `\f`, `\v`, `\"`, `\'`, `\\` | `\n` and `\r` as `DOTENV_LINEBREAK_MODE` says; then each `\` before a character but `$` is dropped, as in an unquoted value |
+| `export KEY=value` | sets `KEY` | sets `KEY` | as `node` | sets `KEY` | sets `KEY`; `export KEY` alone is refused unless the file set `KEY` before |
+| `KEY: value` | sets `KEY` | sets `KEY` | as `node` | skipped, so refused | sets `KEY` |
+| `KEY` alone | from the environment | skipped, so refused | as `node` | unset, not literal | `""` |
+| expansion | `$A`, `${A}`, with `:-`, `-`, `:+`, `+`, `:?`, `?`, in unquoted and `"` | none; with `expand`, `$A`, `${A}`, `${A:-d}` and `${A-d}` in every value, `'` included, and `\$` is `$` | `$A`, `${A}`, with `:-`, `-`, `:+`, `+`, in every value, again until no reference is left | `${A}` and `${A:-d}` in every value, `'` included; `$A` stays | `$A` and `${A}` in unquoted and `"`, no default; `$(command)` runs, not literal |
+
 #### `etc/default` and `etc/environment`
 
 Two names choose a dialect of their own, a template suffix such as `.j2` taken off first: a file
@@ -4955,9 +5036,8 @@ read:
 
 `k8s` reads a path in the Kubernetes objects of manifest files, each object selected by the fields
 it writes, and in a workload object one container, one of its ports or one volume by name. It
-reads the files as they are written: the objects Helm and Kustomize render belong to the
-Kubernetes provider's render operation, and a rule over them uses that once it exists. It never
-runs kubectl or reaches a cluster.
+reads the files as they are written; the objects Helm and Kustomize render are read with
+[`rendered`](#rendered). It never runs kubectl or reaches a cluster.
 
 ```yaml
 extract:
@@ -5008,6 +5088,222 @@ the whole pod spec, or a mapping above it such as `template`: there it is marked
 `)` after it, and `$()`, the kubelet keeps as written. In a template file, a value with the
 engine's marks, or inside one of its blocks, is not literal. A `{{ }}` in a file that is no template, such as an alert rule in a
 ConfigMap, is plain text.
+
+The [`image`](#image) kind reads a manifest too: the `image` of every container of every workload,
+each naming the object and the container.
+
+### `rendered`
+
+`rendered` hands a Helm chart or a kustomization to a provider plugin's render operation and reads
+a path in the objects it returns, by the selectors of [`k8s`](#k8s): `object`, `container`, `port`,
+`volume` and `path` mean what they mean there. The plugin renders from the bytes errata reads and
+sends it, with no cluster and no network; the [`kubernetes` plugin](#the-kubernetes-plugin) is
+the one errata ships.
+
+```yaml
+extract:
+  replicas:
+    rendered:
+      provider: kubernetes
+      dir: deploy/chart
+      files: [deploy/chart/**, deploy/values-prod.yaml]
+      settings: {release: api, namespace: prod, values: [deploy/chart/values.yaml, deploy/values-prod.yaml]}
+      object: {kind: Deployment, name: api}
+      path: spec.replicas
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `provider` | string, required | the plugin that renders, pinned in `errata.lock` |
+| `dir` | string, required | the chart's or the kustomization's directory |
+| `files`, `max_bytes` | list, required; number | every file the render may read, as globs or names (`file` is refused, since a render reads many files), and the most bytes they hold together |
+| `settings` | mapping | the plugin's settings, each a string or a list of strings, sent in the order of their keys |
+| `object`, `container`, `port`, `volume`, `path` | | as for [`k8s`](#k8s) |
+
+A render reads only the files `files` names. A file it would need and was not sent, such as a
+chart dependency that is not vendored or a kustomization's remote base, is not fetched: the
+render fails and the rule is unknown. Each value is at the file its object came from, line 0,
+since a rendered line is no line of that file. A value is not literal for the reasons a `k8s` value
+is not. Globs that match no file render nothing and return no value, so `allow_empty` decides. A
+render that fails, a plugin that does not provide render, and a plugin that is not installed make
+the rule unknown, and the last names the `errata plugin install` command that installs it.
+
+### `live`
+
+`live` asks a provider plugin's read operation for the objects of the running system that `object`
+selects, and reads a path in them by the selectors of [`k8s`](#k8s): `object`, `container`, `port`,
+`volume` and `path` mean what they mean there. Only a rule of [scope](#scopes) `live` that names the
+same `provider` holds a `live` entry, and a rule of scope `live` holds at least one. Its other
+entries read the repository as usual, so a rule can compare the cluster with the chart that should
+describe it ([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a-package-render-cannot-link.md)).
+
+```yaml
+- id: replicas-match
+  reason: production runs as many replicas as the chart sets
+  scope: live
+  provider: kubernetes
+  extract:
+    running: {live: {provider: kubernetes, object: {apiVersion: apps/v1, kind: Deployment, namespace: prod, name: api}, path: spec.replicas}}
+    chart: {rendered: {provider: kubernetes, dir: deploy/web, files: ["deploy/web/**"], object: {kind: Deployment, name: api}, path: spec.replicas}}
+  agree: [running, chart]
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `provider` | string, required | the plugin that reads the running system, pinned in `errata.lock`; the rule's `provider` |
+| `object` | mapping, required | `kind`, required, and `apiVersion`, `namespace` and `name`, each optional, as for [`k8s`](#k8s); the plugin reads only the objects they select |
+| `container`, `port`, `volume`, `path` | | as for [`k8s`](#k8s) |
+| `max_bytes` | number | the most bytes the objects read hold together, 32 MiB when left out |
+
+Each value is at the path of the object in the plugin's reply, such as
+`apps/v1/Deployment/prod/api.json`, line 0, and no report places it in a file of the repository:
+SARIF puts the result at the check. A value is literal when the server holds the text itself, as
+`spec.replicas` is. A `$(NAME)` the kubelet expands in a container's command, args and env values
+is not literal, as in a `k8s` value, since the server holds the reference. No template marks
+apply, since no template made the object.
+
+When the plugin cannot reach the system at all, the rule is skipped with the plugin's gap, as a
+check whose provider is not installed is: no kubeconfig and no service account, a refused connection
+or a name that does not resolve, and a server that refuses the credentials or the read. A selector
+that matches no object makes the rule unknown, whatever `allow_empty` says: the check names an
+object the system should hold, and the claim was not tested. Any other failure of the read, such as
+a kind the cluster does not serve or a read past `max_bytes`, makes the rule unknown with the
+plugin's message. While some group's discovery fails, as an aggregated API's does when its server is
+down (metrics-server during a node restart, say), an `object` with a `kind` and no `apiVersion` is
+refused, naming the failed groups, since one of them could serve that kind: the rule is unknown
+until the group answers, and an `apiVersion` keeps it readable meanwhile.
+
+### `applied`
+
+`applied` asks a provider plugin's predict operation what the running system would store if the
+objects were applied, and reads a path in what it returns, by the selectors of [`k8s`](#k8s).
+The predict is a dry run: errata never applies anything. The
+[`kubernetes` plugin](#the-kubernetes-plugin) sends a server-side apply with `dryRun=All`, and
+only for a kind the API server serves itself, which Kubernetes holds to the dry run.
+
+```yaml
+extract:
+  replicas:
+    applied:
+      provider: kubernetes
+      files: [deploy/manifests/**]
+      predict: {field_manager: argocd-controller}
+      object: {kind: Deployment, name: api}
+      path: spec.replicas
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `provider` | string, required | the plugin that predicts, pinned in `errata.lock` |
+| `files`, `max_bytes` | list, required; number | the manifests an apply sends, or with `dir` every file the render reads, as globs or names (`file` is refused), and the most bytes they hold together |
+| `dir` | string | a chart's or a kustomization's directory, rendered first, as [`rendered`](#rendered) renders it |
+| `settings` | mapping | the render's settings, as for `rendered`; refused without `dir` |
+| `predict` | mapping of strings | the predict's own settings, sent in the order of their keys; the [`kubernetes` plugin](#the-kubernetes-plugin) requires `field_manager`, the manager the reconciler applies as |
+| `object`, `container`, `port`, `volume`, `path` | | as for [`k8s`](#k8s) |
+| `kept` | boolean | `true` returns a record of each field git cannot remove from the objects `object` selects, its path and its managers, in place of `path` (see [Fields git cannot remove](#fields-git-cannot-remove)) |
+
+Without `dir`, the predict gets the files as the repository holds them. With `dir`, errata first
+sends the sources to the plugin's render, which runs offline, and then sends the rendered objects
+to the predict, each under the template or resource it came from. A predict never renders. Each
+value is at the file its object came from, line 0.
+
+With `dir`, errata tells the render the predict's settings and the predict the render's, since both
+are the plugin's own and only the plugin knows which of them say where the objects go. The
+`kubernetes` plugin renders a chart for the namespace it is applied in
+([its predict](#the-kubernetes-plugin)), so a namespace can be named under `settings` or under
+`predict`. errata does not guess `default`: an object that no setting places makes the rule
+unknown, naming the setting.
+
+Only a rule of [scope](#scopes) `applied` that names the same `provider` holds an `applied` entry,
+and a rule of scope `applied` holds at least one. When the plugin cannot reach the running system
+at all, as with no cluster configured or no permission to apply even as a dry run, the rule is
+skipped with the plugin's gap, and so is a rule whose plugin is not installed or does not provide
+predict, as for [`live`](#live). A predict that fails for another reason, such as an object the
+server refuses, makes the rule unknown.
+
+#### Fields git cannot remove
+
+A server-side apply removes only the fields its own field manager owns. A field that another
+manager also owns, such as one a `kubectl patch` set, stays on the object after the repository
+drops it, and the reconciler reports no error. With `kept: true`, an `applied` entry returns each
+such field: one the predicted object's `metadata.managedFields` gives an owner and the object the
+predict was sent does not write. The predict's `field_manager` must be the reconciler's, or every
+field the reconciler owns and the repository dropped is reported as kept by it.
+
+Some of these fields are no chart's to write. The controller manager writes a bound
+PersistentVolumeClaim's binding by design on every cluster: its `pv.kubernetes.io/*` and
+`volume.kubernetes.io/*` annotations and, when the chart names no volume, its `spec.volumeName`,
+in one update. It is named
+`kube-controller-manager`, or `k3s` on k3s, which runs the controllers in its own binary. Two other
+fields of the kind are not reported: the deployment controller writes a Deployment's
+`deployment.kubernetes.io/revision` annotation through the `status` subresource, which errata
+leaves out. Admission adds a claim's `kubernetes.io/pvc-protection` finalizer after the API server
+has recorded the managers, so the finalizer has no owner. Each value is a record of the field's
+`path` and its `managers`, so a rule leaves the controllers out by name. This rule fails on every
+field a manager other than the controller manager keeps:
+
+```yaml
+- id: removable
+  reason: git can remove every field of the chart's objects that no controller writes
+  scope: applied
+  provider: kubernetes
+  extract:
+    kept: {applied: {provider: kubernetes, dir: deploy/web, files: ["deploy/web/**"], settings: {release: api, namespace: prod}, predict: {field_manager: argocd-controller}, kept: true}}
+  allow_empty: [kept]
+  assert: kept.all(k, k.managers.all(m, m.name in ['k3s', 'kube-controller-manager']))
+```
+
+```text
+  the all is false for 1 of the 5 values of kept:
+  kept[0] = {"managers": [{"name": "kubectl-patch", "operation": "Update", "subresource": ""}], "path": "spec.paused"} at deploy/web/templates/deploy.yaml from Deployment prod/api, kept by kubectl-patch, which wrote it by an update: the field stays until kubectl-patch no longer writes it and it is deleted from the live object, such as with kubectl edit
+```
+
+Add the name of each controller of the cluster that writes into the chart's objects, such as an
+admission webhook's or an operator's. `m.operation == 'Update'` keeps only the managers that
+updated, and `m.subresource` names the subresource a manager wrote through, `''` for the object
+itself.
+
+Each value is a record, as for [Records](#records): `managers`, a list with a map for each manager
+that owns the field or a field below it, of its `name`, its `operation` (`Apply` or `Update`) and
+its `subresource`; and `path`, the field's path in the grammar of [Paths](#paths), so an `applied`
+entry's `path` can read it. Each is at the file its object came from, line 0. Its origin names the
+object and when each manager's claim ends. A manager that applied keeps the field until it applies
+again without it. A manager that wrote by an update, such as `kubectl patch`, `kubectl edit` or a
+controller, keeps it until it no longer writes it and the field is deleted from the live object;
+a controller that writes the field by design never stops, which is why a rule leaves it out.
+`object` is optional with `kept`; each of its fields that is set selects the predicted objects
+whose field is the same. `path`, `container`, `port` and `volume` are refused. The values are
+literal.
+
+A field is reported once, at the first step the sent object does not write, so a list item another
+manager added is one value and not one for each of its fields. errata reads `fieldsV1` as
+structured-merge-diff v6.4.2, the version errata's `go.mod` pins, writes it: `f:` a field, `k:` a
+list item by its key fields, `v:` an item of a set, and `.` for the node itself. A field name that
+cannot follow a dot is written in brackets, and an item by its key as a filter,
+`spec.template.spec.containers[?@.name == 'api'].env`. An entry written through the `status`
+subresource is left out, since an apply writes the object and never its status. Such an entry can
+own metadata too, as the revision annotation shows, and errata leaves all of it out, so a metadata
+field that only a status writer keeps is not reported. errata reads the files
+sent as the plugin and the API server read them, in YAML 1.1, so a plain key `on`, `yes` or `y` is
+the field `true`, and `off`, `no` or `n` the field `false`.
+
+A list item that leaves a key field to the server's default, such as a container port with no
+`protocol`, is the server's item when exactly one item of the server's list agrees with it on the
+fields it writes; the key fields are then git's too. errata does not guess where it cannot place a
+field, and the rule is unknown, naming the path, for:
+
+- an item the server tracks by its index (`i:`), whose place in the server's list says nothing of
+  its place in the manifest's;
+- two items of the manifest that may be the server's item, or a manifest item that may be two of
+  the server's;
+- a manifest that writes a scalar, a mapping or a list where the server holds another;
+- a key or a set item that is a mapping or a list, and a field name with a control character, which
+  a path cannot write;
+- a `fieldsType` other than `FieldsV1`, or a key structured-merge-diff does not write, which it
+  would drop;
+- an entry of another `apiVersion` than the object's, or of none: the API server keeps a manager's
+  fields in the version it wrote them in, which may name fields the object's version does not have;
+- a predicted object that no object sent from its file names, or that two may be.
 
 ### `dockerfile`
 
@@ -5072,7 +5368,8 @@ frontend is read as BuildKit's.
 
 The [`env`](#env) kind reads a Dockerfile too: the value of each `ENV` and `ARG` that sets the
 variable, each naming its stage as `stage "build"`, `stage 1` for one with no name, or `global` for
-an `ARG` before the first `FROM`.
+an `ARG` before the first `FROM`. The [`image`](#image) kind reads one for the image each stage
+pulls, passing over `scratch` and a stage `FROM` an earlier stage.
 
 ### `compose`
 
@@ -5248,6 +5545,9 @@ chosen one out. `COMPOSE_PATH_SEPARATOR` only splits `COMPOSE_FILE`, and `COMPOS
 services, not files. `env` also refuses a file of one of these names that docker compose passes over
 for another beside it, in the order `compose.yaml`, `compose.yml`, `docker-compose.yml`,
 `docker-compose.yaml`.
+
+`compose` is an image reader too: [`image`](#image) reads a file of these names with it the same
+way, refusing what `env` refuses, and returns the `image:` of each service, each naming the service.
 
 ### `systemd`
 
@@ -5579,6 +5879,110 @@ one extractor reads at most 10000 files, empty ones too, since each costs an ope
 holds (see [Limits](#limits)). Dockerfile
 `ENV` and `ARG` and Kubernetes `env:` entries join the readers in later releases.
 
+### `image`
+
+`image` returns every container image reference the files a rule lists name, so one rule says
+that the Dockerfile, the manifests and the chart's values name one image. With
+[`compare: image`](#compare) the rule below holds when they name one repository and one tag, in
+any spelling docker reads as one:
+
+```yaml
+checks:
+  - id: api-image-agrees
+    reason: The cluster runs the image the build serves from.
+    scope: repo
+    extract:
+      images:
+        image:
+          files: [Dockerfile, "deploy/*.yaml", charts/api/values.yaml]
+    agree: [images]
+    compare: image
+```
+
+Each value is the reference as the file writes it, or as the chart's template joins it, and names
+the reader that read it and the part of the file it holds for:
+
+```text
+FALSE api-image-agrees (repo)
+  why:  The cluster runs the image the build serves from.
+  said: agree: the image references "nginx:1.27" and "nginx:1.26" name two tags
+          "nginx:1.27" (docker.io/library/nginx:1.27) at Dockerfile:2 from dockerfile stage 1 (images)
+          "docker.io/library/nginx:1.27" (docker.io/library/nginx:1.27) at deploy/web.yaml:8 from k8s Deployment "web" container "web" (images)
+          "nginx:1.26" (docker.io/library/nginx:1.26) at charts/api/values.yaml:2 from helm-values image (images)
+```
+
+A file's name chooses its readers, and every reader it chooses reads it, in this order:
+
+| Name | Reader | What it returns |
+|---|---|---|
+| `Dockerfile`, `Containerfile`, `dockerfile`, either name with a suffix such as `Dockerfile.prod`, or after one such as `api.Dockerfile`; not `Dockerfile.dockerignore`, nor a name ending `.md`, `.orig`, `.rej` or `.bak` | `dockerfile` | the image each stage's `FROM` pulls, with an `ARG`'s default filled in, each naming its stage; none for `FROM scratch` or for a stage `FROM` an earlier stage by its name, in any case ([`dockerfile`](#dockerfile)) |
+| `values.yaml` and `values.yml`, and a name that starts with `values-` or `values.` and ends so, such as `values-prod.yaml` | `helm-values` | each image the values name, as the chart's template would write it, each naming the path of keys to it |
+| `compose.yaml`, `compose.yml`, `docker-compose.yml` and `docker-compose.yaml`, the names docker compose finds a project's file by | `compose` | the image of every service, active or not, in the project's effective configuration, with the override beside the file merged over it as [`compose`](#compose) reads it, each naming its service; none for a service with no `image:` |
+| `.gitlab-ci.yml`, with its local includes | `gitlab-ci` | the `image` and each of the `services` every job runs in, its own after `extends` or the `default:` it inherits, a string or a mapping's `name`, each naming the job and the keyword, such as `job "build" services[0]`; none for a hidden job, a trigger job, a job with no image, or an image written as the empty string, for which the runner takes its own default image ([`gitlab-ci`](#gitlab-ci)) |
+| a `.yml` or `.yaml` file in `.github/workflows` | `github-actions` | the `container` and each of the `services` every job runs in, a string or a mapping's `image`, one for each job of the matrix it names, each naming the job and the key, such as `job "test" service "db"`; none for a job that calls a reusable workflow, or for an image written as the empty string, with which GitHub starts no container ([`github-actions`](#github-actions)) |
+| a name that ends in `.yaml`, `.yml` or `.json`, once a template suffix comes off | `k8s` | the `image` of every container, init container and ephemeral container of every workload of the manifest, a List's items included, each naming the object and the container ([`k8s`](#k8s)) |
+
+So `charts/api/values.yaml` is read by `helm-values` and by `k8s`, `compose.yaml` by `compose`
+and by `k8s`, and a CI file by its reader and by `k8s`; `k8s` finds no workload in any of them and
+adds nothing, and nor does a `.yaml` file that
+is no manifest. A file whose name chooses none makes the rule unknown, naming it, until `readers:` gives it
+a reader by its entry in `files`, and then only that reader reads it:
+
+```yaml
+image:
+  files: [build/Containerfile.in, "deploy/*.yaml"]
+  readers: {build/Containerfile.in: dockerfile, "deploy/*.yaml": k8s}
+```
+
+`helm-values` reads the shapes `helm create` writes and charts such as Bitnami's use: a string
+under a key named `image`, or one whose name ends in `Image` such as `initImage`, and a mapping
+under such a key that holds a `repository` string, which it joins with the `registry` before it, a
+`/` between them, and the `tag` after a `:` and the `digest` after an `@`, each when the mapping
+writes it. The join is literal only where the charts render that text, so it is not literal in
+these cases:
+
+- a mapping with no tag, since `helm create`'s template fills in the chart's `appVersion`;
+- a mapping with a digest, since `helm create`'s template drops the digest and Bitnami's drops the
+  tag, so the charts render it two ways;
+- a mapping with a key the shapes do not know, such as `name`, which a template may join too (the
+  shapes know `registry`, `repository`, `tag`, `digest`, `pullPolicy`, `pullSecrets` and
+  `debug`);
+- a part Helm reads as other text, since Helm reads values as YAML 1.1 and the template prints a
+  value in Go's form: a tag or registry that is a number, so `1.10` prints as `1.1` and `1e3` as
+  `1000`, and a plain `yes`, `on` or `off`, which Helm reads as a boolean. Quote such a part;
+- a value holding a template's `{{`;
+- every image of a values file that sets a global registry, an `imageRegistry` under a key named
+  `global` at any depth, since Bitnami's charts pull each image from it in place of the image's
+  own `registry`.
+
+A chart whose template builds the reference another way is read by these shapes all the same: name
+the files whose shapes it reads.
+
+`gitlab-ci` gives an image that names a variable GitLab expands, such as
+`$CI_REGISTRY_IMAGE/app:$CI_COMMIT_SHA`, as written, not literal, and `github-actions` one with a
+`${{ }}` expression other than the job's matrix, such as `${{ github.repository }}`; each reads
+the file as its own extractor does, so what makes that one unknown, a remote include among them,
+makes the rule unknown. Steps that run a `docker://` action are not read.
+
+`dockerfile` gives a base image that names a build argument no `ARG` before the first `FROM`
+gives a default as written, not literal, since only `--build-arg` sets it. `compose` fills in a
+variable the project's `.env` file sets, and gives an image that looks up one it does not set as
+written, not literal, since docker compose takes it from its shell; in a project merged from
+several files, one such lookup anywhere makes every image not literal, as [`compose`](#compose)
+says of every value. A Kubernetes container
+whose `image` is null or left out adds nothing, and one whose `image` is a number, a boolean, a
+mapping or a sequence makes the rule unknown, since the API server refuses the object. Each reader
+reads a template file as its own extractor does, so a value its engine writes is not literal
+([Values a file only computes](#values-a-file-only-computes)).
+
+`files` takes globs as [`env`](#env) does, matched against the files git tracks, with the same
+limits: at most 64 entries and 10000 files. A file that two entries name is read once, by the
+reader one of them gives it, and two readers for it make the rule unknown. `max_bytes` is the most
+bytes the listed files hold in all, a file read by two readers counted once, and the references
+too; the references are at most 100000. errata reads no image, pulls nothing and runs no Helm or
+Kustomize: an image a chart's template or a kustomization's `images:` writes in the rendered
+manifest is not read.
+
 ### `exists` and `size`
 
 `exists` gives one value, `true` or `false`, so a rule can say that a file stays removed, or that
@@ -5796,6 +6200,92 @@ when the config loads; an entry the plugin refuses makes the config fail to load
 plugin's message quoted. A rule is unknown when its plugin fails an extract or replies with values
 the protocol does not allow. errata counts each value's text toward `max_bytes`, as it does for a
 built in kind, and for a plugin the key and the condition too.
+
+### The `cron` plugin
+
+`errata-ext-cron` provides the kind `cron`, which reads the schedule of each job in a crontab
+file. It reads the file as the three crons in use on Linux read it: Vixie cron 4.1 (`github.com/vixie/cron`; Debian's
+cron is its 3.0 with Debian's patches, and cronie forked from it), cronie 1.7 (Fedora, RHEL and
+Arch) and busybox crond (Alpine). It parses nothing it cannot read as all of them do, or for a
+system crontab, which busybox does not read, as Vixie cron and cronie do. What they read
+differently is refused, never guessed.
+
+```yaml
+extract:
+  backup_schedule:
+    cron: {file: deploy/backup.cron, format: user, command: 'backup\.sh'}
+  hourly:
+    cron: {file: etc/cron.d/maintenance, format: system, command: run-parts}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind |
+| `format` | `user` or `system`, required | `user` is a crontab `crontab -e` edits: five time fields, then the command. `system` is `/etc/crontab` and a file of `/etc/cron.d`: the user to run as stands between the fields and the command. Nothing in a line tells the two apart |
+| `command` | string | a regular expression (Go's RE2) that the command of a job must match somewhere, as `grep` matches; without it, every job gives a value |
+
+Each value is the schedule as the line writes it: the five fields joined by one space, such as
+`*/15 * * * *`, or the macro, such as `@daily` or `@reboot`. It is at the job's line, with the
+command the shell runs as its key and, in a system crontab, the user as its condition
+(`user=root`). The schedule is text: the assert helper
+[`cron_interval`](#assert) turns one into a duration, and refuses `@reboot`, `@monthly` and the
+other schedules with no fixed interval. Comments, blank lines and settings such as `MAILTO=ops`
+give no value. When `command` matches no job, the extractor finds no value and says so, so
+`allow_empty` decides.
+
+A job after a setting of `CRON_TZ` or `RANDOM_DELAY` is not literal, with the setting in its
+condition: cronie runs it in that time zone or after that delay, and Vixie cron and busybox ignore
+the setting, so the schedule does not say when the job runs. A rule never compares it.
+
+The time fields take numbers, `*`, ranges such as `1-5`, steps after `*` or a range such as `*/15`
+or `0-30/10`, lists of these, and in the month and day of week fields three letter names in any
+case, such as `jan` or `MON`. Each of these makes the rule unknown, naming the file and the line:
+
+- a value outside its field (minute 0 to 59, hour 0 to 23, day of month 1 to 31, month 1 to 12, day
+  of week 0 to 7), a step of 0 or over 99, and a number of more than two digits;
+- a step after a single value, `5/15`: busybox reads it as `5`, and cronie, Vixie cron 4.1 and
+  Debian's cron refuse it;
+- a range that ends before it starts, `22-2`: busybox wraps it round midnight, Vixie cron refuses it;
+- cronie's random `~`, a macro other than the eight cron knows or in capitals, fewer than five
+  fields, a job with no command or, in a system crontab, no command after the user;
+- a `*` after the fields, which cron refuses as a sixth field, and a `-` before them, which cronie
+  reads as "do not log" and Vixie cron refuses;
+- a command that starts with `-`, which cronie reads as its option `-n` and Vixie cron as `-q`,
+  and one that ends with `\`, which busybox joins to the next line and the others do not;
+- a CR anywhere, which cron keeps in the line and errata ends the line at, a NUL byte, a file that
+  is not UTF-8, a line of more than 998 bytes, which Vixie cron cuts short, and a last line with no
+  line end, which Vixie cron and cronie ignore;
+- a job the spec selects whose shell command holds `\\`, which Debian's cron hands the shell as `\`
+  and cronie, Vixie cron and busybox as written; a job whose command matches only as Debian's cron
+  reads it counts as selected.
+
+In a system crontab, a `%` in the command ends it: the shell gets the text before it, with each
+`\%` read as `%`, and the rest goes to the command's input, as Vixie cron and cronie do. A `#` in
+the command goes to the shell. busybox reads a user crontab otherwise, so in a user crontab these
+also make the rule unknown:
+
+- a job the spec selects whose command holds a `%`, which busybox hands the shell as it is, or a
+  `#`, where busybox ends the line, or ends with spaces or tabs, which busybox cuts; a job whose
+  command matches only as one of the crons reads it counts as selected;
+- a job the spec selects whose command after a macro such as `@daily` starts with a vertical tab
+  or a form feed, which busybox skips and the others hand the shell;
+- a job the spec selects with day of week 7, which busybox does not read as Sunday (write `0` or
+  `sun`), or whose days the two read differently. Vixie cron runs a job on the days either day
+  field selects, unless one of them starts with `*`, when both must; busybox counts a day field
+  that selects every value as unset, and its `*` in the day of month starts at 0, so `*/2` there
+  is the odd days for Vixie and the even ones for busybox. `0 0 */2 * *`, `0 0 */2 * mon` and
+  `0 0 1 * 0-6` are refused for that;
+- any line ending with `\`, a comment too, since busybox joins the next line to it;
+- a setting that busybox reads as a job, such as `FOO = 1 2 3 4 5`: busybox reads only `MAILTO=`,
+  `SHELL=` and `PATH=` as settings;
+- more than 255 lines that are not comments or blank, since busybox drops the lines past 255,
+  and more than 30000 bytes of comments and blank lines in a row, past 32768 of which cronie
+  drops the whole crontab.
+
+errata reads the file's text and not where it is installed. Debian's cron skips a file of
+`/etc/cron.d` whose name holds a dot, such as `backup.cron`, and each cron checks the file's owner
+and mode. cronie also takes `RANDOM_DELAY` from crond's own environment, so an install that sets it
+there delays every job, though the file sets nothing. Check those where the file is installed.
 
 ### The `csv` plugin
 
@@ -6092,6 +6582,167 @@ such as the role SAM makes for a function, is not literal, so a SAM template nee
 `skip_not_literal: [refs]`; so is a name inside a loop, which may be the loop's identifier.
 `Fn::Sub`'s `${Name}` is not read.
 
+### The `dotenv` plugin
+
+`errata-ext-dotenv` provides the kind `dotenv`, which reads a key of a dotenv file as a program's
+own loader reads it. compose's reading is the built in [`envfile`](#envfile); this plugin reads
+the loaders of Node, Python, Ruby and Vite, which disagree with compose and with each other on
+quotes, escapes, comments and references ([How the loaders differ from
+compose](#how-the-loaders-differ-from-compose)). No file name says which loader reads a `.env`,
+so the entry names it.
+
+```yaml
+extract:
+  api_url:
+    dotenv: {file: .env, name: API_URL, dialect: node}
+  base_url:
+    dotenv: {file: app/.env, name: BASE_URL, dialect: python}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind. Each file is read alone: which files a loader layers, such as Vite's `.env.production` over `.env`, is not this kind's |
+| `dialect` | `node`, `python`, `ruby` or `vite`, required | the loader whose reading is the value, below |
+| `name` | string | the key to read. Without it, every key the file sets gives a value. A name no line of the dialect can set, such as `API URL` in `node`, does not load |
+| `expand` | bool | whether references such as `${HOST}` are expanded: in `node` only with `true`, as when the app runs `dotenv-expand`; in `python` unless `false`, as `interpolate=False` turns it off; `ruby` and `vite` always expand, and refuse `false` |
+
+| Dialect | Loader, at the release errata reads |
+|---|---|
+| `node` | `dotenv` 16.6.1, `dotenv.config()`; with `expand: true`, `dotenv-expand` 11.0.7 run on its result |
+| `python` | `python-dotenv` 1.0.1, `load_dotenv` and `dotenv_values` |
+| `ruby` | the `dotenv` gem 3.2.0, `Dotenv.load` |
+| `vite` | Vite 7.3.8's `loadEnv`, with the `dotenv` 17.2.3 and the patched `dotenv-expand` 12.0.3 it bundles |
+
+Each rule comes from the loader's source at that release, and the plugin's tests hold it to each
+loader's own test suite and to a corpus of files each loader read. Each value is the text the
+loader hands the program, after its quotes and escapes, at the line of its key as errata counts
+lines, with the key as its key. A key set twice gives the value the loader keeps, the last, at
+the line of that last assignment.
+
+A value is not literal, and comes back as the file writes it between its quotes, when the
+loader would read it from the process environment, which errata does not read (see [Values a
+file only computes](#values-a-file-only-computes)): a reference to a key the file does not set
+before it (in `node` with `expand`, anywhere in the file, since `dotenv.config()` puts every key
+in `process.env` before `dotenv-expand` runs); Ruby's `$(command)`, which the gem runs and the
+plugin never does; a key alone on its line in `python`, which `load_dotenv` leaves unset; in
+`ruby`, a `\n` or `\r` in `"`, unless the file sets `DOTENV_LINEBREAK_MODE` before it, since the
+environment's mode decides whether it is a line break; in `vite`, `VITE_USER_NODE_ENV`, which
+Vite takes from the environment, and `BROWSER` or `BROWSER_ARGS` when expansion changes it. The
+environment is taken to hold none of the keys the file sets. In `node` with `expand`, it is also
+taken to hold no value with a `$` reference, which `dotenv-expand` expands again and can expand
+without end.
+
+A file the loader refuses, or a line it skips, makes the rule unknown, naming the file and the
+line: the loaders drop such a line without a word, so a key on it, or a typo that hides one, is
+gone, and errata does not vouch for the rest. So do:
+
+- a file that is not UTF-8, and a file that holds a NUL byte, at which `process.env` cuts a
+  value and which `os.environ` and Ruby's `ENV` refuse;
+- in `node` and `vite`, U+2028 or U+2029, which end a line for JavaScript and not for errata,
+  and the key `__proto__`, which `dotenv` drops;
+- in `vite`, a key that `Object.prototype` names, such as `toString`, on which Vite fails, and in
+  `node` with `expand` and in `vite`, a reference to such a name the file does not set;
+- in `ruby`, `export KEY` with no value before the file sets `KEY`, which the gem refuses;
+- in `node` with `expand`, a key whose value references the key itself, through the values of
+  the file, and also reads the environment, when a key after it reaches it: `dotenv-expand` can
+  then interpolate the cycle without end and run out of stack, as it does for `A=$X${A}` and
+  `B=$A` once `X` is set, while `A=$X${A}` alone loads;
+- references nested more than 200 levels deep, where `dotenv-expand` runs out of stack in a few
+  thousand;
+- more lines than one for every 16 bytes of `max_bytes`, a read that costs more than 16 times
+  `max_bytes` of work, such as references that double at each key or a quote that never closes,
+  and more than 100000 values across the files.
+
+A UTF-8 byte order mark at the start is dropped in `ruby`. `node` and `vite` read it as white
+space, which JavaScript's `\s` takes it for, so they read the key after it. `python` keeps it as
+the first character of the first key, so `name: A` finds no key in a file that opens with a byte
+order mark and `A=1`.
+
+### The `kubernetes` plugin
+
+`errata-ext-kubernetes` speaks protocol 2 and provides render, which the
+[`rendered`](#rendered) kind asks, and read, which the [`live`](#live) kind asks. It renders with
+Helm's and Kustomize's Go libraries in its own process: no `helm` or `kustomize` program, no
+cluster and no network.
+
+A `dir` that holds `Chart.yaml` is a Helm chart, rendered as `helm template` would with the chart's
+vendored dependencies under `charts/`. It reads three settings: `release`, the release name
+(`release` when left out); `namespace`, the release's namespace (`default`, but not for
+[`applied`](#applied)); and `values`, the
+values files in order, a later one overriding an earlier one. A chart that calls `lookup` is
+refused, since `lookup` reads a cluster. So is a chart whose `Chart.yaml` names a dependency its
+`charts/` directory does not hold; run `helm dependency build` and list the result in `files`.
+Each object is at the template it came from.
+
+A `dir` that holds `kustomization.yaml`, `kustomization.yml` or `Kustomization` is a kustomization,
+rendered as `kustomize build` would. It reads no settings. Every location a kustomization names
+must be a file or directory errata sent: a URL or a git address is refused before Kustomize runs,
+and so is `helmCharts`, which inflates a chart Kustomize would fetch. Each object is at the
+resource file it came from.
+
+Its predict, which the [`applied`](#applied) kind asks, sends each object to the cluster the
+kubeconfig names as a server-side apply with `dryRun=All`, and returns the object the API server
+would store. It reads two settings: `field_manager`, the field manager the apply runs under, and
+`namespace`, the namespace of a namespaced object that names none, as a reconciler's destination
+namespace is. `field_manager` is required and has no default: name the manager your reconciler
+applies as, `argocd-controller` for Argo CD, `kustomize-controller` for a Flux Kustomization or
+`helm-controller` for a Flux HelmRelease. An apply under another reconciler's manager keeps the
+fields your reconciler's apply would remove and reports each as kept ([Fields git cannot
+remove](#fields-git-cannot-remove)), so every value the rule reads could be wrong. A
+predict that names none makes the rule unknown, naming those three, and asks the cluster nothing
+(an entry whose files match nothing sends no predict).
+A chart is applied in the namespace it is rendered for: an `applied` entry's chart
+renders for its `namespace` setting, or the predict's when it names none, and a predict that names
+none applies in the render's. Two that disagree, and a chart with neither, make the rule unknown,
+since a template that writes `.Release.Namespace` would otherwise name a namespace the predict does
+not apply in. That holds for every chart, even one whose objects are all cluster scoped, since
+the namespace is chosen before the chart renders. A kustomization reads no setting and renders as it
+is, and its objects that name no namespace go to the predict's, as `kubectl apply -n` puts them. A
+namespaced object with no namespace from either is an error. The apply forces conflicts, as a
+reconciler's does, so the result is what the reconciler's apply would store.
+
+The prediction is a server-side apply's, exact for a reconciler that applies server side: Flux, or
+Argo CD with `ServerSideApply=true`. Argo CD's default client-side apply deletes a field the
+repository dropped, which a server-side apply keeps, so an object whose live copy shows a
+client-side apply, by the `kubectl.kubernetes.io/last-applied-configuration` annotation or an
+`Update` entry of the field manager in `managedFields`, is an error. Both signs stay on an object
+after its reconciler switches to server-side apply, so the error stays until they are removed,
+which its message names. An object the cluster does not hold yet shows neither, and there the
+prediction differs from a client-side create only in that annotation, which a rule reading
+`metadata.annotations` would miss.
+
+The plugin never applies anything. Before each group and version's first patch it reads the
+`APIService` `<version>.<group>` and refuses a kind whose `APIService` names a service: an
+aggregated API server is proxied to, and Kubernetes does not hold it to `dryRun`. A read of the
+`APIService` that fails or is refused is an error too. A predict sends only a `GET` or a `PATCH`
+whose query asks `dryRun=All`, and refuses any other request before it leaves the process. As a
+read does, it also refuses one that upgrades the connection, watches, follows a log or reaches past
+the objects of a resource.
+
+No cluster, a server that does not answer, a refusal of the credentials, and the authorizer's
+refusal to patch or create the resource are a gap. Every other 403 on the apply, such as an admission
+webhook's denial, a policy's, Pod Security's, an exceeded quota or a namespace being terminated, is
+an error with the server's message, since the reconciler's apply would be refused too. A cluster
+scoped object that names a namespace, and a kind the cluster does not serve, are errors, and so is
+an object the server refuses for another reason.
+
+The plugin links packages of Helm and Kustomize that can open files, start programs and reach the
+network, so it does not follow the rule that holds errata's other plugins to the packages that do
+none of these. It stays offline by what it refuses, above, and by emptying its `PATH` and pointing
+its HTTP proxy at a closed port before a render ([ADR 0024](adr/0024-the-kubernetes-plugin-stays-offline-by-guards.md)).
+
+A read reaches the cluster with client-go, through the kubeconfig its default loading rules find:
+`KUBECONFIG`, else `.kube/config` in the home directory, else a pod's service account. The plugin's
+describe reply names the variables those rules read, `KUBECONFIG`, `HOME`, `USERPROFILE`,
+`HOMEDRIVE`, `HOMEPATH`, `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT`, and errata passes
+them to read alone, so the lock records them at install. An exec credential plugin the kubeconfig
+names runs with only those variables and no `PATH`, so one that needs more fails and the rule is
+unknown. The plugin maps a kind to its resource from the cluster's own discovery, so a custom
+resource reads as a built in kind does. Every request it sends is a GET: the plugin refuses any
+other method before it leaves the process. A request times out after 20 s and the whole read after
+50 s. The read's code is in a package the render does not link, so a render still reaches no
+network ([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a-package-render-cannot-link.md)).
+
 ## Limits
 
 A file in a pull request can be large or hostile, and an extractor must not stall or kill the run
@@ -6299,8 +6950,9 @@ checks:
 errata reaches the check's scope when `errata.lock` pins `errata-ext-kubernetes`, its build is
 installed (`errata plugin install kubernetes`) and its describe reply names the operation the
 scope needs. Until this release a live or applied check loaded without `provider:`, and was
-always skipped; such a config no longer loads, and the message names the key to add. The check then runs as any program check does: it reaches the running system
-itself, and errata does not call the plugin for it. When the plugin is not pinned or not
+always skipped; such a config no longer loads, and the message names the key to add. A program
+check then runs as any program check does: it reaches the running system itself, and errata does
+not call the plugin for it. When the plugin is not pinned or not
 installed, or provides other operations, errata skips the check by name and the coverage line
 gives its gap, which names the operation and the plugin, and for one that is pinned and not
 installed, the install that puts it where errata looks (`--vendor` in a repository with
@@ -6315,7 +6967,19 @@ that is a fault, not a missing system. The faults are a lock that pins no build 
 errata runs on, a build that differs from its pin, a describe reply that breaks the protocol, and
 one that names a variable for read and predict that the lock does not record for the plugin.
 
-errata never applies anything, and a provider only reads and predicts. A skip does not fail the
+A rule of scope `live` reads the running system with a [`live`](#live) entry through the provider
+it names, and errata calls the plugin for it. When the read cannot reach the system at all, the
+plugin's reply holds a gap and the rule is skipped with it:
+
+```text
+  skipped replicas-match (live): no cluster: no kubeconfig names one, from KUBECONFIG or the home directory's .kube/config, and no service account is mounted
+```
+
+A rule of scope `applied` asks what an apply would store with an [`applied`](#applied) entry, by
+the plugin's predict, a dry run, and a gap in the predict skips it in the same way.
+
+errata never applies anything, and a provider only reads and predicts: the Kubernetes plugin's
+predict is a dry run, sent only to a kind the API server serves itself. A skip does not fail the
 run unless `errata check` is given `--fail-on-skip`.
 
 ## Command line

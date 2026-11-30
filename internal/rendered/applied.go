@@ -1,0 +1,231 @@
+package rendered
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/f-klement/errata/internal/check"
+	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/provider"
+)
+
+// AppliedKey is the key of the applied kind, which reads the objects a
+// provider predicts an apply would store.
+const AppliedKey = "applied"
+
+// AppliedSpec is an entry of the applied kind. Files are what it reads: the
+// manifests an apply would send, or with Dir, the sources of the chart or
+// kustomization there, which the provider renders first, with Settings, as
+// the rendered kind does. Predict are the provider's settings for the
+// predict, such as field_manager, sent in the order of their keys.
+// Provider names the plugin, which renders and predicts; Select says what
+// to read in the objects the predict returns. Kept reads instead the fields
+// of the objects Select.Object selects that git cannot remove: a field the
+// predicted object's managedFields give an owner and the object sent does
+// not write.
+type AppliedSpec struct {
+	core.Where
+	Provider string              `json:"provider"`
+	Dir      string              `json:"dir,omitempty"`
+	Settings map[string]Settings `json:"settings,omitempty"`
+	Predict  map[string]string   `json:"predict,omitempty"`
+	Kept     bool                `json:"kept,omitempty"`
+	Select
+}
+
+// predict are s's predict settings in the order of their keys.
+func (s AppliedSpec) predict() []provider.Setting {
+	var out []provider.Setting
+	for _, k := range slices.Sorted(maps.Keys(s.Predict)) {
+		out = append(out, provider.Setting{Key: k, Value: s.Predict[k]})
+	}
+	return out
+}
+
+// PlaceApplied is s with only what decides where it reads, its files as
+// core.Where.Place writes them.
+func PlaceApplied(s AppliedSpec) AppliedSpec {
+	s.Where = s.Place()
+	return s
+}
+
+// ResolveApplied is s with its max_bytes written out and its settings
+// copied, for errata list.
+func ResolveApplied(s AppliedSpec) AppliedSpec {
+	s.Where = s.Resolved()
+	s.Settings = cloned(s.Settings)
+	s.Predict = maps.Clone(s.Predict)
+	return s
+}
+
+// DescribeApplied is what the kind's extractor returns: flat values, some
+// not literal, as the k8s kind's are.
+// It reads what an apply would produce through s's provider, so only a rule
+// of scope applied that names that provider may hold it.
+// A kept field is a record of its path, errata's own text, and its
+// managers, so it is always literal.
+func DescribeApplied(s AppliedSpec) check.Description {
+	d := check.Description{Label: AppliedKey, NotLiteral: !s.Kept, Scope: check.ScopeApplied, Provider: s.Provider}
+	if s.Kept {
+		d.Shape, d.Fields = check.ShapeRecord, slices.Clone(keptFields)
+	}
+	return d
+}
+
+// BuildApplied checks s and returns its extractor, which predicts through
+// p, the provider s names, and renders through it first when s names a
+// dir. Settings are a render's, so they are refused without a dir.
+func BuildApplied(s AppliedSpec, p provider.Provider) (check.Extractor, error) {
+	if err := appliedRefusal(s, p); err != nil {
+		return nil, err
+	}
+	files, err := core.CheckFiles(AppliedKey, s.Files, s.MaxBytes)
+	if err != nil {
+		return nil, err
+	}
+	reader, err := appliedReader(s)
+	if err != nil {
+		return nil, err
+	}
+	return &applied{s: s, files: files, reader: reader, provider: p, limit: core.MaxBytes(s.MaxBytes)}, nil
+}
+
+// appliedReader is the k8s reader of s's selectors, or none for an entry
+// that reads the kept fields, which names its objects alone.
+func appliedReader(s AppliedSpec) (core.FileReader, error) {
+	if !s.Kept {
+		return selector(AppliedKey, AppliedKey, s.MaxBytes, s.Select)
+	}
+	if s.Path != "" || s.Container != "" || s.Port != "" || s.Volume != "" {
+		return nil, fmt.Errorf("%s: kept reads every field git cannot remove from the objects object selects, so it takes no path, container, port or volume", AppliedKey)
+	}
+	return nil, nil
+}
+
+// appliedRefusal is why BuildApplied refuses s, with p the provider it
+// names, before its files and selector are read, or nil.
+func appliedRefusal(s AppliedSpec, p provider.Provider) error {
+	switch {
+	case s.Provider == "":
+		return fmt.Errorf("%s: provider names no plugin; write the provider that predicts, such as kubernetes", AppliedKey)
+	case p == nil:
+		return fmt.Errorf("%s: no provider %s was loaded", AppliedKey, s.Provider)
+	case s.Dir == "" && len(s.Settings) > 0:
+		return fmt.Errorf("%s: settings are a render's, and with no dir nothing renders; write dir, or the predict's own settings under predict", AppliedKey)
+	case s.File != "" || len(s.Files) == 0:
+		return fmt.Errorf("%s: write files, the globs of the manifests an apply sends, or with dir of every file the render reads", AppliedKey)
+	}
+	return nil
+}
+
+// applied runs one entry of the kind.
+type applied struct {
+	s        AppliedSpec
+	files    core.Files
+	reader   core.FileReader
+	provider provider.Provider
+	limit    int64
+}
+
+// Extract is ExtractWith: the extractor reads no other extractor's values.
+func (x *applied) Extract(ctx context.Context, root string) ([]check.Value, error) {
+	return x.ExtractWith(ctx, root, nil)
+}
+
+// ExtractWith reads the entry's files under root, renders them when the
+// entry names a dir, and sends the objects to the provider's predict, which
+// asks the live system what an apply would store, by a dry run. It returns
+// the values the path selects in the objects the spec selects, each at the
+// file its object came from, or with kept the fields git cannot remove
+// from them (keptValues). The render is told the predict's settings
+// and the predict the render's, since both are the provider's own and only
+// it knows which of them say where the objects are applied (ADR 0026).
+// Globs that match no file return no value
+// without a predict. A live system the provider cannot reach at all is
+// check.Unreached, which skips the rule; a provider that does not predict,
+// and a render or a predict that fails, make it unknown, as for rendered.
+func (x *applied) ExtractWith(ctx context.Context, root string, _ map[string][]check.Value) ([]check.Value, error) {
+	files, err := readFiles(ctx, AppliedKey, root, x.files, x.limit)
+	if err != nil || len(files) == 0 {
+		return []check.Value{}, err
+	}
+	var rendered []provider.Setting
+	if x.s.Dir != "" {
+		rendered = ordered(x.s.Settings)
+		objs, err := render(ctx, AppliedKey, x.provider, provider.Source{Dir: x.s.Dir, Files: files, Settings: rendered, MaxBytes: x.limit, Applied: true, Predict: x.s.predict()})
+		if err != nil {
+			return nil, err
+		}
+		if files, err = asFiles(objs); err != nil {
+			return nil, err
+		}
+	}
+	objs, err := x.predict(ctx, provider.Prediction{Files: files, Settings: x.s.predict(), MaxBytes: x.limit, Render: rendered})
+	switch {
+	case err != nil:
+		return nil, err
+	case x.s.Kept:
+		return keptValues(files, objs, x.s.Object)
+	}
+	return valuesIn(AppliedKey, x.reader, objs)
+}
+
+// predict sends p to the provider's predict and holds what it returns to
+// p (provider.Prediction.Check).
+func (x *applied) predict(ctx context.Context, p provider.Prediction) ([]provider.Object, error) {
+	pr, ok := x.provider.(provider.Predictor)
+	why := lacksPredict(x.provider)
+	if why == "" && !ok {
+		why = "provider " + x.provider.Name() + " does not predict"
+	}
+	if why != "" {
+		return nil, fmt.Errorf("%s: no installed plugin provides predict: %s", AppliedKey, why)
+	}
+	objs, gap, err := pr.Predict(ctx, p)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("%s: %s could not predict: %w", AppliedKey, x.provider.Name(), err)
+	case gap != "":
+		return nil, &check.Unreached{Gap: gap}
+	}
+	if err := p.Check(objs); err != nil {
+		return nil, fmt.Errorf("%s: %s: %w", AppliedKey, x.provider.Name(), err)
+	}
+	return objs, nil
+}
+
+// lacksPredict is why p cannot predict, or "" when it can: an Explained
+// provider's own word, else what p's Capabilities hold.
+func lacksPredict(p provider.Provider) string {
+	if e, ok := p.(provider.Explained); ok {
+		return e.Lacks("predict")
+	}
+	if !p.Capabilities().Predict {
+		return "provider " + p.Name() + " does not predict"
+	}
+	return ""
+}
+
+// asFiles are objs, a render's, as the files a predict sends: one for each
+// file an object came from, in the order they first appear, holding its
+// objects as YAML documents in order, each as JSON after a --- line.
+func asFiles(objs []provider.Object) ([]provider.File, error) {
+	var out []provider.File
+	at := map[string]int{}
+	for _, o := range objs {
+		doc, err := documents(AppliedKey, []provider.Object{o})
+		if err != nil {
+			return nil, err
+		}
+		i, ok := at[o.File]
+		if !ok {
+			i = len(out)
+			at[o.File] = i
+			out = append(out, provider.File{Path: o.File})
+		}
+		out[i].Data = append(out[i].Data, doc...)
+	}
+	return out, nil
+}

@@ -21,7 +21,9 @@
 // env_file, which no loader sees, is refused when it names a variable, so
 // that its path is the one the walker checked. compose-go sees no process environment, since
 // every lookup it makes is handed the .env files' variables; a variable
-// they do not set makes the value not literal.
+// they do not set makes the value not literal. The env kind asks it for a
+// variable in every service (Every), and the image kind for every
+// service's image (Images).
 package compose
 
 import (
@@ -64,9 +66,11 @@ type Spec struct {
 const kindKey = "compose"
 
 // Kind is the compose kind, which a rule writes under the key compose. It
-// is an env reader, of a service's environment: and env_file:.
+// is an env reader, of a service's environment: and env_file:, and an
+// image reader, of each service's image (Images).
 var Kind = core.Kind[Spec]{Key: kindKey, Place: Place, Resolve: Resolve, Describe: Describe,
-	Env: &check.EnvChoice{Order: 90, Chooses: chooses}, EnvRead: envRead}
+	Env: &check.EnvChoice{Order: 90, Chooses: chooses}, EnvRead: envRead,
+	Image: &imageChoice, ImageRead: imageRead}
 
 // chooses takes, for the env kind, a file docker compose finds by its
 // name (defaultNames). An override file, such as compose.override.yaml, is
@@ -227,6 +231,7 @@ type extractor struct {
 	parse    Parser
 	variable string // the variable Every reads
 	every    bool
+	images   bool // Images reads each service's image
 	fileOnly bool // the spec's overrides: is an empty list, -f File alone
 }
 
@@ -258,21 +263,28 @@ func (e extractor) ExtractRead(ctx context.Context, root string) ([]check.Value,
 
 // extract walks the project from e's files and returns its values.
 func (e extractor) extract(w *walker) ([]check.Value, error) {
-	p, err := w.project(e.files, e.every, e.fileOnly)
+	p, err := w.project(e.files, e.every || e.images, e.fileOnly)
 	if err != nil {
 		return nil, err
 	}
-	l := newLoader(w)
-	var vs []check.Value
-	if e.every {
-		vs, err = l.every(p, e.variable)
-	} else {
-		vs, err = l.values(p, e.service, e.key, e.profiles)
-	}
+	vs, err := e.read(newLoader(w), p)
 	if err != nil || !w.merged || !w.fromShell() {
 		return vs, err
 	}
-	return tainted(vs, e.every, e.key)
+	return tainted(vs, e.every || e.images, e.key)
+}
+
+// read is what e asks of the project p: every service's image, every
+// value of a variable, or the value at one service's key.
+func (e extractor) read(l *loader, p *project) ([]check.Value, error) {
+	switch {
+	case e.images:
+		return l.images(p)
+	case e.every:
+		return l.every(p, e.variable)
+	default:
+		return l.values(p, e.service, e.key, e.profiles)
+	}
 }
 
 // tainted is vs, the values of a project built from more than one file or

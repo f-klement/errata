@@ -31,6 +31,14 @@ type Description struct {
 	// bytes the extractor's values hold in all, which the rule holds them
 	// to where they reach it, beside MaxValues.
 	MaxBytes int64
+	// Scope is the scope of what the extractor reads: "" for files under
+	// the root, which a rule of any scope may read, and ScopeLive for a live
+	// system, read through Provider, which only a rule of that scope and
+	// provider may.
+	Scope Scope
+	// Provider is the provider plugin the extractor reads through, "" for
+	// one that reads files.
+	Provider string
 }
 
 // The bounds of ADR 0003 on what one extractor returns, which the rule

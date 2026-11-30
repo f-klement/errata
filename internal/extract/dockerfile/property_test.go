@@ -1,6 +1,8 @@
 package dockerfile
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +11,7 @@ import (
 
 	"pgregory.net/rapid"
 
+	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/extracttest"
 )
@@ -75,6 +78,66 @@ func TestPropertyDockerfileValuesSitAtTheirLine(t *testing.T) {
 		for _, v := range got {
 			extracttest.CheckLine(t, v, fileLines, data)
 			texts = append(texts, fmt.Sprintf("%s=%s@%d", v.Key, v.Text, v.At.Line))
+		}
+		if g, w := strings.Join(texts, " "), strings.Join(want, " "); g != w {
+			t.Fatalf("got  %s\nwant %s\n%q", g, w, data)
+		}
+	})
+}
+
+// A generated Dockerfile of stages, each FROM an image, scratch or an
+// earlier stage, in any case, with ARG defaults that fill in a tag, with LF
+// or CRLF line ends: Images gives each pulled image once, in file order,
+// inside the file at the line its FROM is on.
+func TestPropertyImagesSitAtTheirLine(t *testing.T) {
+	root := t.TempDir()
+	rapid.Check(t, func(t *rapid.T) {
+		end := rapid.SampledFrom([]string{"\n", "\r\n"}).Draw(t, "end")
+		w := extracttest.LineWriter{End: func() string { return end }}
+		tag := rapid.StringMatching(`[a-z0-9][a-z0-9.-]{0,6}`).Draw(t, "tag")
+		w.Add("ARG T=%s", tag)
+		var stages, want []string
+		for i := range rapid.IntRange(1, 6).Draw(t, "stages") {
+			if rapid.Bool().Draw(t, "comment") {
+				w.Add("# FROM no")
+			}
+			base, image := "scratch", ""
+			switch {
+			case len(stages) > 0 && rapid.Bool().Draw(t, "from a stage"):
+				base = rapid.SampledFrom(stages).Draw(t, "stage")
+				if rapid.Bool().Draw(t, "upper") {
+					base = strings.ToUpper(base)
+				}
+			case rapid.Bool().Draw(t, "pulls"):
+				name := rapid.StringMatching(`[a-z][a-z0-9]{0,5}(/[a-z0-9]{1,5})?`).Draw(t, "image")
+				base, image = name+":$T", name+":"+tag
+			}
+			stage := fmt.Sprintf("s%d", i)
+			line := w.Add("FROM %s AS %s", base, stage)
+			stages = append(stages, stage)
+			if image != "" {
+				want = append(want, fmt.Sprintf("%s@%d", image, line))
+			}
+			w.Add("RUN true")
+		}
+		data := []byte(w.Text.String())
+		if err := os.WriteFile(filepath.Join(root, "Dockerfile"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		x, err := Images("Dockerfile", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := x.Extract(context.Background(), root)
+		var none *check.NoValue
+		if err != nil && !errors.As(err, &none) {
+			t.Fatal(err)
+		}
+		fileLines := strings.Split(string(data), "\n")
+		var texts []string
+		for _, v := range got {
+			extracttest.CheckLine(t, v, fileLines, data)
+			texts = append(texts, fmt.Sprintf("%s@%d", v.Text, v.At.Line))
 		}
 		if g, w := strings.Join(texts, " "), strings.Join(want, " "); g != w {
 			t.Fatalf("got  %s\nwant %s\n%q", g, w, data)

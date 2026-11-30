@@ -1,0 +1,147 @@
+# The image extractor reads a Dockerfile's stages, a manifest's containers,
+# a chart's values and a Compose project's services, and compare: image
+# agrees the references as docker reads them: nginx:1.27,
+# docker.io/library/nginx:1.27, the values' registry, repository and tag,
+# and the compose service's image with its .env tag filled in name one
+# image. A tag that differs is an erratum naming the pair and how they
+# differ; a base image a build argument names is not literal, so the rule
+# is unknown, and skip_not_literal leaves it out. A GitLab CI job's
+# service and a workflow job's service name the image too, and one that
+# names a variable GitLab expands is not literal.
+exec errata check -c holds.yaml
+stdout '^0 errata, 0 unknown. Coverage: ran 1, skipped 0.$'
+
+exec errata check -c ci.yaml
+stdout '^0 errata, 0 unknown. Coverage: ran 1, skipped 0.$'
+! exec errata check -c ci-variable.yaml
+stdout '^          "\$CI_REGISTRY/nginx:1.27" at ci/variable.gitlab-ci.yml:1 from gitlab-ci job "smoke" image$'
+! stderr .
+
+! exec errata check -c differs.yaml
+cmp stdout differs.txt
+! stderr .
+
+! exec errata check -c computed.yaml
+stdout '^UNKNOWN web-image-agrees \(repo\)$'
+stdout '^          "\$BASE" at Dockerfile.base:2 from dockerfile stage "tools"$'
+exec errata check -c skipped.yaml
+stdout '^0 errata, 0 unknown. Coverage: ran 1, skipped 0.$'
+
+-- Dockerfile --
+FROM golang:1.23 AS build
+FROM nginx:1.27
+COPY --from=build /out /usr/share/nginx/html
+-- Dockerfile.base --
+ARG BASE
+FROM $BASE AS tools
+FROM nginx:1.27
+-- deploy/web.yaml --
+kind: Deployment
+metadata: {name: web}
+spec:
+  template:
+    spec:
+      containers:
+      - name: web
+        image: docker.io/library/nginx:1.27
+-- compose.yaml --
+services:
+  web:
+    image: nginx:${WEB_TAG}
+  tools:
+    build: .
+-- .env --
+WEB_TAG=1.27
+-- charts/web/values.yaml --
+image:
+  registry: docker.io
+  repository: library/nginx
+  tag: "1.27"
+-- charts/web/values-old.yaml --
+image:
+  repository: nginx
+  tag: "1.26"
+-- .gitlab-ci.yml --
+smoke:
+  services: [{name: "nginx:1.27", alias: web}]
+  script: [curl web]
+-- ci/variable.gitlab-ci.yml --
+smoke: {image: $CI_REGISTRY/nginx:1.27, script: [x]}
+-- .github/workflows/e2e.yml --
+on: push
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      web: {image: docker.io/nginx:1.27}
+    steps: [{run: curl localhost}]
+-- ci.yaml --
+checks:
+  - id: web-image-agrees
+    reason: The smoke tests run the image the build serves from.
+    scope: repo
+    extract:
+      base:  {dockerfile: {file: Dockerfile, instruction: FROM, stage: "1"}}
+      ci:    {image: {files: [.gitlab-ci.yml, .github/workflows/e2e.yml]}}
+    agree: [base, ci]
+    compare: image
+-- ci-variable.yaml --
+checks:
+  - id: web-image-agrees
+    reason: The smoke tests run the image the build serves from.
+    scope: repo
+    extract:
+      base:  {dockerfile: {file: Dockerfile, instruction: FROM, stage: "1"}}
+      ci:    {image: {files: [ci/variable.gitlab-ci.yml], readers: {ci/variable.gitlab-ci.yml: gitlab-ci}}}
+    agree: [base, ci]
+    compare: image
+-- holds.yaml --
+checks:
+  - id: web-image-agrees
+    reason: The cluster runs the image the build serves from.
+    scope: repo
+    extract:
+      base:  {dockerfile: {file: Dockerfile, instruction: FROM, stage: "1"}}
+      other: {image: {files: [deploy/web.yaml, charts/web/values.yaml, compose.yaml]}}
+    agree: [base, other]
+    compare: image
+-- differs.yaml --
+checks:
+  - id: web-image-agrees
+    reason: The cluster runs the image the build serves from.
+    scope: repo
+    extract:
+      base:  {dockerfile: {file: Dockerfile, instruction: FROM, stage: "1"}}
+      other: {image: {files: [deploy/web.yaml, charts/web/values-old.yaml]}}
+    agree: [base, other]
+    compare: image
+-- differs.txt --
+FALSE web-image-agrees (repo)
+  why:  The cluster runs the image the build serves from.
+  said: agree: the image references "nginx:1.27" and "nginx:1.26" name two tags
+          "nginx:1.27" (docker.io/library/nginx:1.27) at Dockerfile:2 (base)
+          "docker.io/library/nginx:1.27" (docker.io/library/nginx:1.27) at deploy/web.yaml:8 from k8s Deployment "web" container "web" (other)
+          "nginx:1.26" (docker.io/library/nginx:1.26) at charts/web/values-old.yaml:2 from helm-values image (other)
+
+1 erratum, 0 unknown. Coverage: ran 1, skipped 0.
+-- computed.yaml --
+checks:
+  - id: web-image-agrees
+    reason: The cluster runs the image the build serves from.
+    scope: repo
+    extract:
+      base:  {image: {files: [Dockerfile.base], readers: {Dockerfile.base: dockerfile}}}
+      other: {image: {files: [deploy/web.yaml]}}
+    agree: [base, other]
+    compare: image
+-- skipped.yaml --
+checks:
+  - id: web-image-agrees
+    reason: The cluster runs the image the build serves from.
+    scope: repo
+    extract:
+      base:  {image: {files: [Dockerfile.base]}}
+      other: {image: {files: [deploy/web.yaml]}}
+    agree: [base, other]
+    compare: image
+    skip_not_literal: [base]

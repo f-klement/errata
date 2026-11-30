@@ -100,20 +100,39 @@ func buildSearch(r Spec, around *core.Around) (check.Extractor, error) {
 // searchIn builds the reader of one file for r, whose pattern references
 // no values: the search of the pattern with the context around keeps, for
 // group 1 or with as: record for records, reading past what skip lists.
+//
+// The pattern is compiled once, here, and each file's reader is a copy of
+// the search with the file's Source: a set of a thousand files compiled it
+// a thousand times before. What the copies share is read only, and each
+// search keeps its state in the clock it starts (core.Search.Matches). A
+// pattern that does not compile is refused where it was before, by the
+// first reader built, with the same error: a check of the file comes first.
+// The copy keeps the time limit of max_bytes, which is a file of one's; a
+// file of a set searches under the set's (core.Search.FromShared).
 func searchIn(r Spec, around *core.Around) core.BuildOne {
+	search, err := compileSearch(r, around)
 	return func(src core.Source, inSet bool) (core.FileReader, error) {
-		e, err := core.CompileSearchAt(Kind.Key, src, r.Pattern)
 		if err != nil {
 			return nil, err
 		}
-		e = e.Around(around)
-		if r.As == "record" {
-			if e, err = e.Records("regex"); err != nil {
-				return nil, err
-			}
-		}
+		e := search
+		e.Source = src
 		return skipping(r.Skip, src, e, inSet)
 	}
+}
+
+// compileSearch is the search of r's pattern, for a file max_bytes long,
+// with the context around keeps, for group 1 or with as: record for records.
+func compileSearch(r Spec, around *core.Around) (core.Search, error) {
+	e, err := core.CompileSearchAt(Kind.Key, core.Source{Limit: core.MaxBytes(r.MaxBytes)}, r.Pattern)
+	if err != nil {
+		return core.Search{}, err
+	}
+	e = e.Around(around)
+	if r.As == "record" {
+		return e.Records("regex")
+	}
+	return e, nil
 }
 
 // checkSkip refuses a skip that lists nothing, a value other than

@@ -8,11 +8,12 @@
 // etc, sudoers, table, udev, k8s, dockerfile, compose, and filestat for exists and size), and the readers share
 // internal/extract/core; no reader imports another. The env
 // kind asks those that declare themselves env readers for one variable
-// across several files, through the functions this package hands it. Below, a kind is always an
+// across several files, and the image kind those that declare themselves
+// image readers for every image reference, through the functions this package hands it. Below, a kind is always an
 // extractor kind, never a check's.
 //
 // Each reader declares its extractor kind beside its Spec, as a core.Kind:
-// its key, its Place, Resolve and Describe, and for an env reader its Env. This package lists every
+// its key, its Place, Resolve and Describe, for an env reader its Env, and for an image reader its Image. This package lists every
 // kind once, in kinds, each with its Build and the parsers and readers it
 // wires, as a check.ExtractorKind, and holds the Spec a rule's extract:
 // entry decodes into, which finds its kind by key.
@@ -34,6 +35,7 @@ import (
 	"github.com/f-klement/errata/internal/extract/comment"
 	"github.com/f-klement/errata/internal/extract/compose"
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/core/helmvalues"
 	"github.com/f-klement/errata/internal/extract/dependency"
 	"github.com/f-klement/errata/internal/extract/dockerfile"
 	"github.com/f-klement/errata/internal/extract/env"
@@ -43,6 +45,7 @@ import (
 	"github.com/f-klement/errata/internal/extract/githubactions"
 	"github.com/f-klement/errata/internal/extract/gitlabci"
 	"github.com/f-klement/errata/internal/extract/html"
+	"github.com/f-klement/errata/internal/extract/image"
 	"github.com/f-klement/errata/internal/extract/ini"
 	"github.com/f-klement/errata/internal/extract/jenkins"
 	ejson "github.com/f-klement/errata/internal/extract/json"
@@ -132,6 +135,7 @@ var kinds = registry(
 	// envReaders is filled from kinds once kinds is, so env's Build reads it
 	// when it is called.
 	register(env.Kind, func(s env.Spec) (check.Extractor, error) { return env.Build(s, envReaders) }),
+	register(image.Kind, func(s image.Spec) (check.Extractor, error) { return image.Build(s, imageReaders) }),
 	register(filestat.ExistsKind, filestat.BuildExists),
 	register(filestat.SizeKind, filestat.BuildSize),
 )
@@ -169,6 +173,47 @@ func readersOf(t table) env.Readers {
 		}
 		at[k.Env.Order] = k.Key
 		r.List = append(r.List, env.Reader{Name: k.Key, EnvChoice: *k.Env, Read: k.EnvRead})
+	}
+	return r
+}
+
+// imageReaders are the readers the image kind asks, each for every image
+// reference in one file: the reader of a Helm chart's values, which is no
+// kind, and every kind of kinds that declares itself an image reader
+// (check.ImageChoice), bound to the parsers.
+var imageReaders image.Readers
+
+func init() { imageReaders = imageReadersOf(kinds) }
+
+// helmValues is the reader of a Helm chart's values file, which core's
+// helmvalues builds, so that a reader of a kind that meets Helm values can
+// read them with the same walk.
+var helmValues = image.Reader{Name: helmvalues.Key, ImageChoice: helmvalues.Choice, Read: func(file string, maxBytes int64) (check.Extractor, error) {
+	return helmvalues.Images(file, maxBytes, parsers)
+}}
+
+// imageReadersOf are the image readers of t's kinds, after helmValues. Two
+// at one Order, or an Image with no Chooses or no ImageRead, or an
+// ImageRead with no Image, is a mistake in a kind's declaration: it
+// panics, so errata never starts and every test fails.
+func imageReadersOf(t table) image.Readers {
+	r := image.Readers{List: []image.Reader{helmValues}}
+	at := map[int]string{helmValues.Order: helmValues.Name}
+	for _, k := range t.order {
+		if k.Image == nil {
+			if k.ImageRead != nil {
+				panic(fmt.Sprintf("extract: the kind %q has an ImageRead and no Image", k.Key))
+			}
+			continue
+		}
+		if k.Image.Chooses == nil || k.ImageRead == nil {
+			panic(fmt.Sprintf("extract: the image reader %q has no Chooses or no ImageRead", k.Key))
+		}
+		if other, dup := at[k.Image.Order]; dup {
+			panic(fmt.Sprintf("extract: the image readers %q and %q are both at order %d", other, k.Key, k.Image.Order))
+		}
+		at[k.Image.Order] = k.Key
+		r.List = append(r.List, image.Reader{Name: k.Key, ImageChoice: *k.Image, Read: k.ImageRead})
 	}
 	return r
 }
@@ -231,6 +276,12 @@ func register[S core.Bounded](k core.Kind[S], build func(S) (check.Extractor, er
 	if read := k.EnvRead; read != nil {
 		r.EnvRead = func(file, name string, maxBytes int64) (check.Extractor, error) {
 			return read(file, name, maxBytes, parsers)
+		}
+	}
+	r.Image = k.Image
+	if read := k.ImageRead; read != nil {
+		r.ImageRead = func(file string, maxBytes int64) (check.Extractor, error) {
+			return read(file, maxBytes, parsers)
 		}
 	}
 	return r

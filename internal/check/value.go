@@ -251,6 +251,17 @@ type NoValue struct {
 
 func (e *NoValue) Error() string { return e.Reason }
 
+// Unreached is the error of an extractor that could not reach the live
+// system it reads at all, such as a cluster no kubeconfig names or one that
+// refuses the read: Gap is why, as the provider gave it. The rule is then
+// skipped with that gap, as a check whose provider is not installed is,
+// rather than unknown, since the run lacked the system and found no fault.
+type Unreached struct {
+	Gap string
+}
+
+func (e *Unreached) Error() string { return e.Gap }
+
 // Extractor gets values from one place in the repository. An empty list is
 // not an error: the rule decides whether finding nothing is unknown. An error
 // means the extractor could not read its source, and the rule is unknown.

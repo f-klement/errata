@@ -34,6 +34,14 @@ cmp stdout env.json
 exec errata list -c env.yaml
 stdout '^  extract: port: env name API_PORT, files \[.env, .github/workflows/\*.yml, ci/build.yml\], readers \{ci/build.yml gitlab-ci\}, max_bytes 4096$'
 
+# An image extractor lists its files and the reader a readers: entry gives
+# a file, as env does, and an agree rule its compare: image.
+exec errata list -c image.yaml -f json
+cmp stdout image.json
+exec errata list -c image.yaml
+stdout '^  extract: deploy: image files \[Dockerfile, deploy/\*.yaml, charts/api/values.yaml\], readers \{deploy/\*.yaml k8s\}, max_bytes 33554432$'
+stdout '^  agree: deploy \(compare image\)$'
+
 # The text listing says the same for a person to read.
 exec errata list -c agree.yaml
 cmp stdout agree.txt
@@ -593,6 +601,61 @@ checks:
           "port"
         ],
         "compare": "text"
+      },
+      "normalize": [],
+      "allow_empty": [],
+      "skip_not_literal": [],
+      "witness": []
+    }
+  ],
+  "required": []
+}
+-- image.yaml --
+checks:
+  - id: api-image-agrees
+    reason: Every place that names the api image names one.
+    scope: repo
+    extract:
+      deploy:
+        image:
+          files: [Dockerfile, deploy/*.yaml, charts/api/values.yaml]
+          readers: {deploy/*.yaml: k8s}
+    agree: [deploy]
+    compare: image
+-- image.json --
+{
+  "version": 1,
+  "checks": [
+    {
+      "id": "api-image-agrees",
+      "reason": "Every place that names the api image names one.",
+      "scope": "repo",
+      "at": {
+        "file": "image.yaml",
+        "line": 2,
+        "outside": false
+      },
+      "type": "rule",
+      "extract": {
+        "deploy": {
+          "image": {
+            "files": [
+              "Dockerfile",
+              "deploy/*.yaml",
+              "charts/api/values.yaml"
+            ],
+            "readers": {
+              "deploy/*.yaml": "k8s"
+            },
+            "max_bytes": 33554432
+          }
+        }
+      },
+      "relation": {
+        "agree": [
+          "deploy"
+        ],
+        "compare": "image"
       },
       "normalize": [],
       "allow_empty": [],

@@ -17,9 +17,10 @@ import (
 
 // Provider is a plugin a live or applied check names with provider:, which
 // speaks protocol 2 and provides render, read or predict (ADR 0023). It is
-// a provider.Provider, and its Render, Read and Predict send the plugin
-// those requests. missing, when set, is why the plugin is not there to
-// run: the lock does not pin it, or its build is not installed.
+// a provider.Provider and a provider.Predictor, and its Render,
+// RenderFiles, Read, Predict and PredictFiles send the plugin those
+// requests. missing, when set, is why the plugin is not
+// there to run: the lock does not pin it, or its build is not installed.
 type Provider struct {
 	p       *Plugin
 	missing string
@@ -27,7 +28,13 @@ type Provider struct {
 
 // A Provider says itself why it cannot run or lacks an operation, so the
 // gap of a check that names it is the plugin host's (provider.Explained).
-var _ provider.Explained = (*Provider)(nil)
+var (
+	_ provider.Explained = (*Provider)(nil)
+	_ provider.Predictor = (*Provider)(nil)
+)
+
+// A Provider reads its live system for the live kind (provider.Reader).
+var _ provider.Reader = (*Provider)(nil)
 
 // The protocol's bounds on a render, read or predict request
 // (docs/plugin-protocol.md, Protocol 2). providerTimeout is a variable so
@@ -158,26 +165,28 @@ func (v *Provider) Lacks(op string) string {
 	return v.p.exe.label + " provides " + strings.Join(v.p.desc.Operations, ", ")
 }
 
-// Render sends the plugin a render request: spec, a JSON object of the
-// plugin's members, nil for an empty one; files, the sources; and
+// RenderFiles sends the plugin a render request: spec, a JSON object of
+// the plugin's members, nil for an empty one; files, the sources; and
 // maxBytes, the bound on the reply's files, 0 for the default of 32 MiB.
-// It returns the files the plugin rendered.
-func (v *Provider) Render(ctx context.Context, spec json.RawMessage, files []wire.File, maxBytes int64) ([]wire.File, error) {
+// It returns the files the plugin rendered. Render sends it the members
+// a provider.Source holds.
+func (v *Provider) RenderFiles(ctx context.Context, spec json.RawMessage, files []wire.File, maxBytes int64) ([]wire.File, error) {
 	out, _, err := v.call(ctx, wire.OpRender, spec, files, maxBytes)
 	return out, err
 }
 
-// Read sends the plugin a read request, with spec and maxBytes as Render
-// takes them. It returns the files the plugin read, or the gap it gave:
-// why the live system cannot be reached at all.
+// Read sends the plugin a read request, with spec and maxBytes as
+// RenderFiles takes them. It returns the files the plugin read, or the gap
+// it gave: why the live system cannot be reached at all.
 func (v *Provider) Read(ctx context.Context, spec json.RawMessage, maxBytes int64) (files []wire.File, gap string, err error) {
 	return v.call(ctx, wire.OpRead, spec, nil, maxBytes)
 }
 
-// Predict sends the plugin a predict request, with spec, files, the
-// objects an apply would send, and maxBytes as Render takes them. It
-// returns the files the plugin predicted, or the gap it gave.
-func (v *Provider) Predict(ctx context.Context, spec json.RawMessage, files []wire.File, maxBytes int64) ([]wire.File, string, error) {
+// PredictFiles sends the plugin a predict request, with spec, files, the
+// objects an apply would send, and maxBytes as RenderFiles takes them. It
+// returns the files the plugin predicted, or the gap it gave. Predict
+// sends it the members a provider.Prediction holds.
+func (v *Provider) PredictFiles(ctx context.Context, spec json.RawMessage, files []wire.File, maxBytes int64) ([]wire.File, string, error) {
 	return v.call(ctx, wire.OpPredict, spec, files, maxBytes)
 }
 

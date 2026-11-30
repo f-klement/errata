@@ -41,12 +41,20 @@ assert: releases.all(r, r in tracked)
   bytes to `max_bytes`, since two values can match the same text. The values a reference reads
   are at most what their own extractor may return: 100000, of `max_bytes` bytes.
 - **A value's size.** A value holds at most 4096 bytes, `core.MaxReference`; a longer one makes
-  the rule unknown, naming where it was found. A value's pattern is compiled once for each file it
-  searches, and up to twice more when it looks back or starts with a literal, and Go's size check
+  the rule unknown, naming where it was found. A value's pattern is compiled once in a call, at its
+  first search, and up to twice more when it looks back or starts with a literal. Go's size check
   does not stop a long literal: one value of 1 MiB took 1.4 s and 824 MiB of allocation to
-  compile, and one of 4 MiB 5.6 s and 3.8 GB, so a single line of a file could have run the
-  runner out of memory. The bound is far above any real value (a Renovate `matchString` is under
-  200 bytes) and holds a compile to about 3 MiB.
+  compile, and one of 4 MiB 5.6 s and 3.8 GB, so a single line of a file could have run the runner
+  out of memory. The bound is far above any real value (a Renovate `matchString` is under 200
+  bytes) and holds a compile to about 3 MiB of literal; a counted repeat compiles to more, and
+  `.{1000}` written 580 times in 4 KiB held 55 MB.
+- **The patterns a call keeps.** A call keeps its compiled patterns up to a weight of 2^16, where
+  a pattern weighs the instructions of its program and a unit for each range of a class, once for
+  each program its search holds when every search has run: up to four when it starts with a
+  literal and looks back. Once a pattern does not fit, the call compiles it and every pattern after
+  it for each file it searches. The weight follows the compile, not the text: 64 KiB of `.{1000}`
+  patterns kept held 888 MB, and at this weight the patterns kept hold at most 11.5 MB, measured
+  over files holding every value, below the 55 MB one compile of a value can hold.
 - **An empty value** makes the rule unknown, naming where it was found. In its place the pattern
   would match its context alone: `--install ((?{releases})) ` would find `--install  x` and
   return the empty text, so `releases.all(r, r in tracked)` would hold for an empty release
