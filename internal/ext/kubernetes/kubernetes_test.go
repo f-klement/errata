@@ -125,14 +125,17 @@ func TestLookupFailsTheRender(t *testing.T) {
 
 // Guard: a dependency Chart.yaml names and charts/ does not hold is
 // refused, also in a vendored subchart; Helm itself would render without
-// it. A vendored one renders, each object from the subchart's template.
-// Planted break: checkVendored returning nil.
+// it. The refusal says to commit the archive helm dependency build
+// writes, since the rendered kind refuses a file git does not track. A
+// vendored one renders, each object from the subchart's template.
+// Planted breaks: checkVendored returning nil; the advice to vendor the
+// archive without committing it.
 func TestDependencyNotVendoredIsRefused(t *testing.T) {
 	deps := chartYAML + "dependencies:\n- {name: redis, version: 1.0.0, repository: https://charts.example.com}\n"
 	refused(t, Spec{Dir: "c"}, map[string]string{
 		"c/Chart.yaml":       deps,
 		"c/templates/a.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\n",
-	}, "c/Chart.yaml names the dependency redis from https://charts.example.com, which c/charts does not hold")
+	}, "c/Chart.yaml names the dependency redis from https://charts.example.com, which c/charts does not hold; errata fetches nothing and reads only files git tracks, so commit the archive helm dependency build writes to c/charts, with git add -f where .gitignore leaves it out, and list it in files")
 	refused(t, Spec{Dir: "c"}, map[string]string{
 		"c/Chart.yaml":              deps,
 		"c/charts/redis/Chart.yaml": "apiVersion: v2\nname: redis\nversion: 1.0.0\ndependencies:\n- {name: common, version: 2.0.0, repository: oci://r.example.com}\n",
@@ -163,6 +166,7 @@ func TestKustomizationNamesOnlyWhatWasSent(t *testing.T) {
 		"a remote file source": "resources: [../base]\nconfigMapGenerator: [{name: g, files: [\"k=https://example.com/f\"]}]\n",
 		"a remote env file":    "resources: [../base]\nconfigMapGenerator: [{name: g, envs: [\"https://example.com/e.env\"]}]\n",
 		"a remote component":   "resources: [../base]\ncomponents: [\"https://example.com/c\"]\n",
+		"an old remote patch":  "resources: [../base]\npatchesJson6902: [{path: \"https://example.com/p.yaml\", target: {kind: ConfigMap, name: a}}]\n",
 	}
 	for name, k := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -170,7 +174,7 @@ func TestKustomizationNamesOnlyWhatWasSent(t *testing.T) {
 			for p, d := range base {
 				m[p] = d
 			}
-			refused(t, Spec{Dir: "overlay"}, m, "which is none of the files and directories errata sent; errata fetches nothing")
+			refused(t, Spec{Dir: "overlay"}, m, "errata fetches nothing")
 		})
 	}
 	t.Run("in a base", func(t *testing.T) {
@@ -188,10 +192,13 @@ func TestKustomizationNamesOnlyWhatWasSent(t *testing.T) {
 
 // Each document of a reply file follows a --- line and ends in one line
 // end, added when the render left it out, and an empty one stays empty.
-func TestJoinDocs(t *testing.T) {
-	got := string(joinDocs([][]byte{[]byte("a: 1"), []byte("b: 2\n"), {}}))
-	if want := "---\na: 1\n---\nb: 2\n---\n"; got != want {
-		t.Errorf("joinDocs = %q, want %q", got, want)
+func TestWriteDocs(t *testing.T) {
+	var b strings.Builder
+	if err := writeDocs(&b, [][]byte{[]byte("a: 1"), []byte("b: 2\n"), {}}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "---\na: 1\n---\nb: 2\n---\n"; b.String() != want {
+		t.Errorf("writeDocs = %q, want %q", b.String(), want)
 	}
 }
 
@@ -276,5 +283,80 @@ func TestOfflineTakesThePathAndTheProxy(t *testing.T) {
 	}
 	if v := os.Getenv("NO_PROXY") + os.Getenv("no_proxy"); v != "" {
 		t.Errorf("NO_PROXY is %q after Offline", v)
+	}
+}
+
+// A chart at dir ".", a chart repository's top, renders as helm template .
+// renders it there: its values, its .helmignore, a subchart vendored as a
+// directory, each object at its template, and one vendored as an archive,
+// at the chart's Chart.yaml. A dependency the chart names and charts/ does
+// not hold is refused with the paths written without a "./". Planted
+// breaks: each join that wrote dir + "/" put back, and within without its
+// case of ".".
+func TestAChartAtTheRootRenders(t *testing.T) {
+	deps := chartYAML + "dependencies:\n- {name: redis, version: 1.0.0, repository: https://charts.example.com}\n- {name: pg, version: 1.0.0, repository: https://charts.example.com}\n"
+	m := map[string]string{
+		"Chart.yaml":                      deps,
+		"values.yaml":                     "replicas: 7\n",
+		".helmignore":                     "templates/skip.yaml\n",
+		"templates/a.yaml":                "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: a}\nspec: {replicas: {{ .Values.replicas }}}\n",
+		"templates/skip.yaml":             "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: skip}\n",
+		"charts/redis/Chart.yaml":         "apiVersion: v2\nname: redis\nversion: 1.0.0\n",
+		"charts/redis/templates/sts.yaml": "apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: redis}\n",
+		"charts/pg-1.0.0.tgz": tgz(t, map[string]string{
+			"pg/Chart.yaml":         "apiVersion: v2\nname: pg\nversion: 1.0.0\n",
+			"pg/templates/svc.yaml": "apiVersion: v1\nkind: Service\nmetadata: {name: pg}\n",
+		}),
+	}
+	got := render(t, Spec{Dir: "."}, m)
+	want := map[string]string{
+		"templates/a.yaml":                "replicas: 7",
+		"charts/redis/templates/sts.yaml": "kind: StatefulSet",
+		"Chart.yaml":                      "kind: Service",
+	}
+	for p, w := range want {
+		if !strings.Contains(got[p], w) {
+			t.Errorf("%s renders %q, want %q, as helm template . does", p, got[p], w)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("Render returns %d files, want %d, without templates/skip.yaml: %v", len(got), len(want), got)
+	}
+	delete(m, "charts/pg-1.0.0.tgz")
+	_, err := Render(Spec{Dir: "."}, tree(m), 32<<20)
+	if err == nil || !strings.HasPrefix(err.Error(), "Chart.yaml names the dependency pg from https://charts.example.com, which charts does not hold") {
+		t.Errorf("Render = %v, want a refusal that starts with Chart.yaml and names charts", err)
+	}
+}
+
+// A kustomization at dir ".", a repository's top, renders as kubectl
+// kustomize . renders it, through a base below it, each object at the
+// file it came from. Planted break: kustomizationIn joining with "/".
+// within's case of "." is TestAChartAtTheRootRenders's to witness: a
+// kustomization below the top reaches the top only through a location of
+// "..", which Kustomize refuses as a cycle, since the top holds it.
+func TestAKustomizationAtTheRootRenders(t *testing.T) {
+	got := render(t, Spec{Dir: "."}, map[string]string{
+		"kustomization.yaml":      "resources: [cm.yaml, base]\nnamePrefix: p-\n",
+		"cm.yaml":                 "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\n",
+		"base/kustomization.yaml": "resources: [b.yaml]\n",
+		"base/b.yaml":             "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: b}\n",
+	})
+	if !strings.Contains(got["cm.yaml"], "name: p-a") || !strings.Contains(got["base/b.yaml"], "name: p-b") || len(got) != 2 {
+		t.Errorf("Render = %v, want p-a at cm.yaml and p-b at base/b.yaml, as kubectl kustomize . renders", got)
+	}
+}
+
+// Guard: a render resolves no name. getHostByName returns "" while the
+// engine's EnableDNS is false, the field's zero value, which renderHelm
+// relies on; with it true, "localhost" would render as an address.
+// Planted break: the engine built with EnableDNS true.
+func TestARenderResolvesNoName(t *testing.T) {
+	got := render(t, Spec{Dir: "c"}, map[string]string{
+		"c/Chart.yaml":       chartYAML,
+		"c/templates/a.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\ndata: {ip: \"[{{ getHostByName \"localhost\" }}]\"}\n",
+	})
+	if a := got["c/templates/a.yaml"]; !strings.Contains(a, "ip: '[]'") {
+		t.Errorf("a.yaml renders %q, want ip: '[]', no address", a)
 	}
 }

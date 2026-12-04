@@ -19,7 +19,7 @@ var imageChoice = check.ImageChoice{Order: 30, Chooses: chooses}
 // imageRead is the image kind's reader of file: Images', with the YAML
 // parser the facade hands it.
 func imageRead(file string, maxBytes int64, p core.Parsers) (check.Extractor, error) {
-	return Images(file, maxBytes, p.YAML)
+	return Images(file, maxBytes, p.Noted)
 }
 
 // Images builds the extractor of the image every service of the Compose

@@ -1,0 +1,23 @@
+// An edition 2023 schema: features as options, reserved names as names,
+// and a default on a field of explicit presence.
+edition = "2023";
+
+package ed;
+
+option features.field_presence = IMPLICIT;
+option features.enum_type = OPEN;
+
+message Profile {
+  reserved name_old, nick;
+  reserved 4, 8 to 9;
+  string name = 1;
+  int32 age = 2 [features.field_presence = EXPLICIT, default = 18];
+  repeated int32 scores = 3 [features.repeated_field_encoding = EXPANDED];
+  Profile parent = 5 [features.message_encoding = DELIMITED];
+}
+
+enum Color {
+  option features.enum_type = CLOSED;
+  COLOR_RED = 1;
+  COLOR_BLUE = 2;
+}

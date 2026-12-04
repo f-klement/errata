@@ -1142,12 +1142,13 @@ func (w *workflow) lookup(c *combo, p piece) (*core.Node, error) {
 // expand adds the value of the scalar n: its text, and for a value set in
 // a job or a step whose expressions are all references to the matrix, the
 // value each combination gives it, under the combination's name. Any other
-// value that holds an expression is added as written, not literal. A
-// value that names a matrix errata cannot build is refused.
+// value that holds an expression is added as written, not literal, and so
+// is a scalar GitHub retypes, whose text is not the expression's. A value
+// that names a matrix errata cannot build is refused.
 func (w *workflow) expand(n *core.Node, in scope, m *jobMatrix, add func(check.Value) error) error {
 	at := check.Location{File: w.file, Line: n.Line}
-	if !strings.Contains(n.Text, "${{") {
-		return add(check.Value{Text: n.Text, At: at, NotLiteral: w.retyped(n)})
+	if retyped := w.retyped(n); retyped || !strings.Contains(n.Text, "${{") {
+		return add(check.Value{Text: n.Text, At: at, NotLiteral: retyped})
 	}
 	if in != inJob || (m.combos == nil && m.unknown == nil) {
 		return add(check.Value{Text: n.Text, At: at, NotLiteral: true})

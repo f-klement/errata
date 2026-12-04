@@ -49,11 +49,19 @@ unleash:
   workers: 2
   exclude-files:
     - cmd/errata/main.go
+    - cmd/errata-ext-autotools/main.go
     - cmd/errata-ext-cron/main.go
     - cmd/errata-ext-csv/main.go
+    - cmd/errata-ext-jsonl/main.go
     - cmd/errata-ext-hcl/main.go
     - cmd/errata-ext-cfn/main.go
     - cmd/errata-ext-dotenv/main.go
+    - cmd/errata-ext-python-tool/main.go
+    - cmd/errata-ext-proto/main.go
+    - cmd/errata-ext-maven/main.go
+    - cmd/errata-ext-gemspec/main.go
+    - cmd/errata-ext-editorconfig/main.go
+    - cmd/errata-ext-msbuild/main.go
     # The heap watchdog every test binary links under the mutation tag: a
     # mutant of it would only change when other mutants stop.
     - ^internal/heapcap/

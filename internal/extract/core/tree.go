@@ -65,10 +65,14 @@ type Node struct {
 	// Form is a string scalar's Form; FormText for any other node. It
 	// sits in a byte the alignment of Block leaves free.
 	Form Form
-	// NotLiteral marks a scalar the file only computes, such as a call or
+	// NotLiteral marks a node the file only computes, such as a call or
 	// an expression in a file the literal reader reads: its Text is what
 	// the file wrote, and the value it makes is check.Value.NotLiteral. A
-	// filter refuses to compare it. It sits in the byte after Form.
+	// filter refuses to compare it. A mapping or a sequence is marked when
+	// what it holds is not the file's, such as one under a YAML tag errata
+	// does not know: a path that steps into it and selects nothing there
+	// refuses (missed), since an empty selection would be a value too. It
+	// sits in the byte after Form.
 	NotLiteral bool
 	// Block is the line of the | of a YAML literal block scalar whose lines
 	// are the file's lines from the line after it on, so line k of a

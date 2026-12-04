@@ -135,7 +135,7 @@ func TestPrefilterOnBlankedComments(t *testing.T) {
 
 // fuzzLanguages are the rows FuzzBlankComments reads with, one of each
 // family of the table.
-var fuzzLanguages = []string{"go", "typescript", "python", "shell", "ruby", "sql", "lua", "html", "rust", "php"}
+var fuzzLanguages = []string{"go", "typescript", "python", "shell", "ruby", "sql", "lua", "html", "rust", "php", "powershell"}
 
 // FuzzBlankComments holds BlankComments, over any file and a row of each
 // family, to what it promises: each line of the folded file keeps its

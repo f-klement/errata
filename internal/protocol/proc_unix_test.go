@@ -15,11 +15,14 @@ import (
 )
 
 // A check that starts a background child and times out must not leave that
-// child running: errata's timeout bounds the whole check.
+// child running: errata's timeout bounds the whole check. The timeout is
+// 3 s, well before the child's 30 s sleep ends: at 200 ms, beside 200 busy
+// loops at -cpu 1 under -race, it once killed the shell before the shell
+// wrote the child's pid.
 func TestRunTimeoutKillsChildren(t *testing.T) {
 	dir := t.TempDir()
 	c := sh("sleep 30 & echo $! > child.pid; wait")
-	c.Timeout = 200 * time.Millisecond
+	c.Timeout = 3 * time.Second
 	Run(context.Background(), dir, c)
 
 	raw, err := os.ReadFile(filepath.Join(dir, "child.pid"))
@@ -30,7 +33,7 @@ func TestRunTimeoutKillsChildren(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(15 * time.Second)
 	for {
 		err := syscall.Kill(pid, 0)
 		if errors.Is(err, syscall.ESRCH) {

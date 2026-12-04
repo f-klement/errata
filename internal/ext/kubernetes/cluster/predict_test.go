@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -408,15 +409,19 @@ func checkOptions(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl, lit *ast.
 // manager the reconciler does not apply as gives a wrong prediction, and
 // the refusal names the reconcilers' managers. One that names no
 // namespace takes the namespace of the render the objects came from,
-// which reads release and values beside it. Planted breaks: the
-// field_manager case not taking the value; a repeated setting let
-// through; the render's namespace not taken; no field_manager let through.
+// which reads release and values beside it. force is true or false,
+// written so. Planted breaks: the field_manager case not taking the value;
+// a repeated setting let through; the render's namespace not taken; no
+// field_manager let through; force not taken, or taken in another
+// spelling.
 func TestAPredictReadsItsSettings(t *testing.T) {
 	for spec, want := range map[string]predictSettings{
 		argo: {fieldManager: "argocd-controller"},
 		`{"settings":[{"key":"field_manager","value":"kustomize-controller"},{"key":"namespace","value":"prod"}]}`:                                         {fieldManager: "kustomize-controller", namespace: "prod"},
 		`{"settings":[{"key":"field_manager","value":"helm-controller"}],"render":[{"key":"release","value":"api"},{"key":"namespace","value":"prod"}]}`:   {fieldManager: "helm-controller", namespace: "prod"},
 		`{"settings":[{"key":"namespace","value":"prod"},{"key":"field_manager","value":"argocd-controller"}],"render":[{"key":"release","value":"api"}]}`: {fieldManager: "argocd-controller", namespace: "prod"},
+		`{"settings":[{"key":"field_manager","value":"argocd-controller"},{"key":"force","value":"true"}]}`:                                                {fieldManager: "argocd-controller", force: true},
+		`{"settings":[{"key":"field_manager","value":"argocd-controller"},{"key":"force","value":"false"}]}`:                                               {fieldManager: "argocd-controller"},
 	} {
 		if got, err := parsePredictSpec(json.RawMessage(spec)); err != nil || got != want {
 			t.Errorf("parsePredictSpec(%s) = %+v, %v, want %+v", spec, got, err, want)
@@ -424,7 +429,9 @@ func TestAPredictReadsItsSettings(t *testing.T) {
 	}
 	s := running(t)
 	for spec, want := range map[string]string{
-		`{"settings":[{"key":"release","value":"x"}]}`:                                           "none of field_manager and namespace",
+		`{"settings":[{"key":"release","value":"x"}]}`:                                           "none of field_manager, namespace and force",
+		`{"settings":[{"key":"force","value":"yes"}]}`:                                           `setting force is "yes"; write true or false`,
+		`{"settings":[{"key":"force","value":"True"}]}`:                                          `setting force is "True"`,
 		`{"settings":[{"key":"field_manager","value":"a"},{"key":"field_manager","value":"b"}]}`: "given twice or empty",
 		`{"settings":[{"key":"namespace","value":""}]}`:                                          "given twice or empty",
 		`{"dir":"c"}`:     "dir",
@@ -511,15 +518,31 @@ func TestAPredictsGapsAndErrors(t *testing.T) {
 	}
 }
 
-// fronted points KUBECONFIG at a server in front of running's that answers
-// each request answer matches with status and body, a Status as JSON, and
-// hands every other to running's.
-func fronted(t *testing.T, answer func(*http.Request) bool, status int, body string) {
+// fronted points KUBECONFIG at a server in front of running's, which also
+// holds a live ConfigMap settings in prod for a refusal to be read against
+// (standing), that answers each request answer matches as front does, and
+// returns running's.
+func fronted(t *testing.T, answer func(*http.Request) bool, status int, body string) *clustertest.Server {
 	t.Helper()
-	inner := running(t).Config.Handler
+	s := running(t)
+	s.Add(clustertest.ConfigMaps, obj("prod", "settings", map[string]any{"data": map[string]any{"a": "b"}}))
+	front(t, s, answer, status, body)
+	return s
+}
+
+// front points KUBECONFIG at a server in front of s that answers each
+// request answer matches with status and body, a Status as JSON, or text
+// that is no JSON object, sent as text/plain, as a proxy in front of the
+// API server may answer, and hands every other to s.
+func front(t *testing.T, s *clustertest.Server, answer func(*http.Request) bool, status int, body string) {
+	t.Helper()
+	inner := s.Config.Handler
 	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if answer(r) {
-			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Content-Type", "text/plain")
+			if strings.HasPrefix(body, "{") {
+				w.Header().Set("Content-Type", "application/json")
+			}
 			w.WriteHeader(status)
 			_, _ = w.Write([]byte(body))
 			return
@@ -548,13 +571,13 @@ func jsonString(s string) string {
 	return string(b)
 }
 
-// Only the authorizer's refusal to patch or create the object is the gap:
-// every other 403 on the apply, an admission webhook's denial, one that
-// quotes the authorizer's words among them, a ValidatingAdmissionPolicy's,
-// Pod Security's, an exceeded quota and a namespace being terminated, says
-// a reconciler's apply would be refused too, and is an error that keeps
-// the server's message. The Status decides, not its message alone, and
-// the message is read from its start. Planted breaks: classifyApply making
+// Only the authorizer's refusal to patch or create the object is the gap.
+// Every other 403, an admission webhook's denial (one that quotes the
+// authorizer's words among them), Pod Security's, a
+// ValidatingAdmissionPolicy's denial, an exceeded quota and a namespace
+// being terminated among them, is an error that keeps the server's
+// message. The Status decides, not its message
+// alone, and the message is read from its start. Planted breaks: classifyApply making
 // every 403 the gap; rbacRefusal not reading the details' resource, or
 // their group; not reading the causes, the message or the reason; the
 // verb not read; the create verb not taken; the message matched anywhere
@@ -584,6 +607,226 @@ func TestOnlyTheAuthorizersRefusalOfTheApplyIsAGap(t *testing.T) {
 	} {
 		fronted(t, isPatch, http.StatusForbidden, tc.body)
 		if got := paths(predictOf(t, inProd, 1<<20, map[string]string{"m/a.yaml": configMap})); len(got) != 1 || !strings.HasPrefix(got[0], tc.want) {
+			t.Errorf("%s: %v, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// status is a Status of code, reason, details (JSON, or "" for none) and
+// message, as the API server writes one.
+func status(code int, reason, details, message string) string {
+	return strings.Replace(forbidden(reason, details, message), `"code":403`, `"code":`+strconv.Itoa(code), 1)
+}
+
+// kube-apiserver's own refusal of a change to an immutable field of a
+// built-in kind is the reply's refusal, naming the object and quoting the
+// server: reason Invalid, causes naming the object that are each an
+// immutable field's, a field.Invalid whose detail ends the message or a
+// field.Forbidden whose detail starts it, and the message NewInvalid
+// writes for its kind and name. Every other refusal says nothing errata
+// can hold the apply to and is an error, which makes the rule unknown: a
+// check of a value, beside an immutable field's or alone; a value that
+// quotes the words; the words under another cause type; a Forbidden in
+// other words, as kube-apiserver v1.36 and older refuse a StatefulSet's
+// spec (v1.37 refuses each of its fields as immutable, which is the
+// refusal); an admission webhook's denial at any code, one that passes
+// Invalid and field causes through among them; Pod Security's; a
+// ValidatingAdmissionPolicy's denial; validation's own failure; a Status
+// with no cause, of another reason, of another object or of another kind;
+// one client-go made up for a reply that held none; a port or IP another
+// Service holds, whose one cause carries the allocator's words; a webhook
+// that does not support dry run or could not be called; an exceeded
+// quota, a quota whose usage is not known, an admission plugin not ready,
+// a timeout, too many requests, a conflict and a namespace not found.
+// Planted breaks: the reason not read; the causes not read; a cause of
+// validation's own failure taken as the object's; the details' name not
+// read; the message not read, or read anywhere rather than from its
+// start; the kind's group left out of the message; classifyApply not
+// asking validationRefusal; the cause's message not read; an Invalid's or
+// a Forbidden's words read anywhere; the cause's type not read; one
+// immutable cause taken for all; an allocator's words taken as an
+// immutable field's.
+func TestOnlyBuiltInValidationIsTheReplysRefusal(t *testing.T) {
+	const (
+		immutable = `{"name":"settings","kind":"ConfigMap","causes":[{"reason":"FieldValueForbidden","message":"Forbidden: field is immutable when ` + "`immutable`" + ` is set","field":"data"}]}`
+		cmInvalid = `ConfigMap "settings" is invalid: data: Forbidden: field is immutable when ` + "`immutable`" + ` is set`
+		cmForbid  = `configmaps "settings" is forbidden: `
+		webhook   = `admission webhook "deny.example.com" denied the request: no`
+	)
+	invalid := func(details string) string { return status(422, "Invalid", details, cmInvalid) }
+	cause := func(reasonAndMessage string) string {
+		return `{"name":"settings","kind":"ConfigMap","causes":[{"reason":` + reasonAndMessage + `,"field":"data"}]}`
+	}
+	const valueCheck = `"FieldValueInvalid","message":"Invalid value: 9: must be at most 3"`
+	allocated := func(field, value, msg string) string {
+		return status(422, "Invalid", `{"name":"settings","kind":"ConfigMap","causes":[{"reason":"FieldValueInvalid","message":"Invalid value: `+strings.ReplaceAll(value, `"`, `\"`)+`: `+msg+`","field":"`+field+`"}]}`, `ConfigMap "settings" is invalid: `+field+`: Invalid value: `+value+`: `+msg)
+	}
+	refused := "refused: m/a.yaml: object 1, ConfigMap settings: the server refuses the apply: "
+	unknown := "error: m/a.yaml: object 1, ConfigMap settings: "
+	for _, tc := range []struct {
+		name string
+		code int
+		body string
+		want string
+	}{
+		{"immutable", 422, invalid(immutable), refused + cmInvalid},
+		{"immutable, Invalid", 422, invalid(cause(`"FieldValueInvalid","message":"Invalid value: \"b\": field is immutable"`)), refused + cmInvalid},
+		{"Forbidden's words as Invalid", 422, invalid(strings.Replace(immutable, "FieldValueForbidden", "FieldValueInvalid", 1)), unknown},
+		{"a value's check", 422, invalid(cause(valueCheck)), unknown},
+		{"immutable and a value's check", 422, invalid(strings.Replace(immutable, `]}`, `,{"reason":`+valueCheck+`}]}`, 1)), unknown},
+		{"a value quoting the words", 422, invalid(cause(`"FieldValueInvalid","message":"Invalid value: \"x: field is immutable\": must be lowercase"`)), unknown},
+		{"Forbidden in other words, a StatefulSet's spec up to v1.36", 422, invalid(cause(`"FieldValueForbidden","message":"Forbidden: updates to statefulset spec for fields other than 'replicas' are forbidden"`)), unknown},
+		{"another reason", 422, status(422, "BadRequest", immutable, cmInvalid), unknown},
+		{"webhook, 400", 400, status(400, "BadRequest", "", webhook), unknown},
+		{"webhook, 403", 403, forbidden("", "", webhook), unknown},
+		{"webhook, 422", 422, status(422, "Invalid", "", webhook), unknown},
+		{"webhook passing Invalid and field causes through", 422, status(422, "Invalid", immutable, webhook), unknown},
+		{"webhook quoting validation's words", 422, status(422, "Invalid", immutable, `admission webhook "x" denied the request: `+cmInvalid), unknown},
+		{"webhook, 500", 500, status(500, "InternalError", "", webhook), unknown},
+		{"message of another kind", 422, status(422, "Invalid", immutable, strings.Replace(cmInvalid, "ConfigMap", "Secret", 1)), unknown},
+		{"message of another object", 422, status(422, "Invalid", immutable, strings.Replace(cmInvalid, `"settings"`, `"other"`, 1)), unknown},
+		{"port allocated", 422, allocated("spec.ports[0].nodePort", "30080", "provided port is already allocated"), unknown},
+		{"IP not allocated", 422, allocated("spec.clusterIPs", `"10.43.0.10"`, "failed to allocate IP 10.43.0.10: range is full"), unknown},
+		{"policy, Invalid", 422, status(422, "Invalid", `{"name":"settings","kind":"configmaps","causes":[{"message":"no"}]}`, cmForbid+`ValidatingAdmissionPolicy 'p' with binding 'b' denied request: replicas over 3`), unknown},
+		{"policy, Forbidden", 403, forbidden("Forbidden", "", cmForbid+`ValidatingAdmissionPolicy 'p' denied request: no`), unknown},
+		{"quota", 403, forbidden("Forbidden", "", cmForbid+`exceeded quota: q, requested: count/configmaps=1, used: count/configmaps=5, limited: count/configmaps=5`), unknown},
+		{"pod security", 403, forbidden("Forbidden", "", cmForbid+`violates PodSecurity "restricted:latest": privileged`), unknown},
+		{"validation's own failure", 422, invalid(strings.Replace(immutable, "FieldValueForbidden", "InternalError", 1)), unknown},
+		{"one field cause and validation's own failure", 422, invalid(strings.Replace(immutable, `]}`, `,{"reason":"InternalError","message":"x"}]}`, 1)), unknown},
+		{"no cause", 422, invalid(`{"name":"settings","kind":"ConfigMap"}`), unknown},
+		{"another object", 422, invalid(strings.Replace(immutable, `"name":"settings"`, `"name":"other"`, 1)), unknown},
+		{"no Status", 422, cmInvalid, unknown},
+		{"no Status, 403", 403, webhook, unknown + "the server refused the apply: "},
+		{"webhook without dry run", 400, status(400, "BadRequest", "", `admission webhook "x" does not support dry run`), unknown},
+		{"webhook not called", 500, status(500, "InternalError", "", `Internal error occurred: failed calling webhook "x": context deadline exceeded`), unknown},
+		{"quota, usage unknown", 403, forbidden("Forbidden", "", cmForbid+`status unknown for quota: q, resources: count/configmaps`), unknown},
+		{"not ready", 403, forbidden("Forbidden", "", cmForbid+`not yet ready to handle request`), unknown},
+		{"timeout", 504, status(504, "Timeout", "", "the request timed out"), unknown},
+		{"too many requests", 429, status(429, "TooManyRequests", "", "too many requests"), unknown},
+		{"conflict", 409, status(409, "Conflict", "", "the object has been modified"), unknown},
+		{"namespace not found", 404, status(404, "NotFound", `{"name":"prod","kind":"namespaces"}`, `namespaces "prod" not found`), unknown},
+	} {
+		fronted(t, isPatch, tc.code, tc.body)
+		if got := paths(predictOf(t, inProd, 1<<20, map[string]string{"m/a.yaml": configMap})); len(got) != 1 || !strings.HasPrefix(got[0], tc.want) {
+			t.Errorf("%s: %v, want %q", tc.name, got, tc.want)
+		}
+	}
+	const deployInvalid = `Deployment.apps "api" is invalid: spec.selector: Invalid value: {}: field is immutable`
+	selector := `{"group":"apps","kind":"Deployment","name":"api","causes":[{"reason":"FieldValueInvalid","message":"Invalid value: {}: field is immutable","field":"spec.selector"}]}`
+	for msg, want := range map[string]string{
+		deployInvalid: "refused: m/a.yaml: object 1, Deployment api: the server refuses the apply: " + deployInvalid,
+		strings.Replace(deployInvalid, "Deployment.apps", "Deployment", 1): "error: m/a.yaml: object 1, Deployment api: ",
+	} {
+		fronted(t, isPatch, 422, status(422, "Invalid", selector, msg))
+		if got := paths(predictOf(t, inProd, 1<<20, map[string]string{"m/a.yaml": deploy})); len(got) != 1 || !strings.HasPrefix(got[0], want) {
+			t.Errorf("%s: %v, want %q", msg, got, want)
+		}
+	}
+}
+
+// A refusal in validation's words of a kind kube-apiserver does not serve
+// as one of its own is an error: a custom resource's, whose APIService is
+// labelled as a CustomResourceDefinition's, since another apply may change
+// its schema, and a kind whose APIService names no service and carries no
+// label. The same refusal of a built-in kind is the reply's refusal. A
+// second object of the custom group and version, which reads what the
+// first one's APIService said, is an error too. Planted breaks:
+// classifyApply not reading builtIn; aggregated not reading the label, or
+// taking any label; servedBy keeping every group and version as built in.
+func TestACustomResourcesValidationIsAnError(t *testing.T) {
+	const (
+		widget  = "apiVersion: example.com/v1\nkind: Widget\nmetadata: {name: w}\n"
+		invalid = `Widget.example.com "w" is invalid: spec.size: Invalid value: 9: field is immutable`
+	)
+	refuses := status(422, "Invalid", `{"group":"example.com","kind":"Widget","name":"w","causes":[{"reason":"FieldValueInvalid","message":"Invalid value: 9: field is immutable","field":"spec.size"}]}`, invalid)
+	for name, register := range map[string]func(*clustertest.Server){
+		"custom": func(s *clustertest.Server) { s.RegisterCustom(widgets) },
+		"no label": func(s *clustertest.Server) {
+			s.Add(clustertest.APIServices, map[string]any{"metadata": map[string]any{"name": "v1.example.com"}, "spec": map[string]any{}})
+		},
+		"built in": func(s *clustertest.Server) { s.Register("", widgets) },
+	} {
+		s := clustertest.New(t, widgets, clustertest.APIServices)
+		register(s)
+		s.Add(widgets, obj("prod", "w", nil))
+		front(t, s, isPatch, 422, refuses)
+		want := "error: m/a.yaml: object 1, Widget w: "
+		if name == "built in" {
+			want = "refused: m/a.yaml: object 1, Widget w: the server refuses the apply: " + invalid
+		}
+		if got := paths(predictOf(t, inProd, 1<<20, map[string]string{"m/a.yaml": widget})); len(got) != 1 || !strings.HasPrefix(got[0], want) {
+			t.Errorf("%s: %v, want %q", name, got, want)
+		}
+	}
+	s := clustertest.New(t, widgets, clustertest.APIServices)
+	s.RegisterCustom(widgets)
+	s.Add(widgets, obj("prod", "w", nil))
+	front(t, s, func(r *http.Request) bool { return isPatch(r) && strings.HasSuffix(r.URL.Path, "/widgets/w") }, 422, refuses)
+	const two = "apiVersion: example.com/v1\nkind: Widget\nmetadata: {name: v}\n---\n" + widget
+	if got := paths(predictOf(t, inProd, 1<<20, map[string]string{"m/a.yaml": two})); len(got) != 1 || !strings.HasPrefix(got[0], "error: m/a.yaml: object 2, Widget w: ") {
+		t.Errorf("a second Widget of the group: %v", got)
+	}
+}
+
+// A refusal carries each object the server refuses as the reply's
+// structured entry, its file, place, apiVersion, kind, namespace (the
+// settings' for one that names none) and name beside the server's message,
+// one a line, and stands beside a later failure, since the apply cannot
+// succeed whatever errata could not tell of the rest. Planted breaks: the
+// first refusal returned alone; a later failure returned in place of the
+// refusal; the namespace the object is applied in left out.
+func TestARefusalNamesEveryRefusedObject(t *testing.T) {
+	const msg = `ConfigMap "settings" is invalid: data.a: Invalid value: "b": field is immutable`
+	s := fronted(t, isPatch, 422, status(422, "Invalid", `{"name":"settings","kind":"ConfigMap","causes":[{"reason":"FieldValueInvalid","message":"Invalid value: \"b\": field is immutable"}]}`, msg))
+	s.Add(clustertest.ConfigMaps, obj("staging", "settings", nil))
+	second := strings.Replace(configMap, "{name: settings}", "{name: settings, namespace: staging}", 1)
+	r := predictOf(t, inProd, 1<<20, map[string]string{"m/a.yaml": configMap + "---\n" + second + "---\napiVersion: v1\nkind: Secret\nmetadata: {name: a}\n"})
+	want := []wire.Refusal{
+		{File: "m/a.yaml", Index: 1, APIVersion: "v1", Kind: "ConfigMap", Namespace: "prod", Name: "settings", Message: msg},
+		{File: "m/a.yaml", Index: 2, APIVersion: "v1", Kind: "ConfigMap", Namespace: "staging", Name: "settings", Message: msg},
+	}
+	if !slices.Equal(r.Refused, want) {
+		t.Errorf("got %+v, want %+v", r, want)
+	}
+	lines := "refused: m/a.yaml: object 1, ConfigMap settings: the server refuses the apply: " + msg + "\n" +
+		"m/a.yaml: object 2, ConfigMap settings: the server refuses the apply: " + msg
+	if got := paths(r); len(got) != 1 || got[0] != lines {
+		t.Errorf("got %q, want %q", got, lines)
+	}
+}
+
+// A refusal of an object the reconciler recreates rather than applies is
+// an error: one the predict's force setting covers, or that carries Flux's
+// force annotation or Argo CD's Replace=true or Force=true sync option, in
+// any case and with blanks around the value, or that is a Helm or an Argo
+// CD hook, which each runs by deleting the last run's object and creating
+// it again; a false force, another sync option and a blank hook leave the
+// refusal. Planted breaks: recreated not asked, or not reading force,
+// Flux's annotation, either of Argo CD's options or either hook
+// annotation; either annotation read without trimming its blanks.
+func TestARefusalOfARecreatedObjectIsAnError(t *testing.T) {
+	refusesConfigMaps := func(r *http.Request) bool {
+		return isPatch(r) && strings.Contains(r.URL.Path, "/configmaps/")
+	}
+	fronted(t, refusesConfigMaps, 422, status(422, "Invalid", `{"name":"settings","kind":"ConfigMap","causes":[{"reason":"FieldValueInvalid","message":"Invalid value: \"b\": field is immutable"}]}`, `ConfigMap "settings" is invalid: data.a: Invalid value: "b": field is immutable`))
+	const recreated = "error: m/a.yaml: object 1, ConfigMap settings: the server refuses the apply, and "
+	annotated := func(k, v string) string {
+		return strings.Replace(configMap, "{name: settings}", "{name: settings, annotations: {"+k+": "+strconv.Quote(v)+"}}", 1)
+	}
+	for _, tc := range []struct{ name, spec, obj, want string }{
+		{"force", `{"settings":[{"key":"field_manager","value":"argocd-controller"},{"key":"namespace","value":"prod"},{"key":"force","value":"true"}]}`, configMap, recreated + "the entry's predict sets force"},
+		{"force false", `{"settings":[{"key":"field_manager","value":"argocd-controller"},{"key":"namespace","value":"prod"},{"key":"force","value":"false"}]}`, configMap, "refused: "},
+		{"flux", inProd, annotated(fluxForce, "Enabled"), recreated + "it carries " + fluxForce},
+		{"flux, blanks", inProd, annotated(fluxForce, " enabled "), recreated + "it carries " + fluxForce},
+		{"flux disabled", inProd, annotated(fluxForce, "disabled"), "refused: "},
+		{"argo replace", inProd, annotated(argoOptions, "Prune=false, replace=true"), recreated + "its " + argoOptions + " hold replace=true"},
+		{"argo force", inProd, annotated(argoOptions, "Force=true,Replace=true"), recreated + "its " + argoOptions + " hold Force=true"},
+		{"argo, another option", inProd, annotated(argoOptions, "ServerSideApply=true"), "refused: "},
+		{"helm hook", inProd, annotated(helmHook, "pre-upgrade"), recreated + "it is a Helm hook, by " + helmHook},
+		{"argo hook", inProd, annotated(argoHook, "PreSync"), recreated + "it is an Argo CD hook, by " + argoHook},
+		{"hook, blank", inProd, annotated(helmHook, " "), "refused: "},
+	} {
+		if got := paths(predictOf(t, tc.spec, 1<<20, map[string]string{"m/a.yaml": tc.obj})); len(got) != 1 || !strings.HasPrefix(got[0], tc.want) {
 			t.Errorf("%s: %v, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -686,6 +929,55 @@ func TestAnObjectAppliedClientSideIsAnError(t *testing.T) {
 		const clear = "once the reconciler applies it server side, remove the kubectl.kubernetes.io/last-applied-configuration annotation and the argocd-controller Update entry of metadata.managedFields"
 		if strings.HasPrefix(tc.want, "error: ") && !strings.HasSuffix(got[0], clear) {
 			t.Errorf("%s: %v, want it to end %q", tc.name, got, clear)
+		}
+	}
+}
+
+// jobs are batch's Jobs, which the TTL controller deletes once finished
+// when they set spec.ttlSecondsAfterFinished.
+var jobs = clustertest.Resource{Group: "batch", Version: "v1", Kind: "Job", Plural: "jobs", Namespaced: true}
+
+// A refusal stands only against a live copy the reconciler's apply will
+// meet as the dry run met it, which errata reads by a GET: one that shows
+// a client-side apply, by the last-applied-configuration annotation or an
+// Update entry of the field manager, whose three-way merge deletes fields
+// the dry run keeps; one being deleted; a Job the TTL controller deletes;
+// and one errata cannot read make it an error. An Update entry of another
+// manager leaves it. Planted breaks: standing not asked; the client-side
+// signs not read; the deletionTimestamp not read; the TTL not read; a
+// failed read taken as standing.
+func TestARefusalAgainstALiveCopyThatMayNotStandIsAnError(t *testing.T) {
+	const (
+		migrate = "apiVersion: batch/v1\nkind: Job\nmetadata: {name: migrate, namespace: prod}\nspec: {template: {spec: {containers: [{name: m, image: m:2}]}}}\n"
+		invalid = `Job.batch "migrate" is invalid: spec.template: Invalid value: {}: field is immutable`
+		unknown = "error: m/a.yaml: object 1, Job migrate: the server refuses the apply, and "
+	)
+	refuses := status(422, "Invalid", `{"group":"batch","kind":"Job","name":"migrate","causes":[{"reason":"FieldValueInvalid","message":"Invalid value: {}: field is immutable","field":"spec.template"}]}`, invalid)
+	for _, tc := range []struct {
+		name       string
+		meta, spec map[string]any
+		want       string
+	}{
+		{"stands", nil, nil, "refused: m/a.yaml: object 1, Job migrate: the server refuses the apply: " + invalid},
+		{"annotation", map[string]any{"annotations": map[string]any{lastApplied: "{}"}}, nil, unknown + "the live object shows a client-side apply, its " + lastApplied + " annotation"},
+		{"update", map[string]any{"managedFields": []any{map[string]any{"manager": "argocd-controller", "operation": "Update"}}}, nil, unknown + "the live object shows a client-side apply, an Update entry of argocd-controller"},
+		{"another manager's update", map[string]any{"managedFields": []any{map[string]any{"manager": "kubectl", "operation": "Update"}}}, nil, "refused: "},
+		{"being deleted", map[string]any{"deletionTimestamp": "2026-11-30T00:00:00Z", "finalizers": []any{"example.com/hold"}}, nil, unknown + "the live object is being deleted"},
+		{"ttl", nil, map[string]any{"ttlSecondsAfterFinished": 600}, unknown + "the live object sets spec.ttlSecondsAfterFinished"},
+		{"no live copy", nil, nil, unknown + "errata reads the live object to tell the refusal stands, and the read failed: "},
+	} {
+		s := clustertest.New(t, jobs, clustertest.APIServices)
+		s.Register("", jobs)
+		if tc.name != "no live copy" {
+			m := map[string]any{"name": "migrate", "namespace": "prod"}
+			for k, v := range tc.meta {
+				m[k] = v
+			}
+			s.Add(jobs, map[string]any{"metadata": m, "spec": tc.spec})
+		}
+		front(t, s, isPatch, 422, refuses)
+		if got := paths(predictOf(t, argo, 1<<20, map[string]string{"m/a.yaml": migrate})); len(got) != 1 || !strings.HasPrefix(got[0], tc.want) {
+			t.Errorf("%s: %v, want %q", tc.name, got, tc.want)
 		}
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract"
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/coretest"
 	"github.com/f-klement/errata/internal/extract/extracttest"
 	jsonreader "github.com/f-klement/errata/internal/extract/json"
 	tomlreader "github.com/f-klement/errata/internal/extract/toml"
@@ -105,7 +106,8 @@ func yamlTag(data, key string) string {
 // is zero, whatever the exponent. An infinity or a NaN equals no literal.
 // A scalar's Form is a date or time where go-toml or yaml.v3 decodes a
 // date or a time, binary where yaml.v3 tags it !!binary, and text for every
-// other string, JSON's included.
+// other string, JSON's included. errata may refuse a JSON string that
+// encoding/json reads as U+FFFD it does not write (coretest.RefusesCharacters).
 func FuzzNumber(f *testing.F) {
 	for _, s := range []string{
 		"0", "-0", "8080", "0e1000000000000000", "-0.0E-99999999999999999999", "1e400", "1e-400",
@@ -115,6 +117,7 @@ func FuzzNumber(f *testing.F) {
 		"1979-05-27", "1979-05-27T07:32:00Z", "07:32:00", "true", "null", "x",
 		"1979-05-27T07:32:00", "1979-05-27 07:32:00.5", "2001-12-14t21:59:43.10-05:00", "'1979-05-27'",
 		"!!timestamp 2001-12-14", "!!str 2001-12-14", "!!binary aGk=", "!binary aGk=", "&a 2001-12-14",
+		`"\ud83d\ude00"`, `"\uFFFD"`, `"\\udc00"`,
 	} {
 		f.Add(s)
 	}
@@ -123,11 +126,13 @@ func FuzzNumber(f *testing.F) {
 		data := `{"v": ` + text + `}`
 		if json.Unmarshal([]byte(data), &j) == nil {
 			root, err := jsonreader.Parse([]byte(data))
-			if err != nil {
+			if err != nil && !coretest.RefusesCharacters([]byte(data), err) {
 				t.Fatalf("encoding/json reads %s, errata refuses it: %v", data, err)
 			}
-			core.CheckTyped(t, "json", root.Field["v"], j["v"])
-			checkForm(t, "json", root.Field["v"], core.FormText)
+			if err == nil {
+				core.CheckTyped(t, "json", root.Field["v"], j["v"])
+				checkForm(t, "json", root.Field["v"], core.FormText)
+			}
 		}
 		var y map[string]any
 		data = "v: " + text + "\n"

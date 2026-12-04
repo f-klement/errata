@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/extracttest"
 )
@@ -107,7 +108,9 @@ var shapes = []shape{
 }
 
 // runShapes reads each shape at its small size, or its full size, within
-// bound, or its own bound at full size.
+// bound, or its own bound at full size, by the CPU time of the fastest of
+// up to three reads (extracttest.WithinTime). On wall time, beside 200
+// busy loops at -cpu 1, repeated keys at 20000 took 15.9 s against 2 s.
 func runShapes(t *testing.T, full bool, bound time.Duration) {
 	t.Helper()
 	for _, s := range shapes {
@@ -121,13 +124,8 @@ func runShapes(t *testing.T, full bool, bound time.Duration) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			start := time.Now()
-			got, err := e.Extract(t.Context(), root)
-			took := time.Since(start)
-			t.Logf("%s at %d: took %v, bound %v", s.name, n, took, bound*extracttest.RaceSlowdown)
-			if took > bound*extracttest.RaceSlowdown {
-				t.Errorf("took %v, over %v", took, bound*extracttest.RaceSlowdown)
-			}
+			var got []check.Value
+			extracttest.WithinTime(t, bound, func() { got, err = e.Extract(t.Context(), root) }, nil)
 			switch {
 			case s.refused && (err == nil || !strings.HasPrefix(err.Error(), s.want)):
 				t.Errorf("error %v, want %q", err, s.want)

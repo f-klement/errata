@@ -18,7 +18,7 @@
 // It reads only the bytes a request carries. It opens no file, starts no
 // program and uses no network: the depguard rule plugin-is-offline in
 // .golangci.yml holds the package to an allow list of imports that do none
-// of these, and a test of cmd/errata-ext-cfn holds every package the
+// of these, and a test of internal/plugin/install holds every package the
 // plugin links, yaml.v3's and go-toml's among them, to the same.
 package cfn
 

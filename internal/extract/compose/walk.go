@@ -310,7 +310,7 @@ func (w *walker) yamlFile(rel string, resolved bool) (*file, error) {
 	if err != nil {
 		return nil, err
 	}
-	docs, expanded, err := w.parse(data, w.expanded)
+	docs, expanded, err := w.parse(data, w.expanded, nil, composeTags...)
 	w.expanded = expanded
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", rel, err)
@@ -322,6 +322,13 @@ func (w *walker) yamlFile(rel string, resolved bool) (*file, error) {
 	w.files[rel] = f
 	return f, nil
 }
+
+// composeTags are the tags compose-go gives a meaning, which the yaml
+// reader marks nothing under: it drops a value under !reset and reads one
+// under !override as written, a mapping or a sequence too, so the value it
+// makes is the file's. A scalar under any other tag, or below a node under
+// one, the yaml reader marks not literal.
+var composeTags = []string{"!reset", "!override"}
 
 // configDoc is the one document of a Compose file, nil for an empty file.
 func configDoc(rel string, docs []*core.Node) (*core.Node, error) {

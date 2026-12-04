@@ -391,6 +391,8 @@ func TestReferenceRefusals(t *testing.T) {
 		{"loop", ".a:\n  script: !reference [.b, script]\n.b:\n  script: !reference [.a, script]\njob:\n  script: !reference [.a, script]\n", "leads back to itself"},
 		{"scalar", "job:\n  script: !reference .a\n", "!reference takes a sequence"},
 		{"other tag", "job:\n  script: !include x\n", `the tag "!include" is not one GitLab reads`},
+		{"a !Ref", "job:\n  image: !Ref Image\n", `line 2: the tag "!Ref" is not one GitLab reads`},
+		{"a !If", "job:\n  image: !If [a, b]\n", `line 2: the tag "!If" is not one GitLab reads`},
 		{"deep", nestedScripts(11), "nest more than 10 levels"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -398,6 +400,18 @@ func TestReferenceRefusals(t *testing.T) {
 		})
 	}
 	want(t, see(t, main(nestedScripts(10)), "job", "script"), "x@.gitlab-ci.yml:2")
+}
+
+// The yaml reader marks nothing below !reference, the tag GitLab gives a
+// meaning, so an anchor inside one reads literal where an alias names it;
+// a value below a collection under a YAML tag errata does not know, such
+// as !!omap, is not literal. Planted breaks: the loader handing the walk no
+// referenceTag; retyped leaving the node's mark out.
+func TestReferenceMarksNothing(t *testing.T) {
+	files := main(".setup:\n  script: [echo]\njob:\n  script: !reference [&j .setup, script]\n  image: *j\n  variables: !!omap {A: x}\n")
+	want(t, see(t, files, "job", "image"), ".setup@.gitlab-ci.yml:4")
+	want(t, see(t, files, "job", "script"), "echo@.gitlab-ci.yml:2")
+	want(t, see(t, files, "job", "A"), "x!@.gitlab-ci.yml:6")
 }
 
 // nestedScripts is a job whose script reaches one command through n

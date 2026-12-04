@@ -75,8 +75,9 @@ func CheckSpan(file string, data []byte, s Span) error {
 	if !s.RunsOff(len(data)) {
 		return nil
 	}
-	what := map[SpanKind]string{SpanComment: "comment", SpanString: "string", SpanName: "quoted name", SpanText: "text"}[s.Kind]
-	return fmt.Errorf("%s: line %d: a %s opens here and runs to the end of the file, so the lexer lost its place and cannot tell comments from code after it; a construct it does not understand, such as a heredoc or a regular expression, holds a quote or a comment's opener (docs/reference.md#comment)",
+	what := map[SpanKind]string{SpanComment: "a comment", SpanString: "a string", SpanName: "a quoted name",
+		SpanText: "text passed on untouched"}[s.Kind]
+	return fmt.Errorf("%s: line %d: %s opens here and runs to the end of the file, so the lexer lost its place and cannot tell comments from code after it; a construct it does not understand, such as a heredoc or a regular expression, holds a quote or a comment's opener (docs/reference.md#comment)",
 		file, LineOf(data, s.Start), what)
 }
 

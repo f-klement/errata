@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/f-klement/errata/internal/check"
+	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
 // rec is a record of Gatus's push keys at line, its fields name and group
@@ -285,8 +286,10 @@ func TestAssertRefusesAFieldTheRecordsDoNotHave(t *testing.T) {
 // the declared fields up to check.ShownBytes and says how many more there
 // are, so neither the load nor the error grows with the two together. With
 // a message for each read, each naming every field, 100000 fields and 780
-// reads made a 620 MB error in 1.2 s. Planted breaks: every declared field
-// listed; each read refused.
+// reads made a 620 MB error in 1.2 s. The load is timed by the CPU time of
+// the fastest of up to three (extracttest.WithinTime): on wall time, beside
+// 200 busy loops at -cpu 1 under -race, it took 9.35 s against 1 s. Planted
+// breaks: every declared field listed; each read refused.
 func TestAFieldRefusalStaysSmallOverManyFields(t *testing.T) {
 	declared := make([]string, 10000)
 	for i := range declared {
@@ -294,13 +297,12 @@ func TestAFieldRefusalStaysSmallOverManyFields(t *testing.T) {
 	}
 	xs := []check.NamedExtractor{{Name: "e", Description: check.Description{Shape: check.ShapeRecord, Fields: declared}}}
 	expr := "e.all(x, [" + strings.TrimSuffix(strings.Repeat("x.zz, ", 300), ", ") + "].size() > 0)"
-	start := time.Now()
-	_, err := Compile(expr, xs)
-	took := time.Since(start)
+	var err error
+	extracttest.WithinTime(t, time.Second, func() { _, err = Compile(expr, xs) }, nil)
 	if err == nil || strings.Count(err.Error(), `have no field "zz"`) != 1 || !strings.Contains(err.Error(), "f0, f1, f2") || !strings.Contains(err.Error(), " more (read 299 more times), at line 1 column 12") {
 		t.Fatalf("one refusal with the fields cut: %.400v", err)
 	}
-	if n := len(err.Error()); n > 8<<10 || took > time.Second {
-		t.Errorf("the error is %d bytes and the load took %v", n, took)
+	if n := len(err.Error()); n > 8<<10 {
+		t.Errorf("the error is %d bytes", n)
 	}
 }

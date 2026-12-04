@@ -13,7 +13,11 @@ import (
 
 // generated is a generated check of out.md in a new root holding committed,
 // whose generator is the shell script script. A nil committed leaves the
-// file out.
+// file out. Its timeout is a minute, which no load on a node reaches:
+// beside 200 busy loops on builder a printf and a cat once took the whole
+// 5 s, the timeout then. A generator that hangs still ends as an unknown
+// that names the timeout, well inside make test's. The tests of the
+// timeout set their own.
 func generated(t *testing.T, committed []byte, script string) (string, check.Check) {
 	t.Helper()
 	root := t.TempDir()
@@ -22,7 +26,7 @@ func generated(t *testing.T, committed []byte, script string) (string, check.Che
 			t.Fatal(err)
 		}
 	}
-	return root, check.Check{ID: "gen", Reason: "r", Scope: check.ScopeRepo, Timeout: 5 * time.Second,
+	return root, check.Check{ID: "gen", Reason: "r", Scope: check.ScopeRepo, Timeout: time.Minute,
 		Kind: &check.Generated{File: "out.md", Run: []string{"sh", "-c", script}, MaxBytes: 1 << 16}}
 }
 
@@ -184,14 +188,14 @@ func TestRunGeneratedFailingGeneratorIsUnknown(t *testing.T) {
 // its children too, as a program check's does. The planted break: timedOut
 // left false, which read the killed generator as one that failed.
 func TestRunGeneratedTimeoutIsUnknown(t *testing.T) {
-	root, c := generated(t, []byte(""), `sleep 5 & wait`)
+	root, c := generated(t, []byte(""), `sleep 30 & wait`)
 	c.Timeout = 50 * time.Millisecond
 	start := time.Now()
 	res := RunGenerated(context.Background(), root, c)
 	if res.Verdict != check.VerdictUnknown || res.Message != "the generator did not finish within 50ms" {
 		t.Fatalf("got %s %q, want unknown with the timeout", res.Verdict, res.Message)
 	}
-	if took := time.Since(start); took > 2*time.Second {
+	if took := time.Since(start); took > 15*time.Second {
 		t.Fatalf("a 50ms timeout took %s to return", took)
 	}
 }
@@ -200,7 +204,7 @@ func TestRunGeneratedTimeoutIsUnknown(t *testing.T) {
 // break: generatorFailed's case for a cancelled run dropped, which read the
 // killed generator as one that failed.
 func TestRunGeneratedCancelledIsNoTimeout(t *testing.T) {
-	root, c := generated(t, []byte(""), `sleep 5 & wait`)
+	root, c := generated(t, []byte(""), `sleep 30 & wait`)
 	c.Timeout = 0
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(100*time.Millisecond, cancel)
@@ -240,14 +244,14 @@ func TestRunGeneratedBoundsTheOutput(t *testing.T) {
 		}
 		// The sleep, a child of the shell, holds the run unless the
 		// byte past the bound kills the process group.
-		root, c = generated(t, []byte("y\n"), `head -c 70000 /dev/zero`+redirect+`; sleep 10 & wait`)
-		c.Timeout = 30 * time.Second
+		root, c = generated(t, []byte("y\n"), `head -c 70000 /dev/zero`+redirect+`; sleep 30 & wait`)
+		c.Timeout = time.Minute
 		start := time.Now()
 		res := RunGenerated(context.Background(), root, c)
 		if res.Verdict != check.VerdictUnknown || !strings.Contains(res.Message, "more than 65536 bytes to "+stream) {
 			t.Fatalf("70000 bytes to %s: got %s %q, want unknown naming %s", stream, res.Verdict, res.Message, stream)
 		}
-		if took := time.Since(start); took > 5*time.Second {
+		if took := time.Since(start); took > 15*time.Second {
 			t.Fatalf("the generator ran %s past its bound on %s", took, stream)
 		}
 	}
@@ -260,7 +264,6 @@ func TestRunGeneratedBoundsTheOutput(t *testing.T) {
 func TestRunGeneratedGivesNoStdinAndTheProgramEnvironment(t *testing.T) {
 	root, c := generated(t, []byte(""), "")
 	c.Generated().Run = []string{"cat"}
-	c.Timeout = 2 * time.Second
 	if res := RunGenerated(context.Background(), root, c); res.Verdict != check.VerdictTrue {
 		t.Fatalf("cat: got %s %q, want true on an empty stdin", res.Verdict, res.Message)
 	}

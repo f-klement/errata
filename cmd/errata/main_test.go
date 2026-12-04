@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,16 +25,17 @@ func TestMain(m *testing.M) {
 }
 
 // config is two checks that each run long enough to be stopped, so they
-// run at once, each in a copy.
+// run at once, each in a copy. Each writes a file named for it in the
+// directory %[1]s once it runs, so the test knows both have started.
 const config = `checks:
   - id: one
     reason: r
     scope: repo
-    run: [sleep, "30"]
+    run: [sh, -c, "touch %[1]s/one && exec sleep 30"]
   - id: two
     reason: r
     scope: repo
-    run: [sleep, "30"]
+    run: [sh, -c, "touch %[1]s/two && exec sleep 30"]
 `
 
 // A run stopped by SIGTERM or SIGHUP, as CI and a closed terminal stop
@@ -42,9 +44,9 @@ const config = `checks:
 func TestAStoppedRunRemovesItsCopies(t *testing.T) {
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGHUP} {
 		t.Run(sig.String(), func(t *testing.T) {
-			cache, root := t.TempDir(), t.TempDir()
+			cache, root, started := t.TempDir(), t.TempDir(), t.TempDir()
 			t.Setenv("XDG_CACHE_HOME", cache)
-			if err := os.WriteFile(filepath.Join(root, "errata.yaml"), []byte(config), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(root, "errata.yaml"), []byte(fmt.Sprintf(config, started)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"}} {
@@ -68,12 +70,16 @@ func TestAStoppedRunRemovesItsCopies(t *testing.T) {
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			if !waitFor(func() bool { return len(copies(home)) == 2 }) {
+			if !waitFor(func() bool { return len(entries(started)) == 2 }) {
 				_ = cmd.Process.Kill()
 				_ = cmd.Wait()
-				t.Fatalf("errata made %v, not two copies; it printed:\n%s", copies(home), out.String())
+				t.Fatalf("the checks %v started, not two; it printed:\n%s", entries(started), out.String())
 			}
-			time.Sleep(100 * time.Millisecond)
+			if made := copies(home); len(made) != 2 {
+				_ = cmd.Process.Kill()
+				_ = cmd.Wait()
+				t.Fatalf("errata made %v, not two copies; it printed:\n%s", made, out.String())
+			}
 			if err := cmd.Process.Signal(sig); err != nil {
 				t.Fatal(err)
 			}
@@ -95,6 +101,16 @@ func copies(home string) []string {
 		}
 	}
 	return dirs
+}
+
+// entries is the names in dir.
+func entries(dir string) []string {
+	found, _ := os.ReadDir(dir)
+	var names []string
+	for _, e := range found {
+		names = append(names, e.Name())
+	}
+	return names
 }
 
 // waitFor reports whether ok holds within 20 seconds.

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/extracttest"
@@ -237,34 +237,39 @@ func TestARunReadsAgainAfterAWrite(t *testing.T) {
 // and gets its bytes, and reads nothing itself; when the read under way
 // kept nothing, as a refusal on size, the waiting read reads the file. The
 // disk holds other bytes than the read under way, so a second read would
-// show. Planted break: read filling a new entry whatever it found.
+// show. The read runs in a synctest bubble, whose Wait returns once it
+// blocks, so no timer decides whether it waited. Planted break: read
+// filling a new entry whatever it found.
 func TestAReadWaitsForTheReadUnderWay(t *testing.T) {
-	root := extracttest.Repo(t, map[string]string{"f": "disk"})
-	f := newShared(100)
-	r := readerIn(t, root, f)
-	for _, none := range []bool{false, true} {
-		e := &entry{done: make(chan struct{})}
-		f.kept["f"] = e
-		got := make(chan string, 1)
-		go func() {
-			data, err := r.Read(Source{File: "f", Limit: 100})
-			got <- fmt.Sprint(string(data), err)
-		}()
-		select {
-		case g := <-got:
-			t.Fatalf("none %v: the read returned %q before the read under way ended", none, g)
-		case <-time.After(20 * time.Millisecond):
+	synctest.Test(t, func(t *testing.T) {
+		root := extracttest.Repo(t, map[string]string{"f": "disk"})
+		f := newShared(100)
+		r := readerIn(t, root, f)
+		for _, none := range []bool{false, true} {
+			e := &entry{done: make(chan struct{})}
+			f.kept["f"] = e
+			got := make(chan string, 1)
+			go func() {
+				data, err := r.Read(Source{File: "f", Limit: 100})
+				got <- fmt.Sprint(string(data), err)
+			}()
+			synctest.Wait()
+			select {
+			case g := <-got:
+				t.Fatalf("none %v: the read returned %q before the read under way ended", none, g)
+			default:
+			}
+			e.k, e.none = keptOf([]byte("first"), 5), none
+			close(e.done)
+			want := "first<nil>"
+			if none {
+				want = "disk<nil>"
+			}
+			if g := <-got; g != want {
+				t.Errorf("none %v: the waiting read got %q, want %q", none, g, want)
+			}
 		}
-		e.k, e.none = keptOf([]byte("first"), 5), none
-		close(e.done)
-		want := "first<nil>"
-		if none {
-			want = "disk<nil>"
-		}
-		if g := <-got; g != want {
-			t.Errorf("none %v: the waiting read got %q, want %q", none, g, want)
-		}
-	}
+	})
 }
 
 // A file that grew while it was read is kept at the bytes read, so a later

@@ -36,9 +36,13 @@ func coreString(text string) bool {
 }
 
 // retyped reports whether GitHub gives the step a value other than the
-// scalar's text: a plain scalar the core schema types, or one with a tag
-// other than !!str.
+// scalar's text: a plain scalar the core schema types, one with a tag
+// other than !!str, or one the yaml reader marks not literal, below a
+// node under a tag errata does not know.
 func (w *workflow) retyped(n *core.Node) bool {
+	if n.NotLiteral {
+		return true
+	}
 	info := w.info[n]
 	switch info.tag {
 	case "":

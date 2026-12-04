@@ -17,6 +17,7 @@ import (
 	"cel.dev/cel-go/interpreter"
 
 	"github.com/f-klement/errata/internal/check"
+	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
 // Each case plants one break in an expression or its extractors and names the
@@ -147,7 +148,11 @@ func nested(depth int) string {
 
 // Load time is bounded: inputs that took 3 to 21 seconds to type check are
 // refused at once, and the slowest shape measured that fits the limits still
-// compiles.
+// compiles. Each compile is held to its bound by the CPU time of the fastest
+// of up to three (extracttest.WithinTime), ten times longer under the race
+// detector. On wall time, beside 200 busy loops at -cpu 1 under -race, the
+// slowest shape took 52.5 s against 10 s, and a refused one 2.09 s against
+// 1 s. Planted break: the depth limit raised from 32 to 1000.
 func TestCompileTimeIsBounded(t *testing.T) {
 	refused := []string{
 		"size(v) > 0 && size(" + nested(200) + ") > 0",
@@ -156,26 +161,22 @@ func TestCompileTimeIsBounded(t *testing.T) {
 		"size(v) > 0" + strings.Repeat(" && v.all(x, x == '')", 4000),
 	}
 	for _, expr := range refused {
-		start := time.Now()
-		if _, err := compileNamed(expr, []string{"v"}, nil); err == nil || !strings.Contains(err.Error(), "deeper than 32 levels") && !strings.Contains(err.Error(), "limit 4096") {
+		var err error
+		extracttest.WithinTime(t, time.Second, func() { _, err = compileNamed(expr, []string{"v"}, nil) }, nil)
+		if err == nil || !strings.Contains(err.Error(), "deeper than 32 levels") && !strings.Contains(err.Error(), "limit 4096") {
 			t.Errorf("%.40s...: error %v, want a limit named", expr, err)
-		}
-		if took := time.Since(start); took > time.Second {
-			t.Errorf("%.40s...: refused after %s", expr, took)
 		}
 	}
 	worst := "size(v) > 0"
 	for len(worst)+60 <= MaxLength {
 		worst += " && v.map(x, v.filter(y, v.exists(z, x+y == z))).size() > 0"
 	}
-	start := time.Now()
-	if _, err := compileNamed(worst, []string{"v"}, nil); err != nil {
-		t.Fatalf("an expression of %d code points within the limits: %v", len(worst), err)
-	}
+	var err error
 	// 0.3 s on the build machine; the bound catches a limit that stopped
 	// working, not a slow machine.
-	if took := time.Since(start); took > 10*time.Second {
-		t.Fatalf("the slowest shape within the limits compiled in %s", took)
+	extracttest.WithinTime(t, 10*time.Second, func() { _, err = compileNamed(worst, []string{"v"}, nil) }, nil)
+	if err != nil {
+		t.Fatalf("an expression of %d code points within the limits: %v", len(worst), err)
 	}
 }
 
@@ -426,16 +427,12 @@ func TestAssertTimeout(t *testing.T) {
 	for i := range values {
 		values[i] = strconv.Itoa(i)
 	}
-	start := time.Now()
 	_, err = a.Eval(context.Background(), asExtracted(map[string][]string{"v": values}, nil, nil))
 	if err == nil || err.Error() != "the evaluation did not finish within the timeout of 1ms" {
 		t.Fatalf("error = %v, want the timeout named", err)
 	}
 	if !errors.Is(err, interpreter.InterruptError{}) {
 		t.Fatalf("error %v did not come from CEL stopping", err)
-	}
-	if took := time.Since(start); took > time.Second {
-		t.Fatalf("Eval returned after %s", took)
 	}
 
 	// A cancel names its cause, as an interrupt's signal, the way a

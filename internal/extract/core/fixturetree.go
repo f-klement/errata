@@ -194,9 +194,13 @@ func OnFixture(ctx context.Context, fixture string, dir *os.Root) (context.Conte
 // wrote and entry, relative to the fixture and written with slashes, is
 // the one the index lacks: the file itself, or a link on the way or its
 // target, which the message then names as the one to commit. asFile marks
-// a link the index lists as a file. asLink marks a file the index lists as
-// a symlink: a clone follows the link there, to what may be no file of
-// the fixture, so the read is unknown and not a file that is not there.
+// a link the index lists as a file, on the way to file (linked): a clone
+// holds a file there and so nothing below it, and the read is of no file.
+// At file's last name such a link is refused before, by form, as unknown,
+// since a clone holds a file at the name (holdsFile). asLink marks a file
+// the index lists as a symlink: a clone follows the link there, to what
+// may be no file of the fixture, so the read is unknown and not a file
+// that is not there.
 // missing names what the index lists at entry, such as "a file", where
 // the disk holds nothing or another kind of thing (tree.form): a clone
 // holds it, so the read is unknown too.
@@ -305,6 +309,28 @@ func (t tree) indexed(file, rel string) error {
 		return notIndexed{file: file, entry: filepath.ToSlash(rel), asLink: true}
 	}
 	return nil
+}
+
+// holdsBelow refuses the directory rel, where a read of file lands, on a
+// witness whose index lists no path below it, nor a submodule's gitlink at
+// it or below it (gitindex.Index.Form): a clone holds no such directory, as
+// git keeps no empty or untracked one, so on a witness it is not there
+// either (ADR 0015). Where a sparse checkout leaves out a path below rel
+// or above it, a clone holds the directory, so the read is refused as
+// unknown (leftOutError), never as not there; rel may be reached through
+// a link, which the paths file names do not show. The fixture's root is
+// always there. It passes anything on another run.
+func (t tree) holdsBelow(file, rel string) error {
+	if t.index == nil || rel == "." {
+		return nil
+	}
+	if _, ok := t.index.Form(filepath.ToSlash(rel)); ok {
+		return nil
+	}
+	if left := leftOutError(t.index, "", rel); left != nil {
+		return left
+	}
+	return notIndexed{file: file, entry: filepath.ToSlash(rel)}
 }
 
 // linked refuses the symlink at rel, on the way to file, on a witness
@@ -429,13 +455,17 @@ func (t tree) close() {
 // find is where a read of file lands in t, relative to t's root, once
 // every link on the way is followed (resolve), and the type of what is
 // there as Lstat gives it. On a witness a file there must be one git's
-// index lists below the fixture, and not as a symlink (indexed), so every
-// read, stat and resolution of a file on a witness finds what a clone
-// holds; a directory is no entry of the index, and is the caller's to
-// refuse or report. On any other run it passes what resolve finds.
+// index lists below the fixture, and not as a symlink (indexed), and a
+// directory one it lists a path below (holdsBelow), so every read, stat
+// and resolution on a witness finds what a clone holds. On any other run
+// it passes what resolve finds.
 func (t tree) find(file string) (string, fs.FileMode, error) {
 	rel, mode, err := t.resolve(file)
-	if err == nil && !mode.IsDir() {
+	switch {
+	case err != nil:
+	case mode.IsDir():
+		err = t.holdsBelow(file, rel)
+	default:
 		err = t.indexed(file, rel)
 	}
 	if err != nil {
@@ -465,7 +495,7 @@ func (t tree) leftOut(file string, err error) error {
 	}
 	ix, below, ixErr := t.sparseIndex()
 	if ixErr != nil {
-		return ixErr
+		return fmt.Errorf("it is not in the working tree, and git's index, which says whether a sparse checkout leaves it out, cannot be read: %w", ixErr)
 	}
 	if ix == nil {
 		return err
@@ -495,18 +525,46 @@ func (t tree) sparseIndex() (*gitindex.Index, string, error) {
 		return nil, "", nil
 	}
 	if g.err != nil {
-		return nil, "", fmt.Errorf("it is not in the working tree, and git's index, which says whether a sparse checkout leaves it out, cannot be read: %w", g.err)
+		return nil, "", g.err
 	}
 	return &g.ix, g.below, nil
 }
 
 // load reads the index of the repository that holds root, the first time.
+// Where none does, as git's discovery finds none, the error is
+// gitindex.ErrNoRepository, even for a root that holds a .git directory
+// that is no git directory: such a root has no sparse checkout, so a walk
+// of it is a walk of what a clone holds. Under GIT_DIR or GIT_WORK_TREE
+// (steeringVars) the root may be the work tree of a repository whose .git
+// is elsewhere, such as a bare dotfiles repository, whose sparse checkout
+// errata cannot see: that is refused, where taking it as no repository
+// gave a walk past what the checkout leaves out.
 func (g *gitIndexOnce) load(root string) {
-	if !g.read {
-		g.top, g.below = repositoryOf(root)
-		g.ix, g.err = readIndex(g.ctx, g.top)
-		g.read = true
+	if g.read {
+		return
 	}
+	g.read = true
+	g.top, g.below = repositoryOf(root)
+	if !holdsGitDir(g.top) {
+		g.err = noRepository()
+		return
+	}
+	g.ix, g.err = readIndex(g.ctx, g.top)
+}
+
+// steeringVars are the variables that point git at a repository its
+// discovery would not find. errata reads neither.
+var steeringVars = []string{"GIT_DIR", "GIT_WORK_TREE"}
+
+// noRepository is the error of a root that no repository holds:
+// gitindex.ErrNoRepository, or a refusal when one of steeringVars is set.
+func noRepository() error {
+	for _, v := range steeringVars {
+		if _, set := os.LookupEnv(v); set {
+			return fmt.Errorf("%s is set and no .git holds the root or a directory above it, so git may take a repository errata does not read", v)
+		}
+	}
+	return gitindex.ErrNoRepository
 }
 
 // missedPaths are the paths a read of file that failed with err may have
@@ -523,8 +581,19 @@ func missedPaths(file string, err error) []string {
 
 // leftOutError refuses p, a path below the root, which is below the
 // repository's top, when the index ix says a sparse checkout leaves it out,
-// itself or the directory that holds it; nil otherwise.
+// itself, the directory that holds it or a path below it (leftBelowError);
+// nil otherwise.
 func leftOutError(ix *gitindex.Index, below, p string) error {
+	if err := leftAtError(ix, below, p); err != nil {
+		return err
+	}
+	return leftBelowError(ix, below, p)
+}
+
+// leftAtError refuses p, as leftOutError does, when the index ix says a
+// sparse checkout leaves out p itself or the directory that holds it; nil
+// otherwise.
+func leftAtError(ix *gitindex.Index, below, p string) error {
 	at, left := ix.LeftOut(path.Join(below, filepath.ToSlash(p)))
 	if !left {
 		return nil
@@ -534,6 +603,17 @@ func leftOutError(ix *gitindex.Index, below, p string) error {
 		return fmt.Errorf("the sparse checkout leaves out %s, the directory that holds it, which git's sparse index lists as one entry, so errata cannot read what a clone holds there; add the directory to the sparse checkout (git sparse-checkout add), or run errata in a full checkout", named)
 	}
 	return fmt.Errorf("git marks %s skip-worktree and the working tree does not hold it, as a sparse checkout leaves a file out, so errata cannot read what a clone holds there; add it to the sparse checkout (git sparse-checkout add), or run errata in a full checkout", named)
+}
+
+// leftBelowError refuses p, as leftOutError does, when a sparse checkout
+// leaves out a path below it, which makes p a directory in a clone, whether
+// the working tree lacks it or holds it with other files; nil otherwise.
+func leftBelowError(ix *gitindex.Index, below, p string) error {
+	at, left := ix.LeftBelow(path.Join(below, filepath.ToSlash(p)))
+	if !left {
+		return nil
+	}
+	return fmt.Errorf("a clone holds %s as a directory, and the sparse checkout leaves out %s below it, so errata cannot read what a clone holds there; add the directory to the sparse checkout (git sparse-checkout add), or run errata in a full checkout", Quote(filepath.ToSlash(p)), rootRelative(at, below))
 }
 
 // rootRelative is at, a path of git's index what a sparse checkout leaves
@@ -760,27 +840,40 @@ func (d indexEntry) Info() (fs.FileInfo, error) {
 // above the root. A .. in file itself is resolved by name first, by Clean,
 // before any link.
 func (t tree) resolve(file string) (string, fs.FileMode, error) {
+	r, err := t.walk(file)
+	if err != nil {
+		return "", 0, err
+	}
+	return r.rel, r.mode, nil
+}
+
+// walk is resolve's route to file: where it ends, relative to t's root, and
+// every link it followed on the way. On an error the route holds the links
+// followed before it.
+func (t tree) walk(file string) (route, error) {
 	r := route{todo: splitPath(filepath.Clean(file)), cur: t.real, mode: fs.ModeDir}
 	for len(r.todo) > 0 {
 		name := r.todo[0]
 		r.todo = r.todo[1:]
 		if err := t.step(file, &r, name); err != nil {
-			return "", 0, err
+			return r, err
 		}
 	}
 	if !within(t.real, r.cur) {
-		return "", 0, errOutside
+		return r, errOutside
 	}
-	rel, err := filepath.Rel(t.real, r.cur)
-	return rel, r.mode, err
+	var err error
+	r.rel, err = filepath.Rel(t.real, r.cur)
+	return r, err
 }
 
 // route is where resolve stands on its way to a file.
 type route struct {
-	todo  []string    // the names still to take
-	cur   string      // the path reached, which holds no link
-	mode  fs.FileMode // of cur
-	links int         // the links followed so far
+	todo []string    // the names still to take
+	cur  string      // the path reached, which holds no link
+	mode fs.FileMode // of cur
+	via  []string    // the links followed so far, each relative to the root
+	rel  string      // cur relative to the root, once the route ends
 }
 
 // step takes the next name, name, of the route to file, which ends at
@@ -834,7 +927,7 @@ func (t tree) missed(file, at string, err error, todo []string) error {
 // throughLink puts the target of the link at at, on the route to file, in
 // front of the names still to take.
 func (t tree) throughLink(file, at string, r *route) error {
-	if r.links++; r.links > maxLinks {
+	if r.via = append(r.via, at); len(r.via) > maxLinks {
 		return errors.New("too many levels of symbolic links")
 	}
 	// On a witness a link the fixture does not commit as a symlink is

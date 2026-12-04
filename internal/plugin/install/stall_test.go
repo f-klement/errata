@@ -2,96 +2,108 @@ package install
 
 import (
 	"context"
-	"crypto/tls"
-	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
-// lowerTimeouts sets the timeouts of every download for one test.
-func lowerTimeouts(t *testing.T, header, idle time.Duration) {
-	t.Helper()
-	oldHeader, oldIdle := headerTimeout, idleTimeout
-	headerTimeout, idleTimeout = header, idle
-	t.Cleanup(func() { headerTimeout, idleTimeout = oldHeader, oldIdle })
-}
+// stallRaw is the file every stalling server is asked for.
+const stallRaw = "https://github.com/f-klement/errata-ext-csv/releases/download/v0.1.0/errata-ext-csv_0.1.0_checksums.txt"
 
-// A server that sends no answer, sends its header and then no byte, or
-// stops sending its body, fails the install once the timeout passes,
-// rather than holding it until a CI job's own limit; one that sends its
-// body slowly but steadily is waited for, since no bound covers a whole
-// download. The test gives each install 10 s at most, so a break that waits
-// forever fails it. The timeouts are a second, and the slow body's pause
-// 20 ms, so a loaded machine running the race detector still keeps to
-// them; the slow body takes longer than the idle timeout in all. Planted
-// breaks: answer starting no header timer; watchBody's timer never firing;
-// Read not resetting the timer.
+// A server that sends no answer within headerTimeout, sends its header and
+// then nothing of its body, or stops sending its body has the download
+// cancelled with the stall, exactly the timeout after it last sent
+// anything, rather than holding the install until a CI job's own limit.
+// One that sends its body slowly, each byte just inside idleTimeout, is
+// read whole however long it takes, since no bound covers a whole
+// download. The test runs in a synctest bubble, where the timers count
+// fake time that moves only while every goroutine of the test waits, so
+// no load on the machine changes what it sees. Planted breaks: answer
+// starting no header timer; watchBody's timer never firing; Read not
+// resetting the timer.
 func TestADownloadThatStallsTimesOut(t *testing.T) {
-	lowerTimeouts(t, time.Second, time.Second)
-	for _, stall := range []string{"header", "silent", "body"} {
-		w := newWorld(t)
-		w.publish("0.1.0", []string{this}, "")
-		w.stall = stall
-		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-		err := w.in.Install(ctx, Request{Plugins: []string{"csv@0.1.0"}})
-		cancel()
-		if err == nil || !strings.Contains(err.Error(), "the server sent nothing for 1s") || !strings.Contains(err.Error(), "checksums.txt") {
-			t.Errorf("a server that stalls on the %s: %v", stall, err)
+	for _, c := range []struct {
+		stall  string
+		server stallingServer
+		wait   time.Duration
+	}{
+		{"sends no header", stallingServer{}, headerTimeout},
+		{"sends no body", stallingServer{header: true}, idleTimeout},
+		{"stops after a byte", stallingServer{header: true, sent: 1}, idleTimeout},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			_, took, err := c.server.fetch(t)
+			want := "GET " + stallRaw + ": the server sent nothing for " + c.wait.String()
+			if err == nil || !strings.HasPrefix(err.Error(), want) {
+				t.Errorf("a server that %s: %v, want %q", c.stall, err, want)
+			}
+			if took != c.wait {
+				t.Errorf("a server that %s was given up after %s, want %s", c.stall, took, c.wait)
+			}
+		})
+	}
+	synctest.Test(t, func(t *testing.T) {
+		slow := stallingServer{header: true, sent: 5, pause: idleTimeout - time.Millisecond, done: true}
+		got, took, err := slow.fetch(t)
+		if err != nil || len(got) != slow.sent {
+			t.Errorf("a server that sends its body slowly but steadily: %d bytes of %d, %v", len(got), slow.sent, err)
 		}
-		if w.lock() != "" {
-			t.Error("a lock was written")
+		if took <= idleTimeout {
+			t.Errorf("the slow body took %s, no longer than the idle timeout, so it shows nothing", took)
+		}
+	})
+}
+
+// stallingServer answers a GET with its header, when header is set, and
+// then sent bytes of the body, each after pause. It ends the body when
+// done is set, and otherwise sends nothing more. As net/http's transport
+// does, it ends the answer with the request's error once the request is
+// cancelled.
+type stallingServer struct {
+	header bool
+	sent   int
+	pause  time.Duration
+	done   bool
+}
+
+func (s stallingServer) RoundTrip(r *http.Request) (*http.Response, error) {
+	if !s.header {
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	}
+	pr, pw := io.Pipe()
+	context.AfterFunc(r.Context(), func() { pr.CloseWithError(r.Context().Err()) })
+	go s.send(pw)
+	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Header: http.Header{}, Body: pr, ContentLength: -1, Request: r}, nil
+}
+
+// send writes s's body to pw.
+func (s stallingServer) send(pw *io.PipeWriter) {
+	for range s.sent {
+		time.Sleep(s.pause)
+		if _, err := pw.Write([]byte{'1'}); err != nil {
+			return
 		}
 	}
-	w := newWorld(t)
-	w.publish("0.1.0", []string{this}, "")
-	w.stall, w.pause = "slow", 20*time.Millisecond
-	start := time.Now()
-	w.install(Request{Plugins: []string{"csv@0.1.0"}})
-	if d := time.Since(start); d < idleTimeout {
-		t.Errorf("the slow body took %s, no longer than the idle timeout, so it shows nothing", d)
+	if s.done {
+		_ = pw.Close()
 	}
 }
 
-// The fake server's stall never answers: once the client sends its
-// close_notify, as tls.Conn does when the Transport gives up, the server
-// closes the connection, and the 200 with an empty body that net/http
-// writes for a handler that returns never reaches the client. That answer
-// made TestADownloadThatStallsTimesOut fail on a loaded node, with a
-// checksums file that lists no build. Planted break: the stall returning
-// once the client has gone.
-func TestAStalledServerNeverAnswers(t *testing.T) {
-	w := newWorld(t)
-	w.publish("0.1.0", []string{this}, "")
-	w.stall = "header"
-	var path string
-	for p := range w.assets {
-		if strings.HasSuffix(p, "_checksums.txt") {
-			path = p
-		}
-	}
-	srv := httptest.NewTLSServer(http.HandlerFunc(w.serve))
-	defer srv.Close()
-	d := tls.Dialer{Config: &tls.Config{InsecureSkipVerify: true}}
-	nc, err := d.DialContext(t.Context(), "tcp", srv.Listener.Addr().String())
+// fetch downloads stallRaw from s through Installer.get, and gives what it
+// read, the time that took and the download's error.
+func (s stallingServer) fetch(t *testing.T) ([]byte, time.Duration, error) {
+	t.Helper()
+	in := &Installer{Client: &http.Client{Transport: s}}
+	start := time.Now()
+	body, err := in.get(t.Context(), stallRaw, false)
 	if err != nil {
-		t.Fatal(err)
+		return nil, time.Since(start), err
 	}
-	conn := nc.(*tls.Conn)
-	defer conn.Close()
-	if _, err := fmt.Fprintf(conn, "GET %s HTTP/1.1\r\nHost: github.com\r\n\r\n", path); err != nil {
-		t.Fatal(err)
-	}
-	if err := conn.CloseWrite(); err != nil {
-		t.Fatal(err)
-	}
-	if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := io.ReadAll(conn); path == "" || len(got) > 0 {
-		t.Errorf("the stalled server for %q answered %q", path, got)
-	}
+	defer func() { _ = body.Close() }()
+	got, err := io.ReadAll(body)
+	return got, time.Since(start), err
 }

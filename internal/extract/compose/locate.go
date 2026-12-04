@@ -370,7 +370,8 @@ func (l *loader) value(cs []contributor, t any, lf leaf) (check.Value, error) {
 
 // produced is the leaf as a value at the line of the contributor that
 // set it, not literal when its node there looks up a variable no file
-// sets, its text then what that node wrote.
+// sets, or holds a scalar under a tag compose-go does not give a meaning
+// (tagged), its text then what that node wrote.
 func (l *loader) produced(cs []contributor, t any, lf leaf) (check.Value, error) {
 	c, at, err := l.winner(cs, t, lf.steps)
 	if err != nil {
@@ -384,7 +385,7 @@ func (l *loader) produced(cs []contributor, t any, lf leaf) (check.Value, error)
 		c = &cs[len(cs)-1]
 	}
 	v := check.Value{Text: l.text(lf.value), At: check.Location{File: c.f.path, Line: lineOf(n)}, Key: keyOf(lf.steps), HasKey: true}
-	if lf.value == nil || unset(n, c.p.env) {
+	if lf.value == nil || unset(n, c.p.env) || tagged(n) {
 		v.NotLiteral = true
 		if n.Shape == core.Scalar {
 			v.Text = n.Text
@@ -428,6 +429,14 @@ func keyOf(steps []any) string {
 	}
 	return strings.Join(parts, ".")
 }
+
+// tagged reports whether n, the node a leaf's value stands at, is a
+// scalar under a tag errata does not know and compose-go does not give a
+// meaning, such as !Ref, or below a node under one, which the yaml reader
+// marks not literal (composeTags are compose-go's own): the tool that wrote
+// the tag decides its value. A leaf of a short form, such as a port's
+// target in "80:80", stands at the scalar that writes it.
+func tagged(n *core.Node) bool { return n.Shape == core.Scalar && n.NotLiteral }
 
 // unset reports whether a scalar of n names a variable env does not set:
 // its value is then one only the environment docker compose runs in

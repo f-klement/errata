@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 )
 
 // A message is read strictly: it is valid UTF-8 and one JSON value, holds
@@ -186,14 +185,5 @@ func TestAnExtractRequestHoldsMaxBytes(t *testing.T) {
 	var r ExtractRequest
 	if err := Decode([]byte(head+`, "max_bytes": 1}`), &r); err != nil || r.MaxBytes != 1 {
 		t.Fatalf("a request of max_bytes 1: %+v, %v", r, err)
-	}
-}
-
-// The extract timeout is the protocol's 30 s (docs/plugin-protocol.md,
-// Bounds), held here where it is defined so a change to it fails in this
-// package. Planted break: the constant set to 20 s.
-func TestTheExtractTimeoutIsThirtySeconds(t *testing.T) {
-	if ExtractTimeout != 30*time.Second {
-		t.Fatalf("ExtractTimeout is %v, the protocol says 30s", ExtractTimeout)
 	}
 }

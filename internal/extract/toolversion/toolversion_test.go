@@ -195,6 +195,19 @@ func TestToolVersionWalksTheRepository(t *testing.T) {
 	}
 }
 
+// In a sparse checkout the walk is refused where the checkout leaves out a
+// directory, so a pin a clone holds there is never missed: the rule is
+// unknown, not short of a pin. Planted break: core.Walk asking no index,
+// which gave 20 alone.
+func TestToolVersionWalkRefusesWhatASparseCheckoutLeavesOut(t *testing.T) {
+	root := extracttest.Sparse(t, map[string]string{"a/.nvmrc": "20\n", "b/.nvmrc": "18\n"}, false, "a")
+	got, err := extracttest.Run(t, build, Spec{Tool: "node"}, root)
+	extracttest.WantError(t, err, `walk: a clone holds "b" as a directory, and the sparse checkout leaves out "b/.nvmrc" below it`)
+	if err == nil {
+		t.Errorf("the walk gave %s, want it refused", marked(got))
+	}
+}
+
 // A submodule's pins are not walked, and are read when files: names them.
 func TestToolVersionReadsASubmoduleByName(t *testing.T) {
 	repo := map[string]string{".nvmrc": "20\n", "sub/.git": "gitdir: ../.git/modules/sub\n", "sub/.nvmrc": "18\n"}

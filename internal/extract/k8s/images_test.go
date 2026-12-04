@@ -37,9 +37,9 @@ func readImages(t *testing.T, file, data string) (string, error) {
 // workload, a List's items and a JSON manifest's included, object by
 // object in file order and in each the containers before the init
 // containers, as workload.Of walks them, each naming its object and container; none for a container with no
-// image or a null one. Planted breaks: the init containers passed over; the
-// List's items not walked; a null image given as a value; the origin left
-// off.
+// image, a null one or the empty string. Planted breaks: the init
+// containers passed over; the List's items not walked; a null image given
+// as a value; the empty image given as a value; the origin left off.
 func TestImages(t *testing.T) {
 	yamlData := `kind: Deployment
 metadata: {name: api, namespace: prod}
@@ -55,6 +55,8 @@ spec:
       - name: sidecar
       - name: none
         image: ~
+      - name: empty
+        image: ""
 ---
 kind: List
 items:
@@ -70,7 +72,7 @@ metadata: {name: api}
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `ghcr.io/org/api:2.1@11 [Deployment "prod/api" container "api"] ghcr.io/org/migrate:1@8 [Deployment "prod/api" init container "migrate"] busybox@21 [Pod "debug" container "c"]`
+	want := `ghcr.io/org/api:2.1@11 [Deployment "prod/api" container "api"] ghcr.io/org/migrate:1@8 [Deployment "prod/api" init container "migrate"] busybox@23 [Pod "debug" container "c"]`
 	if got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
@@ -105,11 +107,17 @@ func TestImagesRefuses(t *testing.T) {
 }
 
 // A value in a template file is not literal when the engine writes it or
-// may leave it out. Planted break: markTemplated not called.
+// may leave it out, and in any file when it sits under a tag errata does
+// not know. Planted breaks: workload.MarkTemplated not called; the image's mark
+// dropped.
 func TestImagesInATemplate(t *testing.T) {
 	got, err := readImages(t, "pod.yaml.j2", "kind: Pod\nspec:\n  containers:\n  - name: c\n    image: app:{{ tag }}\n  - name: d\n    image: app:1\n")
 	if err != nil || got != `!app:{{ tag }}@5 [Pod container "c"] app:1@7 [Pod container "d"]` {
 		t.Errorf("got %s, %v", got, err)
+	}
+	got, err = readImages(t, "pod.yaml", "kind: Pod\nspec:\n  containers:\n  - {name: c, image: !Ref img}\n")
+	if err != nil || got != `!img@4 [Pod container "c"]` {
+		t.Errorf("a tag: got %s, %v", got, err)
 	}
 }
 

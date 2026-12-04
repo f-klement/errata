@@ -27,20 +27,43 @@ adds its row.
 The packages that can reach the network stay linked, so the plugin refuses what would reach it,
 before the library does. Each guard has a test that was seen failing on a planted break:
 
-- A kustomization that names a location errata did not send, a URL or a git address among them,
-  is refused before Kustomize loads it. Kustomize's loader is internal to its module, so the
-  plugin walks every kustomization the top one reaches and checks each location it names:
-  resources, components, bases, patches, replacements, generators' files and the rest. A
-  kustomization with `helmCharts` is refused, since Kustomize would fetch and run Helm.
+- A kustomization that names a location errata did not send is refused before Kustomize loads
+  it. Kustomize's loader is internal to its module, so the plugin walks every kustomization the
+  top one reaches and checks each location it names: resources, components, bases, patches, the
+  older `patchesJson6902` and `patchesStrategicMerge`, replacements, generators' files and the
+  rest. The walk reads each entry of `generators`, `transformers` and `validators` too, as a file
+  sent, a directory sent, or a config written inline, and checks every location the config of a
+  builtin plugin names. A test sets each string field of a kustomization, and of each builtin
+  plugin's config, to a URL and to a git address, and holds Kustomize to never reaching either.
+- A location holding `://`, or one with an `http` or `https` scheme, is refused as a URL before
+  the walk joins it to a path. `path.Join` folds `http://host/x` to `http:/host/x`, so a URL used to
+  pass when a file was sent under that folded path, and Kustomize then fetched the URL.
+- A location in a shape Kustomize reads as a git address (a `git::` prefix, a user before `@`, or
+  `github.com/` with no scheme) is refused as one, even when a directory of that name was sent,
+  since Kustomize tries git first. A vendored base takes a path that starts with `./`.
+- A kustomization with `helmCharts`, or a `HelmChartInflationGenerator` config, is refused, since
+  Kustomize would fetch and run Helm.
 - `lookup`, Helm's one template function that reads a cluster, is replaced through
   `CustomTemplateFuncs` with one that fails the render.
 - A chart whose `Chart.yaml` names a dependency its `charts/` directory does not hold is refused.
   Helm leaves such a dependency out without a word, so the render would succeed with objects
   missing.
-- Before a render, the plugin empties `PATH`, so no `git` is found, and points `HTTP_PROXY` and
-  `HTTPS_PROXY` at a closed port on the loopback address, so a request a guard missed fails on the
-  machine. A test renders a chart and a kustomization in a network namespace with no network,
-  through the test runner.
+- Helm's check of `values.schema.json` compiles the schema with loaders of its own: one fetches
+  over HTTP through a transport of its own, and one reads any file of the machine. The plugin
+  skips Helm's check and runs the same check with a loader that refuses every `$ref` outside the
+  schema itself, the metaschemas, which the validator embeds, aside.
+- Before a render, the plugin puts a transport that refuses every request in place of
+  `http.DefaultTransport`, which Kustomize's loader uses, so a request a guard missed fails
+  without a dial. It also empties `PATH`, so no `git` is found, and points `HTTP_PROXY` and
+  `HTTPS_PROXY` at a closed port. The proxy alone did not stop a request: Go never proxies one to
+  the loopback address, so a review reached a server there by four routes the walk then missed.
+  Each of the four is a test against a server on the loopback address, once through the walk and
+  once around it. A test renders a chart and a kustomization in a network namespace with no
+  network, through the test runner.
+- The package names nothing of `os` and `net/http` but `os.Setenv` and `http.DefaultTransport`,
+  `Request` and `Response`, and only `offline.go` imports either, which a test of the package's
+  source holds. `kubernetes-renders` admits both packages whole, so the test, not the rule,
+  stops an `os.Open` or an `exec` call.
 
 ## Consequences
 

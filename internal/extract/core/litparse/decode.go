@@ -1,6 +1,7 @@
 package litparse
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -87,7 +88,7 @@ func (p *parser) str(t token, pre *core.Prefix) (string, bool) {
 // when no escape is decoded, and the marker that opens code in it, "" for
 // none. A heredoc whose tag is in single quotes is raw text.
 func decoding(f core.SpanForm, s core.Span, pre *core.Prefix) (raw bool, interp string) {
-	raw, interp = f.Escape == 0, f.Interp
+	raw, interp = f.Escape == 0 || f.Raw, f.Interp
 	if pre != nil {
 		raw = raw || pre.Raw
 		if pre.Interp != "" {
@@ -141,7 +142,13 @@ func (p *parser) spanBody(f core.SpanForm, s core.Span) (string, bool) {
 			return "", false
 		}
 	}
-	body := lineFeeds(p.src[s.BodyStart:s.BodyEnd])
+	body := p.src[s.BodyStart:s.BodyEnd]
+	if !p.syn.RawLines {
+		body = lineFeeds(body)
+	}
+	if f.Doubled {
+		body = undouble(body, f.Close)
+	}
 	if f.TrimFirst {
 		body = strings.TrimPrefix(body, "\n")
 	}
@@ -161,13 +168,31 @@ func (p *parser) decode(body string, f core.SpanForm, pre *core.Prefix, raw bool
 	if raw {
 		esc = 0
 	}
-	if interp != "" && hasInterp(body, interp, esc) {
+	body, text := p.literals(body, f, interp, esc)
+	if !text {
 		return "", false
 	}
 	if raw {
 		return body, true
 	}
 	return unescape(body, f, p.syn.Escapes, pre != nil && pre.Bytes)
+}
+
+// literals is body, a string of form f, with each of f's Literal its
+// first byte, as Scala's s"$$" is a dollar; false when a part of it opens
+// code with interp outside an escape esc, as $x or ${x} do there.
+func (p *parser) literals(body string, f core.SpanForm, interp string, esc byte) (string, bool) {
+	parts := []string{body}
+	if f.Literal != "" {
+		parts = strings.Split(body, f.Literal)
+	}
+	if interp != "" && slices.ContainsFunc(parts, func(s string) bool { return hasInterp(s, interp, esc, p.syn.Dollars) }) {
+		return "", false
+	}
+	if len(parts) == 1 {
+		return body, true
+	}
+	return strings.Join(parts, f.Literal[:1]), true
 }
 
 // lineFeeds is s with each CRLF and each lone CR a line feed.
@@ -219,10 +244,10 @@ func dedentCommon(body string) string {
 }
 
 // hasInterp reports whether body opens code with marker outside an escape
-// esc (0 for none).
-func hasInterp(body, marker string, esc byte) bool {
+// esc (0 for none); dollars is the row's Dollars.
+func hasInterp(body, marker string, esc byte, dollars bool) bool {
 	for i := 0; i < len(body); i++ {
-		if strings.HasPrefix(body[i:], marker) && opensCode(body, i, marker) {
+		if strings.HasPrefix(body[i:], marker) && opensCode(body, i, marker, dollars) {
 			return true
 		}
 		if esc != 0 && body[i] == esc {
@@ -233,10 +258,42 @@ func hasInterp(body, marker string, esc byte) bool {
 }
 
 // opensCode reports whether marker, at i in body, opens code: a $ does so
-// only before a letter, _ or {, and any other marker always.
-func opensCode(body string, i int, marker string) bool {
+// only before a letter, _ or {, or with dollars before any byte but a
+// blank, and any other marker always.
+func opensCode(body string, i int, marker string, dollars bool) bool {
 	j := i + 1
-	return marker != "$" || j < len(body) && (identStart(body[j]) && body[j] != '$' || body[j] == '{')
+	if marker != "$" {
+		return true
+	}
+	if j == len(body) {
+		return false
+	}
+	if dollars {
+		return !space(body[j]) && body[j] != '\n'
+	}
+	return identStart(body[j]) && body[j] != '$' || body[j] == '{'
+}
+
+// undouble is body, a string's whose closer close the language writes
+// twice for one, with each pair one closer. An escaped closer needs no care:
+// in a closed body an even run of closers follows it, so pairing from it
+// leaves the escape and one closer per pair as pairing after it does.
+func undouble(body, close string) string {
+	pair := close + close
+	if !strings.Contains(body, pair) {
+		return body
+	}
+	var b strings.Builder
+	for i := 0; i < len(body); i++ {
+		switch {
+		case strings.HasPrefix(body[i:], pair):
+			b.WriteString(close)
+			i += len(pair) - 1
+		default:
+			b.WriteByte(body[i])
+		}
+	}
+	return b.String()
 }
 
 // unescape decodes the escapes of body, a string of form f, by known, the

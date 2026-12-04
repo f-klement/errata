@@ -12,7 +12,7 @@ import "bytes"
 // leave the line feed the pre's start tag's. A Markdown file's HTML block,
 // which a site renders inside its body, takes no frameset.
 //
-// x/net v0.62.0, the browser tests' oracle, sets the flag back to ok at a
+// x/net v0.63.0, the browser tests' oracle, sets the flag back to ok at a
 // body it implies (parse.go, afterHeadIM), where the standard keeps it, so
 // a template in the head clears it for the standard alone. notOK holds
 // the standard's flag first and x/net's second; where the two decide a
@@ -161,3 +161,77 @@ func (s *Scanner) inputHidden() bool {
 // nothing of the body before it, which holds at most empty headings, and
 // nothing after it. The browser tests call it; no reader calls it.
 func (s *Scanner) Framed() bool { return s.frames.took }
+
+// holds reports whether the frameset-ok flag still holds, by x/net's flag
+// when xnet is true.
+func (f *frames) holds(xnet bool) bool {
+	if xnet {
+		return !f.notOK[1]
+	}
+	return !f.notOK[0]
+}
+
+// refuse makes the nest's refusal err of a start or an end tag, if any,
+// the scan's, and reports whether it did; a refusal hold holds it does not.
+func (s *Scanner) refuse(err string) bool {
+	if err == "" || s.hold(err) {
+		return false
+	}
+	s.err = &NestError{At: s.start, msg: err}
+	return true
+}
+
+// hold reports whether the scanner holds the nest's refusal err rather
+// than refuse at once: it does while the frameset-ok flag holds. A frameset
+// may still take the page, and a browser then draws nothing of the body,
+// what errata refused with it, so <h1><t><h2><frameset> and
+// <b><h1></b><frameset> are pages and no refusal. The first refusal is the
+// one held; the scan goes on past it, and settleHeld decides it. Nothing
+// the scan gives while it holds a refusal carries a value, since every
+// value needs text that clears the flag. The depth limit's refusal is a
+// bound and is never held (tooDeep).
+func (s *Scanner) hold(err string) bool {
+	if err == tooDeep || !s.frames.holds(s.nest.xnet) {
+		return false
+	}
+	if s.held == nil {
+		s.held = &NestError{At: s.start, msg: err}
+	}
+	return true
+}
+
+// settleHeld decides a refusal hold held, after a pass of Next's
+// loop that reports more: a frameset that took the page drops it, and the
+// flag cleared, an element of svg or math open, or the end of the scan
+// makes it the scan's, before the token that did so is given. A refusal
+// of the scan's own stands. It reports whether the scan goes on.
+//
+// Why an svg or a math ends the hold. A held refusal leaves errata's nest
+// unlike the browser's: the refused heading is not open, or the adoption
+// agency's rebuild is not made. Whether a frameset takes the page then
+// rests on two things. One is the flag, which frames follows from the
+// tokens alone. The other is whether the frameset, and each token before
+// it that the flag reads, is HTML's or foreign, and that reads the nest's
+// top. While no element of svg or math is open in either nest, every
+// token is HTML's in both, so the two nests decide the frameset alike,
+// however else they differ. The nests agree up to the refused tag, and
+// neither a heading nor the agency opens an svg or a math; so if errata's
+// nest holds none when the refusal comes, the browser's holds none either,
+// and only a later svg or math start tag can open one, in either nest.
+// That tag raises the refusal here. A refusal that comes with one open is
+// raised in the same pass. <h1><t><h2><svg></t><frameset><pre>a shows the
+// need: the browser's </t> stops at the h2 errata never opened, the svg
+// stays open, the frameset is the svg's, and the pre is drawn. A finer rule,
+// one that tracked whether the two nests' tops could differ, would hold
+// more pages for no reader's gain: a page that opens foreign content
+// before a frameset is rare, and refusing it costs a regex extractor.
+func (s *Scanner) settleHeld(more bool) bool {
+	switch {
+	case s.held == nil || s.err != nil:
+	case s.frames.took:
+		s.held = nil
+	case !more || !s.frames.holds(s.nest.xnet) || s.nest.foreignOpen():
+		s.err, s.held = s.held, nil
+	}
+	return s.err == nil
+}

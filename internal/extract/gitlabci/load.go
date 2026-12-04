@@ -28,8 +28,12 @@ type nodeInfo struct {
 	plain bool
 }
 
+// referenceTag is the one tag GitLab gives a meaning beside YAML's own,
+// which the yaml reader marks nothing under: the reader resolves it.
+const referenceTag = "!reference"
+
 // isReference reports whether n is a !reference tag.
-func (l *loader) isReference(n *core.Node) bool { return l.info[n].tag == "!reference" }
+func (l *loader) isReference(n *core.Node) bool { return l.info[n].tag == referenceTag }
 
 // loader reads a GitLab CI file and the local files it includes, and merges
 // them as GitLab does.
@@ -140,7 +144,7 @@ func (l *loader) parseFile(file string, data []byte, included bool) (*core.Node,
 		if tagErr == nil {
 			tagErr = checkTag(n, tag)
 		}
-	})
+	}, referenceTag)
 	l.expanded = expanded
 	if err == nil {
 		err = tagErr
@@ -532,7 +536,7 @@ func checkTag(n *core.Node, tag string) error {
 	switch {
 	case tag == "" || strings.HasPrefix(tag, "!!"):
 		return nil
-	case tag != "!reference":
+	case tag != referenceTag:
 		return fmt.Errorf("line %d: the tag %s is not one GitLab reads; it reads !reference", n.Line, core.Quote(tag))
 	case n.Shape != core.Sequence:
 		return fmt.Errorf("line %d: !reference takes a sequence of a job and the keys below it, such as [.setup, script]", n.Line)

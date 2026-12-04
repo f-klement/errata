@@ -247,7 +247,7 @@ func Describe(ctx context.Context, owner, path, name, version, sum string) (Desc
 		return Described{}, err
 	}
 	d := Described{Version: p.desc.Version}
-	if p.desc.Protocol == wire.Protocol2 {
+	if p.desc.Protocol >= wire.Protocol2 {
 		d.Operations, d.Env = slices.Clone(p.desc.Operations), slices.Clone(p.desc.Env)
 	}
 	return d, nil
@@ -466,7 +466,10 @@ func (p *Plugin) builtResult(b wire.Built) (result, error) {
 	if err != nil {
 		return result{}, err
 	}
-	return result{done: true, fields: fields, desc: desc}, nil
+	if err := b.Description.CheckSearches(p.desc.Protocol); err != nil {
+		return result{}, err
+	}
+	return result{done: true, fields: fields, desc: desc, searches: b.Description.Searches}, nil
 }
 
 // builtFields reads spec, a spec as a build reply writes it out: each

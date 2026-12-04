@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
 )
@@ -31,28 +30,33 @@ const aliasRefused = "aliases and merge keys expand to more than 1000000 nodes, 
 // though they are ordinary, and that got past those limits. Times are
 // linear, linear under -race, and the quadratic pass, measured with that pass
 // put back. A quadratic case is full, at the size its times were measured
-// at, and make slow runs it; make test runs the same shape at a tenth of the
-// size, which reads within extracttest.OtherBound. One more is full, the
-// merge chain, since no smaller input reaches its limit; another test
-// reaches it in make test.
+// at, and make slow runs it against its quarter (extracttest.Replay's
+// Quarter); make test runs the same shape at a tenth of the size, which
+// reads within extracttest.OtherBound. One more is full, the merge chain,
+// since no smaller input reaches its limit; another test reaches it in make
+// test. Planted break: each document decoded as well, whose repeated key
+// check made the quadratic pass.
 var replays = []extracttest.Replay[Spec]{
 	// Repeated keys, quadratic in yaml.v3's decode.
 	// Linear 0.30 s, 1.20 s under -race;
-	// quadratic 3.67 s; bound 1.2 s.
+	// quadratic 3.67 s.
 	{Name: "YAML mapping of 25000 keys", Spec: Spec{File: "f", Path: "k24999"},
-		Body: func() string { return extracttest.KeyLines(25000, ": ") }, Values: 1, Last: "1", Bound: 1200 * time.Millisecond, Full: true},
+		Body: func() string { return extracttest.KeyLines(25000, ": ") }, Values: 1, Last: "1", Full: true,
+		Quarter: func() string { return extracttest.KeyLines(6250, ": ") }},
 	{Name: "YAML mapping of 2500 keys", Spec: Spec{File: "f", Path: "k2499"},
 		Body: func() string { return extracttest.KeyLines(2500, ": ") }, Values: 1, Last: "1"},
 	// Linear 0.24 s, 1.51 s under -race;
-	// quadratic 4.80 s; bound 1.6 s.
+	// quadratic 4.80 s.
 	{Name: "2 YAML documents of 20000 keys", Spec: Spec{File: "f", Path: "k19998", Kind: "X"},
-		Body: func() string { return strings.Repeat("kind: X\n"+extracttest.KeyLines(19999, ": ")+"---\n", 2) }, Values: 2, Last: "1", Bound: 1600 * time.Millisecond, Full: true},
+		Body: func() string { return strings.Repeat("kind: X\n"+extracttest.KeyLines(19999, ": ")+"---\n", 2) }, Values: 2, Last: "1", Full: true,
+		Quarter: func() string { return strings.Repeat("kind: X\n"+extracttest.KeyLines(4999, ": ")+"---\n", 2) }},
 	{Name: "2 YAML documents of 2000 keys", Spec: Spec{File: "f", Path: "k1998", Kind: "X"},
 		Body: func() string { return strings.Repeat("kind: X\n"+extracttest.KeyLines(1999, ": ")+"---\n", 2) }, Values: 2, Last: "1"},
 	// A line index per document. Linear 0.07 s, 0.63 s under -race;
-	// quadratic 3.61 s; bound 1.2 s.
+	// quadratic 3.61 s.
 	{Name: "7000 YAML documents of one key", Spec: Spec{File: "f", Path: "kind", Kind: "X"},
-		Body: func() string { return strings.Repeat("kind: X\n---\n", 7000) }, Values: 7000, Last: "X", Bound: 1200 * time.Millisecond, Full: true},
+		Body: func() string { return strings.Repeat("kind: X\n---\n", 7000) }, Values: 7000, Last: "X", Full: true,
+		Quarter: func() string { return strings.Repeat("kind: X\n---\n", 1750) }},
 	{Name: "700 YAML documents of one key", Spec: Spec{File: "f", Path: "kind", Kind: "X"},
 		Body: func() string { return strings.Repeat("kind: X\n---\n", 700) }, Values: 700, Last: "X"},
 
@@ -68,14 +72,15 @@ var replays = []extracttest.Replay[Spec]{
 		Body: func() string { return laughs(6) }, Refused: "f: line 6: " + aliasRefused},
 	// A merge chain, which ran out of 4 GB at 56000 items, is refused at
 	// its 817th. The count stops it; up to there the merges copy 334000
-	// keys, so it takes longer than the other shapes. Slowest of three on a
-	// loaded machine 0.62 s, 2.31 s under -race; 1.06 s at a load of 8.4 on
-	// four CPUs, which failed extracttest.OtherBound; bound 3.5 s, over three
-	// times that.
+	// keys, so it takes longer than the other shapes: 1.06 s at a load of
+	// 8.4 on four CPUs, which failed extracttest.OtherBound. Its quarter is
+	// a chain of 409, whose merges copy a quarter of those keys and are
+	// read.
 	// No shorter chain reaches the limit, and TestYAMLMergeChainIsCounted is
 	// the same refusal in make test, without the bound.
 	{Name: "merge chain of 1000 items", Spec: Spec{File: "f", Path: "[0].k0"},
-		Body: func() string { return mergeChain(1000) }, Refused: "f: line 817: " + aliasRefused, Bound: 3500 * time.Millisecond, Full: true},
+		Body: func() string { return mergeChain(1000) }, Refused: "f: line 817: " + aliasRefused, Full: true,
+		Quarter: func() string { return mergeChain(409) }},
 	{Name: "10000 aliases of 100 keys", Spec: Spec{File: "f", Path: "base.k0"},
 		Body: func() string {
 			return "base: &b\n" + strings.ReplaceAll(extracttest.KeyLines(100, ": "), "k", "  k") + "l:\n" + strings.Repeat("- *b\n", 10000)
@@ -101,7 +106,7 @@ func TestReplayMeasuredInputs(t *testing.T) {
 	extracttest.RunReplays(t, build, replays, false)
 }
 
-// The full cases, at the sizes their times were measured at.
+// The full cases, each against its quarter.
 func TestReplayMeasuredInputsAtFullSize(t *testing.T) {
 	slowOnly(t)
 	extracttest.RunReplays(t, build, replays, true)

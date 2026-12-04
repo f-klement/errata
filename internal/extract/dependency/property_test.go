@@ -27,6 +27,8 @@ var pools = map[string][]string{
 		`gem "y", "1"`, `# gem "x", "9"`, `gem "x", require: false`, `gem("x", V)`, `x = "gem"; gem "x", "3"`, "=begin", "gem \"x\", \"7\"", "=end", "", `gem "x", # c`, "  V", `  "2.0"`},
 	"Gemfile.lock": {"GEM", "  remote: https://rubygems.org/", "  specs:", "    x (1.0.0)", "      x (~> 2)", "    x (1.1.0-java)",
 		"    y (2.0)", "PLATFORMS", "  ruby", "DEPENDENCIES", "  x (~> 1.0)", "    x (9.9)", ""},
+	".*proj": {"<Project><ItemGroup>", "</ItemGroup></Project>", `<PackageReference Include="x" Version="1.0" />`, `<PackageReference Include="x"`,
+		`  Version="[1.0,2)" />`, `<PackageVersion Include="y" Version="2" />`, `<PackageReference Include="x"><Version>3</Version></PackageReference>`, "<!-- x -->", ""},
 	"yarn.lock": {"# yarn lockfile v1", "", `"x@^1", x@^1.1:`, `  version "1.2.0"`, "y@^2:", `  version "2.0.0"`,
 		"x@workspace:.:", `  version "0.0.0"`, `    version "8"`},
 }
@@ -185,6 +187,53 @@ func TestPropertyPackageJSONRangeSitsAtItsLine(t *testing.T) {
 		}
 		if strings.Join(texts, " ") != strings.Join(want, " ") {
 			t.Fatalf("got %q, want %q\n%s", texts, want, b.String())
+		}
+	})
+}
+
+// An MSBuild file's range, among other packages', comes back at the line
+// its value starts on, written on the element's line, on a line of its
+// own, or as an element, whatever the line ends. Planted break: attrLine
+// giving the start tag's line.
+func TestPropertyMSBuildRangeSitsAtItsLine(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		end := rapid.SampledFrom(lineEnds).Draw(t, "end")
+		var b strings.Builder
+		var want []string
+		b.WriteString("<Project>" + end + "<ItemGroup>" + end)
+		for i := range rapid.IntRange(0, 5).Draw(t, "items") {
+			name := rapid.SampledFrom([]string{"x", "X", "y" + strconv.Itoa(i)}).Draw(t, "name")
+			v := rapid.StringMatching(`[0-9]\.[0-9]`).Draw(t, "version")
+			b.WriteString(`<PackageReference Include="` + name + `"`)
+			switch rapid.IntRange(0, 2).Draw(t, "form") {
+			case 0:
+				b.WriteString(` Version="`)
+			case 1:
+				b.WriteString(end + `  Version=` + end + `"`)
+			default:
+				b.WriteString(">" + end + "<Version>")
+			}
+			if strings.EqualFold(name, "x") {
+				want = append(want, ">="+v+"@"+strconv.Itoa(len(lineBreaks.Split(b.String(), -1))))
+			}
+			b.WriteString(v)
+			if strings.HasSuffix(b.String(), "<Version>"+v) {
+				b.WriteString("</Version></PackageReference>" + end)
+			} else {
+				b.WriteString(`" />` + end)
+			}
+		}
+		b.WriteString("</ItemGroup>" + end + "</Project>" + end)
+		got, err := fromData("a.csproj", "x", b.String())
+		if err != nil {
+			t.Fatalf("%v\n%q", err, b.String())
+		}
+		var texts []string
+		for _, v := range got {
+			texts = append(texts, v.Text+"@"+strconv.Itoa(v.At.Line))
+		}
+		if strings.Join(texts, " ") != strings.Join(want, " ") {
+			t.Fatalf("got %q, want %q\n%q", texts, want, b.String())
 		}
 	})
 }

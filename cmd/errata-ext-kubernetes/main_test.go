@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,34 +24,63 @@ import (
 // release sets it.
 const version = "0.1.0"
 
-// bin is the plugin, built once for the tests with the release's ldflags,
-// and exe the path it was built at, which the tests remove at the end.
-var (
-	bin []byte
-	exe string
-)
+// exe is the plugin, built once for the tests with the release's ldflags,
+// which the tests remove at the end, sum its sha256, which each
+// repository's lock pins, and objects a git object store that holds it as
+// a blob already (setUp).
+var exe, sum, objects string
 
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "errata-ext-kubernetes-")
+	if err == nil {
+		err = setUp(dir)
+	}
+	code := 1
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	} else {
+		code = m.Run()
 	}
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// setUp builds the plugin into dir as exe, and writes it as a blob into
+// objects, which every repository the tests make borrows from (repo). A
+// repository's git add then finds the blob there and writes none. Compressing
+// the 57 MB build into each repository's own objects cost 3.1 s of CPU, and
+// finding it 0.5 s; on a loaded node a repository took 18 s, more than any
+// check in it, and the tests make 27 of them.
+func setUp(dir string) error {
 	exe = filepath.Join(dir, "errata-ext-kubernetes")
 	ldflags := "-X github.com/f-klement/errata/internal/ext/kubernetes.Version=" + version
 	build := exec.CommandContext(context.Background(), "go", "build", "-ldflags", ldflags, "-o", exe, ".")
 	build.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := build.CombinedOutput(); err != nil {
-		fmt.Fprintf(os.Stderr, "building errata-ext-kubernetes: %v\n%s", err, out)
-		os.Exit(1)
+		return fmt.Errorf("building errata-ext-kubernetes: %w\n%s", err, out)
 	}
-	if bin, err = os.ReadFile(exe); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	var err error
+	if sum, err = sha256Of(exe); err != nil {
+		return err
 	}
-	code := m.Run()
-	os.RemoveAll(dir)
-	os.Exit(code)
+	store := filepath.Join(dir, "objects.git")
+	objects = filepath.Join(store, "objects")
+	if err := git(context.Background(), dir, "init", "-q", "--bare", store); err != nil {
+		return err
+	}
+	return git(context.Background(), dir, "--git-dir", store, "hash-object", "-w", exe)
+}
+
+// git runs git with args in dir, with no configuration of the system's or
+// the user's.
+func git(ctx context.Context, dir string, args ...string) error {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git %v: %w\n%s", args, err, out)
+	}
+	return nil
 }
 
 // config holds two rules: the chart's rendered replicas are the ones
@@ -87,6 +117,20 @@ func files() map[string]string {
 	}
 }
 
+// sha256Of is the sha256 of the file at path, in hex.
+func sha256Of(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 // repo is a git repository holding files, with the plugin vendored at its
 // sum and pinned in errata.lock with the variables its read names, as
 // errata plugin install --vendor leaves one.
@@ -94,22 +138,40 @@ func repo(t *testing.T, files map[string]string) string {
 	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	root := t.TempDir()
-	s := sha256.Sum256(bin)
-	sum := hex.EncodeToString(s[:])
-	write(t, plugin.BuildPath(filepath.Join(root, plugin.VendorDir), "kubernetes", version, plugin.Platform(), sum), string(bin), 0o755)
+	vendor(t, plugin.BuildPath(filepath.Join(root, plugin.VendorDir), "kubernetes", version, plugin.Platform(), sum))
 	write(t, filepath.Join(root, plugin.LockFile), "kubernetes "+version+" "+plugin.Platform()+" sha256:"+sum+" env="+strings.Join(cluster.Env, ",")+"\n", 0o644)
 	for name, text := range files {
 		write(t, filepath.Join(root, name), text, 0o644)
 	}
-	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
-		git := exec.CommandContext(t.Context(), "git", args...)
-		git.Dir = root
-		git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
-		if out, err := git.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
+	if err := git(t.Context(), root, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(root, ".git", "objects", "info", "alternates"), objects+"\n", 0o644)
+	if err := git(t.Context(), root, "add", "-A"); err != nil {
+		t.Fatal(err)
 	}
 	return root
+}
+
+// vendor puts the plugin at path as a hard link to exe, so every
+// repository of the run shares one file of 57 MB and its pages in memory.
+// Each repository wrote a copy of its own until 2026-12, and the copies
+// filled the page cache of a runner pod near its memory limit. A link is a
+// regular file to errata, as the copy was. Where exe is on another file
+// system, path gets a copy.
+func vendor(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if os.Link(exe, path) == nil {
+		return
+	}
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, string(data), 0o755)
 }
 
 func write(t *testing.T, path, text string, mode os.FileMode) {
@@ -122,13 +184,26 @@ func write(t *testing.T, path, text string, mode os.FileMode) {
 	}
 }
 
+// timedOut is the start of errata's word for a run of the plugin past one
+// of its timeouts, such as describe's 10 s.
+const timedOut = "plugin errata-ext-kubernetes " + version + " did not finish within"
+
 // check runs errata check in root, as a user runs it, and returns its exit
-// status and what it wrote.
-func check(t *testing.T, root string) (int, string) {
+// status and what it wrote. A check in which the plugin ran past one of
+// errata's timeouts runs again, up to three tries, as extracttest's reads
+// do: on a loaded runner pod at its memory limit a describe of the plugin
+// took more than its 10 s, and a test that is not about time failed on it.
+// A plugin that is slow every time still fails all three.
+func check(t *testing.T, root string) (code int, out string) {
 	t.Helper()
-	var out bytes.Buffer
-	code := cli.Execute(t.Context(), []string{"check", "--root", root}, &out, &out)
-	return code, out.String()
+	for range 3 {
+		var b bytes.Buffer
+		code = cli.Execute(t.Context(), []string{"check", "--root", root}, &b, &b)
+		if out = b.String(); !strings.Contains(out, timedOut) {
+			break
+		}
+	}
+	return code, out
 }
 
 // errata runs the built plugin from the lock's pin, and a rule over a
@@ -174,7 +249,7 @@ func TestARemoteBaseMakesTheRuleUnknown(t *testing.T) {
 	f := files()
 	f["overlay/kustomization.yaml"] = "resources: [../base, \"https://github.com/kubernetes-sigs/kustomize//examples/helloWorld?ref=v5.0.0\"]\n"
 	code, out := check(t, repo(t, f))
-	if code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN image") || !strings.Contains(out, "a URL or a git address is not rendered") {
+	if code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN image") || !strings.Contains(out, "a URL, which Kustomize would fetch; errata fetches nothing") {
 		t.Fatalf("exit %d, want 1 with image unknown naming the remote base:\n%s", code, out)
 	}
 }

@@ -37,12 +37,14 @@ The API listens on port <!-- errata: api-port -->8080<!-- /errata -->.
   are the markers that name its rule, each at its file and the line where the value starts.
 - The walk reads git's index as a glob does (ADR 0008): the files a clone holds, unknown in a sparse
   checkout where the checkout leaves a file out, the fixtures of witnesses only on a witness's run.
-  It passes over a symlink git tracks that a glob matched, whose target it reads under the target's
-  own name when git tracks it, and is unknown for a link `files` names outright, since read under
-  the link's name a marker would be bound to a file the built-in check reads under the target's. It
-  parses only a file that holds the bytes `errata`. A run reads and parses each file once, whichever
-  walks take it in (`check.Shared`, a result the engine's run holds), and each walk filters that
-  result.
+  The same holds for `core.Walk`, the walk of the working tree a `tool_version` search makes: it is
+  unknown at a directory it reaches where the checkout leaves out a file it would read or a
+  directory it would enter, on a real run and on a witness's (added 2026-11-30). It passes over a
+  symlink git tracks that a glob matched, whose target it reads under the target's own name when git
+  tracks it, and is unknown for a link `files` names outright, since read under the link's name a
+  marker would be bound to a file the built-in check reads under the target's. It parses only a file
+  that holds the bytes `errata`. A run reads and parses each file once, whichever walks take it in
+  (`check.Shared`, a result the engine's run holds), and each walk filters that result.
 - A marker it cannot read whole makes the walk fail, and every rule whose walk reads the file is
   unknown (ADR 0001): an unclosed marker, a stray closer, a marker inside another, an id of the
   wrong form, a `<!--` that reads like a marker and is no comment the reader takes for one.

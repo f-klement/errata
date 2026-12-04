@@ -3,10 +3,6 @@ package core
 import (
 	"strings"
 	"testing"
-	"unicode"
-	"unicode/utf8"
-
-	"github.com/f-klement/errata/internal/check"
 )
 
 // CheckVersion lets a version through and refuses an empty one and one
@@ -21,6 +17,9 @@ func TestCheckVersion(t *testing.T) {
 		{"1.0\u202e", "line 4: the version"},
 		{"1.0\u2028", "line 4: the version"},
 		{"1.0\xff", "line 4: the version"},
+		{"1.0\u200e", "line 4: the version"},
+		{"1.0\ufffd", "line 4: the version"},
+		{"1.0\u00e9", ""},
 	} {
 		err := CheckVersion(4, c.text)
 		switch {
@@ -32,18 +31,70 @@ func TestCheckVersion(t *testing.T) {
 	}
 }
 
-// CheckVersion refuses every rune check.ActedOn names, the set the location
-// guard refuses and the reports escape, and U+FFFD, and no other. Every
-// rune is tried. Planted break: actedOn letting U+200E through, as a copy
-// of the set that drifted from the guard's would.
-func TestCheckVersionRefusesWhatTheGuardRefuses(t *testing.T) {
-	for r := rune(0); r <= unicode.MaxRune; r++ {
-		if 0xd800 <= r && r <= 0xdfff {
-			continue
+// ChartRelease takes a version that names one release, as Masterminds
+// reads a constraint of it, and nothing that names a range, a build, or a
+// pre-release SemVer refuses, or a number past 19 digits, which Helm
+// refuses past the uint64 maximum. Planted breaks: the pre-release's
+// leading zero let through; the anchors dropped; a number of any length
+// taken.
+func TestChartRelease(t *testing.T) {
+	for v, want := range map[string]bool{
+		"1.2.3": true, "v1.2.3": true, "0.0.0": true, "17.3.14": true, "1.2.3-rc.1": true, "1.2.3-0": true,
+		"1.2.3-x-y.0a": true, "1.2": false, "1": false, "~1.2.0": false, "^1.2.3": false, ">=1.0": false,
+		"1.2.3+b": false, "1.2.3-01": false, "1.2.3-rc..1": false, "01.2.3": false, "1.2.x": false,
+		"1.2.3 || 2.0.0": false, " 1.2.3": false, "1.2.3-": false, "1.2.3-.": false, "=1.2.3": false,
+		"V1.2.3": false, "": false, "4.10.1": true, "1.2.3+b1": false, ">=4.0": false, "1.x": false, "*": false,
+		"9999999999999999999.0.0": true, "99999999999999999999.0.0": false, "1.9999999999999999999.0": true,
+		"1.2.99999999999999999999": false, "1.2.3-99999999999999999999": true,
+	} {
+		if got := ChartRelease(v); got != want {
+			t.Errorf("ChartRelease(%q) = %v, want %v", v, got, want)
 		}
-		want := check.ActedOn(r) || r == utf8.RuneError
-		if got := CheckVersion(1, "1"+string(r)) != nil; got != want {
-			t.Errorf("CheckVersion refuses %U: %v, want %v", r, got, want)
+	}
+}
+
+// ChartVersion takes one release with a build or without, the build as
+// Masterminds takes it. Planted breaks: the build not looked at; a build
+// taken that is not there.
+func TestChartVersion(t *testing.T) {
+	for v, want := range map[string]bool{
+		"1.2.3": true, "v1.2.3": true, "1.2.3+b": true, "1.2.3+b.01": true, "1.2.3+b-c.d": true, "1.2.3-rc.1+b": true,
+		"1.2.3+": false, "1.2.3+b+c": false, "1.2.3+b..c": false, "1.2.3+b_c": false, "1.2+b": false, "abc": false,
+	} {
+		if got := ChartVersion(v); got != want {
+			t.Errorf("ChartVersion(%q) = %v, want %v", v, got, want)
+		}
+	}
+}
+
+// A Chart.yaml holds the dependencies Helm takes only when its apiVersion
+// is v2: one of v1, of none, or one that is no text may have Helm take
+// them from requirements.yaml. Planted breaks: the apiVersion not looked
+// at; v1 taken as v2; a node that is no scalar taken by its text.
+func TestChartDependenciesInFile(t *testing.T) {
+	chart := func(api *Node) *Node {
+		m := NewMapping(1)
+		m.Set("name", &Node{Shape: Scalar, Text: "api", Line: 1})
+		if api != nil {
+			m.Set("apiVersion", api)
+		}
+		return m
+	}
+	for _, c := range []struct {
+		name string
+		doc  *Node
+		want bool
+	}{
+		{"v2", chart(&Node{Shape: Scalar, Text: "v2", Line: 2}), true},
+		{"v1", chart(&Node{Shape: Scalar, Text: "v1", Line: 2}), false},
+		{"none", chart(nil), false},
+		{"a list", chart(&Node{Shape: Sequence, Line: 2, Items: []*Node{{Shape: Scalar, Text: "v2", Line: 2}}}), false},
+		{"V2", chart(&Node{Shape: Scalar, Text: "V2", Line: 2}), false},
+		{"a mapping with text", chart(&Node{Shape: Mapping, Text: "v2", Line: 2}), false},
+		{"no chart", nil, false},
+	} {
+		if got := ChartDependenciesInFile(c.doc); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
 }

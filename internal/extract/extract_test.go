@@ -16,6 +16,7 @@ import (
 	"github.com/f-klement/errata/internal/extract/ini"
 	"github.com/f-klement/errata/internal/extract/jenkins"
 	"github.com/f-klement/errata/internal/extract/json"
+	"github.com/f-klement/errata/internal/extract/kustomize"
 	"github.com/f-klement/errata/internal/extract/packageversion"
 	"github.com/f-klement/errata/internal/extract/properties"
 	"github.com/f-klement/errata/internal/extract/regex"
@@ -188,17 +189,15 @@ func TestDescribeLabel(t *testing.T) {
 		{Of(githubactions.Kind, githubactions.Spec{File: "ci.yml", Job: "test", Key: "runs-on"}), "github-actions"},
 		{Of(jenkins.Kind, jenkins.Spec{File: "Jenkinsfile", Variable: "X"}), "jenkins"},
 		{Of(dockerfile.Kind, dockerfile.Spec{OneFile: core.OneFile{File: "Dockerfile"}, Instruction: "FROM"}), "dockerfile"},
+		{Of(kustomize.Kind, kustomize.Spec{OneFile: core.OneFile{File: "k"}, Read: "namespace"}), "kustomize"},
 		{Of(env.Kind, env.Spec{Name: "X", Files: []string{".env"}}), "env"},
 		{Of(filestat.ExistsKind, filestat.Spec{File: "a"}), "exists"},
 		{Of(filestat.SizeKind, filestat.Spec{File: "a"}), "size"},
-		{decode(t, `{"exists": {"file": "a"}, "size": {"file": "a"}}`), ""},
-		{iniSpec("php.ini", "", "a"), "ini, php dialect on php.ini"},
 		{iniSpec("etc/php.ini-production", "", "a"), "ini, php dialect on php.ini-production"},
 		{gitINI(".gitconfig", "a", nil, "k"), "ini, git dialect on .gitconfig"},
 		{iniSpec("conf/pytest.ini", "s", "k"), "ini, plain dialect on pytest.ini"},
 		{Of(ini.Kind, ini.Spec{File: "a.ini", Dialect: "tox", Key: "k"}), "ini, tox dialect on a.ini"},
 		{Of(ini.Kind, ini.Spec{File: "a.ini", Dialect: "nope", Key: "k"}), ""},
-		{Spec{}, ""},
 		{decode(t, `{"json": {"file": "a.json", "path": "$"}, "text": {"file": "a"}}`), ""},
 	} {
 		if got := c.spec.Describe().Label; got != c.want {

@@ -11,6 +11,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"unicode/utf8"
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
@@ -52,10 +53,11 @@ func Resolve(s Spec) Spec {
 }
 
 // Describe is what s's extractor returns: literal values, each flat, a
-// mapping or a record as its as key says.
+// mapping or a record as its as key says, but where an embedded step reads
+// YAML (core.EmbedsYAML).
 func Describe(s Spec) check.Description {
 	shape, fields := core.TreeShape(s.As, s.Fields)
-	return check.Description{Label: "json", Shape: shape, Fields: fields}
+	return check.Description{Label: "json", NotLiteral: core.EmbedsYAML(s.Embedded), Shape: shape, Fields: fields}
 }
 
 // Build checks s and returns its extractor, which reads the documents
@@ -68,8 +70,14 @@ func Build(s Spec, p core.Parsers) (check.Extractor, error) {
 // gives the tokens and InputOffset the byte after each one, which is enough to
 // find where every value starts. A number keeps the text the file wrote, so
 // 1e3 stays 1e3. An object that repeats a key is an error, since JSON readers
-// disagree on which of the two counts.
+// disagree on which of the two counts. So are a byte that is not UTF-8 and a
+// \u escape of half a surrogate pair with no other half: encoding/json reads
+// either as U+FFFD, where Python and Node keep U+D800 for "\ud800" and Python
+// refuses the byte, so U+FFFD would be a value no reader of the file sees.
 func Parse(data []byte) (*core.Node, error) {
+	if err := characters(data); err != nil {
+		return nil, err
+	}
 	r := jsonReader{dec: json.NewDecoder(bytes.NewReader(data)), data: data, lines: core.NewLineCursor(data)}
 	r.dec.UseNumber()
 	root, err := r.value(0)
@@ -172,4 +180,79 @@ func (r *jsonReader) array(line, depth int) (*core.Node, error) {
 	}
 	_, err := r.token() // the closing ]
 	return n, err
+}
+
+// characters refuses data that is not UTF-8, or that holds a \u escape of a
+// lone surrogate, naming the line of the first.
+func characters(data []byte) error {
+	reason, at := core.NotUTF8, invalidAt(data)
+	if at < 0 {
+		reason, at = core.LoneHalf, loneSurrogate(data)
+	}
+	if at < 0 {
+		return nil
+	}
+	return fmt.Errorf("line %d: %s", core.NewLineCursor(data).At(at), reason)
+}
+
+// invalidAt is the offset of the first byte of data that is not UTF-8, or
+// -1 when it is all UTF-8.
+func invalidAt(data []byte) int {
+	if utf8.Valid(data) {
+		return -1
+	}
+	for i := 0; i < len(data); {
+		c, size := utf8.DecodeRune(data[i:])
+		if c == utf8.RuneError && size == 1 {
+			return i
+		}
+		i += size
+	}
+	return -1
+}
+
+// loneSurrogate is the offset of the first \u escape in text of a surrogate
+// that is not a high half followed at once by a \u escape of a low half, or
+// -1 when there is none. A backslash appears in valid JSON only inside a
+// string, where it starts an escape, so text is read escape by escape; text
+// that is not JSON is the parser's to refuse.
+func loneSurrogate(text []byte) int {
+	for i := 0; i < len(text); i++ {
+		if text[i] != '\\' {
+			continue
+		}
+		at, lone := i, false
+		if i, lone = pastEscape(text, i); lone {
+			return at
+		}
+	}
+	return -1
+}
+
+// pastEscape reads the escape that the backslash at text[i] starts. It
+// returns the offset of the escape's last byte, and whether the escape is a
+// surrogate that no other half pairs with: a low half, or a high half that
+// no \u escape of a low half follows at once.
+func pastEscape(text []byte, i int) (int, bool) {
+	u, ok := escapeAt(text, i)
+	switch {
+	case !ok:
+		return i + 1, false // past the escaped byte, which may be a backslash
+	case 0xDC00 <= u && u <= 0xDFFF:
+		return i + 5, true
+	case u < 0xD800 || u > 0xDBFF:
+		return i + 5, false
+	}
+	low, ok := escapeAt(text, i+6)
+	return i + 11, !ok || low < 0xDC00 || low > 0xDFFF
+}
+
+// escapeAt is the code unit of the \uXXXX escape at text[i], and false when
+// no such escape starts there.
+func escapeAt(text []byte, i int) (uint64, bool) {
+	if i+6 > len(text) || text[i] != '\\' || text[i+1] != 'u' {
+		return 0, false
+	}
+	u, err := strconv.ParseUint(string(text[i+2:i+6]), 16, 32)
+	return u, err == nil
 }

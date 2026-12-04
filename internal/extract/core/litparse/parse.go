@@ -7,6 +7,8 @@ package litparse
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -51,24 +53,7 @@ func ParseMembers(file string, lang core.Language, data []byte) (Tree, error) {
 
 // parse is Parse, reading members too when members is set.
 func parse(file string, lang core.Language, data []byte, members bool) (Tree, error) {
-	lines := core.LineIndex(data)
-	p := &parser{
-		members:  members,
-		consts:   map[string]bool{},
-		constsOf: map[*core.Node]map[string]bool{},
-		t:        newTokenizer(file, lang, data, lines),
-		syn:      lang.Syntax,
-		lang:     lang,
-		src:      string(data),
-		root:     core.NewMapping(1),
-		defs:     map[string]def{},
-		own:      map[owned]bool{},
-		made:     map[*core.Node]bool{},
-		pos:      map[*core.Node]map[string]int{},
-		fuel:     2*len(data) + 4*core.MaxDepth + 64,
-		calls:    map[*core.Node]bool{},
-	}
-	p.tok = p.t.token()
+	p := newParser(file, lang, data, members)
 	defer p.t.stop()
 	for p.tok.kind != tEOF && p.err == nil {
 		p.statement() // which reads at least one token
@@ -87,6 +72,31 @@ func parse(file string, lang core.Language, data []byte, members bool) (Tree, er
 	return Tree{Root: p.root, consts: p.constsOf}, nil
 }
 
+// newParser is the parser of data, a file of lang's, at its first token;
+// members reads the members of classes.
+func newParser(file string, lang core.Language, data []byte, members bool) *parser {
+	p := &parser{
+		members:  members,
+		consts:   map[string]bool{},
+		constsOf: map[*core.Node]map[string]bool{},
+		t:        newTokenizer(file, lang, data, core.LineIndex(data)),
+		syn:      lang.Syntax,
+		lang:     lang,
+		src:      string(data),
+		root:     core.NewMapping(1),
+		defs:     map[string]def{},
+		own:      map[owned]bool{},
+		made:     map[*core.Node]bool{},
+		pos:      map[*core.Node]map[string]int{},
+		fuel:     2*len(data) + 4*core.MaxDepth + 64,
+		budget:   2 * len(data),
+		calls:    map[*core.Node]bool{},
+		spelt:    map[string]string{},
+	}
+	p.tok = p.t.token()
+	return p
+}
+
 // parser reads the statements of a file from its tokens.
 type parser struct {
 	t    *tokenizer
@@ -101,6 +111,17 @@ type parser struct {
 	open      []opened // the brackets open, innermost last
 	blocks    []int    // where each keyword block open starts
 	pendingDo bool     // a loop opened on this line, which takes the next do
+	// ctrl is one more than the brackets open around the control read
+	// last, whose block is the next { opened there, 0 for none; and
+	// switched whether that control is a switch, whose clauses' blocks it
+	// rules too.
+	ctrl     int
+	switched bool
+	// defining is whether the control read last is a function's word, as
+	// function or filter, whose body is a block that holds no value but
+	// that it does not rule; and shut is the bracket the last } closed.
+	defining bool
+	shut     opened
 
 	stmt  int // the statement being read, counted from 1
 	first int // where it starts
@@ -108,15 +129,40 @@ type parser struct {
 	defs  map[string]def
 	own   map[owned]bool
 	star  int // the last statement that imports every name of a module, 0 for none
+	// every is whether a statement may set any name wherever it stands in
+	// the file: a setter in a block, which may run after any statement, or
+	// a command that defines an alias.
+	every bool
+	// exited is the first statement at the top that an Exits word may end
+	// the run in, 0 for none; ruled whether the statement at the top read
+	// last holds one of the controls, inside which a return counts; and
+	// loop whether it starts with one of the loops, which a bare break
+	// leaves.
+	exited      int
+	ruled, loop bool
+	// fn is whether the statement at the top read last starts with a
+	// function's word, in a row with no Source: no Exits word in it counts.
+	fn bool
+	// moved is whether one of the row's Locations was read, past which a
+	// relative path may stand on the variable drive.
+	moved bool
 	// made are the mappings a dotted name made, and calls the lists of a
 	// name's calls.
 	made, calls map[*core.Node]bool
 	// pos is where each key of the root and of each made mapping stands.
 	pos map[*core.Node]map[string]int
+	// spelt is the first spelling of each name, by its lower case, in a
+	// row that Folds.
+	spelt map[string]string
 
 	obs observer
-	// fuel is how many more times advance may be called.
-	fuel int
+	// fuel is how many more times advance may be called, and budget how
+	// many more bytes of a string's code may be read.
+	fuel, budget int
+	// inner is whether the parser reads a piece of a string's code for
+	// what its members and calls change, as the file's own code is read:
+	// the strings inside it are the piece reader's (interpolated).
+	inner bool
 
 	// members reads the members of classes (ParseMembers); sc is the scope
 	// being read, the top of the file or a class's body; consts is whether
@@ -149,10 +195,14 @@ const (
 	bodyBrace
 )
 
-// opened is a bracket open: the byte that closes it and where it opened.
+// opened is a bracket open: the byte that closes it and where it opened;
+// for a {, ruled whether a control opens it, as if ($c) { ... }, and
+// switched whether the control is a switch; block whether it is a
+// control's or a function's block, which holds no value.
 type opened struct {
-	close byte
-	at    int
+	close                  byte
+	at                     int
+	ruled, switched, block bool
 }
 
 // def is the statement that set a key of the root last, and the bytes of
@@ -177,11 +227,14 @@ func (p *parser) fail(err error) {
 }
 
 // peek is the token after tok.
-func (p *parser) peek() token {
-	if len(p.next) == 0 {
+func (p *parser) peek() token { return p.peekAt(0) }
+
+// peekAt is the token i+1 tokens after tok.
+func (p *parser) peekAt(i int) token {
+	for len(p.next) <= i {
 		p.next = append(p.next, p.t.token())
 	}
-	return p.next[0]
+	return p.next[i]
 }
 
 // advance moves past tok, keeping the brackets and blocks it opens or
@@ -218,13 +271,67 @@ func (p *parser) advance() {
 func (p *parser) brackets(t token) {
 	switch t.kind {
 	case tOpen:
-		p.open = append(p.open, opened{close: closer(p.src[t.start]), at: t.start})
+		p.open = append(p.open, p.opening(t))
 	case tClose:
 		p.closeBracket(t)
 	case tIdent:
 		p.block(t)
 	default: // a value or a punctuation mark opens and closes nothing
 	}
+	p.control(t)
+}
+
+// opening is the bracket t opens: a { is ruled when the control read last
+// stands where it opens, past the control's condition, or when it opens
+// a clause of a switch's block.
+func (p *parser) opening(t token) opened {
+	o := opened{close: closer(p.src[t.start]), at: t.start}
+	n := len(p.open)
+	switch {
+	case o.close != '}':
+	case p.ctrl == n+1:
+		o.ruled, o.switched, o.block = !p.defining, p.switched, true
+		p.ctrl = 0
+	case n > 0 && p.open[n-1].switched:
+		o.ruled, o.block = true, true // switch ($x) { 1 { ... } }
+	}
+	return o
+}
+
+// control notes t when it is a control that starts a statement, or a
+// function's word, whose block is the next { opened at its depth; a ; or
+// a line's start before that { leaves it none.
+func (p *parser) control(t token) {
+	switch {
+	case p.t.oneOf(t, controls) && !p.member(p.prev) && p.startsControl(t):
+		p.ctrl, p.switched, p.defining = len(p.open)+1, p.t.is(t, "switch"), false
+	case p.t.oneOf(t, bodies) && !p.member(p.prev):
+		p.ctrl, p.switched, p.defining = len(p.open)+1, false, true
+	case t.line || p.t.is(t, ";"):
+		p.ctrl = 0
+	}
+}
+
+// bodies are the words whose block is a function's or a type's body.
+var bodies = []string{"function", "filter", "workflow", "configuration", "class", "enum"}
+
+// startsControl reports whether t, a control's word, stands where a
+// statement or an expression starts: first in the file or on its line,
+// after a label, or after =, an opening bracket, a ; or a } that closes a
+// block. Anywhere else it is an argument, as the while of Write-Output
+// while { break } or of Write-Output {} while { break }, and rules no
+// block.
+func (p *parser) startsControl(t token) bool {
+	prev := p.prev
+	label := prev.kind == tIdent && prev.glued && prev.start > 0 && p.src[prev.start-1] == ':'
+	shut := p.t.is(prev, "}") && p.shut.block
+	return t.line || prev.end == 0 || label || shut || p.separates(prev)
+}
+
+// separates reports whether prev, the token before a control's word, is an
+// opening bracket, = or ;, after which a statement or an expression starts.
+func (p *parser) separates(prev token) bool {
+	return prev.kind == tOpen || slices.Contains([]string{"=", ";"}, p.t.text(prev))
 }
 
 // closeBracket closes the bracket t closes, the innermost open; a closer of
@@ -233,7 +340,7 @@ func (p *parser) closeBracket(t token) {
 	if n := len(p.open); n == 0 || p.open[n-1].close != p.src[t.start] {
 		p.fail(p.t.lost(t.start, "a "+p.src[t.start:t.end]+" closes no bracket open"))
 	} else {
-		p.open = p.open[:n-1]
+		p.shut, p.open = p.open[n-1], p.open[:n-1]
 	}
 }
 
@@ -393,10 +500,18 @@ func (p *parser) continues(t token) bool {
 	if p.prev.kind == tPunct && operators[p.t.text(p.prev)] {
 		return true
 	}
-	if t.kind == tPunct && operators[p.t.text(t)] {
+	if w := p.t.text(t); t.kind == tPunct && operators[w] && p.goesOn(w) {
 		return true
 	}
 	return p.t.oneOf(t, []string{"and", "or", "then", "else", "elsif", "elseif"}) && !p.syn.Indent
+}
+
+// goesOn reports whether w, an operator that starts a line, goes on with
+// the line before: any does, but in a Commands row only a pipeline's |,
+// || or && (PowerShell 7 reads a line that starts with another as a
+// command or an expression of its own).
+func (p *parser) goesOn(w string) bool {
+	return !p.syn.Commands || slices.Contains([]string{"|", "||", "&&"}, w)
 }
 
 // endStatement moves past what is left of the statement, and its ;.
@@ -420,6 +535,7 @@ func (p *parser) statement() {
 	if p.skipped(first) {
 		return
 	}
+	p.exits(first)
 	if p.members {
 		p.annotations()
 	}
@@ -454,6 +570,137 @@ func (p *parser) skipped(first token) bool {
 		return true
 	}
 	return false
+}
+
+// exits notes the statement that first starts, at the top of the file,
+// when it starts with one of the row's Exits words, as the first after
+// which nothing the file assigns may run; whether it starts, past a loop's
+// label, with one of the controls, or with the call operator or the Source
+// before a block, as & { return }; and whether with one of
+// the loops; and in a row with no Source, whether with a function's
+// word. A class's body is no top: its statements are none of these.
+func (p *parser) exits(first token) {
+	if p.sc.body != bodyTop {
+		return
+	}
+	word := first
+	if p.labelled(first) {
+		word = p.peekAt(1) // :outer foreach (...)
+	}
+	p.ruled = p.t.oneOf(word, controls) || p.runsBlock(first)
+	p.loop = p.t.oneOf(word, loops)
+	p.fn = p.syn.Source == "" && p.t.oneOf(word, functions) && !p.t.oneOf(word, p.syn.Declare)
+	p.exitAt(first)
+}
+
+// functions are the words that start a function's definition. Groovy's
+// def, one of its Declare words, may start a variable's too, and is none.
+var functions = []string{"def", "function", "fun", "sub", "fn"}
+
+// labelled reports whether t is the colon of a loop's label, as :outer.
+func (p *parser) labelled(t token) bool {
+	n := p.peek()
+	return p.t.is(t, ":") && n.kind == tIdent && n.glued
+}
+
+// runsBlock reports whether first, a statement's first token, is & or the
+// row's Source before a block, which runs it at once. One before a
+// variable runs a block the reader read where it was written, where an
+// exit in it already counts.
+func (p *parser) runsBlock(first token) bool {
+	n := p.peek()
+	run := p.t.is(first, "&") || p.syn.Source != "" && p.t.is(first, p.syn.Source)
+	return run && n.kind == tOpen && p.src[n.start] == '{'
+}
+
+// controls are the words that start a condition, a loop or a handler,
+// whose body runs at the top of the file when the statement does: a
+// return in it may end the run, as in if ($c) { return }. A function's
+// body runs only when it is called, and a return there ends only the
+// function, so def and function are none.
+var controls = []string{"if", "unless", "else", "elif", "elsif", "elseif", "switch", "case", "match", "select",
+	"try", "catch", "except", "finally", "rescue", "begin", "while", "until", "for", "foreach", "do", "with", "trap"}
+
+// loops are the controls that a bare break or continue in their body
+// leaves, rather than the run.
+var loops = []string{"foreach", "for", "while", "do", "switch"}
+
+// leaves are the words that leave a loop.
+var leaves = []string{"break", "continue"}
+
+// exitIn reads t, a word inside a statement at the top: a control at the
+// statement's own level, which rules the rest of it, as $y = if ($c)
+// { return }, or an Exits word where it may end the run. A return counts
+// only in a statement a control rules, a bare break or continue not in
+// one that a loop starts, and any only where the row lets it reach.
+func (p *parser) exitIn(t token) {
+	switch {
+	case p.sc.body != bodyTop || p.member(p.prev):
+	case p.rules(t):
+		p.ruled = true
+	case p.t.is(t, "return") && !p.ruled, p.leavesLoop(t), !p.reaches():
+	default:
+		p.exitAt(t)
+	}
+}
+
+// reaches reports whether an Exits word read now may end the run: in a
+// row with a Source anywhere, since the file that dot sources the run
+// keeps what it set before the word; in any other row only outside any
+// bracket or block, or in a statement a control rules, and never in a
+// function's definition. There a run the word ends raises or ends the
+// process, and hands no name to whoever loaded the file, so a word in a
+// block that runs later, as a helper's raise, ends no run whose names are
+// read.
+func (p *parser) reaches() bool {
+	return p.syn.Source != "" || !p.fn && (p.ruled || p.top())
+}
+
+// rules reports whether t is a control in a statement at the top, outside
+// any bracket or block but the one t opens, as $y = if ($c) { ... } or
+// Ruby's y = if c then ... end. One inside a function's body rules
+// nothing, so a return under it ends only the function. A do after a
+// value opens a block a call is handed, as Ruby's task :x do ... end, and
+// rules nothing.
+func (p *parser) rules(t token) bool {
+	blocks := len(p.blocks)
+	if blocks > 0 && p.blocks[blocks-1] == t.start {
+		blocks-- // the block t opens
+	}
+	control := p.t.oneOf(t, controls) && (!p.t.is(t, "do") || p.lead(t))
+	return len(p.open) == p.sc.open && blocks == p.sc.blocks && control
+}
+
+// leavesLoop reports whether t is a break or a continue with no label
+// after it in a statement a loop starts, which leaves only the loop, and
+// every block around it is a control's: one in a block that runs later,
+// as $sb = { break }, may end the run where the block runs.
+func (p *parser) leavesLoop(t token) bool {
+	n := p.peek()
+	return p.loop && p.t.oneOf(t, leaves) && (n.kind != tIdent || n.line) && !slices.ContainsFunc(p.open, unruled)
+}
+
+// unruled reports whether o is a block no control opens.
+func unruled(o opened) bool { return o.close == '}' && !o.ruled }
+
+// exitAt notes the statement being read as the first that may end the run
+// when t, the token being read, is one of the row's Exits words. A dotted
+// word, as sys.exit, is matched as written, and a word used as a name, as
+// exit = 1, is none.
+func (p *parser) exitAt(t token) {
+	ends := p.t.oneOf(t, p.syn.Exits) && !p.name() || p.dottedExit(t)
+	if p.exited == 0 && ends {
+		p.exited = p.stmt
+	}
+}
+
+// exitWord reports whether t is one of the row's Exits words, dotted or not.
+func (p *parser) exitWord(t token) bool { return p.t.oneOf(t, p.syn.Exits) || p.dottedExit(t) }
+
+// dottedExit reports whether t starts one of the row's Exits words that
+// is dotted, as sys.exit, matched as written.
+func (p *parser) dottedExit(t token) bool {
+	return slices.ContainsFunc(p.syn.Exits, func(w string) bool { return strings.ContainsAny(w, ".:") && p.commandNamed(t, w) })
 }
 
 // returns reads a statement of the row's Return word, as PHP's return
@@ -518,7 +765,7 @@ func (p *parser) typedHead(head token) bool {
 // assignment of it, or a call of it at the top, and skips any other.
 func (p *parser) assignment(first token, declared, constant bool) {
 	head := p.tok
-	if head.kind != tIdent || p.keyword(head) && !p.name() {
+	if !p.sets(head) {
 		p.endStatement()
 		return
 	}
@@ -528,7 +775,7 @@ func (p *parser) assignment(first token, declared, constant bool) {
 	}
 	p.annotation()
 	switch {
-	case p.assign(p.tok):
+	case p.assign(p.tok) && !p.atEnd():
 		p.assigned(first, names, constant)
 	case p.method(declared, names):
 		// A call in a class's body is a method's head, not a call.
@@ -538,12 +785,53 @@ func (p *parser) assignment(first token, declared, constant bool) {
 	p.endStatement()
 }
 
+// sets reports whether head may start a statement that assigns or calls
+// a name: a name, or a word of the language used as one, but in a Commands
+// row not a command's name, which has no Sigil, nor a name with a scope or
+// a drive (Scoped).
+func (p *parser) sets(head token) bool {
+	if head.kind != tIdent || p.keyword(head) && !p.name() {
+		return false
+	}
+	return !p.syn.Commands || p.variable(head) && !p.scoped(head)
+}
+
+// variable reports whether t is a name the row's Sigil starts, or a quoted
+// name.
+func (p *parser) variable(t token) bool {
+	return t.span.Kind == core.SpanName || p.syn.Sigil != 0 && p.src[t.start] == p.syn.Sigil
+}
+
+// scoped reports whether t, in a Scoped row, is a name with a scope or a
+// drive before a colon, as $script:a or ${env:Path}.
+func (p *parser) scoped(t token) bool {
+	return p.syn.Scoped && strings.IndexByte(p.src[t.start:t.end], ':') >= 0
+}
+
 // assigned reads the value assigned to names, tok being the assignment,
-// into the root, and keeps whether the statement declared it constant.
+// into the root, and keeps whether the statement declared it constant. In
+// a row that Folds, a name written with a byte past ASCII, or whose key the
+// file first spelt with one, is not literal: $ſ and $s are one key here and
+// two names to PowerShell.
 func (p *parser) assigned(first token, names []string, constant bool) {
+	unfolded := p.syn.Folds && !ascii(p.src[first.start:p.tok.start]+strings.Join(names, ""))
 	p.advance()
-	p.define(names, first, p.statementValue())
+	v := p.statementValue()
+	if unfolded {
+		v.n = p.notLiteral(v.start, v.end)
+	}
+	p.define(names, first, v)
 	p.consts[strings.Join(names, ".")] = constant || p.sc.constant
+}
+
+// ascii reports whether s holds no byte past ASCII.
+func ascii(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 // dotted moves past the name head starts, with each part after a dot,
@@ -588,6 +876,8 @@ func (p *parser) method(declared bool, names []string) bool {
 func (p *parser) callStatement(name string, head token) {
 	s := p.syn
 	switch {
+	case s.Commands:
+		// A command, whose arguments the reader does not read.
 	case p.callOpens():
 		v := p.finish(head, p.call(head, 1), ctx{top: true}, 0, 0)
 		p.called(name, head, v)
@@ -610,11 +900,37 @@ func (p *parser) keyword(t token) bool {
 	return p.t.oneOf(t, s.Keywords) || p.t.oneOf(t, s.Declare) || p.t.oneOf(t, s.Blocks) || p.t.oneOf(t, s.Lead)
 }
 
-// key is the name t writes, without the language's sigil.
+// key is the name t writes, without the language's sigil, or a quoted
+// name's body, and in a Scoped row without its scope or drive; in a row
+// that Folds, the spelling the file wrote the name with first, in any
+// case. Past ASCII the case folds loosely, upper then lower, so that two
+// spellings PowerShell may read as one name are one key, whose values are
+// not literal (assigned).
 func (p *parser) key(t token) string {
+	k := p.bareName(t)
+	if !p.syn.Folds {
+		return k
+	}
+	folded := strings.ToLower(strings.ToUpper(k))
+	if first, ok := p.spelt[folded]; ok {
+		return first
+	}
+	p.spelt[folded] = k
+	return k
+}
+
+// bareName is t's name as written, past its sigil, the braces of a quoted
+// name and, in a Scoped row, its scope, as a for $script:a or ${a}.
+func (p *parser) bareName(t token) string {
 	k := p.src[t.start:t.end]
-	if s := p.syn.Sigil; s != 0 && k[0] == s {
-		return k[1:]
+	switch {
+	case t.span.Kind == core.SpanName:
+		k = p.src[t.span.BodyStart:t.span.BodyEnd]
+	case p.syn.Sigil != 0 && k[0] == p.syn.Sigil:
+		k = k[1:]
+	}
+	if i := strings.IndexByte(k, ':'); p.syn.Scoped && i >= 0 {
+		k = k[i+1:]
 	}
 	return k
 }
@@ -734,11 +1050,21 @@ func (p *parser) called(name string, head token, v *core.Node) {
 func (p *parser) computed() {
 	p.tainted(0)
 	for i, k := range p.root.Keys {
-		if d := p.defs[k]; d.stmt < p.star {
+		if d := p.defs[k]; !p.vouched(k, d) {
 			p.root.Vals[i] = p.notLiteral(d.start, d.end)
 			p.root.Field[k] = p.root.Vals[i]
 		}
 	}
+}
+
+// vouched reports whether the value d set for key k of the root is the one
+// the file ends with, for all the reader knows: no statement after d
+// imports every name over it, and none anywhere may set any name, k is none of the row's Automatic names,
+// which the language sets itself, and d stands before any Exits word, past
+// which the file may never run.
+func (p *parser) vouched(k string, d def) bool {
+	return !p.every && d.stmt >= p.star && !slices.ContainsFunc(p.syn.Automatic, func(a string) bool { return foldsTo(k, a) }) &&
+		(p.exited == 0 || d.stmt <= p.exited)
 }
 
 // tainted marks each key of the scope's root that the observer saw a
@@ -856,8 +1182,7 @@ func (p *parser) literal(c ctx) *core.Node {
 	case tString:
 		return p.strings(nil)
 	case tNumber:
-		p.advance()
-		return p.scalar(core.TypeNumber, p.t.text(t), t.start)
+		return p.numberLiteral(t)
 	case tSymbol:
 		p.advance()
 		return p.scalar(core.TypeString, p.src[t.start+1:t.end], t.start)
@@ -874,13 +1199,23 @@ func (p *parser) literal(c ctx) *core.Node {
 	return nil
 }
 
+// numberLiteral reads t, a number, when the row reads it as written; nil
+// for one it does not (Decimal).
+func (p *parser) numberLiteral(t token) *core.Node {
+	if !p.number(p.t.text(t)) {
+		return nil
+	}
+	p.advance()
+	return p.scalar(core.TypeNumber, p.t.text(t), t.start)
+}
+
 // punctLiteral reads the literal that starts at t, a punctuation mark: a
 // signed number, a member's name such as Swift's .red, or a list with a
 // prefix, as PHP's or Groovy's; nil for none.
 func (p *parser) punctLiteral(t token, c ctx) *core.Node {
 	n := p.peek()
 	switch {
-	case p.signed(t, n):
+	case p.signed(t, n) && p.number(p.t.text(n)):
 		p.advance()
 		p.advance()
 		return p.scalar(core.TypeNumber, p.src[t.start:n.end], t.start)
@@ -892,9 +1227,29 @@ func (p *parser) punctLiteral(t token, c ctx) *core.Node {
 	return nil
 }
 
-// signed reports whether t is a sign that n, a number, follows glued.
+// number reports whether text, a number as the file wrote it, is one the
+// row reads as literal: any, or in a Decimal row only one decimalNumber
+// matches within a double's range, which core reads as the language does.
+func (p *parser) number(text string) bool {
+	return !p.syn.Decimal || decimalNumber.MatchString(text) && finite(text)
+}
+
+// finite reports whether text, a decimal number, is within a double's
+// range, past which PowerShell reads it as infinity.
+func finite(text string) bool {
+	_, err := strconv.ParseFloat(text, 64)
+	return err == nil
+}
+
+// decimalNumber is a decimal number with no 0 before another digit, since
+// PowerShell reads 010 as ten where core reads eight, and with a fraction
+// and an exponent or not.
+var decimalNumber = regexp.MustCompile(`^(?:0|[1-9][0-9]*)?(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$`)
+
+// signed reports whether t is a sign of one byte that n, a number,
+// follows glued: a typographic dash is no sign core reads.
 func (p *parser) signed(t, n token) bool {
-	return (p.t.is(t, "-") || p.t.is(t, "+")) && n.kind == tNumber && n.glued
+	return (p.t.is(t, "-") || p.t.is(t, "+")) && t.end-t.start == 1 && n.kind == tNumber && n.glued
 }
 
 // memberAt reports whether t is the . of a member's name n, glued to it,
@@ -970,7 +1325,7 @@ func (p *parser) arrayCall(t token) bool {
 // for any other name.
 func (p *parser) named(t token, c ctx) *core.Node {
 	chain := p.callee()
-	if chain == "" {
+	if chain == "" || p.syn.Commands {
 		return nil
 	}
 	if p.callOpens() {

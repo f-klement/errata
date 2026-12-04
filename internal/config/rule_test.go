@@ -748,8 +748,8 @@ func buildComputing(s extract.Spec) (check.Extractor, check.Description, error) 
 }
 
 // skip_not_literal loads over extractors whose kind can return a not
-// literal value, and is refused over the kinds errata has today, whose values
-// are all literal.
+// literal value, yaml among them since a tag it does not know marks one, and
+// is refused over a kind whose values are all literal.
 func TestParseSkipNotLiteral(t *testing.T) {
 	const yaml = `
 checks:
@@ -757,7 +757,7 @@ checks:
     reason: r
     scope: repo
     extract:
-      chart: {yaml: {file: Chart.yaml, path: version}}
+      chart: {json: {file: package.json, path: version}}
       shell: {regex: {file: build.sh, pattern: 'VERSION=(.*)'}}
     agree: [chart, shell]
     skip_not_literal: [shell, chart]
@@ -773,10 +773,13 @@ checks:
 	if _, err := parseRaw([]byte("checks:\n- id: a\n  reason: r\n  scope: repo\n  extract:\n    php: {ini: {file: php.ini, key: error_reporting}}\n    tox: {ini: {file: tox.ini, section: testenv, key: deps}}\n  agree: [php, tox]\n  skip_not_literal: [php, tox]\n")); err != nil {
 		t.Errorf("skip_not_literal over php and tox: %v", err)
 	}
+	if _, err := parseRaw([]byte("checks:\n- id: a\n  reason: r\n  scope: repo\n  extract:\n    chart: {yaml: {file: Chart.yaml, path: version}}\n    tox: {ini: {file: tox.ini, section: testenv, key: deps}}\n  agree: [chart, tox]\n  skip_not_literal: [chart]\n")); err != nil {
+		t.Errorf("skip_not_literal over yaml: %v", err)
+	}
 	_, err = parseRaw([]byte(yaml))
 	for _, want := range []string{
 		`skip_not_literal names "shell", whose kind of extractor, regex, returns only literal values, so it has nothing to leave out`,
-		`skip_not_literal names "chart", whose kind of extractor, yaml, returns only literal values`,
+		`skip_not_literal names "chart", whose kind of extractor, json, returns only literal values`,
 	} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("parse: error = %v, want it to contain %q", err, want)

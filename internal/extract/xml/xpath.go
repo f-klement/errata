@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/core/xmlparse"
 )
 
 // The path grammar of the xml extractor: the part of XPath 1.0 below, the
@@ -85,9 +86,6 @@ type xpath struct {
 // The longest paths a POM or a .csproj needs hold under ten.
 const maxXPathTerms = 32
 
-// xmlNamespace is the namespace the prefix xml names in every file.
-const xmlNamespace = "http://www.w3.org/XML/1998/namespace"
-
 // endsInPredicate refuses a path that ends before its predicate's ].
 const endsInPredicate = "the path ends inside a predicate"
 
@@ -145,7 +143,7 @@ func (p *xpathParser) start() error {
 		return p.fail(p.i, "the path is empty; write one from the root, such as /project/version")
 	case p.s[p.i] == '/':
 		return nil
-	case isXMLNameStart(firstRune(p.s[p.i:])):
+	case xmlparse.IsNameStart(firstRune(p.s[p.i:])):
 		return p.fail(p.i, "a path starts at the root, with / or //; write /%s or //%s", core.Clip(p.s[p.i:]), core.Clip(p.s[p.i:]))
 	default:
 		return p.unsupported("a path starting with / or //")
@@ -191,7 +189,7 @@ func (p *xpathParser) fail(at int, format string, args ...any) error {
 }
 
 func (p *xpathParser) space() {
-	for p.i < len(p.s) && isXMLSpace(p.s[p.i]) {
+	for p.i < len(p.s) && xmlparse.IsSpace(p.s[p.i]) {
 		p.i++
 	}
 }
@@ -276,10 +274,10 @@ func (p *xpathParser) isCall(name string) bool {
 		return false
 	}
 	j := p.i + len(name)
-	if j < len(p.s) && isXMLNameRune(firstRune(p.s[j:])) {
+	if j < len(p.s) && xmlparse.IsNameRune(firstRune(p.s[j:])) {
 		return false
 	}
-	for j < len(p.s) && isXMLSpace(p.s[j]) {
+	for j < len(p.s) && xmlparse.IsSpace(p.s[j]) {
 		j++
 	}
 	return j < len(p.s) && p.s[j] == '('
@@ -305,7 +303,7 @@ func (p *xpathParser) test(expected string) (xname, error) {
 		p.i++
 		return xname{any: true}, nil
 	}
-	if !isXMLNameStart(firstRune(p.s[p.i:])) {
+	if !xmlparse.IsNameStart(firstRune(p.s[p.i:])) {
 		return xname{}, p.unsupported(expected)
 	}
 	at := p.i
@@ -326,7 +324,7 @@ func (p *xpathParser) test(expected string) (xname, error) {
 // followedBy reports whether tok comes next, after any blanks.
 func (p *xpathParser) followedBy(tok string) bool {
 	j := p.i
-	for j < len(p.s) && isXMLSpace(p.s[j]) {
+	for j < len(p.s) && xmlparse.IsSpace(p.s[j]) {
 		j++
 	}
 	return strings.HasPrefix(p.s[j:], tok)
@@ -339,7 +337,7 @@ func (p *xpathParser) prefixed(at int, first string) (xname, error) {
 	switch {
 	case byteAt(p.s, p.i) == '*':
 		return xname{}, p.fail(at, "the wildcard %s:* is not supported; write * for any element", core.Clip(first))
-	case p.i == len(p.s) || !isXMLNameStart(firstRune(p.s[p.i:])):
+	case p.i == len(p.s) || !xmlparse.IsNameStart(firstRune(p.s[p.i:])):
 		return xname{}, p.fail(p.i, "expected a local name after %s:", core.Clip(first))
 	}
 	local := p.ncname()
@@ -364,7 +362,7 @@ func (p *xpathParser) bind(at int, prefix string) (string, error) {
 	case ok:
 		return space, nil
 	case prefix == "xml":
-		return xmlNamespace, nil
+		return xmlparse.Namespace, nil
 	default:
 		return "", p.fail(at, "the prefix %s is not bound; bind it under namespaces:, as {%s: <namespace URI>}", core.Clip(prefix), core.Clip(prefix))
 	}
@@ -375,7 +373,7 @@ func (p *xpathParser) ncname() string {
 	start := p.i
 	for p.i < len(p.s) {
 		r, size := utf8.DecodeRuneInString(p.s[p.i:])
-		if !isXMLNameRune(r) {
+		if !xmlparse.IsNameRune(r) {
 			break
 		}
 		p.i += size
@@ -451,7 +449,7 @@ func (p *xpathParser) isWord(w string) bool {
 		return false
 	}
 	j := p.i + len(w)
-	return j == len(p.s) || !isXMLNameRune(firstRune(p.s[j:]))
+	return j == len(p.s) || !xmlparse.IsNameRune(firstRune(p.s[j:]))
 }
 
 func (p *xpathParser) position() (xpredicate, error) {
@@ -564,7 +562,7 @@ func (p *xpathParser) notLiteral(q byte) error {
 	switch {
 	case isDigit(q) || q == '-' || q == '.':
 		return p.fail(p.i, "values compare as strings; quote the number, as '%s'", core.Clip(p.s[p.i:numberEnd(p.s, p.i+1)]))
-	case q == '@' || q == '*' || isXMLNameStart(firstRune(p.s[p.i:])):
+	case q == '@' || q == '*' || xmlparse.IsNameStart(firstRune(p.s[p.i:])):
 		return p.fail(p.i, "a comparison takes a quoted literal after =; comparing two nodes is not supported")
 	default:
 		return p.unsupported("a quoted literal after =")
@@ -654,55 +652,10 @@ func byteAt(s string, i int) byte {
 	return 0
 }
 
-// isXMLSpace reports whether b is white space as XML and XPath write it.
-func isXMLSpace(b byte) bool {
-	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
-}
-
-// xmlNameStarts is NameStartChar of XML 1.0 fifth edition and XML
-// Namespaces, without the colon, as ranges in ascending order.
-var xmlNameStarts = [][2]rune{
-	{'A', 'Z'}, {'_', '_'}, {'a', 'z'},
-	{0xC0, 0xD6}, {0xD8, 0xF6}, {0xF8, 0x2FF}, {0x370, 0x37D}, {0x37F, 0x1FFF},
-	{0x200C, 0x200D}, {0x2070, 0x218F}, {0x2C00, 0x2FEF}, {0x3001, 0xD7FF},
-	{0xF900, 0xFDCF}, {0xFDF0, 0xFFFD}, {0x10000, 0xEFFFF},
-}
-
-// xmlNameRunes is what NameChar adds to NameStartChar, as ranges in
-// ascending order.
-var xmlNameRunes = [][2]rune{
-	{'-', '.'}, {'0', '9'}, {0xB7, 0xB7}, {0x300, 0x36F}, {0x203F, 0x2040},
-}
-
-// inRanges reports whether r lies in one of ranges, which ascend.
-func inRanges(r rune, ranges [][2]rune) bool {
-	for _, rg := range ranges {
-		if r < rg[0] {
-			return false
-		}
-		if r <= rg[1] {
-			return true
-		}
-	}
-	return false
-}
-
-// isXMLNameStart reports whether r may start a name without a colon
-// (NCName), as XML 1.0 fifth edition and XML Namespaces define it.
-func isXMLNameStart(r rune) bool {
-	return inRanges(r, xmlNameStarts)
-}
-
-// isXMLNameRune reports whether r may follow the start of a name without a
-// colon.
-func isXMLNameRune(r rune) bool {
-	return isXMLNameStart(r) || inRanges(r, xmlNameRunes)
-}
-
 // isNCName reports whether s is a name without a colon.
 func isNCName(s string) bool {
 	for i, r := range s {
-		if (i == 0 && !isXMLNameStart(r)) || !isXMLNameRune(r) {
+		if (i == 0 && !xmlparse.IsNameStart(r)) || !xmlparse.IsNameRune(r) {
 			return false
 		}
 	}
@@ -721,8 +674,8 @@ func checkNamespaces(ns map[string]string) error {
 			return fmt.Errorf("namespaces: the prefix %s is not a name without a colon; a path needs one, such as m, to write m:name", core.Quote(prefix))
 		case prefix == "xmlns":
 			return errors.New("namespaces: the prefix xmlns is reserved and cannot be bound")
-		case prefix == "xml" && uri != xmlNamespace:
-			return fmt.Errorf("namespaces: the prefix xml names %s and no other namespace", xmlNamespace)
+		case prefix == "xml" && uri != xmlparse.Namespace:
+			return fmt.Errorf("namespaces: the prefix xml names %s and no other namespace", xmlparse.Namespace)
 		case uri == "":
 			return fmt.Errorf("namespaces: the prefix %s is bound to the empty string; an element in no namespace takes a step without a prefix", core.Quote(prefix))
 		}
@@ -742,10 +695,10 @@ func (n xname) resolve(d *xmlDoc) rname {
 		return rname{any: true}
 	}
 	r := rname{space: -1, name: -1}
-	if id, ok := d.spaces[n.space]; ok {
+	if id, ok := d.Spaces[n.space]; ok {
 		r.space = id
 	}
-	if id, ok := d.names[n.local]; ok {
+	if id, ok := d.Names[n.local]; ok {
 		r.name = id
 	}
 	return r
@@ -880,9 +833,9 @@ func (d *xmlDoc) eachInside(ctx []int32, visit func(int32) error) error {
 // root.
 func (d *xmlDoc) lastInside(c int32) int32 {
 	if c >= 0 {
-		return d.elems[c].last
+		return d.Elems[c].Last
 	}
-	return i32(len(d.elems) - 1)
+	return int32(len(d.Elems) - 1) //nolint:gosec // a file holds fewer elements than bytes, under 2^31
 }
 
 // descend is a // step to elements or attributes. Its nodes lie in one
@@ -942,8 +895,8 @@ func (d *xmlDoc) descendElems(st *rstep, c, hi int32, out []int32, work *int64, 
 				return nil, core.ErrTooManyValues
 			}
 		}
-		if d.elems[e].kid >= 0 {
-			r.stack = append(r.stack, openRange{last: d.elems[e].last, counts: len(r.counts)})
+		if d.Elems[e].Kid >= 0 {
+			r.stack = append(r.stack, openRange{last: d.Elems[e].Last, counts: len(r.counts)})
 			r.counts = append(r.counts, make([]int32, n)...)
 		}
 	}
@@ -960,7 +913,7 @@ func (r *descent) closeBefore(e int32) {
 
 // keeps reports whether element e passes the step's test and predicates.
 func (d *xmlDoc) keeps(st *rstep, e int32, counts []int32, work *int64) (bool, error) {
-	if !st.rname.matches(d.elems[e].space, d.elems[e].name) {
+	if !st.rname.matches(d.Elems[e].Space, d.Elems[e].Name) {
 		return false, nil
 	}
 	return d.stage(st, e, counts, work)
@@ -998,9 +951,9 @@ func (d *xmlDoc) descendAttrs(st *rstep, lo, hi int32, out []int32) ([]int32, er
 	if lo > hi {
 		return out, nil
 	}
-	_, a1 := d.attrsOf(hi)
-	for a := d.elems[lo].attr0; a < a1; a++ {
-		if st.rname.matches(d.attrs[a].space, d.attrs[a].name) {
+	_, a1 := d.AttrsOf(hi)
+	for a := d.Elems[lo].Attr0; a < a1; a++ {
+		if st.rname.matches(d.Attrs[a].Space, d.Attrs[a].Name) {
 			if out = append(out, a); len(out) > d.valuesAllowed() {
 				return nil, core.ErrTooManyValues
 			}
@@ -1026,9 +979,9 @@ func (d *xmlDoc) candidates(st *rstep, x int32, out []int32) []int32 {
 // attrCandidates appends the attributes of element x the step's test
 // selects.
 func (d *xmlDoc) attrCandidates(st *rstep, x int32, out []int32) []int32 {
-	a0, a1 := d.attrsOf(x)
+	a0, a1 := d.AttrsOf(x)
 	for a := a0; a < a1; a++ {
-		if st.rname.matches(d.attrs[a].space, d.attrs[a].name) {
+		if st.rname.matches(d.Attrs[a].Space, d.Attrs[a].Name) {
 			out = append(out, a)
 		}
 	}
@@ -1037,7 +990,7 @@ func (d *xmlDoc) attrCandidates(st *rstep, x int32, out []int32) []int32 {
 
 // textCandidates appends the text nodes of element x.
 func (d *xmlDoc) textCandidates(x int32, out []int32) []int32 {
-	for t := d.elems[x].text; t >= 0; t = d.texts[t].next {
+	for t := d.Elems[x].Text; t >= 0; t = d.Texts[t].Next {
 		out = append(out, t)
 	}
 	return out
@@ -1047,10 +1000,10 @@ func (d *xmlDoc) textCandidates(x int32, out []int32) []int32 {
 func (d *xmlDoc) childCandidates(st *rstep, x int32, out []int32) []int32 {
 	kid := int32(0) // the root element, the root's one child
 	if x >= 0 {
-		kid = d.elems[x].kid
+		kid = d.Elems[x].Kid
 	}
-	for ; kid >= 0; kid = d.elems[kid].next {
-		if st.rname.matches(d.elems[kid].space, d.elems[kid].name) {
+	for ; kid >= 0; kid = d.Elems[kid].Next {
+		if st.rname.matches(d.Elems[kid].Space, d.Elems[kid].Name) {
 			out = append(out, kid)
 		}
 	}
@@ -1107,14 +1060,14 @@ func (d *xmlDoc) holdsOne(c rcompare, e int32, work *int64) (bool, error) {
 // attrHolds reports whether an attribute of element e that c names has
 // c's literal as its value.
 func (d *xmlDoc) attrHolds(c rcompare, e int32, work *int64) (bool, error) {
-	a0, a1 := d.attrsOf(e)
+	a0, a1 := d.AttrsOf(e)
 	for a := a0; a < a1; a++ {
-		at := d.attrs[a]
-		match := c.name.matches(at.space, at.name)
-		if err := d.charge(work, match && len(at.value) == len(c.lit), len(c.lit)); err != nil {
+		at := d.Attrs[a]
+		match := c.name.matches(at.Space, at.Name)
+		if err := d.charge(work, match && len(at.Value) == len(c.lit), len(c.lit)); err != nil {
 			return false, err
 		}
-		if match && at.value == c.lit {
+		if match && at.Value == c.lit {
 			return true, nil
 		}
 	}
@@ -1124,10 +1077,10 @@ func (d *xmlDoc) attrHolds(c rcompare, e int32, work *int64) (bool, error) {
 // childHolds reports whether a child of element e that c names has c's
 // literal as its trimmed text.
 func (d *xmlDoc) childHolds(c rcompare, e int32, work *int64) (bool, error) {
-	for k := d.elems[e].kid; k >= 0; k = d.elems[k].next {
-		kid := d.elems[k]
-		text := d.buf[kid.trim0:kid.trim1]
-		match := c.name.matches(kid.space, kid.name)
+	for k := d.Elems[e].Kid; k >= 0; k = d.Elems[k].Next {
+		kid := d.Elems[k]
+		text := d.Buf[kid.Trim0:kid.Trim1]
+		match := c.name.matches(kid.Space, kid.Name)
 		if err := d.charge(work, match && len(text) == len(c.lit), len(c.lit)); err != nil {
 			return false, err
 		}

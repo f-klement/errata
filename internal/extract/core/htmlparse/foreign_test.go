@@ -2,12 +2,11 @@ package htmlparse
 
 import (
 	"errors"
-	"math"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
 // foreignTokens is tokens with each foreign element's tag marked by a *,
@@ -134,35 +133,26 @@ func TestForeignContentEndsWithItsBlock(t *testing.T) {
 
 // An end tag in foreign content costs a constant, however deep the svg
 // (ADR 0003): 256 KiB of </x> inside an svg holding 999 elements, each of
-// which the tag must not close, take no more than ten times the time of
-// the same tags with nothing open, where a walk down the stack for each
-// took some 175 times as long (foreign review, finding 1). The bound was
-// twice, the shape of a sibling that failed under load at 2.4 times
-// (flakes review, finding 3). The planted break: the walk from the top to
-// the nearest HTML element.
+// which the tag must not close, take no more than eight times the CPU time
+// of the same tags with nothing open, and a tenth of a second
+// (extracttest.WithinTime), where a walk down the stack for each took some
+// 175 times as long (foreign review, finding 1). The planted break: the
+// walk from the top to the nearest HTML element.
 func TestAForeignEndTagCostsAConstant(t *testing.T) {
 	const size = 256 << 10
 	deep := "<svg>" + strings.Repeat("<g>", core.MaxDepth-1)
 	tags := strings.Repeat("</x>", (size-len(deep))/len("</x>"))
-	scan := func(src string) time.Duration {
-		fastest := time.Duration(math.MaxInt64)
-		for range 3 {
-			start := time.Now()
+	scan := func(src string) func() {
+		return func() {
 			s := NewScanner([]byte(src), 1<<30)
 			for s.Next() {
 			}
 			if s.Err() != nil {
 				t.Fatal(s.Err())
 			}
-			fastest = min(fastest, time.Since(start))
 		}
-		return fastest
 	}
-	alone, inside := scan(strings.Repeat(" ", len(deep))+tags), scan(deep+tags)
-	t.Logf("the end tags took %v alone, %v inside the svg", alone, inside)
-	if inside > 10*alone+50*time.Millisecond {
-		t.Errorf("inside an svg %d deep the end tags took %v, over ten times their %v alone", core.MaxDepth, inside, alone)
-	}
+	extracttest.WithinTime(t, 0, scan(deep+tags), scan(strings.Repeat(" ", len(deep))+tags))
 }
 
 // The adoption agency's work counts against the token budget, one token

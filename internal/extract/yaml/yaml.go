@@ -55,11 +55,12 @@ func Resolve(y Spec) Spec {
 	return y
 }
 
-// Describe is what y's extractor returns: literal values, each flat, a
-// mapping or a record as its as key says.
+// Describe is what y's extractor returns: values, each flat, a mapping or
+// a record as its as key says. A scalar under a tag errata does not know,
+// such as !Ref, is not literal (unknownTag).
 func Describe(y Spec) check.Description {
 	shape, fields := core.TreeShape(y.As, y.Fields)
-	return check.Description{Label: "yaml", Shape: shape, Fields: fields}
+	return check.Description{Label: "yaml", NotLiteral: true, Shape: shape, Fields: fields}
 }
 
 // yamlExtractor reads a path in the documents of a YAML file that its kind
@@ -156,7 +157,7 @@ func (e yamlExtractor) selectDocs(docs []*core.Node) ([]*core.Node, error) {
 	var out []*core.Node
 	for _, d := range docs {
 		if e.selects(d) {
-			out = append(out, d)
+			out = append(out, e.chosen(d))
 		}
 	}
 	if len(out) == 0 && !e.inSet {
@@ -165,24 +166,46 @@ func (e yamlExtractor) selectDocs(docs []*core.Node) ([]*core.Node, error) {
 	return out, nil
 }
 
-// selects reports whether the document d has the kind and the
-// metadata.name the extractor selects, each when it is set.
+// selects reports whether the document d may have the kind and the
+// metadata.name the extractor selects, each when it is set: it has them,
+// or the file only computes them (chosen). Passing over a document of kind
+// !Ref B would read the others as all the file's documents of kind A,
+// though the program that loads the file may make it an A too.
 func (e yamlExtractor) selects(d *core.Node) bool {
-	return (e.kind == "" || scalarAt(d, "kind") == e.kind) && (e.name == "" || scalarAt(d, "metadata", "name") == e.name)
+	return mayBe(d, e.kind, "kind") && mayBe(d, e.name, "metadata", "name")
 }
 
-// scalarAt returns the scalar at keys in n, or "" when there is none.
-func scalarAt(n *core.Node, keys ...string) string {
+// mayBe reports whether the node at keys in d may be want: want is unset,
+// the file only computes the node, or it is the scalar want.
+func mayBe(d *core.Node, want string, keys ...string) bool {
+	n := nodeAt(d, keys...)
+	return want == "" || n.NotLiteral || n.Shape == core.Scalar && n.Text == want
+}
+
+// chosen is d, a document the extractor selects, with every node marked not
+// literal when it was chosen by a kind or a name the file only computes,
+// such as kind: !Ref B: the program that loads the file may read another
+// document as that kind, so no value read from d is the file's. A field
+// the extractor does not select by changes nothing. d was parsed for this
+// read alone, so it is marked in place.
+func (e yamlExtractor) chosen(d *core.Node) *core.Node {
+	if e.kind != "" && nodeAt(d, "kind").NotLiteral || e.name != "" && nodeAt(d, "metadata", "name").NotLiteral {
+		core.MarkComputed(d)
+	}
+	return d
+}
+
+// nodeAt returns the node at keys in n, or an empty mapping when there is
+// none, not literal when the node that would hold it is: a tag errata does
+// not know, such as metadata: !Ref m, may write it.
+func nodeAt(n *core.Node, keys ...string) *core.Node {
 	for _, k := range keys {
 		if n.Shape != core.Mapping || n.Field[k] == nil {
-			return ""
+			return &core.Node{Shape: core.Mapping, NotLiteral: n.NotLiteral}
 		}
 		n = n.Field[k]
 	}
-	if n.Shape != core.Scalar {
-		return ""
-	}
-	return n.Text
+	return n
 }
 
 // Parse reads every document in data into a tree. yaml.v3 parses a
@@ -204,10 +227,16 @@ func Parse(data []byte) ([]*core.Node, error) {
 // ends at. It calls note, when it is not nil, once for each node of the
 // tree: with the node, the tag the file wrote on it, such as !reference or
 // !!float, or "" for none, and whether it is a plain scalar with no tag,
-// which a YAML 1.1 loader types by its text. The tree keeps neither. An
-// alias is noted once, as its anchor.
-func ParseNoted(data []byte, expanded int, note func(n *core.Node, tag string, plain bool)) ([]*core.Node, int, error) {
-	return parseNoted(data, expanded, note, nil)
+// which a YAML 1.1 loader types by its text. The tree keeps neither, but
+// marks NotLiteral each node under a tag errata does not know, each node
+// below a mapping, a sequence or a key under one, and each mapping that
+// holds such a key or merges a marked mapping (unknownTag).
+// meaningful are the tags the reader gives a meaning, such as compose's
+// !override, which mark nothing: the reader reads such a tag here, beside
+// the node, and the text the file wrote in the node. An alias is noted
+// once, as its anchor.
+func ParseNoted(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), meaningful ...string) ([]*core.Node, int, error) {
+	return parseNoted(data, expanded, note, nil, meaningful)
 }
 
 // ParseNotedBools is ParseNoted for a format whose loader reads a scalar
@@ -215,23 +244,25 @@ func ParseNoted(data []byte, expanded int, note func(n *core.Node, tag string, p
 // a !!bool scalar whose text bools takes, such as yes or On, loads as a
 // boolean that keeps its text, where YAML 1.2, and so ParseNoted, refuses
 // all but true and false. A !!bool key is still read as YAML 1.2 reads it.
-func ParseNotedBools(bools func(text string) bool) func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool)) ([]*core.Node, int, error) {
-	return func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool)) ([]*core.Node, int, error) {
-		return parseNoted(data, expanded, note, bools)
+func ParseNotedBools(bools func(text string) bool) func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), meaningful ...string) ([]*core.Node, int, error) {
+	return func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), meaningful ...string) ([]*core.Node, int, error) {
+		return parseNoted(data, expanded, note, bools, meaningful)
 	}
 }
 
-func parseNoted(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), bools func(string) bool) ([]*core.Node, int, error) {
+func parseNoted(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), bools func(string) bool, meaningful []string) ([]*core.Node, int, error) {
 	w := yamlWalker{
-		bools:    bools,
-		expanded: expanded,
-		note:     note,
-		last:     core.LastLine(data),
-		blocks:   newBlocks(data),
-		anchors:  map[*yaml.Node]converted{},
-		merges:   map[*core.Node]mergeable{},
-		ids:      map[*yaml.Node]any{},
-		unmerged: map[*core.Node]error{},
+		bools:      bools,
+		meaningful: meaningful,
+		markedAll:  map[*core.Node]bool{},
+		expanded:   expanded,
+		note:       note,
+		last:       core.LastLine(data),
+		blocks:     newBlocks(data),
+		anchors:    map[*yaml.Node]converted{},
+		merges:     map[*core.Node]mergeable{},
+		ids:        map[*yaml.Node]any{},
+		unmerged:   map[*core.Node]error{},
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var docs []*core.Node
@@ -249,7 +280,7 @@ func parseNoted(data []byte, expanded int, note func(n *core.Node, tag string, p
 		}
 		// The content is converted even when it is empty, since a later
 		// document may name an anchor on it.
-		tree, _, err := w.convert(doc.Content[0], 0, false)
+		tree, _, err := w.convert(doc.Content[0], 0, false, false)
 		if err != nil {
 			return nil, w.expanded, err
 		}
@@ -288,6 +319,10 @@ type yamlWalker struct {
 	note     func(n *core.Node, tag string, plain bool)
 	blocks   *blocks           // the lines of the | of literal block scalars
 	bools    func(string) bool // the words a !!bool value may hold beside true and false, or nil
+	// meaningful are the tags the reader gives a meaning, which unknownTag
+	// does not mark, and markedAll each node markAll has marked all of.
+	meaningful []string
+	markedAll  map[*core.Node]bool
 }
 
 // mergeable is what a merge key adds of a mapping, as yaml.v3 decodes it:
@@ -322,15 +357,21 @@ func (w *yamlWalker) line(y *yaml.Node) int {
 
 // convert turns y into a node. merged is whether y is what a merge key
 // names or an item of that, which yaml.v3 decodes into the map of the
-// mapping that merges it rather than on its own.
-func (w *yamlWalker) convert(y *yaml.Node, depth int, merged bool) (*core.Node, int, error) {
+// mapping that merges it rather than on its own. marked is whether y is
+// below a mapping, a sequence or a key under a tag errata does not know
+// (unknownTag), which makes y and every node of it not literal.
+func (w *yamlWalker) convert(y *yaml.Node, depth int, merged, marked bool) (*core.Node, int, error) {
 	if depth > core.MaxDepth {
 		return nil, 0, core.TooDeep(y.Line)
 	}
-	c, err := w.convertKind(y, depth, merged)
+	marked = marked || w.unknownTag(y)
+	c, err := w.convertKind(y, depth, merged, marked)
 	if err != nil {
 		return nil, 0, err
 	}
+	// A mapping or a sequence under the mark is not the file's either: what
+	// it holds, or that it holds nothing, is the loader's.
+	c.n.NotLiteral = c.n.NotLiteral || marked
 	if w.note != nil && y.Kind != yaml.AliasNode {
 		w.note(c.n, writtenTag(y), y.Kind == yaml.ScalarNode && y.Style == 0)
 	}
@@ -341,23 +382,46 @@ func (w *yamlWalker) convert(y *yaml.Node, depth int, merged bool) (*core.Node, 
 }
 
 // convertKind turns y into a node by its kind: an alias, a sequence, a
-// mapping or a scalar.
-func (w *yamlWalker) convertKind(y *yaml.Node, depth int, merged bool) (converted, error) {
+// mapping or a scalar. marked is convert's, or y's own tag unknown.
+func (w *yamlWalker) convertKind(y *yaml.Node, depth int, merged, marked bool) (converted, error) {
 	switch y.Kind {
 	case yaml.AliasNode:
 		c, err := w.alias(y, merged)
 		if err == nil {
 			err = w.expand(c.size, y.Line)
 		}
+		if err == nil && marked {
+			w.markAll(c.n)
+		}
 		return c, err
 	case yaml.SequenceNode:
-		return w.sequence(y, depth, merged)
+		return w.sequence(y, depth, merged, marked)
 	case yaml.MappingNode:
-		return w.mapping(y, depth, merged)
+		return w.mapping(y, depth, merged, marked)
 	default:
 		// A scalar keeps the text the file wrote: 1.0 stays 1.0, and a null
 		// is null, ~ or the empty string, as written.
-		return converted{&core.Node{Type: yamlType(y), Form: yamlForm(y), Block: w.blocks.lineOf(y), Text: y.Value, Line: w.line(y)}, 1}, w.checkValueTag(y)
+		return converted{&core.Node{Type: yamlType(y), Form: yamlForm(y), NotLiteral: marked, Block: w.blocks.lineOf(y), Text: y.Value, Line: w.line(y)}, 1}, w.checkValueTag(y)
+	}
+}
+
+// markAll marks every node of n not literal: n is an alias's anchor, met
+// below a mapping, a sequence or a key under a tag errata does not know.
+// The anchor and each of its aliases are one node, so its other uses are
+// marked too, which makes a rule over them unknown rather than wrong. A
+// node is walked once, however many aliases name it, so the marks cost no
+// more than the file's nodes.
+func (w *yamlWalker) markAll(n *core.Node) {
+	stack := []*core.Node{n}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if w.markedAll[n] {
+			continue
+		}
+		w.markedAll[n] = true
+		n.NotLiteral = true
+		stack = append(append(stack, n.Vals...), n.Items...)
 	}
 }
 
@@ -369,6 +433,33 @@ func writtenTag(y *yaml.Node) string {
 		return y.Tag
 	}
 	return ""
+}
+
+// knownTags are the tags whose node errata reads as the file writes it:
+// those of YAML's core schema, !!map and !!seq, and the !!timestamp
+// yaml.v3 resolves, each as yaml.v3 shortens it. A !!binary is not among
+// them: every loader decodes it, so its text is not its value.
+var knownTags = map[string]bool{
+	"!!str": true, "!!int": true, "!!float": true, "!!bool": true, nullTag: true, "!!timestamp": true, "!!map": true, "!!seq": true,
+}
+
+// unknownTag reports whether the file wrote on y a tag errata does not
+// know and the reader gives no meaning: a local tag such as !Ref or !ENV,
+// a tag of another domain, or one of YAML's own that is not in knownTags.
+// The program that loads the file gives such a node its meaning, so the
+// text of a scalar under it, or below it, is not its value. yaml.v3
+// resolves the non-specific tag ! as it resolves no tag, so writtenTag
+// returns "" for it.
+func (w *yamlWalker) unknownTag(y *yaml.Node) bool {
+	tag := writtenTag(y)
+	return tag != "" && !knownTags[y.ShortTag()] && !slices.Contains(w.meaningful, tag)
+}
+
+// unknownKeyTag is unknownTag for the key k, which a value below it takes
+// the mark of. A !!binary key is not among them: errata names it by the
+// text it decodes to, as every loader does (keyName).
+func (w *yamlWalker) unknownKeyTag(k *yaml.Node) bool {
+	return k.ShortTag() != "!!binary" && w.unknownTag(k)
 }
 
 // alias returns what an alias names. Its anchor comes before it in the file,
@@ -405,10 +496,10 @@ func (w *yamlWalker) expand(n, line int) error {
 	return nil
 }
 
-func (w *yamlWalker) sequence(y *yaml.Node, depth int, merged bool) (converted, error) {
+func (w *yamlWalker) sequence(y *yaml.Node, depth int, merged, marked bool) (converted, error) {
 	c := converted{&core.Node{Shape: core.Sequence, Line: w.line(y)}, 1}
 	for _, item := range y.Content {
-		v, size, err := w.convert(item, depth+1, merged)
+		v, size, err := w.convert(item, depth+1, merged, marked)
 		if err != nil {
 			return c, err
 		}
@@ -421,7 +512,9 @@ func (w *yamlWalker) sequence(y *yaml.Node, depth int, merged bool) (converted, 
 // mapping converts a mapping, refusing a key it repeats. A key repeats
 // another when they have one text, which is how yaml.v3 refuses a repeated
 // key too; keys of one value written differently, such as 1 and 0x1, are two
-// keys, each named by its text. A merge key (<<) adds the keys of the
+// keys, each named by its text. yaml.v3 compares the text as written, so a
+// !!binary key repeats a key of its base64 text, though errata names it by
+// the bytes it decodes to (writtenKey). A merge key (<<) adds the keys of the
 // mappings it names that the mapping does not have (see mergeKeys). The
 // merge key's value is converted where the file has it, so a later key may
 // alias an anchor inside it, and its keys are added once the mapping's own
@@ -429,20 +522,22 @@ func (w *yamlWalker) sequence(y *yaml.Node, depth int, merged bool) (converted, 
 //
 // A mapping a merge key names (merged) is decoded into the map that merges
 // it, not on its own, so a refusal its own merge makes waits until an alias
-// decodes it on its own, and is not made if none does.
-func (w *yamlWalker) mapping(y *yaml.Node, depth int, merged bool) (converted, error) {
+// decodes it on its own, and is not made if none does. marked is convert's;
+// a value under a key whose tag errata does not know is marked too, and
+// so is the mapping (setOwn).
+func (w *yamlWalker) mapping(y *yaml.Node, depth int, merged, marked bool) (converted, error) {
 	c := converted{core.NewMapping(w.line(y)), 1}
 	var own mergeable
 	var merge *yaml.Node
 	var mergeVal *core.Node
-	aliasKeys := map[string]bool{}
-	for i := 0; i+1 < len(y.Content); i += 2 {
+	written := map[writtenKey]bool{}
+	for i := 0; i < len(y.Content); i += 2 {
 		k, v := y.Content[i], y.Content[i+1]
-		key, err := w.mapKey(c.n, k, merge != nil, aliasKeys)
+		key, err := w.mapKey(c.n, k, merge != nil, written, marked)
 		if err != nil {
 			return c, err
 		}
-		val, size, err := w.convert(v, depth+1, isMerge(k))
+		val, size, err := w.convert(v, depth+1, isMerge(k), marked || w.unknownKeyTag(keyScalar(k)))
 		if err != nil {
 			return c, err
 		}
@@ -463,11 +558,20 @@ func (w *yamlWalker) mapping(y *yaml.Node, depth int, merged bool) (converted, e
 	return c, nil
 }
 
+// writtenKey is a key as yaml.v3's repeated key check compares it: its
+// kind, scalar or alias, and its text as the file writes it, an alias's
+// name for an alias.
+type writtenKey struct {
+	kind yaml.Kind
+	text string
+}
+
 // mapKey is the text of the key k of the mapping n, refusing a key n has
-// already, a second merge key (merging says n has one), and an alias key
-// whose name aliasKeys holds already.
-func (w *yamlWalker) mapKey(n *core.Node, k *yaml.Node, merging bool, aliasKeys map[string]bool) (string, error) {
-	key, err := w.key(k)
+// already, a second merge key (merging says n has one), and a key written
+// as one that written holds already. marked is the mapping's, as key
+// takes it.
+func (w *yamlWalker) mapKey(n *core.Node, k *yaml.Node, merging bool, written map[writtenKey]bool, marked bool) (string, error) {
+	key, err := w.key(k, marked)
 	if err != nil {
 		return "", err
 	}
@@ -476,18 +580,23 @@ func (w *yamlWalker) mapKey(n *core.Node, k *yaml.Node, merging bool, aliasKeys 
 	}
 	// yaml.v3 compares an alias key by the alias's name, so two aliases
 	// of one name repeat a key even when the anchor was defined again
-	// between them and they name different text.
-	if k.Kind == yaml.AliasNode {
-		if aliasKeys[k.Value] {
-			return "", fmt.Errorf("line %d: alias key *%s is repeated in one mapping", k.Line, core.Clip(k.Value))
-		}
-		aliasKeys[k.Value] = true
+	// between them and they name different text; and a scalar key by its
+	// text as written, before a !!binary tag decodes it.
+	id := writtenKey{k.Kind, k.Value}
+	if written[id] && k.Kind == yaml.AliasNode {
+		return "", fmt.Errorf("line %d: alias key *%s is repeated in one mapping", k.Line, core.Clip(k.Value))
 	}
+	if written[id] {
+		return "", fmt.Errorf("line %d: key %s, as written, is repeated in one mapping", k.Line, core.Quote(k.Value))
+	}
+	written[id] = true
 	return key, nil
 }
 
 // setOwn sets the key k, of text key, of the mapping n to val, converted
-// from v, and adds it to own, the keys a merge of n copies.
+// from v, and adds it to own, the keys a merge of n copies. A key under a
+// tag errata does not know marks n not literal: which key the loader makes
+// of it is not the file's, so neither is the mapping's set of keys.
 func (w *yamlWalker) setOwn(n *core.Node, own *mergeable, k, v *yaml.Node, key string, val *core.Node) {
 	// An alias is its anchor's node, which keeps the line of the key the
 	// anchor stands under, as it keeps its Line.
@@ -496,6 +605,7 @@ func (w *yamlWalker) setOwn(n *core.Node, own *mergeable, k, v *yaml.Node, key s
 	}
 	n.Set(key, val)
 	scalar := keyScalar(k)
+	n.NotLiteral = n.NotLiteral || w.unknownKeyTag(scalar)
 	own.keys = append(own.keys, mergedKey{key: scalar, name: key, null: scalar.ShortTag() == nullTag, val: val})
 }
 
@@ -506,6 +616,9 @@ func (w *yamlWalker) setOwn(n *core.Node, own *mergeable, k, v *yaml.Node, key s
 func (w *yamlWalker) merge(n *core.Node, y *yaml.Node, own *mergeable, written *yaml.Node, mergeVal *core.Node, merged bool) error {
 	sources, err := mergeSources(written, mergeVal)
 	own.sources = sources
+	// A merged mapping errata cannot vouch for gives n keys it cannot
+	// vouch for, and may lack one the loader gives it.
+	n.NotLiteral = n.NotLiteral || slices.ContainsFunc(sources, func(s *core.Node) bool { return s.NotLiteral })
 	if err != nil {
 		return err
 	}
@@ -694,8 +807,10 @@ func isMerge(k *yaml.Node) bool {
 //
 // An alias key stands for its anchor's text, which the mapping that uses it
 // hashes, so it counts one node against maxExpanded, and one more for every
-// mergeKeyBytes bytes of that text.
-func (w *yamlWalker) key(k *yaml.Node) (string, error) {
+// mergeKeyBytes bytes of that text. A value that aliases the key's anchor
+// is not literal when the key is under a tag errata does not know, or below
+// a node under one (marked).
+func (w *yamlWalker) key(k *yaml.Node, marked bool) (string, error) {
 	named := k
 	if k.Kind == yaml.AliasNode {
 		named = k.Alias
@@ -707,7 +822,7 @@ func (w *yamlWalker) key(k *yaml.Node) (string, error) {
 		return "", fmt.Errorf("line %d: a key is a mapping or a sequence; errata reads only scalar keys", k.Line)
 	}
 	if k.Anchor != "" {
-		w.anchors[k] = converted{&core.Node{Type: yamlType(k), Form: yamlForm(k), Text: k.Value, Line: w.line(k)}, 1}
+		w.anchors[k] = converted{&core.Node{Type: yamlType(k), Form: yamlForm(k), NotLiteral: marked || w.unknownTag(k), Text: k.Value, Line: w.line(k)}, 1}
 	}
 	if err := checkTag(named); err != nil {
 		return "", err

@@ -1,7 +1,9 @@
 package core
 
 import (
+	"math/rand/v2"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -224,6 +226,83 @@ func TestRegexFirstSearchAfterTriesStartsAtTheLine(t *testing.T) {
 	}
 }
 
+// A pattern every match of which starts at the start of the text matches at
+// most once, so its search stops after the first: \A() over 1 MiB reads a
+// few runes, where the search after its match read the rest of the text to
+// find nothing. A pattern with \A in one branch only keeps searching and
+// finds its matches past 0. The planted break is the stop removed from each.
+func TestRegexAnchoredStopsAfterItsFirstSearch(t *testing.T) {
+	data := []byte(strings.Repeat("a", 1<<20))
+	for _, pattern := range []string{`\A()`, `(?-m)(\A)`, `\A([\s\S])`, `\Ab()`, `\b\A()`, `(?:\Ab|\b\Aa)()`, `(?:\A){1,2}()`, `(?:\A)+()`} {
+		e, err := CompileSearchAt("regex", sourceOf("f"), pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clock := newClock(time.Minute)
+		got, err := e.matches(data, clock)
+		if err != nil || len(got) > 1 || clock.read > 16 {
+			t.Errorf("%s: %v, %v; read %d bytes of %d, want at most 16", pattern, got, err, clock.read, len(data))
+		}
+	}
+	e, err := CompileSearchAt("regex", sourceOf("f"), `(?:\A|^---)()`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.Matches([]byte("a\n---\nb\n---\n"))
+	if want := []Match{{0, 0, 0, 0}, {2, 5, 5, 5}, {8, 11, 11, 11}}; err != nil || len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Errorf("(?:\\A|^---)(): %v, %v, want %v", got, err, want)
+	}
+}
+
+// The stop changes no match: each anchored pattern gives the matches
+// FindAll gives, on texts with a match and without one, and the patterns
+// that can match past 0, an unanchored branch or ^ with the m flag, keep
+// every match. MatchesIn searches each text from its own start, so each
+// text gives its own match. The planted breaks: the stop taken for every
+// pattern that holds \A, and an alternation taken as anchored by one
+// anchored branch.
+func TestRegexAnchoredGivesTodaysMatches(t *testing.T) {
+	texts := []string{"", "\n", "x", "x\nx\n", "xx\nxx\nx", "a runner\nRunner\n", "---\nname: x\n---\nbody\n", "ab\ncd"}
+	for _, c := range []struct {
+		pattern string
+		matches int // the matches over all of texts
+	}{
+		{`\A()`, 8}, {`\A([\s\S])`, 7}, {`(?-m)(\A)`, 8}, {`(?s)\A(.*)\z`, 8}, {`(?is)\A.*?(runner)`, 1},
+		{`(?-m)\A---\n((?:[^\n]*\n)*?)---(?:\n|\z)`, 1}, {`(?:\A|^x)(x)`, 4}, {`^(x)`, 6}, {`v?(?:\A|w)(x)`, 3}, {`(?:\Aa|\b\Ab|(?-m)^x)()`, 5}, {`(?:\A){0,2}(x)`, 9}, {`(?:\A)?(x)`, 9},
+	} {
+		e, err := CompileSearchAt("regex", sourceOf("f"), c.pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, text := range texts {
+			got, err := e.Matches([]byte(text))
+			want := e.re.FindAllSubmatchIndex([]byte(text), -1)
+			if err != nil || len(got) != len(want) {
+				t.Errorf("%s over %q: %v, %v; FindAll %v", c.pattern, text, got, err, want)
+				continue
+			}
+			for i, m := range got {
+				if m != Match(want[i][:4]) {
+					t.Errorf("%s over %q: match %d is %v, FindAll %v", c.pattern, text, i, m, want[i][:4])
+				}
+			}
+			n += len(got)
+		}
+		if n != c.matches {
+			t.Errorf("%s: %d matches, want %d", c.pattern, n, c.matches)
+		}
+	}
+	e, err := CompileSearchAt("regex", sourceOf("f"), `\A([\s\S])`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.MatchesIn([][]byte{[]byte("ab"), nil, []byte("c")})
+	if err != nil || len(got) != 3 || len(got[0]) != 1 || got[1] != nil || len(got[2]) != 1 || got[2][0] != (Match{0, 1, 0, 1}) {
+		t.Errorf("MatchesIn: %v, %v", got, err)
+	}
+}
+
 // A pattern compiles its anchored form on its first try, so one whose
 // prefix never occurs costs no third program: CompileSearchAt compiles the
 // pattern twice, once as written to check it and once with the m flag, and
@@ -321,4 +400,84 @@ func TestMatchesInSharesTheCapAndTheClock(t *testing.T) {
 	}
 	_, err = slow.MatchesIn(texts)
 	extracttest.WantError(t, err, "f: matching took more than 50ms, the limit")
+}
+
+// anchorAtoms are what anchoredPattern builds patterns of: \A, three times
+// over so that many patterns hold it, the other anchors and empty-width
+// ops, letters, classes, . with and without (?s), and the empty pattern.
+// anchorRepeats are its repeats, the ones that may match nothing among them.
+var (
+	anchorAtoms   = []string{`\A`, `\A`, `\A`, `^`, `(?-m)^`, `$`, `(?-m)$`, `\z`, `\b`, `\B`, `a`, `x`, `.`, `(?s:.)`, `\n`, `[ab]`, ``, `(?:)`}
+	anchorRepeats = []string{"*", "+", "?", "{0,2}", "{1,2}", "+?", "??"}
+)
+
+// anchoredPattern is a random pattern of depth at most d over anchorAtoms.
+func anchoredPattern(r *rand.Rand, d int) string {
+	if d == 0 || r.IntN(3) == 0 {
+		return anchorAtoms[r.IntN(len(anchorAtoms))]
+	}
+	switch r.IntN(6) {
+	case 0:
+		return "(?:" + anchoredPattern(r, d-1) + "|" + anchoredPattern(r, d-1) + ")"
+	case 1:
+		return "(?:" + anchoredPattern(r, d-1) + ")" + anchorRepeats[r.IntN(len(anchorRepeats))]
+	case 2:
+		return "(" + anchoredPattern(r, d-1) + ")"
+	default:
+		return anchoredPattern(r, d-1) + anchoredPattern(r, d-1)
+	}
+}
+
+// The stop changes no match on any pattern: over 2000 random patterns
+// built around \A, each with its group around it, before it or after it,
+// Matches gives what FindAll gives on short texts, less the empty match at
+// the end of a text that ends with a newline, and MatchesIn over the texts
+// gives each text's own matches. A tenth at least of the patterns stop
+// after their first search, so the property is not held on patterns that
+// never stop. The planted breaks: a repeat of at most one (?) taken as
+// anchored, the empty pattern taken as anchored, and once never set.
+func TestRegexAnchoredMatchesFindAllOnRandomPatterns(t *testing.T) {
+	r := rand.New(rand.NewPCG(325, 1))
+	texts := [][]byte{nil, []byte("\n"), []byte("a"), []byte("x"), []byte("ab"), []byte("\na"), []byte("a\n"), []byte("x\nx\n"), []byte("ba\nab"), []byte("ax")}
+	const patterns = 2000
+	once := 0
+	for range patterns {
+		p := anchoredPattern(r, 4)
+		p = [...]string{"(" + p + ")", p + "()", "()" + p}[r.IntN(3)]
+		e, err := CompileSearchAt("regex", sourceOf("f"), p)
+		if err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		if e.once {
+			once++
+		}
+		var each [][]Match
+		for _, text := range texts {
+			got, err := e.Matches(text)
+			want := findAll(e.re, text)
+			if err != nil || !slices.Equal(got, want) {
+				t.Fatalf("%s over %q: %v, %v; FindAll %v", p, text, got, err, want)
+			}
+			each = append(each, got)
+		}
+		in, err := e.MatchesIn(texts)
+		if err != nil || !slices.EqualFunc(in, each, slices.Equal) {
+			t.Fatalf("%s: MatchesIn %v, %v; each text alone %v", p, in, err, each)
+		}
+	}
+	if once < patterns/10 {
+		t.Errorf("%d of %d patterns stop after their first search, want a tenth at least", once, patterns)
+	}
+}
+
+// findAll is FindAll's matches of re in text, less the empty match at the
+// end of a text that ends with a newline, which is on no line.
+func findAll(re *regexp.Regexp, text []byte) []Match {
+	var out []Match
+	for _, m := range re.FindAllSubmatchIndex(text, -1) {
+		if m[0] < len(text) || m[1] > m[0] || len(text) == 0 || text[len(text)-1] != '\n' {
+			out = append(out, Match(m[:4]))
+		}
+	}
+	return out
 }

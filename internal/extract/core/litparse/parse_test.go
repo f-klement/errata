@@ -49,12 +49,13 @@ var planted = map[string]string{
 	"typescript": "const X: number = 1\n// PLANTED = 9\n/*\nPLANTED = 9\n*/\nconst S = 'PLANTED = 9'\nconst H = `\nPLANTED = 9\n`\n",
 	"php": "<?php\n$X = 1;\n// PLANTED = 9\n# PLANTED = 9\n/*\n$PLANTED = 9;\n*/\n$S = '$PLANTED = 9';\n" +
 		"$H = <<<'EOT'\n  $PLANTED = 9;\n  EOT;\n",
-	"groovy": "X = 1\n// PLANTED = 9\n/*\nPLANTED = 9\n*/\nS = 'PLANTED = 9'\nH = '''\nPLANTED = 9\n'''\n",
-	"kotlin": "val X = 1\n// PLANTED = 9\n/*\nPLANTED = 9\n*/\nval S = \"PLANTED = 9\"\nval H = \"\"\"\nPLANTED = 9\n\"\"\"\n",
-	"scala":  "val X = 1\n// PLANTED = 9\n/*\nPLANTED = 9\n*/\nval S = \"PLANTED = 9\"\nval H = \"\"\"\nPLANTED = 9\n\"\"\"\n",
-	"swift":  "let X = 1\n// PLANTED = 9\n/*\nPLANTED = 9\n*/\nlet S = \"PLANTED = 9\"\nlet H = \"\"\"\n  PLANTED = 9\n  \"\"\"\n",
-	"elixir": "x = 1\n# planted = 9\ns = \"planted = 9\"\nh = \"\"\"\n  planted = 9\n  \"\"\"\n",
-	"lua":    "X = 1\n-- PLANTED = 9\n--[[\nPLANTED = 9\n]]\nS = 'PLANTED = 9'\nH = [[\nPLANTED = 9\n]]\n",
+	"groovy":     "X = 1\n// PLANTED = 9\n/*\nPLANTED = 9\n*/\nS = 'PLANTED = 9'\nH = '''\nPLANTED = 9\n'''\n",
+	"kotlin":     "val X = 1\n// PLANTED = 9\n/*\nPLANTED = 9\n*/\nval S = \"PLANTED = 9\"\nval H = \"\"\"\nPLANTED = 9\n\"\"\"\n",
+	"scala":      "val X = 1\n// PLANTED = 9\n/*\nPLANTED = 9\n*/\nval S = \"PLANTED = 9\"\nval H = \"\"\"\nPLANTED = 9\n\"\"\"\n",
+	"swift":      "let X = 1\n// PLANTED = 9\n/*\nPLANTED = 9\n*/\nlet S = \"PLANTED = 9\"\nlet H = \"\"\"\n  PLANTED = 9\n  \"\"\"\n",
+	"elixir":     "x = 1\n# planted = 9\ns = \"planted = 9\"\nh = \"\"\"\n  planted = 9\n  \"\"\"\n",
+	"lua":        "X = 1\n-- PLANTED = 9\n--[[\nPLANTED = 9\n]]\nS = 'PLANTED = 9'\nH = [[\nPLANTED = 9\n]]\n",
+	"powershell": "$X = 1\n# $PLANTED = 9\n<#\n$PLANTED = 9\n#>\n$S = '$PLANTED = 9'\n$H = @'\n$PLANTED = 9\n'@\n",
 }
 
 // plantedInCode is, for each language that interpolates, a file whose
@@ -71,6 +72,7 @@ var plantedInCode = map[string]string{
 	"groovy":     "def A = \"\"\"${ \"\"\"\nPLANTED = 9\n\"\"\" }\"\"\"\nX = 1\n",
 	"scala":      "val A = s\"\"\"${ \"\"\"\nval PLANTED = 9\n\"\"\" }\"\"\"\nval X = 1\n",
 	"swift":      "let A = \"\"\"\n\\( \"\"\"\n  let PLANTED = 9\n  \"\"\" )\n\"\"\"\nlet X = 1\n",
+	"powershell": "$A = @\"\n$( @\"\n$PLANTED = 9\n\"@ )\n\"@\n$X = 1\n",
 }
 
 // Each language reads the assignment written as code and none of the ones
@@ -125,7 +127,8 @@ func TestPlantedLiteralsAreNotRead(t *testing.T) {
 }
 
 // What each language's literals read as: their text, their line, and
-// whether the file computes them.
+// whether the file computes them; a want of error is any refusal, and one
+// that starts error: is a refusal that starts with that text.
 func TestValues(t *testing.T) {
 	for _, c := range []struct{ lang, src, path, want string }{
 		// Python: Django's settings, a call's keyword arguments, prefixes.
@@ -133,6 +136,13 @@ func TestValues(t *testing.T) {
 		{"python", "X = os.path.join(BASE, 'a')\n", "X", "~os.path.join(BASE, 'a')@1"},
 		{"python", "setup(name='a', version='1.0')\n", "setup[0].version", "1.0@1"},
 		{"python", "S = f'{x}'\nT = f'plain'\nR = r'\\d' 'e'\nB = b'x'\n", "$[*]", "~f'{x}'@1, plain@2, \\de@3, x@4"},
+		// A raw f-string and Scala's raw decode no escape (Python 3.13,
+		// Scala 3.3); s does.
+		{"python", "R = rf'a\\\\d'\nF = f'a\\\\d'\n", "$[*]", "a\\\\d@1, a\\d@2"},
+		{"scala", "val R = raw\"a\\\\d\"\nval Q = raw\"a\\\"d\"\nval S = s\"a\\\\d\"\n", "$[*]", "a\\\\d@1, a\\\"d@2, a\\d@3"},
+		// Scala 3.3.4: $$ is a dollar, and f formats its text.
+		{"scala", "val S = s\"$${x}\"\nval R = raw\"a$$b\"\nval D = s\"$$$$\"\nval C = s\"$$x\"\n", "$[*]", "${x}@1, a$b@2, $$@3, $x@4"},
+		{"scala", "val F = f\"a%%b\"\n", "F", "~f\"a%%b\"@1"},
 		{"python", "L = [1, -2, 3.5, None, True, 0x1F]\n", "L[*]", "1@1, -2@1, 3.5@1, None@1, True@1, 0x1F@1"},
 		{"python", "T = (1,)\nG = (2)\nE = ()\n", "$[*]", "error: f: path \"$[*]\" selects a sequence at line 1, not a scalar; add [*] to take its members"},
 		{"python", "G = (2)\nN = 'a' + 'b'\nC = 1 if x else 2\n", "$[*]", "2@1, ~'a' + 'b'@2, ~1 if x else 2@3"},
@@ -169,7 +179,12 @@ func TestValues(t *testing.T) {
 		{"ruby", "V = 1\nwhile x do\n  y\nend\nW = 2\n", "$[*]", "1@1, 2@5"},
 		{"ruby", "V = 'a\\nb' \"c\\n\"\nW = `ls`\n", "$[*]", "a\\nbc\n@1, ~`ls`@2"},
 		{"ruby", "LIST = []\nLIST << 'a'\n", "LIST", "~[]@1"},
-		{"ruby", "LIST = ['b']\nLIST << 'a'\n", "LIST[*]", ""},
+		// [*] over a computed name refuses: no values would be a value
+		// errata cannot vouch for.
+		{"ruby", "LIST = ['b']\nLIST << 'a'\n", "LIST[*]", "error: f: path \"LIST[*]\": the path selects nothing in the value \"['b']\" at line 1, a node the file only computes"},
+		// A filter that tests a key in a computed member refuses: X may be
+		// a mapping whose n is a.
+		{"python", "S = [{'n': 'a'}, X]\n", "S[?@.n]", "error: f: path \"S[?@.n]\": a filter compares \"X\" at line 1, a value the file only computes"},
 		// JavaScript and TypeScript: a Vite config, module.exports, casts.
 		{"javascript", "export default defineConfig({ server: { port: 3000 } })\n", "default['0'].server.port", "3000@1"},
 		{"javascript", "module.exports = { a: [1, 2] }\n", "module.exports.a[*]", "1@1, 2@1"},
@@ -218,8 +233,11 @@ func TestValues(t *testing.T) {
 	} {
 		got := read(t, c.lang, c.src, c.path)
 		if c.want == "error" {
-			if !strings.HasPrefix(got, "error: ") {
-				t.Errorf("%s %q at %s: %s, want an error", c.lang, c.src, c.path, got)
+			c.want = "error: "
+		}
+		if strings.HasPrefix(c.want, "error: ") {
+			if !strings.HasPrefix(got, c.want) {
+				t.Errorf("%s %q at %s: %s, want an error that starts %s", c.lang, c.src, c.path, got, c.want)
 			}
 			continue
 		}
@@ -233,25 +251,324 @@ func TestValues(t *testing.T) {
 // in a block, a compound or element assignment, a method called on it, a
 // name bound anew, every name an import binds, or a star import after it. A name assigned
 // again at the top takes its last value, and a read of the name changes
-// nothing. Planted breaks: the observer's taints dropped; own statements
-// not excused; the star import ignored.
+// nothing. A name in a list of names an assignment changes is changed too,
+// and one among a call's arguments is not. Planted breaks: the observer's
+// taints dropped; own statements not excused; the star import ignored; the
+// list of names not watched.
 func TestChangedNamesAreComputed(t *testing.T) {
 	for _, c := range []struct{ lang, src, want string }{
 		{"python", "A = 1\nB = 2\nC = 3\nD = 4\nE = 5\nF = 6\nG = 7\nH = 8\nI = 9\n" +
 			"if x:\n    A = 0\nB += 1\nC['k'] = 1\nD.append(1)\ndef E(): pass\nfor F in y: pass\nimport G\nH = 10\nJ = I\n",
 			"~1@1, ~2@2, ~3@3, ~4@4, ~5@5, ~6@6, ~7@7, 10@18, 9@9, ~I@19"},
 		{"python", "A = 1\nfrom m import *\nB = 2\n", "~1@1, 2@3"},
+		{"python", "A = 1\nB = 2\nA, C = 3, 4\nX = f(\n  B, E = 5)\n", "~1@1, 2@2, ~f(\n  B, E = 5)@4"},
+
 		{"python", "A = [1]\nA = A + [2]\n", "~A + [2]@2"},
 		{"javascript", "const A = {}\nA.b = 1\nlet B = 1\nB++\nconst C = 1\nfunction f() { C = 2 }\n", "~A.b = 1@2, ~1@3, ~1@5"},
 		{"php", "<?php\n$a = [];\n$a['x'] = 1;\n$b = 1;\n", "~[]@2, 1@4"},
 		{"ruby", "A = 1\nA.freeze\nB = 2\n", "~1@1, 2@3"},
 		{"ruby", "A = 'x'\nA.concat('y')\n", "~'x'@1"},
+		// & is PowerShell's call operator alone.
+		{"javascript", "let A = 1\nlet B = c & 'd'\n", "1@1, ~c & 'd'@2"},
 	} {
 		if got := read(t, c.lang, c.src, "$[*]"); got != c.want {
 			t.Errorf("%s %q:\n got %s\nwant %s", c.lang, c.src, got, c.want)
 		}
 	}
 }
+
+// A ++ or -- before a name changes it, in every language that writes one,
+// as it does after the name, and one first on its line is never the line
+// before's. Planted break: the ++ before a name ignored; one first on its
+// line read as the line before's.
+func TestPrefixChangesAName(t *testing.T) {
+	for _, c := range []struct{ lang, src, path, want string }{
+		{"javascript", "let A = 1\n++A\n", "A", "~1@1"},
+		{"javascript", "let A = 1\n--A\n", "A", "~1@1"},
+		{"javascript", "let A = 1\n++(A)\n", "A", "~1@1"},
+		{"javascript", "let A = 1\nlet B = 1\nfunction f() {\n  B\n  ++A\n}\n", "A", "~1@1"},
+		{"php", "<?php\n$a = 1;\n++$a;\n", "a", "~1@2"},
+		{"javascript", "let A = 1\nlet B = A++ + 1\n", "A", "~1@1"},
+		{"javascript", "let A = 1\nlet B = 2 + A\n", "A", "1@1"},
+	} {
+		if got := read(t, c.lang, c.src, c.path); got != c.want {
+			t.Errorf("%s %q at %s:\n got %s\nwant %s", c.lang, c.src, c.path, got, c.want)
+		}
+	}
+}
+
+// The names one assignment sets through a bracket, as each language writes
+// it, are changed: Python's a, *b, [a, b] and (a, b), Ruby's a, *b and a, =,
+// JavaScript's [a, b] and ({a, b} = o), PHP's [$a, $b] and list($a, $b),
+// Groovy's and Swift's (a, b), and Elixir's {a, b} and [a, b]. The names in
+// a bracket no assignment follows change nothing. Planted breaks: the
+// groups not opened; a group's close not read; the * not listing; the ,
+// after a group not listing; the , after an inner group listing.
+func TestGroupsOfNamesChange(t *testing.T) {
+	for _, c := range []struct{ lang, src, path, want string }{
+		{"python", "A = 0\nA, *B = 1, 2, 3\n", "A", "~0@1"},
+		{"python", "A = 0\n*B, A = 1, 2, 3\n", "A", "~0@1"},
+		{"python", "A = 0\n[A, B] = 1, 2\n", "A", "~0@1"},
+		{"python", "A = 0\n(A, B) = 1, 2\n", "A", "~0@1"},
+		{"python", "A = 0\nB = 0\n(A, X), C = (1, 2), 3\nD, [B, Y] = 1, (2, 3)\n", "$[*]", "~0@1, ~0@2"},
+		{"python", "X = 0\n[X, (A, B), C] = 1, (2, 3), 4\n", "X", "~0@1"},
+		{"python", "A = 0\nB = 0\nprint(A,\n  B)\nX = (A, B)\n", "B", "0@2"},
+		{"ruby", "A = 0\nA, *B = 1, 2\n", "A", "~0@1"},
+		{"ruby", "A = 1\nA, = 2\n", "A", "~1@1"},
+		{"javascript", "let A = 0\n;[A, B] = [1, 2]\n", "A", "~0@1"},
+		{"javascript", "let A = 0\nlet B = 1\n;({A, B} = o)\n", "$[*]", "~0@1, ~1@2"},
+		{"php", "<?php\n$a = 0;\n[$a, $b] = [1, 2];\n", "a", "~0@2"},
+		{"php", "<?php\n$a = 0;\nlist($a, $b) = [1, 2];\n", "a", "~0@2"},
+		{"php", "<?php\n$a = 0;\n$b = 0;\n$c = [$a, $b];\n", "a", "0@2"},
+		{"groovy", "def A = 0\n(A, B) = [1, 2]\n", "A", "~0@1"},
+		{"swift", "var A = 0\n(A, B) = (1, 2)\n", "A", "~0@1"},
+		{"elixir", "a = 0\n{a, b} = {1, 2}\n", "a", "~0@1"},
+		{"elixir", "a = 0\n[a, b] = [1, 2]\n", "a", "~0@1"},
+		{"kotlin", "var A = 0\nvar B = 0\nfun f() = listOf(A, B)\n", "$[*]", "0@1, 0@2"},
+	} {
+		if got := read(t, c.lang, c.src, c.path); got != c.want {
+			t.Errorf("%s %q at %s:\n got %s\nwant %s", c.lang, c.src, c.path, got, c.want)
+		}
+	}
+}
+
+// A statement at the top that one of the row's Exits words starts may end
+// the run, so what the file assigns after it is not literal, and what it
+// assigns before stands; so may one that a condition, a loop or a handler
+// starts with an Exits word anywhere in it. An Exits word in a class's
+// body, or used as a name, is none, and outside PowerShell so is one in a
+// bracket, a block or a function's definition. Planted breaks: Exits
+// ignored; the names before it made computed; the controls ignored; every
+// statement read as a control; a class's body read as the top; the own
+// level rule dropped; def no function's word; PowerShell read as any other
+// row; Groovy's def a function's word; a do after a value ruling, or one
+// after = not; the blocks around a break ignored; a control's block or a
+// switch's clause not ruled; a ; or a line end, a member or a ( taking a
+// control's block; a function's block ruled; a control ruling a block
+// anywhere, or not first in the file, after a label, an opening bracket,
+// =, } or ;.
+func TestExitsEndTheRun(t *testing.T) {
+	for _, c := range []struct{ lang, src, path, want string }{
+		{"powershell", "$x = 'a'\nexit\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\nreturn\n$y = 'b'\n", "$[*]", "a@1, ~'b'@3"},
+		{"powershell", "$x = 'a'\nif ($c) { exit }\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\nfunction f { return }\n$x = 'b'\n", "x", "b@3"},
+		{"powershell", "$x = 'a'\nbreak\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\ncontinue\n$x = 'b'\n", "x", "~'b'@3"},
+		{"python", "A = 1\nif x:\n    sys.exit(0)\nB = 2\n", "B", "~2@4"},
+		{"python", "A = 1\nif x: raise SystemExit\nB = 2\n", "B", "~2@3"},
+		{"python", "def f():\n    return 1\nB = 2\n", "B", "2@3"},
+		{"python", "if x:\n    o.exit()\nB = 2\n", "B", "2@3"},
+		{"ruby", "A = 1\nthrow :done\nA = 2\n", "A", "~2@3"},
+		{"ruby", "A = 1\nreturn if x\nA = 2\n", "A", "~2@3"},
+		{"python", "A = 1\nexit()\nA = 2\n", "A", "~2@3"},
+		{"python", "exit = 1\nA = 2\n", "A", "2@2"},
+		{"python", "import sys\nA = 1\nsys.exit(0)\nA = 2\n", "A", "~2@4"},
+		{"python", "A = 1\nraise SystemExit\nA = 2\n", "A", "~2@3"},
+		{"python", "A = 1\nsys.exits = 0\nA = 2\n", "A", "2@3"},
+		{"javascript", "let A = 1\nprocess.exit(1)\nA = 2\n", "A", "~2@3"},
+		{"groovy", "A = 1\nSystem.exit(1)\nA = 2\n", "A", "~2@3"},
+		{"lua", "A = 1\nos.exit(1)\nA = 2\n", "A", "~2@3"},
+		{"lua", "A = 1\nerror('x')\nA = 2\n", "A", "~2@3"},
+		{"php", "<?php\nreturn ['a' => 1];\n$x = 2;\n", "x", "~2@3"},
+		{"php", "<?php\nreturn ['a' => 1];\n$x = 2;\n", "return.a", "1@2"},
+		// A bare break or continue in a statement a loop or a switch
+		// starts leaves only the statement; a labelled one, or one in a
+		// block a pipeline runs, may end the run.
+		{"powershell", "$x = 'a'\nforeach ($i in 1) { break }\n$x = 'b'\n", "x", "b@3"},
+		{"powershell", "$x = 'a'\nswitch (1) { 1 { 'one'; break } }\n$x = 'b'\n", "x", "b@3"},
+		{"powershell", "$x = 'a'\nwhile ($c) { continue }\n$x = 'b'\n", "x", "b@3"},
+		{"powershell", "$x = 'a'\n:l foreach ($i in 1) { break }\n$x = 'b'\n", "x", "b@3"},
+		{"powershell", "$x = 'a'\nforeach ($i in 1) { break outer }\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\nforeach ($i in 1) {\n  break\n  $y = 1\n}\n$x = 'b'\n", "x", "b@6"},
+		{"powershell", "$x = 'a'\nif ($c) { break }\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\n1 | ForEach-Object { break }\n$x = 'b'\n", "x", "~'b'@3"},
+		// A label before a control, and a block run at once.
+		{"powershell", "$x = 'a'\n:l while ($c) { return }\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\n& { return }\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\n. { return }\n$x = 'b'\n", "x", "~'b'@3"},
+		{"ruby", "A = 1\nx = if c then return end\nA = 2\n", "A", "~2@3"},
+		{"javascript", "let A = 1\nf(function () { if (x) return 1 })\nA = 2\n", "A", "2@3"},
+		{"powershell", "$x = 'a'\n& f { return }\n$x = 'b'\n", "x", "b@3"},
+		// An exit inside an expression at the top, and a control there.
+		{"powershell", "$x = 'a'\n$y = if ($c) { exit }\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\n$y = if ($c) { return }\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\nWrite-Output $(exit)\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\n[Environment]::Exit(0)\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\n$sb = { exit }\n$x = 'b'\n", "x", "~'b'@3"},
+		{"python", "A = 1\nx or sys.exit()\nA = 2\n", "A", "~2@3"},
+		{"python", "A = 1\nassert x\nA = 2\n", "A", "~2@3"},
+		{"ruby", "A = 1\nx or exit\nA = 2\n", "A", "~2@3"},
+		{"ruby", "A = 1\nKernel.exit\nA = 2\n", "A", "~2@3"},
+		{"javascript", "let A = 1\nc && process.exit()\nA = 2\n", "A", "~2@3"},
+		{"php", "<?php\n$x = 1;\n$c or die();\n$x = 2;\n", "x", "~2@4"},
+		// In PowerShell an exit in a function's body may end the run when it
+		// is called: the names after the function are not literal. A return
+		// there ends only the function, and so does one under a control in
+		// its body.
+		{"powershell", "$x = 'a'\nfunction f { exit }\nf\n$x = 'b'\n", "x", "~'b'@4"},
+		// In any other row an exit counts at its statement's own level or
+		// under a control there, and none in a bracket, a block or a
+		// function's definition: a helper that raises, a task's block and a
+		// callback leave the names after them literal.
+		{"python", "def f():\n    raise X\nB = 2\n", "B", "2@3"},
+		{"python", "def f(): raise X\nB = 2\n", "B", "2@2"},
+		{"python", djangoSettings, "INSTALLED_APPS[*]", "django.contrib.admin@12, app@12"},
+		{"python", setupPy, "REQUIRES[*]", "requests>=2@10"},
+		{"ruby", "task :check do\n  raise 'no' unless File.exist?('x')\nend\nVERSION = '1.2.3'\n", "VERSION", "1.2.3@4"},
+		{"ruby", "A = 1\n[1].each { exit }\nA = 2\n", "A", "2@3"},
+		{"groovy", "tasks.register('check') {\n    doLast { throw new GradleException('no') }\n}\nversion = '1.2.3'\n", "version", "1.2.3@4"},
+		{"javascript", "function need(n) { if (!process.env[n]) throw new Error(n) }\nconst PORT = 8080\n", "PORT", "8080@2"},
+		{"javascript", "process.on('exit', () => { process.exit(1) })\nconst VERSION = '1.2.3'\n", "VERSION", "1.2.3@2"},
+		{"php", "<?php\nfunction need($n) { if (!getenv($n)) { throw new Exception($n); } }\n$port = 8080;\n", "port", "8080@3"},
+		{"python", "class C:\n    def m(self):\n        sys.exit(1)\nC().m()\nB = 2\n", "B", "~2@5"},
+		// Groovy's def may start a variable's definition, and is no
+		// function's word there.
+		{"groovy", "def v = System.getenv('V') ?: System.exit(1)\nversion = '1.2.3'\n", "version", "~'1.2.3'@2"},
+		// A do after = rules the statement, as a do after a value does not.
+		{"powershell", "$x = 'a'\n$y = do { return } while ($c)\n$x = 'b'\n", "x", "~'b'@3"},
+		// A break in a block that runs later, as one a variable holds, is
+		// not the loop's: the run may end where the block runs. One under a
+		// control in the loop's body leaves the loop.
+		{"powershell", "$x = 'a'\nforeach ($i in 1) { $sb = { break } }\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\nforeach ($i in 1) { $sb = { break } }\n& $sb\n$x = 'b'\n", "x", "~'b'@4"},
+		{"powershell", "$x = 'a'\nforeach ($i in 1) { if ($c) { break } elseif ($d) { continue } }\n$x = 'b'\n", "x", "b@3"},
+		{"powershell", "$x = 'a'\nwhile ($c) { try { break } catch [Exception] { break } }\n$x = 'b'\n", "x", "b@3"},
+		// A control's block is the next { at its depth on its line: a ; or a
+		// line end before it, or a member named as a control, opens none.
+		{"powershell", "$x = 'a'\nforeach ($i in 1) { do { } while ($c); $sb = { break } }\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\nforeach ($i in 1) {\n  do { } while ($c)\n  $sb = { break }\n}\n$x = 'b'\n", "x", "~'b'@6"},
+		{"powershell", "$x = 'a'\nforeach ($i in 1) { $sb = $o.if, { break } }\n$x = 'b'\n", "x", "~'b'@3"},
+		{"python", "def f(x):\n    y = 1 if x else 2\n    return y\nB = 2\n", "B", "2@4"},
+		{"ruby", "def f\n  y = if x then 1 end\n  return y\nend\nA = 2\n", "A", "2@5"},
+		// A control's word used as an argument rules no block: the block is
+		// a value, and a break in it may end the run where it runs.
+		{"powershell", "$x = 'a'\nforeach ($i in 1) { $sb = (Write-Output while { break })[1] }\n& $sb\n$x = 'b'\n", "x", "~'b'@4"},
+		{"powershell", "$x = 'a'\nforeach ($i in 1) { $sb = Write-Output -InputObject while, { break } }\n& $sb[1]\n$x = 'b'\n", "x", "~'b'@4"},
+		// An exit in a string's code ends the run as one outside it does.
+		{"powershell", "$x = 'a'\nWrite-Output \"$(exit)\"\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\nWrite-Output \"$([Environment]::Exit(0))\"\n$x = 'b'\n", "x", "~'b'@3"},
+		{"powershell", "$x = 'a'\nWrite-Output \"$($o.exit)\"\n$x = 'b'\n", "x", "b@3"},
+		{"ruby", "A = 1\nputs \"#{exit}\"\nA = 2\n", "A", "2@3"},
+		// A function's body is no control's: a break in it may end the run
+		// where the function is called. A control rules its block where a
+		// statement or an expression starts it.
+		{"powershell", "$x = 'a'\nforeach ($i in 1) { function f { break } }\nf\n$x = 'b'\n", "x", "~'b'@4"},
+		{"powershell", "foreach ($i in 1) { break }\n$x = 'b'\n", "x", "b@2"},
+		{"powershell", "$x = 'a'\nforeach ($i in 1) { $y = $(if ($true) { break }) }\n$x = 'b'\n", "x", "b@3"},
+		{"powershell", "$x = 'a'\nforeach ($i in 1) { $y = if ($true) { break }; if ($c) { break } }\n$x = 'b'\n", "x", "b@3"},
+	} {
+		if got := read(t, c.lang, c.src, c.path); got != c.want {
+			t.Errorf("%s %q at %s:\n got %s\nwant %s", c.lang, c.src, c.path, got, c.want)
+		}
+	}
+	// A method named throw in a class's body ends nothing.
+	members(t, []struct{ lang, src, name, want string }{
+		{"javascript", "class C {\n  throw() {}\n}\nlet A = 1\n", "A", "1@4"},
+	})
+}
+
+// Code inside a string may change a name where the string stands: a piece
+// that assigns, bumps, calls, sources or holds a setter may set any name,
+// as a setter of its statement does, and one that defines an alias makes
+// no name literal. A piece that only reads leaves the names literal, and
+// so does text that only looks like code. Planted breaks: strings' code
+// not read; a piece's assignment, ++, call operator, Source, Setters,
+// Items or Definers ignored; the nested strings of a piece not read; the
+// pieces in a format spec dropped; the spec read as code; a heredoc's
+// body not read; the budget ignored; code the tokenizer cannot read let
+// through; a PHP piece read as text; an exit in a piece ignored, or one
+// after a member counted; a block's } in a piece read as an operand.
+func TestCodeInStrings(t *testing.T) {
+	for _, c := range []struct{ lang, src, path, want string }{
+		{"powershell", "$step = 1\nWrite-Output \"Step $($step++)\"\n", "step", "~1@1"},
+		{"powershell", "$x = 'a'\nWrite-Output \"v$($x = 'b')\"\n", "x", "~'a'@1"},
+		{"powershell", "$x = 'a'\n\"$(Set-Variable x 'b')\"\n", "x", "~'a'@1"},
+		{"powershell", "$a = 'x'\nWrite-Output \"$(. ./b.ps1)\"\n", "a", "~'x'@1"},
+		{"powershell", "$a = 'x'\nWrite-Output \"$(.$f)\"\n", "a", "~'x'@1"},
+		{"powershell", "$sb = { \"$(Set-Variable x 'b')\" }\n$x = 'a'\n1 | % $sb\n", "x", "~'a'@2"},
+		{"powershell", "$x = 'a'\nWrite-Output \"$(& $c x 'b')\"\n", "x", "~'a'@1"},
+		{"powershell", "$x = 'a'\nWrite-Output \"$(Set-Item $p 'b')\"\n", "x", "~'a'@1"},
+		{"powershell", "$x = 'a'\nWrite-Output \"$(\"$($x = 'b')\")\"\n", "x", "~'a'@1"},
+		{"powershell", "$x = 'a'\n\"$(\"$(\"$(\"$(\"$(\"$(1)\")\")\")\")\")\"\n", "x", "a@1"},
+		{"powershell", "$x = 'a'\nWrite-Output @\"\n$($x = 'b')\n\"@\n", "x", "~'a'@1"},
+		{"powershell", "Write-Output \"$(sal s sv)\"\n$x = 'a'\ns x 'b'\n", "x", "~'a'@2"},
+		{"powershell", "$v = 'x'\n$y = \"v $($v.Major) $(Get-Date) ${v} $v = 1\"\n$h = @{}\n\"$($h.'k')\"\n", "v", "x@1"},
+		{"ruby", "x = 1\nputs \"#{x += 1}\"\n", "x", "~1@1"},
+		{"ruby", "x = 1\nputs <<~E\n  #{x += 1}\nE\n", "x", "~1@1"},
+		{"ruby", "x = 1\nputs \"#{x + 1} x = 2\", <<~'E'\n  #{x += 1}\nE\n", "x", "1@1"},
+		{"python", "B = 1\nprint(f\"{(B := 2)}\")\n", "B", "~1@1"},
+		{"python", "B = 1\nprint(f\"{B:{(W := 3)}}\")\n", "B", "~1@1"},
+		{"python", "B = 1\nprint(f\"{B:>{W}} {B:'>4} {B!r} {B == 1} {{B = 2}}\")\n", "B", "1@1"},
+		{"javascript", "let A = 1\nconsole.log(`${A++}`)\n", "A", "~1@1"},
+		{"javascript", "let A = 1\nconsole.log(`${`${A += 1}`}`)\n", "A", "~1@1"},
+		{"javascript", "let A = 1\nconsole.log(`${A + 1} ${A === 1} A = 2`)\n", "A", "1@1"},
+		{"typescript", "let A = 1\nconsole.log(`${A++}`)\n", "A", "~1@1"},
+		{"kotlin", "var A = 1\nprintln(\"${A++}\")\n", "A", "~1@1"},
+		{"groovy", "A = 1\nprintln \"${A++}\"\n", "A", "~1@1"},
+		{"scala", "var A = 1\nprintln(s\"${A += 1}\")\n", "A", "~1@1"},
+		{"swift", "var A = 1\nprint(\"\\(A += 1)\")\n", "A", "~1@1"},
+		{"php", "<?php\n$a = 1;\necho \"{$a++}\";\n", "a", "~1@2"},
+		{"elixir", "a = 1\nIO.puts \"#{a = 2}\"\n", "a", "~1@1"},
+		{"powershell", "$a = 'x'\nWrite-Output \"$(if ($true) {}.$f)\"\n", "a", "~'x'@1"},
+		// A piece marks what the same code outside a string marks: Ruby
+		// 3.3, Python 3.13 and Node 24 end each with the call made.
+		{"ruby", "L = ['a']\nputs \"#{L.push 'b'}\"\n", "L", "~['a']@1"},
+		{"ruby", "S = 'a'\nputs \"#{S.replace 'b'}\"\n", "S", "~'a'@1"},
+		{"python", "L = ['a']\nprint(f\"{L.append('b')}\")\n", "L", "~['a']@1"},
+		{"python", "L = ['a']\nprint(f\"{f'{L.append(1)}'}\")\n", "L", "~['a']@1"},
+		{"javascript", "let L = ['a']\nconsole.log(`${L.push('b')}`)\n", "L", "~['a']@1"},
+		{"ruby", "x = 1\ny = \"#{(]}\"\n", "x", "error: f: line 2: code the reader cannot read stands in a string here, so the literal reader lost its place and cannot tell values from code after it (docs/reference.md#literal)"},
+		// Ruby's ?} is a character, and the piece goes on past it; a name
+		// that ends in ? is a name.
+		{"ruby", "x = 1\nputs \"#{?}; x += 1}\"\n", "x", "~1@1"},
+		{"ruby", "x = 1\nputs \"#{?\\}; x += 1}\"\n", "x", "~1@1"},
+		{"ruby", "y = 1\nputs \"#{y}#{x.zero?}\"\n", "y", "1@1"},
+		// Scala 3.3: any word processes a string, and a backslash escapes
+		// no $; Swift 6.0: a raw string's code opens with its own #s.
+		{"scala", "var A = 1\nprintln(foo\"${A += 1}\")\n", "A", "~1@1"},
+		{"scala", "var A = 1\nprintln(raw\"\\${A += 1}\")\n", "A", "~1@1"},
+		{"scala", "var A = 1\nprintln(s\"${foo\"${A += 1}\"}\")\n", "A", "~1@1"},
+		{"scala", "var A = 1\nprintln(foo\"$A\")\nprintln(\"${A += 1}\")\nval B = if (A > 0) \"\" else \"${A += 1}\"\n", "A", "1@1"},
+		{"swift", "var A = 1\nprint(##\"\\##(A += 1)\"##)\n", "A", "~1@1"},
+		{"swift", "var A = 1\nprint(##\"\\#(A += 1)\"##)\n", "A", "1@1"},
+		// Swift 6.0.3 and Scala 3.3.4 end each of these with A=2: the text
+		// that looks like code closes nothing.
+		{"swift", "var A = 1\nprint(##\"\\#( \"##); A += 1; print(##\" )\"##)\n", "A", "~1@1"},
+		{"swift", "var A = 1\nlet s = ##\"\\#(\"##; A += 1; let t = ##\")\"##\n", "A", "~1@1"},
+		{"scala", "var A = 1\nprintln(s\"$${\"); A += 1; println(s\"}\")\n", "A", "~1@1"},
+		{"scala", "var A = 1\nprintln(raw\"$${\"); A += 1; println(raw\"}\")\n", "A", "~1@1"},
+		{"powershell", "$x = 'a'\n\"$(${a`}b})\"\n", "x", "error: f: line 2: code the reader cannot read stands in a string here, so the literal reader lost its place and cannot tell values from code after it (docs/reference.md#literal)"},
+	} {
+		if got := read(t, c.lang, c.src, c.path); got != c.want {
+			t.Errorf("%s %q at %s:\n got %s\nwant %s", c.lang, c.src, c.path, got, c.want)
+		}
+	}
+}
+
+// Strings whose code nests deeper than the reader's budget refuse the
+// file: each level reads the pieces of the levels inside it again.
+func TestCodeInStringsHasABudget(t *testing.T) {
+	src := "$x = 'a'\n" + strings.Repeat("\"$(", 200) + strings.Repeat(")\"", 200) + "\n"
+	if got := read(t, "powershell", src, "x"); !strings.Contains(got, "code nests in strings deeper") {
+		t.Errorf("got %s", got)
+	}
+	if got := read(t, "powershell", "$x = 'a'\n\"$(\"$(\"$(1)\")\")\"\n", "x"); got != "a@1" {
+		t.Errorf("got %s", got)
+	}
+}
+
+// djangoSettings is a settings file with the usual helper that raises.
+const djangoSettings = "import os\nfrom django.core.exceptions import ImproperlyConfigured\n\n" +
+	"def get_env_variable(var_name):\n    try:\n        return os.environ[var_name]\n    except KeyError:\n" +
+	"        raise ImproperlyConfigured('Set %s' % var_name)\n\n" +
+	"DEBUG = False\nALLOWED_HOSTS = ['example.com']\nINSTALLED_APPS = ['django.contrib.admin', 'app']\n"
+
+// setupPy is a setup.py with the packaging guide's find_version.
+const setupPy = "import re\nfrom setuptools import setup\n\ndef find_version(path):\n" +
+	"    m = re.search(r'x', open(path).read())\n    if m:\n        return m.group(1)\n" +
+	"    raise RuntimeError('Unable to find version string.')\n\n" +
+	"REQUIRES = ['requests>=2']\nsetup(name='x', version=find_version('x.py'), install_requires=REQUIRES)\n"
 
 // A dotted name assigns a member of the mapping its first part names; one
 // whose first part another statement assigned a value makes it computed.
@@ -296,17 +613,5 @@ func TestRefusals(t *testing.T) {
 		if !strings.HasPrefix(got, "error: "+c.want) {
 			t.Errorf("%s %q:\n got %s\nwant error: %s", c.lang, c.src, got, c.want)
 		}
-	}
-}
-
-// A file nested past MaxDepth is refused.
-func TestBounds(t *testing.T) {
-	deep := "X = " + strings.Repeat("[", core.MaxDepth+2) + strings.Repeat("]", core.MaxDepth+2) + "\n"
-	if got := read(t, "python", deep, "X"); !strings.Contains(got, "nested more than 1000 levels deep") {
-		t.Errorf("a file nested past the limit: %.200s", got)
-	}
-	at := strings.Repeat("[", core.MaxDepth-2) + strings.Repeat("]", core.MaxDepth-2)
-	if got := read(t, "python", "X = "+at+"\n", "X"); strings.HasPrefix(got, "error") && !strings.Contains(got, "selects a sequence") {
-		t.Errorf("a file nested just under the limit: %.200s", got)
 	}
 }

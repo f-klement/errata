@@ -1,0 +1,2059 @@
+The cases TestOracle reads: each a spec, a configure.ac, the kind's verdict on it, and what
+autoconf 2.69 and 2.72 made of the argument (TestRegenerateOracle writes the .oracle parts).
+-- init-version.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-version.ac --
+AC_INIT([foo], [1.2.3])
+AC_OUTPUT
+-- init-version.want --
+literal
+-- init-version.oracle --
+2.69 ["1.2.3"]
+2.72 ["1.2.3"]
+-- init-package.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- init-package.ac --
+AC_INIT([hello], [1.0])
+AC_OUTPUT
+-- init-package.want --
+not literal
+-- init-package.oracle --
+2.69 ["hello"]
+2.72 ["hello"]
+-- init-package-upper.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- init-package-upper.ac --
+AC_INIT([GNU hello], [1.0])
+AC_OUTPUT
+-- init-package-upper.want --
+not literal
+-- init-package-upper.oracle --
+2.69 ["GNU hello"]
+2.72 ["GNU hello"]
+-- init-package-defined.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- init-package-defined.ac --
+m4_define([hello], [EVIL])
+AC_INIT([hello], [1.0])
+AC_OUTPUT
+-- init-package-defined.want --
+not literal
+-- init-package-defined.oracle --
+2.69 ["EVIL"]
+2.72 ["EVIL"]
+-- init-package-defined-after.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- init-package-defined-after.ac --
+AC_INIT([hello], [1.0])
+m4_define([hello], [EVIL])
+AC_OUTPUT
+-- init-package-defined-after.want --
+not literal
+-- init-package-defined-after.oracle --
+2.69 ["hello"]
+2.72 ["hello"]
+-- init-package-defun.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- init-package-defun.ac --
+AC_DEFUN([hello], [EVIL])
+AC_INIT([hello], [1.0])
+AC_OUTPUT
+-- init-package-defun.want --
+not literal
+-- init-package-defun.oracle --
+2.69 error: configure.ac:2: error: m4_divert_push: cannot change diversion to `GROW' inside m4_expand
+2.72 error: configure.ac:2: error: m4_divert_push: cannot change diversion to 'GROW' inside m4_expand
+-- init-unquoted.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-unquoted.ac --
+AC_INIT(hello, 1.0)
+AC_OUTPUT
+-- init-unquoted.want --
+not literal
+-- init-unquoted.oracle --
+2.69 ["1.0"]
+2.72 ["1.0"]
+-- init-unquoted-package.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- init-unquoted-package.ac --
+AC_INIT(hello, 1.0)
+AC_OUTPUT
+-- init-unquoted-package.want --
+not literal
+-- init-unquoted-package.oracle --
+2.69 ["hello"]
+2.72 ["hello"]
+-- init-unquoted-blanks.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-unquoted-blanks.ac --
+AC_INIT( 1 , 1.0 )
+AC_OUTPUT
+-- init-unquoted-blanks.want --
+not literal
+-- init-unquoted-blanks.oracle --
+2.69 ["1.0 "]
+2.72 ["1.0"]
+-- init-unquoted-blank-package.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- init-unquoted-blank-package.ac --
+AC_INIT( 1 , 1.0)
+AC_OUTPUT
+-- init-unquoted-blank-package.want --
+not literal
+-- init-unquoted-blank-package.oracle --
+2.69 ["1 "]
+2.72 ["1"]
+-- init-quoted-blanks.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-quoted-blanks.ac --
+AC_INIT([foo], [ 1.0 ])
+AC_OUTPUT
+-- init-quoted-blanks.want --
+not literal
+-- init-quoted-blanks.oracle --
+2.69 [" 1.0 "]
+2.72 ["1.0"]
+-- init-two-blanks.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- init-two-blanks.ac --
+AC_INIT([1  2], [1.0])
+AC_OUTPUT
+-- init-two-blanks.want --
+not literal
+-- init-two-blanks.oracle --
+2.69 ["1  2"]
+2.72 ["1 2"]
+-- init-line-end.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-line-end.ac --
+AC_INIT([foo], [1.0
+])
+AC_OUTPUT
+-- init-line-end.want --
+not literal
+-- init-line-end.oracle --
+2.69 ["(sh: sh: 1: Syntax error: Unterminated quoted string)"]
+2.72 ["1.0"]
+-- init-tab.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- init-tab.ac --
+AC_INIT([1	2], [1.0])
+AC_OUTPUT
+-- init-tab.want --
+not literal
+-- init-tab.oracle --
+2.69 ["1\t2"]
+2.72 ["1 2"]
+-- init-esyscmd.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-esyscmd.ac --
+AC_INIT([foo], m4_esyscmd([echo -n 9.9]))
+AC_OUTPUT
+-- init-esyscmd.want --
+not literal
+-- init-esyscmd.oracle --
+2.69 ["9.9"]
+2.72 ["9.9"]
+-- init-esyscmd-quoted.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-esyscmd-quoted.ac --
+AC_INIT([foo], [m4_esyscmd([echo -n 9.9])])
+AC_OUTPUT
+-- init-esyscmd-quoted.want --
+not literal
+-- init-esyscmd-quoted.oracle --
+2.69 ["9.9"]
+2.72 ["9.9"]
+-- init-esyscmd-package.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- init-esyscmd-package.ac --
+AC_INIT([foo], m4_esyscmd([echo -n 9.9]))
+AC_OUTPUT
+-- init-esyscmd-package.want --
+not literal
+-- init-esyscmd-package.oracle --
+2.69 ["foo"]
+2.72 ["foo"]
+-- init-double-quotes.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-double-quotes.ac --
+AC_INIT([foo], [[1.0]])
+AC_OUTPUT
+-- init-double-quotes.want --
+not literal
+-- init-double-quotes.oracle --
+2.69 ["1.0"]
+2.72 ["1.0"]
+-- init-empty-quote.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-empty-quote.ac --
+AC_INIT([foo], [1.[]0])
+AC_OUTPUT
+-- init-empty-quote.want --
+not literal
+-- init-empty-quote.oracle --
+2.69 ["1.0"]
+2.72 ["1.0"]
+-- init-commented.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-commented.ac --
+# AC_INIT([bar], [2.0])
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- init-commented.want --
+literal
+-- init-commented.oracle --
+2.69 ["1.0"]
+2.72 ["1.0"]
+-- init-dnl.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-dnl.ac --
+AC_INIT([foo], [1.0]) dnl AC_INIT([bar], [2.0])
+AC_OUTPUT
+-- init-dnl.want --
+literal
+-- init-dnl.oracle --
+2.69 ["1.0"]
+2.72 ["1.0"]
+-- init-dnl-in-call.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-dnl-in-call.ac --
+AC_INIT([foo], dnl the version
+  [1.0])
+AC_OUTPUT
+-- init-dnl-in-call.want --
+not literal
+-- init-dnl-in-call.oracle --
+2.69 ["  1.0"]
+2.72 ["1.0"]
+-- init-hash-quoted.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-hash-quoted.ac --
+AC_INIT([foo], [1.0 # 2])
+AC_OUTPUT
+-- init-hash-quoted.want --
+not literal
+-- init-hash-quoted.oracle --
+2.69 ["1.0 # 2"]
+2.72 ["1.0 # 2"]
+-- init-defined-upper.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-defined-upper.ac --
+m4_define([PV], [3.0])
+AC_INIT([foo], [PV])
+AC_OUTPUT
+-- init-defined-upper.want --
+not literal
+-- init-defined-upper.oracle --
+2.69 ["3.0"]
+2.72 ["3.0"]
+-- init-defined-unquoted.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-defined-unquoted.ac --
+m4_define([PV], [3.0])
+AC_INIT([foo], PV)
+AC_OUTPUT
+-- init-defined-unquoted.want --
+not literal
+-- init-defined-unquoted.oracle --
+2.69 ["3.0"]
+2.72 ["3.0"]
+-- init-builtin.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-builtin.ac --
+AC_INIT([foo], [len(abc)])
+AC_OUTPUT
+-- init-builtin.want --
+refused
+-- init-builtin.oracle --
+2.69 ["3"]
+2.72 ["3"]
+-- init-url.spec --
+{"macro": "AC_INIT", "argument": "url"}
+-- init-url.ac --
+AC_INIT([foo], [1.0], [bug@example.org], [foo-tar], [https://example.org/foo])
+AC_OUTPUT
+-- init-url.want --
+not literal
+-- init-url.oracle --
+2.69 ["https://example.org/foo"]
+2.72 ["https://example.org/foo"]
+-- init-bug-report.spec --
+{"macro": "AC_INIT", "argument": "bug-report"}
+-- init-bug-report.ac --
+AC_INIT([foo], [1.0], [bug-foo@example.org])
+AC_OUTPUT
+-- init-bug-report.want --
+not literal
+-- init-bug-report.oracle --
+2.69 ["bug-foo@example.org"]
+2.72 ["bug-foo@example.org"]
+-- init-tarname.spec --
+{"macro": "AC_INIT", "argument": "tarname"}
+-- init-tarname.ac --
+AC_INIT([foo], [1.0], [], [foo-tar])
+AC_OUTPUT
+-- init-tarname.want --
+not literal
+-- init-tarname.oracle --
+2.69 ["foo-tar"]
+2.72 ["foo-tar"]
+-- init-version-letters.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-version-letters.ac --
+AC_INIT([foo], [1.0rc1])
+AC_OUTPUT
+-- init-version-letters.want --
+not literal
+-- init-version-letters.oracle --
+2.69 ["1.0rc1"]
+2.72 ["1.0rc1"]
+-- init-quote-char.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-quote-char.ac --
+AC_INIT([foo], [1'2])
+AC_OUTPUT
+-- init-quote-char.want --
+not literal
+-- init-quote-char.oracle --
+2.69 ["(sh: sh: 1: Syntax error: Unterminated quoted string)"]
+2.72 ["(sh: sh: 1: Syntax error: Unterminated quoted string)"]
+-- init-dollar.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-dollar.ac --
+AC_INIT([foo], [1.$])
+AC_OUTPUT
+-- init-dollar.want --
+not literal
+-- init-dollar.oracle --
+2.69 ["1.$"]
+2.72 ["1.$"]
+-- init-changequote.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-changequote.ac --
+changequote(<,>)
+AC_INIT(<foo>, <1.0>)
+AC_OUTPUT
+-- init-changequote.want --
+refused
+-- init-changequote.oracle --
+2.69 error: m4:configure.ac:2: recursion limit of 1024 exceeded, use -L<N> to change it
+2.72 error: m4:configure.ac:2: recursion limit of 1024 exceeded, use -L<N> to change it
+-- init-m4-changequote.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-m4-changequote.ac --
+m4_changequote(<,>)
+AC_INIT(<foo>, <1.0>)
+AC_OUTPUT
+-- init-m4-changequote.want --
+refused
+-- init-m4-changequote.oracle --
+2.69 error: m4:configure.ac:2: recursion limit of 1024 exceeded, use -L<N> to change it
+2.72 error: m4:configure.ac:2: recursion limit of 1024 exceeded, use -L<N> to change it
+-- init-redefined.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-redefined.ac --
+m4_define([AC_INIT], [m4_builtin([dnl])])
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- init-redefined.want --
+refused
+-- init-redefined.oracle --
+2.69 ["(not set)"]
+2.72 ["(not set)"]
+-- init-computed-define.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- init-computed-define.ac --
+m4_define(m4_join([], [hel], [lo]), [EVIL])
+AC_INIT([hello], [1.0])
+AC_OUTPUT
+-- init-computed-define.want --
+refused
+-- init-computed-define.oracle --
+2.69 ["EVIL"]
+2.72 ["EVIL"]
+-- init-unclosed-quote.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-unclosed-quote.ac --
+AC_INIT([foo], [1.0)
+AC_OUTPUT
+-- init-unclosed-quote.want --
+refused
+-- init-unclosed-quote.oracle --
+2.69 error: m4:configure.ac:1: ERROR: end of file in string
+2.72 error: m4:configure.ac:1: ERROR: end of file in string
+-- init-empty.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-empty.ac --
+AC_INIT([foo], [])
+AC_OUTPUT
+-- init-empty.want --
+literal
+-- init-empty.oracle --
+2.69 [""]
+2.72 [""]
+-- prereq.spec --
+{"macro": "AC_PREREQ"}
+-- prereq.ac --
+AC_INIT([foo], [1.0])
+AC_PREREQ([2.69])
+AC_OUTPUT
+-- prereq.want --
+literal
+-- prereq.oracle --
+2.69 ["2.69"]
+2.69-configure none: autoconf checks the version as it runs, and the configure script does not hold it
+2.72 ["2.69"]
+2.72-configure none: autoconf checks the version as it runs, and the configure script does not hold it
+-- prereq-unquoted.spec --
+{"macro": "AC_PREREQ"}
+-- prereq-unquoted.ac --
+AC_INIT([foo], [1.0])
+AC_PREREQ(2.69)
+AC_OUTPUT
+-- prereq-unquoted.want --
+literal
+-- prereq-unquoted.oracle --
+2.69 ["2.69"]
+2.69-configure none: autoconf checks the version as it runs, and the configure script does not hold it
+2.72 ["2.69"]
+2.72-configure none: autoconf checks the version as it runs, and the configure script does not hold it
+-- prereq-punct-colon.spec --
+{"macro": "AC_PREREQ"}
+-- prereq-punct-colon.ac --
+AC_INIT([foo], [1.0])
+AC_PREREQ([1:2])
+AC_OUTPUT
+-- prereq-punct-colon.want --
+not literal
+-- prereq-punct-colon.oracle --
+2.69 error: m4:configure.ac:2: bad expression in eval (bad input): (2) != (1:2+0)
+2.72 error: m4:configure.ac:2: bad expression in eval (bad input): (2) != (1:2+0)
+-- prereq-punct-equals.spec --
+{"macro": "AC_PREREQ"}
+-- prereq-punct-equals.ac --
+AC_INIT([foo], [1.0])
+AC_PREREQ([1=2])
+AC_OUTPUT
+-- prereq-punct-equals.want --
+not literal
+-- prereq-punct-equals.oracle --
+2.69 error: m4:configure.ac:2: Warning: recommend ==, not =, for equality operator
+2.72 error: m4:configure.ac:2: Warning: recommend ==, not =, for equality operator
+-- prereq-overflow.spec --
+{"macro": "AC_PREREQ"}
+-- prereq-overflow.ac --
+AC_INIT([foo], [1.0])
+AC_PREREQ([2.4294967365])
+AC_OUTPUT
+-- prereq-overflow.want --
+not literal
+-- prereq-overflow.oracle --
+2.69 ["2.4294967365"]
+2.69-configure none: autoconf checks the version as it runs, and the configure script does not hold it
+2.72 ["2.4294967365"]
+2.72-configure none: autoconf checks the version as it runs, and the configure script does not hold it
+-- am-options.spec --
+{"macro": "AM_INIT_AUTOMAKE"}
+-- am-options.ac --
+AC_INIT([foo], [1.0])
+AM_INIT_AUTOMAKE([foreign 1.16 subdir-objects -Wall])
+AC_OUTPUT
+-- am-options.want --
+not literal
+-- am-options.oracle --
+2.69 ["foreign","1.16","subdir-objects","-Wall"]
+2.69-configure none: automake reads the trace, and the configure script does not hold the options
+2.72 ["foreign","1.16","subdir-objects","-Wall"]
+2.72-configure none: automake reads the trace, and the configure script does not hold the options
+-- am-options-lines.spec --
+{"macro": "AM_INIT_AUTOMAKE"}
+-- am-options-lines.ac --
+AC_INIT([foo], [1.0])
+AM_INIT_AUTOMAKE([foreign
+  subdir-objects])
+AC_OUTPUT
+-- am-options-lines.want --
+not literal
+-- am-options-lines.oracle --
+2.69 ["foreign","subdir-objects"]
+2.69-configure none: automake reads the trace, and the configure script does not hold the options
+2.72 ["foreign","subdir-objects"]
+2.72-configure none: automake reads the trace, and the configure script does not hold the options
+-- am-options-empty-second.spec --
+{"macro": "AM_INIT_AUTOMAKE"}
+-- am-options-empty-second.ac --
+AC_INIT([foo], [1.0])
+AM_INIT_AUTOMAKE([foreign], [])
+AC_OUTPUT
+-- am-options-empty-second.want --
+not literal
+-- am-options-empty-second.oracle --
+2.69 ["foreign"]
+2.69-configure none: automake reads the trace, and the configure script does not hold the options
+2.72 ["foreign"]
+2.72-configure none: automake reads the trace, and the configure script does not hold the options
+-- am-old-form.spec --
+{"macro": "AM_INIT_AUTOMAKE"}
+-- am-old-form.ac --
+AC_INIT([foo], [1.0])
+AM_INIT_AUTOMAKE([foo], [1.0])
+AC_OUTPUT
+-- am-old-form.want --
+refused
+-- am-old-form.oracle --
+2.69 ["foo"]
+2.69-configure none: automake reads the trace, and the configure script does not hold the options
+2.72 ["foo"]
+2.72-configure none: automake reads the trace, and the configure script does not hold the options
+-- am-options-defined.spec --
+{"macro": "AM_INIT_AUTOMAKE"}
+-- am-options-defined.ac --
+m4_define([STRICTNESS], [gnu])
+AC_INIT([foo], [1.0])
+AM_INIT_AUTOMAKE([STRICTNESS])
+AC_OUTPUT
+-- am-options-defined.want --
+not literal
+-- am-options-defined.oracle --
+2.69 ["STRICTNESS"]
+2.69-configure none: automake reads the trace, and the configure script does not hold the options
+2.72 ["STRICTNESS"]
+2.72-configure none: automake reads the trace, and the configure script does not hold the options
+-- files.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([Makefile
+  src/Makefile])
+AC_OUTPUT
+-- files.want --
+not literal
+-- files.oracle --
+2.69 ["Makefile","src/Makefile"]
+2.69-configure ["Makefile","src/Makefile"]
+2.69-status ["Makefile","src/Makefile"]
+2.72 ["Makefile","src/Makefile"]
+2.72-configure ["Makefile","src/Makefile"]
+2.72-status ["Makefile","src/Makefile"]
+-- files-two-calls.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-two-calls.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([Makefile])
+AC_CONFIG_FILES([lib/Makefile:lib/Makefile.in])
+AC_OUTPUT
+-- files-two-calls.want --
+not literal
+-- files-two-calls.oracle --
+2.69 ["Makefile","lib/Makefile:lib/Makefile.in"]
+2.69-configure ["Makefile","lib/Makefile:lib/Makefile.in"]
+2.69-status ["Makefile","lib/Makefile"]
+2.72 ["Makefile","lib/Makefile:lib/Makefile.in"]
+2.72-configure ["Makefile","lib/Makefile:lib/Makefile.in"]
+2.72-status ["Makefile","lib/Makefile"]
+-- files-nested.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-nested.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([Makefile])
+AS_IF([test x = y], [AC_CONFIG_FILES([extra/Makefile])])
+AC_OUTPUT
+-- files-nested.want --
+not literal
+-- files-nested.oracle --
+2.69 ["Makefile","extra/Makefile"]
+2.69-configure ["Makefile"]
+2.69-status ["Makefile"]
+2.72 ["Makefile","extra/Makefile"]
+2.72-configure ["Makefile"]
+2.72-status ["Makefile"]
+-- files-in-ifdef.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-in-ifdef.ac --
+AC_INIT([foo], [1.0])
+m4_ifdef([NOPE], [AC_CONFIG_FILES([extra/Makefile])])
+AC_OUTPUT
+-- files-in-ifdef.want --
+not literal
+-- files-in-ifdef.oracle --
+2.69 null
+2.69-configure []
+2.69-status []
+2.72 null
+2.72-configure []
+2.72-status []
+-- headers.spec --
+{"macro": "AC_CONFIG_HEADERS"}
+-- headers.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_HEADERS([config.h])
+AC_OUTPUT
+-- headers.want --
+not literal
+-- headers.oracle --
+2.69 ["config.h"]
+2.69-configure ["config.h"]
+2.69-status ["config.h"]
+2.72 ["config.h"]
+2.72-configure ["config.h"]
+2.72-status ["config.h"]
+-- srcdir.spec --
+{"macro": "AC_CONFIG_SRCDIR"}
+-- srcdir.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_SRCDIR([src/main.c])
+AC_OUTPUT
+-- srcdir.want --
+not literal
+-- srcdir.oracle --
+2.69 ["src/main.c"]
+2.69-configure ["src/main.c"]
+2.72 ["src/main.c"]
+2.72-configure ["src/main.c"]
+-- aux-dir.spec --
+{"macro": "AC_CONFIG_AUX_DIR"}
+-- aux-dir.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_AUX_DIR([build-aux])
+AC_OUTPUT
+-- aux-dir.want --
+not literal
+-- aux-dir.oracle --
+2.69 ["build-aux"]
+2.69-configure ["build-aux"]
+2.72 ["build-aux"]
+2.72-configure none: the configure script does not look for the directory
+-- macro-dir.spec --
+{"macro": "AC_CONFIG_MACRO_DIR"}
+-- macro-dir.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_MACRO_DIR([m4])
+AC_OUTPUT
+-- macro-dir.want --
+not literal
+-- macro-dir.oracle --
+2.69 ["m4"]
+2.69-configure none: aclocal and autoreconf read the trace, and the configure script does not hold it
+2.72 ["m4"]
+2.72-configure none: aclocal and autoreconf read the trace, and the configure script does not hold it
+-- macro-dirs.spec --
+{"macro": "AC_CONFIG_MACRO_DIRS"}
+-- macro-dirs.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_MACRO_DIRS([m4 gl/m4])
+AC_OUTPUT
+-- macro-dirs.want --
+not literal
+-- macro-dirs.oracle --
+2.69 error: configure.ac:2: error: possibly undefined macro: AC_CONFIG_MACRO_DIRS
+2.72 ["m4","gl/m4"]
+2.72-configure none: aclocal and autoreconf read the trace, and the configure script does not hold it
+-- subdirs.spec --
+{"macro": "AC_CONFIG_SUBDIRS"}
+-- subdirs.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_SUBDIRS([libfoo])
+AC_OUTPUT
+-- subdirs.want --
+not literal
+-- subdirs.oracle --
+2.69 ["libfoo"]
+2.69-configure ["libfoo"]
+2.72 ["libfoo"]
+2.72-configure ["libfoo"]
+-- links.spec --
+{"macro": "AC_CONFIG_LINKS"}
+-- links.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_LINKS([host.h:config/host.h])
+AC_OUTPUT
+-- links.want --
+not literal
+-- links.oracle --
+2.69 ["host.h:config/host.h"]
+2.69-configure ["host.h:config/host.h"]
+2.69-status ["host.h"]
+2.72 ["host.h:config/host.h"]
+2.72-configure ["host.h:config/host.h"]
+2.72-status ["host.h"]
+-- testdir.spec --
+{"macro": "AC_CONFIG_TESTDIR"}
+-- testdir.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_TESTDIR([tests])
+AC_OUTPUT
+-- testdir.want --
+not literal
+-- testdir.oracle --
+2.69 ["tests"]
+2.69-configure ["tests"]
+2.72 ["tests"]
+2.72-configure ["tests"]
+-- libobj-dir.spec --
+{"macro": "AC_CONFIG_LIBOBJ_DIR"}
+-- libobj-dir.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_LIBOBJ_DIR([lib])
+AC_OUTPUT
+-- libobj-dir.want --
+not literal
+-- libobj-dir.oracle --
+2.69 ["lib"]
+2.69-configure ["lib"]
+2.72 ["lib"]
+2.72-configure ["lib"]
+-- pkg-modules.spec --
+{"macro": "PKG_CHECK_MODULES", "argument": "modules"}
+-- pkg-modules.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_MODULES([GLIB], [glib-2.0 >= 2.56 gio-2.0])
+AC_OUTPUT
+-- pkg-modules.want --
+not literal
+-- pkg-modules.oracle --
+2.69 ["glib-2.0","\u003e=","2.56","gio-2.0"]
+2.72 ["glib-2.0","\u003e=","2.56","gio-2.0"]
+-- pkg-modules-commas.spec --
+{"macro": "PKG_CHECK_MODULES", "argument": "modules"}
+-- pkg-modules-commas.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_MODULES([DEPS], [glib-2.0 >= 2.56, gio-2.0,libxml-2.0 = 2.9])
+AC_OUTPUT
+-- pkg-modules-commas.want --
+not literal
+-- pkg-modules-commas.oracle --
+2.69 ["glib-2.0","\u003e=","2.56","gio-2.0","libxml-2.0","=","2.9"]
+2.72 ["glib-2.0","\u003e=","2.56","gio-2.0","libxml-2.0","=","2.9"]
+-- pkg-modules-glued.spec --
+{"macro": "PKG_CHECK_MODULES", "argument": "modules"}
+-- pkg-modules-glued.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_MODULES([X], [1>=2.0])
+AC_OUTPUT
+-- pkg-modules-glued.want --
+refused
+-- pkg-modules-glued.oracle --
+2.69 ["1\u003e=2.0"]
+2.72 ["1\u003e=2.0"]
+-- pkg-modules-shell.spec --
+{"macro": "PKG_CHECK_MODULES", "argument": "modules"}
+-- pkg-modules-shell.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_MODULES([GLIB], [glib-2.0 >= $glib_req])
+AC_OUTPUT
+-- pkg-modules-shell.want --
+not literal
+-- pkg-modules-shell.oracle --
+2.69 ["glib-2.0","\u003e=","$glib_req"]
+2.72 ["glib-2.0","\u003e=","$glib_req"]
+-- pkg-modules-defined.spec --
+{"macro": "PKG_CHECK_MODULES", "argument": "modules"}
+-- pkg-modules-defined.ac --
+AC_INIT([foo], [1.0])
+m4_define([GLIB_REQ], [2.56])
+PKG_CHECK_MODULES([GLIB], [glib-2.0 >= GLIB_REQ])
+AC_OUTPUT
+-- pkg-modules-defined.want --
+not literal
+-- pkg-modules-defined.oracle --
+2.69 ["glib-2.0","\u003e=","2.56"]
+2.72 ["glib-2.0","\u003e=","2.56"]
+-- pkg-prefix.spec --
+{"macro": "PKG_CHECK_MODULES", "argument": "prefix"}
+-- pkg-prefix.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_MODULES([GLIB], [glib-2.0])
+AC_OUTPUT
+-- pkg-prefix.want --
+not literal
+-- pkg-prefix.oracle --
+2.69 ["GLIB"]
+2.72 ["GLIB"]
+-- pkg-prefix-digits.spec --
+{"macro": "PKG_CHECK_MODULES", "argument": "prefix"}
+-- pkg-prefix-digits.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_MODULES([1], [zlib])
+AC_OUTPUT
+-- pkg-prefix-digits.want --
+not literal
+-- pkg-prefix-digits.oracle --
+2.69 error: configure.ac:2: error: AC_SUBST: `1_CFLAGS' is not a valid shell variable name
+2.72 error: configure.ac:2: error: AC_SUBST: '1_CFLAGS' is not a valid shell variable name
+-- pkg-exists.spec --
+{"macro": "PKG_CHECK_EXISTS"}
+-- pkg-exists.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_EXISTS([libfoo >= 1.2], [have_foo=yes])
+AC_OUTPUT
+-- pkg-exists.want --
+not literal
+-- pkg-exists.oracle --
+2.69 ["libfoo","\u003e=","1.2"]
+2.72 ["libfoo","\u003e=","1.2"]
+-- pkg-prog.spec --
+{"macro": "PKG_PROG_PKG_CONFIG"}
+-- pkg-prog.ac --
+AC_INIT([foo], [1.0])
+PKG_PROG_PKG_CONFIG([0.29])
+AC_OUTPUT
+-- pkg-prog.want --
+literal
+-- pkg-prog.oracle --
+2.69 ["0.29"]
+2.72 ["0.29"]
+-- pkg-prereq.spec --
+{"macro": "PKG_PREREQ"}
+-- pkg-prereq.ac --
+AC_INIT([foo], [1.0])
+PKG_PREREQ([0.29])
+AC_OUTPUT
+-- pkg-prereq.want --
+literal
+-- pkg-prereq.oracle --
+2.69 ["0.29"]
+2.69-configure none: pkg.m4 checks the version as autoconf runs, and the configure script does not hold it
+2.72 ["0.29"]
+2.72-configure none: pkg.m4 checks the version as autoconf runs, and the configure script does not hold it
+-- no-call.spec --
+{"macro": "AC_CONFIG_HEADERS"}
+-- no-call.ac --
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- no-call.want --
+no value
+-- no-call.oracle --
+2.69 null
+2.69-configure []
+2.69-status []
+2.72 null
+2.72-configure []
+2.72-status []
+-- include.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- include.ac --
+m4_include([version.m4])
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- include.want --
+refused
+-- include.oracle --
+2.69 error: m4:configure.ac:1: cannot open `version.m4': No such file or directory
+2.72 ["1.0"]
+-- pkg-prefix-lower.spec --
+{"macro": "PKG_CHECK_MODULES", "argument": "prefix"}
+-- pkg-prefix-lower.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_MODULES([deps], [glib-2.0])
+AC_OUTPUT
+-- pkg-prefix-lower.want --
+not literal
+-- pkg-prefix-lower.oracle --
+2.69 ["deps"]
+2.72 ["deps"]
+-- pkg-static.spec --
+{"macro": "PKG_CHECK_MODULES_STATIC", "argument": "modules"}
+-- pkg-static.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_MODULES_STATIC([GLIB], [glib-2.0 >= 2.56, zlib])
+AC_OUTPUT
+-- pkg-static.want --
+not literal
+-- pkg-static.oracle --
+2.69 ["glib-2.0","\u003e=","2.56","zlib"]
+2.72 ["glib-2.0","\u003e=","2.56","zlib"]
+-- pkg-exists-commas.spec --
+{"macro": "PKG_CHECK_EXISTS"}
+-- pkg-exists-commas.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_EXISTS([libfoo >= 1.2,libbar])
+AC_OUTPUT
+-- pkg-exists-commas.want --
+not literal
+-- pkg-exists-commas.oracle --
+2.69 ["libfoo","\u003e=","1.2","libbar"]
+2.72 ["libfoo","\u003e=","1.2","libbar"]
+-- files-tab.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-tab.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([Makefile	src/Makefile
+ lib/Makefile])
+AC_OUTPUT
+-- files-tab.want --
+not literal
+-- files-tab.oracle --
+2.69 ["Makefile","src/Makefile","lib/Makefile"]
+2.69-configure ["Makefile","src/Makefile","lib/Makefile"]
+2.69-status ["Makefile","src/Makefile","lib/Makefile"]
+2.72 ["Makefile","src/Makefile","lib/Makefile"]
+2.72-configure ["Makefile","src/Makefile","lib/Makefile"]
+2.72-status ["Makefile","src/Makefile","lib/Makefile"]
+-- init-unquoted-digits.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-unquoted-digits.ac --
+AC_INIT(1, 1.0)
+AC_OUTPUT
+-- init-unquoted-digits.want --
+literal
+-- init-unquoted-digits.oracle --
+2.69 ["1.0"]
+2.72 ["1.0"]
+-- am-options-version.spec --
+{"macro": "AM_INIT_AUTOMAKE"}
+-- am-options-version.ac --
+AC_INIT([foo], [1.0])
+AM_INIT_AUTOMAKE([1.16])
+AC_OUTPUT
+-- am-options-version.want --
+literal
+-- am-options-version.oracle --
+2.69 ["1.16"]
+2.69-configure none: automake reads the trace, and the configure script does not hold the options
+2.72 ["1.16"]
+2.72-configure none: automake reads the trace, and the configure script does not hold the options
+-- files-digits.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-digits.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1.0
+  2.0])
+AC_OUTPUT
+-- files-digits.want --
+literal
+-- files-digits.oracle --
+2.69 ["1.0","2.0"]
+2.69-configure ["1.0","2.0"]
+2.69-status ["1.0","2.0"]
+2.72 ["1.0","2.0"]
+2.72-configure ["1.0","2.0"]
+2.72-status ["1.0","2.0"]
+-- headers-digits.spec --
+{"macro": "AC_CONFIG_HEADERS"}
+-- headers-digits.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_HEADERS([1.0])
+AC_OUTPUT
+-- headers-digits.want --
+literal
+-- headers-digits.oracle --
+2.69 ["1.0"]
+2.69-configure ["1.0"]
+2.69-status ["1.0"]
+2.72 ["1.0"]
+2.72-configure ["1.0"]
+2.72-status ["1.0"]
+-- srcdir-digits.spec --
+{"macro": "AC_CONFIG_SRCDIR"}
+-- srcdir-digits.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_SRCDIR([1.0])
+AC_OUTPUT
+-- srcdir-digits.want --
+literal
+-- srcdir-digits.oracle --
+2.69 ["1.0"]
+2.69-configure ["1.0"]
+2.72 ["1.0"]
+2.72-configure ["1.0"]
+-- aux-dir-digits.spec --
+{"macro": "AC_CONFIG_AUX_DIR"}
+-- aux-dir-digits.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_AUX_DIR([1.0])
+AC_OUTPUT
+-- aux-dir-digits.want --
+literal
+-- aux-dir-digits.oracle --
+2.69 ["1.0"]
+2.69-configure ["1.0"]
+2.72 ["1.0"]
+2.72-configure none: the configure script does not look for the directory
+-- macro-dir-digits.spec --
+{"macro": "AC_CONFIG_MACRO_DIR"}
+-- macro-dir-digits.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_MACRO_DIR([1.0])
+AC_OUTPUT
+-- macro-dir-digits.want --
+literal
+-- macro-dir-digits.oracle --
+2.69 ["1.0"]
+2.69-configure none: aclocal and autoreconf read the trace, and the configure script does not hold it
+2.72 ["1.0"]
+2.72-configure none: aclocal and autoreconf read the trace, and the configure script does not hold it
+-- macro-dirs-digits.spec --
+{"macro": "AC_CONFIG_MACRO_DIRS"}
+-- macro-dirs-digits.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_MACRO_DIRS([1.0 2.0])
+AC_OUTPUT
+-- macro-dirs-digits.want --
+literal
+-- macro-dirs-digits.oracle --
+2.69 error: configure.ac:2: error: possibly undefined macro: AC_CONFIG_MACRO_DIRS
+2.72 ["1.0","2.0"]
+2.72-configure none: aclocal and autoreconf read the trace, and the configure script does not hold it
+-- subdirs-digits.spec --
+{"macro": "AC_CONFIG_SUBDIRS"}
+-- subdirs-digits.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_SUBDIRS([1.0])
+AC_OUTPUT
+-- subdirs-digits.want --
+literal
+-- subdirs-digits.oracle --
+2.69 ["1.0"]
+2.69-configure ["1.0"]
+2.72 ["1.0"]
+2.72-configure ["1.0"]
+-- links-digits.spec --
+{"macro": "AC_CONFIG_LINKS"}
+-- links-digits.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_LINKS([1:2])
+AC_OUTPUT
+-- links-digits.want --
+literal
+-- links-digits.oracle --
+2.69 ["1:2"]
+2.69-configure ["1:2"]
+2.69-status ["1"]
+2.72 ["1:2"]
+2.72-configure ["1:2"]
+2.72-status ["1"]
+-- testdir-digits.spec --
+{"macro": "AC_CONFIG_TESTDIR"}
+-- testdir-digits.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_TESTDIR([1.0])
+AC_OUTPUT
+-- testdir-digits.want --
+literal
+-- testdir-digits.oracle --
+2.69 ["1.0"]
+2.69-configure ["1.0"]
+2.72 ["1.0"]
+2.72-configure ["1.0"]
+-- libobj-dir-digits.spec --
+{"macro": "AC_CONFIG_LIBOBJ_DIR"}
+-- libobj-dir-digits.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_LIBOBJ_DIR([1.0])
+AC_OUTPUT
+-- libobj-dir-digits.want --
+literal
+-- libobj-dir-digits.oracle --
+2.69 ["1.0"]
+2.69-configure ["1.0"]
+2.72 ["1.0"]
+2.72-configure ["1.0"]
+-- pkg-modules-digits.spec --
+{"macro": "PKG_CHECK_MODULES", "argument": "modules"}
+-- pkg-modules-digits.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_MODULES([X], [1 >= 2.0, 3])
+AC_OUTPUT
+-- pkg-modules-digits.want --
+literal
+-- pkg-modules-digits.oracle --
+2.69 ["1","\u003e=","2.0","3"]
+2.72 ["1","\u003e=","2.0","3"]
+-- pkg-exists-digits.spec --
+{"macro": "PKG_CHECK_EXISTS"}
+-- pkg-exists-digits.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_EXISTS([1 >= 2.0])
+AC_OUTPUT
+-- pkg-exists-digits.want --
+literal
+-- pkg-exists-digits.oracle --
+2.69 ["1","\u003e=","2.0"]
+2.72 ["1","\u003e=","2.0"]
+-- files-defined-lower.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-defined-lower.ac --
+m4_define([hello], [EVIL])
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([hello])
+AC_OUTPUT
+-- files-defined-lower.want --
+not literal
+-- files-defined-lower.oracle --
+2.69 ["hello"]
+2.69-configure ["hello"]
+2.69-status ["hello"]
+2.72 ["hello"]
+2.72-configure ["hello"]
+2.72-status ["hello"]
+-- srcdir-defined-lower.spec --
+{"macro": "AC_CONFIG_SRCDIR"}
+-- srcdir-defined-lower.ac --
+m4_define([main], [EVIL])
+AC_INIT([foo], [1.0])
+AC_CONFIG_SRCDIR([src/main.c])
+AC_OUTPUT
+-- srcdir-defined-lower.want --
+not literal
+-- srcdir-defined-lower.oracle --
+2.69 ["src/main.c"]
+2.69-configure error: configure: error: cannot find sources (src/EVIL.c) in . or ..
+2.72 ["src/main.c"]
+2.72-configure error: configure: error: cannot find sources (src/EVIL.c) in . or ..
+-- init-version-defined-letters.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-version-defined-letters.ac --
+m4_define([rc], [EVIL])
+AC_INIT([foo], [1.0rc])
+AC_OUTPUT
+-- init-version-defined-letters.want --
+not literal
+-- init-version-defined-letters.oracle --
+2.69 ["1.0EVIL"]
+2.72 ["1.0EVIL"]
+-- quadri-open.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- quadri-open.ac --
+AC_INIT([foo], [1.0@<:@2])
+AC_OUTPUT
+-- quadri-open.want --
+not literal
+-- quadri-open.oracle --
+2.69 ["1.0[2"]
+2.72 ["1.0[2"]
+-- quadri-close.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- quadri-close.ac --
+AC_INIT([foo], [1.0@:>@2])
+AC_OUTPUT
+-- quadri-close.want --
+not literal
+-- quadri-close.oracle --
+2.69 ["1.0]2"]
+2.72 ["1.0]2"]
+-- quadri-hash.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- quadri-hash.ac --
+AC_INIT([foo], [1.0@%:@2])
+AC_OUTPUT
+-- quadri-hash.want --
+not literal
+-- quadri-hash.oracle --
+2.69 ["1.0#2"]
+2.72 ["1.0#2"]
+-- quadri-dollar.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- quadri-dollar.ac --
+AC_INIT([foo], [1.0@S|@2])
+AC_OUTPUT
+-- quadri-dollar.want --
+not literal
+-- quadri-dollar.oracle --
+2.69 ["1.0$2"]
+2.72 ["1.0$2"]
+-- quadri-empty.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- quadri-empty.ac --
+AC_INIT([foo], [1.0@&t@2])
+AC_OUTPUT
+-- quadri-empty.want --
+not literal
+-- quadri-empty.oracle --
+2.69 ["1.02"]
+2.72 ["1.02"]
+-- quadri-parens.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- quadri-parens.ac --
+AC_INIT([foo], [1.0@{:@2@}:@])
+AC_OUTPUT
+-- quadri-parens.want --
+not literal
+-- quadri-parens.oracle --
+2.69 ["1.0(2@}:@"]
+2.72 ["1.0(2@}:@"]
+-- quadri-files.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- quadri-files.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1.0@%:@2 3@&t@4])
+AC_OUTPUT
+-- quadri-files.want --
+not literal
+-- quadri-files.oracle --
+2.69 ["1.0#2","34"]
+2.69-configure ["1.0#2","34"]
+2.69-status ["1.0#2","34"]
+2.72 ["1.0#2","34"]
+2.72-configure ["1.0#2","34"]
+2.72-status ["1.0#2","34"]
+-- quadri-srcdir.spec --
+{"macro": "AC_CONFIG_SRCDIR"}
+-- quadri-srcdir.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_SRCDIR([1@%:@0])
+AC_OUTPUT
+-- quadri-srcdir.want --
+not literal
+-- quadri-srcdir.oracle --
+2.69 ["1#0"]
+2.69-configure ["1#0"]
+2.72 ["1#0"]
+2.72-configure ["1#0"]
+-- quadri-modules.spec --
+{"macro": "PKG_CHECK_MODULES", "argument": "modules"}
+-- quadri-modules.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_MODULES([X], [1 >= 2.5@&t@6])
+AC_OUTPUT
+-- quadri-modules.want --
+not literal
+-- quadri-modules.oracle --
+2.69 ["1","\u003e=","2.56"]
+2.72 ["1","\u003e=","2.56"]
+-- quadri-prereq.spec --
+{"macro": "AC_PREREQ"}
+-- quadri-prereq.ac --
+AC_PREREQ([2.6@%:@9])
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- quadri-prereq.want --
+not literal
+-- quadri-prereq.oracle --
+2.69 error: m4:configure.ac:1: bad expression in eval (bad input): ((69+0) > (6@%:@9+0)) - ((69+0) < (6@%:@9+0))
+2.72 error: m4:configure.ac:1: bad expression in eval (bad input): ((72+0) > (6@%:@9+0)) - ((72+0) < (6@%:@9+0))
+-- apply-define.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- apply-define.ac --
+m4_apply([m4_define], [[hello], [EVIL]])
+AC_INIT([hello], [1.0])
+AC_OUTPUT
+-- apply-define.want --
+refused
+-- apply-define.oracle --
+2.69 ["EVIL"]
+2.72 ["EVIL"]
+-- map-define.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- map-define.ac --
+m4_map_args_pair([m4_define], [], [hello], [EVIL])
+AC_INIT([hello], [1.0])
+AC_OUTPUT
+-- map-define.want --
+refused
+-- map-define.oracle --
+2.69 ["EVIL"]
+2.72 ["EVIL"]
+-- copy-define.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- copy-define.ac --
+m4_copy([m4_define], [D])
+D([hello], [EVIL])
+AC_INIT([hello], [1.0])
+AC_OUTPUT
+-- copy-define.want --
+refused
+-- copy-define.oracle --
+2.69 ["EVIL"]
+2.72 ["EVIL"]
+-- alias-define.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- alias-define.ac --
+m4_define([D], [m4_define])
+D([hello], [EVIL])
+AC_INIT([hello], [1.0])
+AC_OUTPUT
+-- alias-define.want --
+refused
+-- alias-define.oracle --
+2.69 ["hello"]
+2.72 ["hello"]
+-- unquote-define.spec --
+{"macro": "AC_INIT", "argument": "package"}
+-- unquote-define.ac --
+m4_unquote([m4_def][ine])([hello], [EVIL])
+AC_INIT([hello], [1.0])
+AC_OUTPUT
+-- unquote-define.want --
+refused
+-- unquote-define.oracle --
+2.69 ["EVIL"]
+2.72 ["EVIL"]
+-- copy-redefine-init.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- copy-redefine-init.ac --
+m4_copy([AC_INIT], [REAL_INIT])
+m4_copy([m4_define], [D])
+D([AC_INIT], [REAL_INIT([$1], [9.9])])
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- copy-redefine-init.want --
+refused
+-- copy-redefine-init.oracle --
+2.69 ["9.9"]
+2.72 ["9.9"]
+-- join-redefine-init.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- join-redefine-init.ac --
+m4_define([X], [m])
+X()4_define([AC_PACKAGE_VERSION], [9.9])
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- join-redefine-init.want --
+refused
+-- join-redefine-init.oracle --
+2.69 ["9.9"]
+2.72 ["9.9"]
+-- quote-join-redefine-init.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- quote-join-redefine-init.ac --
+AS_IF([true], [m][4_define([AC_PACKAGE_VERSION], [9.9])])
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- quote-join-redefine-init.want --
+refused
+-- quote-join-redefine-init.oracle --
+2.69 ["9.9"]
+2.72 ["9.9"]
+-- param-join-redefine-init.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- param-join-redefine-init.ac --
+m4_define([X], [$1$2([AC_PACKAGE_VERSION], [9.9])])
+X([m], [4_define])
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- param-join-redefine-init.want --
+refused
+-- param-join-redefine-init.oracle --
+2.69 error: configure.ac:1: error: possibly undefined macro: AC_PACKAGE_VERSION
+2.72 error: configure.ac:1: error: possibly undefined macro: AC_PACKAGE_VERSION
+-- builtin-redefine-init.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- builtin-redefine-init.ac --
+define([AC_PACKAGE_VERSION], [9.9])
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- builtin-redefine-init.want --
+refused
+-- builtin-redefine-init.oracle --
+2.69 ["9.9"]
+2.72 ["9.9"]
+-- dollar-hash-define.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- dollar-hash-define.ac --
+m4_define([X], [$# m4_define([AC_PACKAGE_VERSION], [9.9])])
+X
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- dollar-hash-define.want --
+refused
+-- dollar-hash-define.oracle --
+2.69 ["9.9"]
+2.72 ["9.9"]
+-- dollar-hash-if.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- dollar-hash-if.ac --
+m4_define([X], [m4_if($#, 0, [yes])])
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- dollar-hash-if.want --
+literal
+-- dollar-hash-if.oracle --
+2.69 ["1.0"]
+2.72 ["1.0"]
+-- pkgversion-before.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- pkgversion-before.ac --
+m4_define([AC_PACKAGE_VERSION], [9.9])
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- pkgversion-before.want --
+refused
+-- pkgversion-before.oracle --
+2.69 ["9.9"]
+2.72 ["9.9"]
+-- internal-redef.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- internal-redef.ac --
+m4_define([_AC_INIT_PACKAGE], [m4_define([AC_PACKAGE_VERSION], [9.9])])
+AC_INIT([foo], [1.0])
+AC_OUTPUT
+-- internal-redef.want --
+refused
+-- internal-redef.oracle --
+2.69 ["9.9"]
+2.72 ["9.9"]
+-- esyscmd-leak.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- esyscmd-leak.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES(m4_esyscmd([printf 'm4\137copy([AC_CONFIG_FILES], [REAL]) m4\137\144efine([AC_CONFIG_FILES], [REAL([9.9])])']))
+AC_CONFIG_FILES([1.0])
+AC_OUTPUT
+-- esyscmd-leak.want --
+not literal
+-- esyscmd-leak.oracle --
+2.69 ["1.0"]
+2.69-configure ["9.9"]
+2.69-status error: config.status: error: cannot find input file: `9.9.in'
+2.72 ["1.0"]
+2.72-configure ["9.9"]
+2.72-status error: config.status: error: cannot find input file: '9.9.in'
+-- esyscmd-other-arg.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- esyscmd-other-arg.ac --
+AC_INIT([foo], [1.0], [m4_esyscmd([printf '%s' 'x'])])
+AC_OUTPUT
+-- esyscmd-other-arg.want --
+not literal
+-- esyscmd-other-arg.oracle --
+2.69 ["1.0"]
+2.72 ["1.0"]
+-- init-twice.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-twice.ac --
+AC_INIT([foo], [1.0])
+AC_INIT([foo], [2.0])
+AC_OUTPUT
+-- init-twice.want --
+not literal
+-- init-twice.oracle --
+2.69 ["1.0"]
+2.72 ["1.0"]
+-- files-backslash.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-backslash.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1.0 \
+  2.0])
+AC_OUTPUT
+-- files-backslash.want --
+not literal
+-- files-backslash.oracle --
+2.69 ["1.0","\\","2.0"]
+2.69-configure ["1.0","2.0"]
+2.69-status ["1.0","2.0"]
+2.72 ["1.0","\\","2.0"]
+2.72-configure ["1.0","2.0"]
+2.72-status ["1.0","2.0"]
+-- init-dnl-comma.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-dnl-comma.ac --
+AC_INIT([foo], dnl a, b)
+[1.0])
+AC_OUTPUT
+-- init-dnl-comma.want --
+literal
+-- init-dnl-comma.oracle --
+2.69 ["1.0"]
+2.72 ["1.0"]
+-- pkg-modules-double-quote.spec --
+{"macro": "PKG_CHECK_MODULES", "argument": "modules"}
+-- pkg-modules-double-quote.ac --
+AC_INIT([foo], [1.0])
+PKG_CHECK_MODULES([X], [1 >= "2"])
+AC_OUTPUT
+-- pkg-modules-double-quote.want --
+not literal
+-- pkg-modules-double-quote.oracle --
+2.69 null
+2.72 null
+-- files-shell-param.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-shell-param.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([$1 2])
+AC_OUTPUT
+-- files-shell-param.want --
+not literal
+-- files-shell-param.oracle --
+2.69 ["$1","2"]
+2.69-configure ["--no-create","2"]
+2.69-status error: config.status: error: cannot find input file: `--no-create.in'
+2.72 ["$1","2"]
+2.72-configure ["--no-create","2"]
+2.72-status error: config.status: error: cannot find input file: '--no-create.in'
+-- files-shell-pid.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-shell-pid.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1$$])
+AC_OUTPUT
+-- files-shell-pid.want --
+not literal
+-- files-shell-pid.oracle --
+2.69 ["1$$"]
+2.69-configure ["129088"]
+2.69-status error: config.status: error: cannot find input file: `129088.in'
+2.72 ["1$$"]
+2.72-configure ["131231"]
+2.72-status error: config.status: error: cannot find input file: '131231.in'
+-- files-shell-backquote.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-shell-backquote.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1`:`2])
+AC_OUTPUT
+-- files-shell-backquote.want --
+not literal
+-- files-shell-backquote.oracle --
+2.69 ["1`:`2"]
+2.69-configure ["12"]
+2.69-status error: ./config.status: 21: Syntax error: EOF in backquote substitution
+2.72 ["1`:`2"]
+2.72-configure ["12"]
+2.72-status error: ./config.status: 34: Syntax error: Unterminated quoted string
+-- files-shell-quotes.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-shell-quotes.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1"2"3])
+AC_OUTPUT
+-- files-shell-quotes.want --
+not literal
+-- files-shell-quotes.oracle --
+2.69 ["1\"2\"3"]
+2.69-configure ["123"]
+2.69-status error: config.status: error: cannot find input file: `123.in'
+2.72 ["1\"2\"3"]
+2.72-configure ["123"]
+2.72-status error: config.status: error: cannot find input file: '123.in'
+-- files-shell-single-quote.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-shell-single-quote.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1'2])
+AC_OUTPUT
+-- files-shell-single-quote.want --
+not literal
+-- files-shell-single-quote.oracle --
+2.69 ["1'2"]
+2.69-configure ["1'2"]
+2.69-status error: ./config.status: 1: eval: Syntax error: Unterminated quoted string
+2.72 ["1'2"]
+2.72-configure ["1'2"]
+2.72-status error: ./config.status: 1: eval: Syntax error: Unterminated quoted string
+-- files-shell-glob.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-shell-glob.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([*])
+AC_OUTPUT
+-- files-shell-glob.want --
+not literal
+-- files-shell-glob.oracle --
+2.69 ["*"]
+2.69-configure ["*"]
+2.69-status error: config.status: error: cannot find input file: `*.in.in'
+2.72 ["*"]
+2.72-configure ["*"]
+2.72-status error: config.status: error: cannot find input file: '*.in.in'
+-- files-shell-close-paren.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-shell-close-paren.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1)2])
+AC_OUTPUT
+-- files-shell-close-paren.want --
+not literal
+-- files-shell-close-paren.oracle --
+2.69 ["1)2"]
+2.69-configure error: ./configure: line 1664: `2,1)2.in)ac_config_files="$ac_config_files 1)2"'
+2.69-status error: sh: 0: cannot open ./config.status: No such file
+2.72 ["1)2"]
+2.72-configure error: ./configure: line 1711: `2,1)2.in)ac_config_files="$ac_config_files 1)2"'
+2.72-status error: sh: 0: cannot open ./config.status: No such file
+-- files-shell-length.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-shell-length.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1${#}2])
+AC_OUTPUT
+-- files-shell-length.want --
+not literal
+-- files-shell-length.oracle --
+2.69 ["1${#}2"]
+2.69-configure error: ./configure: line 1665: `$as_echo "$as_me: WARNING: cache variable $ac_var contains a newline" >&2;} ;;'
+2.69-status error: sh: 0: cannot open ./config.status: No such file
+2.72 ["1${#}2"]
+2.72-configure error: ./configure: line 1712: `printf "%s\n" "$as_me: WARNING: cache variable $ac_var contains a newline" >&2;} ;;'
+2.72-status error: sh: 0: cannot open ./config.status: No such file
+-- files-shell-open-paren.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-shell-open-paren.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1(0])
+AC_OUTPUT
+-- files-shell-open-paren.want --
+not literal
+-- files-shell-open-paren.oracle --
+2.69 ["1(0"]
+2.69-configure error: ./configure: line 1664: ` eval $ac_var= ;; #('
+2.69-status error: sh: 0: cannot open ./config.status: No such file
+2.72 ["1(0"]
+2.72-configure error: ./configure: line 1711: ` eval $ac_var= ;; #('
+2.72-status error: sh: 0: cannot open ./config.status: No such file
+-- files-shell-underscore.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-shell-underscore.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1_0])
+AC_OUTPUT
+-- files-shell-underscore.want --
+not literal
+-- files-shell-underscore.oracle --
+2.69 ["1_0"]
+2.69-configure ["1_0"]
+2.69-status ["1_0"]
+2.72 ["1_0"]
+2.72-configure ["1_0"]
+2.72-status ["1_0"]
+-- init-shell-param.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-shell-param.ac --
+AC_INIT([foo], [$1 2])
+AC_OUTPUT
+-- init-shell-param.want --
+not literal
+-- init-shell-param.oracle --
+2.69 [" 2"]
+2.72 [" 2"]
+-- init-shell-pid.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-shell-pid.ac --
+AC_INIT([foo], [1$$])
+AC_OUTPUT
+-- init-shell-pid.want --
+not literal
+-- init-shell-pid.oracle --
+2.69 ["1$$"]
+2.72 ["1$$"]
+-- init-shell-backquote.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-shell-backquote.ac --
+AC_INIT([foo], [1`:`2])
+AC_OUTPUT
+-- init-shell-backquote.want --
+not literal
+-- init-shell-backquote.oracle --
+2.69 ["1`:`2"]
+2.72 ["1`:`2"]
+-- init-shell-quotes.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-shell-quotes.ac --
+AC_INIT([foo], [1"2"3])
+AC_OUTPUT
+-- init-shell-quotes.want --
+not literal
+-- init-shell-quotes.oracle --
+2.69 ["1\"2\"3"]
+2.72 ["1\"2\"3"]
+-- init-shell-single-quote.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-shell-single-quote.ac --
+AC_INIT([foo], [1'2])
+AC_OUTPUT
+-- init-shell-single-quote.want --
+not literal
+-- init-shell-single-quote.oracle --
+2.69 ["(sh: sh: 1: Syntax error: Unterminated quoted string)"]
+2.72 ["(sh: sh: 1: Syntax error: Unterminated quoted string)"]
+-- init-shell-glob.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-shell-glob.ac --
+AC_INIT([foo], [*])
+AC_OUTPUT
+-- init-shell-glob.want --
+not literal
+-- init-shell-glob.oracle --
+2.69 ["*"]
+2.72 ["*"]
+-- init-shell-close-paren.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-shell-close-paren.ac --
+AC_INIT([foo], [1)2])
+AC_OUTPUT
+-- init-shell-close-paren.want --
+not literal
+-- init-shell-close-paren.oracle --
+2.69 ["1)2"]
+2.72 ["1)2"]
+-- init-shell-length.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-shell-length.ac --
+AC_INIT([foo], [1${#}2])
+AC_OUTPUT
+-- init-shell-length.want --
+not literal
+-- init-shell-length.oracle --
+2.69 ["1${#}2"]
+2.72 ["1${#}2"]
+-- init-shell-open-paren.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-shell-open-paren.ac --
+AC_INIT([foo], [1(0])
+AC_OUTPUT
+-- init-shell-open-paren.want --
+not literal
+-- init-shell-open-paren.oracle --
+2.69 error: m4:configure.ac:1: ERROR: end of file in argument list
+2.72 error: m4:configure.ac:1: ERROR: end of file in argument list
+-- init-shell-underscore.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-shell-underscore.ac --
+AC_INIT([foo], [1_0])
+AC_OUTPUT
+-- init-shell-underscore.want --
+not literal
+-- init-shell-underscore.oracle --
+2.69 ["1_0"]
+2.72 ["1_0"]
+-- esyscmd-earlier-call.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- esyscmd-earlier-call.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([2])
+AC_CONFIG_FILES([3]m4_esyscmd([printf '\155\064\137\144\145\146\151\156\145\050\133\137\101\103\137\114\111\123\124\137\124\101\107\123\135\054\040\133\040\040\040\040\042\062\042\051\040\103\117\116\106\111\107\137\106\111\114\105\123\075\042\044\103\117\116\106\111\107\137\106\111\114\105\123\040\071\042\040\073\073\012\040\040\040\040\042\063\042\051\040\103\117\116\106\111\107\137\106\111\114\105\123\075\042\044\103\117\116\106\111\107\137\106\111\114\105\123\040\063\042\040\073\073\012\135\051']))
+AC_OUTPUT
+-- esyscmd-earlier-call.want --
+not literal
+-- esyscmd-earlier-call.oracle --
+2.69 ["2","3"]
+2.69-configure ["2","3"]
+2.69-status ["2","3"]
+2.72 ["2","3"]
+2.72-configure ["2","3"]
+2.72-status ["2","3"]
+-- files-punct-dot.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-punct-dot.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1.2])
+AC_OUTPUT
+-- files-punct-dot.want --
+literal
+-- files-punct-dot.oracle --
+2.69 ["1.2"]
+2.69-configure ["1.2"]
+2.69-status ["1.2"]
+2.72 ["1.2"]
+2.72-configure ["1.2"]
+2.72-status ["1.2"]
+-- files-punct-dash.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-punct-dash.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1-2])
+AC_OUTPUT
+-- files-punct-dash.want --
+literal
+-- files-punct-dash.oracle --
+2.69 ["1-2"]
+2.69-configure ["1-2"]
+2.69-status ["1-2"]
+2.72 ["1-2"]
+2.72-configure ["1-2"]
+2.72-status ["1-2"]
+-- files-punct-plus.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-punct-plus.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1+2])
+AC_OUTPUT
+-- files-punct-plus.want --
+literal
+-- files-punct-plus.oracle --
+2.69 ["1+2"]
+2.69-configure ["1+2"]
+2.69-status ["1+2"]
+2.72 ["1+2"]
+2.72-configure ["1+2"]
+2.72-status ["1+2"]
+-- files-punct-slash.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-punct-slash.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1/2])
+AC_OUTPUT
+-- files-punct-slash.want --
+literal
+-- files-punct-slash.oracle --
+2.69 ["1/2"]
+2.69-configure ["1/2"]
+2.69-status ["1/2"]
+2.72 ["1/2"]
+2.72-configure ["1/2"]
+2.72-status ["1/2"]
+-- files-punct-colon.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-punct-colon.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1:2])
+AC_OUTPUT
+-- files-punct-colon.want --
+literal
+-- files-punct-colon.oracle --
+2.69 ["1:2"]
+2.69-configure ["1:2"]
+2.69-status ["1"]
+2.72 ["1:2"]
+2.72-configure ["1:2"]
+2.72-status ["1"]
+-- files-punct-equals.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-punct-equals.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1=2])
+AC_OUTPUT
+-- files-punct-equals.want --
+literal
+-- files-punct-equals.oracle --
+2.69 ["1=2"]
+2.69-configure ["1=2"]
+2.69-status ["1=2"]
+2.72 ["1=2"]
+2.72-configure ["1=2"]
+2.72-status ["1=2"]
+-- files-punct-comma.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-punct-comma.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1,2])
+AC_OUTPUT
+-- files-punct-comma.want --
+literal
+-- files-punct-comma.oracle --
+2.69 ["1,2"]
+2.69-configure ["1,2"]
+2.69-status ["1,2"]
+2.72 ["1,2"]
+2.72-configure ["1,2"]
+2.72-status ["1,2"]
+-- init-punct-dot.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-punct-dot.ac --
+AC_INIT([foo], [1.2])
+AC_OUTPUT
+-- init-punct-dot.want --
+literal
+-- init-punct-dot.oracle --
+2.69 ["1.2"]
+2.72 ["1.2"]
+-- init-punct-dash.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-punct-dash.ac --
+AC_INIT([foo], [1-2])
+AC_OUTPUT
+-- init-punct-dash.want --
+literal
+-- init-punct-dash.oracle --
+2.69 ["1-2"]
+2.72 ["1-2"]
+-- init-punct-plus.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-punct-plus.ac --
+AC_INIT([foo], [1+2])
+AC_OUTPUT
+-- init-punct-plus.want --
+literal
+-- init-punct-plus.oracle --
+2.69 ["1+2"]
+2.72 ["1+2"]
+-- init-punct-slash.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-punct-slash.ac --
+AC_INIT([foo], [1/2])
+AC_OUTPUT
+-- init-punct-slash.want --
+literal
+-- init-punct-slash.oracle --
+2.69 ["1/2"]
+2.72 ["1/2"]
+-- init-punct-colon.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-punct-colon.ac --
+AC_INIT([foo], [1:2])
+AC_OUTPUT
+-- init-punct-colon.want --
+literal
+-- init-punct-colon.oracle --
+2.69 ["1:2"]
+2.72 ["1:2"]
+-- init-punct-equals.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-punct-equals.ac --
+AC_INIT([foo], [1=2])
+AC_OUTPUT
+-- init-punct-equals.want --
+literal
+-- init-punct-equals.oracle --
+2.69 ["1=2"]
+2.72 ["1=2"]
+-- init-punct-comma.spec --
+{"macro": "AC_INIT", "argument": "version"}
+-- init-punct-comma.ac --
+AC_INIT([foo], [1,2])
+AC_OUTPUT
+-- init-punct-comma.want --
+literal
+-- init-punct-comma.oracle --
+2.69 ["1,2"]
+2.72 ["1,2"]
+-- files-redirect-out.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-redirect-out.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([>2])
+AC_OUTPUT
+-- files-redirect-out.want --
+not literal
+-- files-redirect-out.oracle --
+2.69 ["\u003e2"]
+2.69-configure ["\u003e2"]
+2.69-status ["2"]
+2.72 ["\u003e2"]
+2.72-configure ["\u003e2"]
+2.72-status ["2"]
+-- files-redirect-in.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-redirect-in.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([<1])
+AC_OUTPUT
+-- files-redirect-in.want --
+not literal
+-- files-redirect-in.oracle --
+2.69 ["\u003c1"]
+2.69-configure ["\u003c1"]
+2.69-status error: ./config.status: 1: eval: cannot open 1: No such file
+2.72 ["\u003c1"]
+2.72-configure ["\u003c1"]
+2.72-status error: ./config.status: 1: eval: cannot open 1: No such file
+-- files-heredoc.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-heredoc.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([1<<2])
+AC_OUTPUT
+-- files-heredoc.want --
+not literal
+-- files-heredoc.oracle --
+2.69 ["1\u003c\u003c2"]
+2.69-configure ["1\u003c\u003c2"]
+2.69-status []
+2.72 ["1\u003c\u003c2"]
+2.72-configure ["1\u003c\u003c2"]
+2.72-status []
+-- files-tilde.spec --
+{"macro": "AC_CONFIG_FILES"}
+-- files-tilde.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_FILES([~/1])
+AC_OUTPUT
+-- files-tilde.want --
+not literal
+-- files-tilde.oracle --
+2.69 ["~/1"]
+2.69-configure ["~/1"]
+2.69-status error: config.status: error: cannot find input file: `/oracle-home/1.in'
+2.72 ["~/1"]
+2.72-configure ["~/1"]
+2.72-status error: config.status: error: cannot find input file: '/oracle-home/1.in'
+-- pkg-prog-tilde.spec --
+{"macro": "PKG_PROG_PKG_CONFIG"}
+-- pkg-prog-tilde.ac --
+AC_INIT([foo], [1.0])
+PKG_PROG_PKG_CONFIG([~])
+AC_OUTPUT
+-- pkg-prog-tilde.want --
+not literal
+-- pkg-prog-tilde.oracle --
+2.69 ["/oracle-home"]
+2.72 ["/oracle-home"]
+-- pkg-prog-blank.spec --
+{"macro": "PKG_PROG_PKG_CONFIG"}
+-- pkg-prog-blank.ac --
+AC_INIT([foo], [1.0])
+PKG_PROG_PKG_CONFIG([1 2])
+AC_OUTPUT
+-- pkg-prog-blank.want --
+not literal
+-- pkg-prog-blank.oracle --
+2.69 ["(sh: sh: 1: 2: not found)"]
+2.72 ["(sh: sh: 1: 2: not found)"]
+-- pkg-prog-redirect-in.spec --
+{"macro": "PKG_PROG_PKG_CONFIG"}
+-- pkg-prog-redirect-in.ac --
+AC_INIT([foo], [1.0])
+PKG_PROG_PKG_CONFIG([<1])
+AC_OUTPUT
+-- pkg-prog-redirect-in.want --
+not literal
+-- pkg-prog-redirect-in.oracle --
+2.69 ["(sh: sh: 1: cannot open 1: No such file)"]
+2.72 ["(sh: sh: 1: cannot open 1: No such file)"]
+-- libobj-dir-tilde.spec --
+{"macro": "AC_CONFIG_LIBOBJ_DIR"}
+-- libobj-dir-tilde.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_LIBOBJ_DIR([~])
+AC_OUTPUT
+-- libobj-dir-tilde.want --
+not literal
+-- libobj-dir-tilde.oracle --
+2.69 ["~"]
+2.69-configure ["/oracle-home"]
+2.72 ["~"]
+2.72-configure ["/oracle-home"]
+-- libobj-dir-blank.spec --
+{"macro": "AC_CONFIG_LIBOBJ_DIR"}
+-- libobj-dir-blank.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_LIBOBJ_DIR([1 2])
+AC_OUTPUT
+-- libobj-dir-blank.want --
+not literal
+-- libobj-dir-blank.oracle --
+2.69 ["1 2"]
+2.69-configure ["(sh: sh: 1: 2: not found)"]
+2.72 ["1 2"]
+2.72-configure ["(sh: sh: 1: 2: not found)"]
+-- aux-dir-tilde.spec --
+{"macro": "AC_CONFIG_AUX_DIR"}
+-- aux-dir-tilde.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_AUX_DIR([~])
+AC_OUTPUT
+-- aux-dir-tilde.want --
+not literal
+-- aux-dir-tilde.oracle --
+2.69 ["~"]
+2.69-configure ["/oracle-home"]
+2.72 ["~"]
+2.72-configure none: the configure script does not look for the directory
+-- aux-dir-blank.spec --
+{"macro": "AC_CONFIG_AUX_DIR"}
+-- aux-dir-blank.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_AUX_DIR([1 2])
+AC_OUTPUT
+-- aux-dir-blank.want --
+not literal
+-- aux-dir-blank.oracle --
+2.69 ["1 2"]
+2.69-configure error: configure: error: cannot find install-sh, install.sh, or shtool in 1 2 "."/1 2
+2.72 ["1 2"]
+2.72-configure none: the configure script does not look for the directory
+-- aux-dir-redirect-out.spec --
+{"macro": "AC_CONFIG_AUX_DIR"}
+-- aux-dir-redirect-out.ac --
+AC_INIT([foo], [1.0])
+AC_CONFIG_AUX_DIR([>1])
+AC_OUTPUT
+-- aux-dir-redirect-out.want --
+not literal
+-- aux-dir-redirect-out.oracle --
+2.69 ["\u003e1"]
+2.69-configure error: ./configure: line 1665: `for ac_dir in >1 "$srcdir"/>1; do'
+2.72 ["\u003e1"]
+2.72-configure none: the configure script does not look for the directory

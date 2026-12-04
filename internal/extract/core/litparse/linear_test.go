@@ -2,29 +2,24 @@ package litparse
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
-// parseTime is the fastest of runs parses of src as the row named lang,
-// with its classes' members when members is set.
-func parseTime(t *testing.T, lang, src string, runs int, members bool) time.Duration {
+// parsing is a parse of src as the row named lang, with its classes'
+// members when members is set.
+func parsing(t *testing.T, lang, src string, members bool) func() {
 	t.Helper()
 	l, _ := core.LanguageNamed(lang)
 	data := []byte(src)
-	fastest := time.Duration(math.MaxInt64)
-	for range runs {
-		start := time.Now()
+	return func() {
 		if _, err := parse("f", l, data, members); err != nil {
 			t.Fatalf("%s: %v", lang, err)
 		}
-		fastest = min(fastest, time.Since(start))
 	}
-	return fastest
 }
 
 // A read is linear in the file on the shapes that made it quadratic before
@@ -32,11 +27,13 @@ func parseTime(t *testing.T, lang, src string, runs int, members bool) time.Dura
 // assigned m times; m names, then a method called on the last m times; a
 // dotted name's member assigned m times; a mapping that writes one key m
 // times; and, reading members, m classes and a member changed m times.
-// Four times the input takes at most eight times as long, and a tenth of a
-// second. Review 1, finding 2: 428,890 bytes of the first shape took 4.4 s
+// Four times the input takes at most eight times the CPU time, and a tenth
+// of a second (extracttest.WithinTime). Review 1, finding 2: 428,890 bytes of the first shape took 4.4 s
 // and 1,748,890 bytes 96 s. Planted break: set calling core.Node.Set for a
-// key it has, which searches the keys. It took 104 s under make test's race
-// and coverage, past go test's 2m with the rest, so make slow runs it.
+// key it has, which searches the keys. At m = 5000 the reassigned shape
+// passed on that break; at m = 10000 it took 10.06 s of CPU against a bound
+// of 6.10 s. It took 104 s under make test's race and coverage, past go
+// test's 2m with the rest, so make slow runs it.
 func TestReadsAreLinear(t *testing.T) {
 	slowOnly(t)
 	names := func(m int) string {
@@ -79,12 +76,9 @@ func TestReadsAreLinear(t *testing.T) {
 			return b.String() + "  static {\n" + strings.Repeat(fmt.Sprintf("    N%d = 1;\n", m-1), m) + "  }\n}\n"
 		}, true},
 	} {
-		const m = 5000
-		quarter := parseTime(t, c.lang, c.shape(m), 3, c.members)
-		whole := parseTime(t, c.lang, c.shape(4*m), 3, c.members)
-		t.Logf("%s: %d names took %v, a quarter of them %v", c.name, 4*m, whole, quarter)
-		if limit := 8*quarter + 100*time.Millisecond; whole > limit {
-			t.Errorf("%s: %d took %v, over %v, eight times the %v of a quarter and a tenth of a second", c.name, 4*m, whole, limit, quarter)
-		}
+		const m = 10000
+		t.Run(c.name, func(t *testing.T) {
+			extracttest.WithinTime(t, 0, parsing(t, c.lang, c.shape(4*m), c.members), parsing(t, c.lang, c.shape(m), c.members))
+		})
 	}
 }

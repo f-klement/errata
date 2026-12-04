@@ -29,6 +29,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -40,9 +41,20 @@ const Protocol = 1
 // and predict beside extract (docs/plugin-protocol.md, Protocol 2).
 const Protocol2 = 2
 
+// Protocol3 is version 3, which adds searches to a build reply's
+// description: the files the tool an entry stands for may read, which
+// errata reads where they exist and sends beside the entry's own
+// (docs/plugin-protocol.md, Protocol 3).
+const Protocol3 = 3
+
 // Protocols are the versions a describe request offers, lowest first:
 // every version this package speaks.
-var Protocols = []int{Protocol, Protocol2}
+var Protocols = []int{Protocol, Protocol2, Protocol3}
+
+// MaxCandidates is the most paths an entry's searches may name: the names,
+// patterns and stop names of every search together, and the paths a walk
+// upward makes of them, a pattern counting once in each directory.
+const MaxCandidates = 1024
 
 // MaxValues is the most values an extract reply may hold, each node of a
 // mapping one: check.MaxValues, which errata holds every extractor to. A
@@ -353,7 +365,7 @@ func ReadVersion(data []byte) (Version, error) {
 }
 
 // DescribeReply is a plugin's description of itself: the version it
-// chose, its name and release, and in protocol 2 the operations it
+// chose, its name and release, and from protocol 2 on the operations it
 // provides and the environment variables its read and predict requests
 // need. Where an entry of its kind reads, and the fields an entry takes
 // besides errata's, are set when it provides extract, which a protocol 1
@@ -385,7 +397,8 @@ func (r *DescribeReply) UnmarshalJSON(data []byte) error {
 // versionMembers refuses a reply, whose members are m, that leaves out a
 // member its version requires or holds one its version does not define:
 // protocol 1 has no operations and no env, and in protocol 2 where and
-// fields come with extract alone.
+// fields come with extract alone. Protocol 3's describe reply is protocol
+// 2's.
 func (r *DescribeReply) versionMembers(data []byte, m map[string]bool) error {
 	switch r.Protocol {
 	case Protocol:
@@ -393,7 +406,7 @@ func (r *DescribeReply) versionMembers(data []byte, m map[string]bool) error {
 			return errors.New("protocol 1 has no member operations or env")
 		}
 		return present(data, "where", "fields")
-	case Protocol2:
+	case Protocol2, Protocol3:
 		if err := present(data, "operations"); err != nil {
 			return err
 		}
@@ -410,7 +423,7 @@ func (r *DescribeReply) versionMembers(data []byte, m map[string]bool) error {
 
 // MarshalJSON writes r as its version writes it: where and fields, even
 // when fields is empty, for a plugin that provides extract, and operations
-// and env in protocol 2.
+// and env from protocol 2 on.
 func (r DescribeReply) MarshalJSON() ([]byte, error) {
 	type plain DescribeReply
 	out := struct {
@@ -428,10 +441,10 @@ func (r DescribeReply) MarshalJSON() ([]byte, error) {
 	return json.Marshal(out)
 }
 
-// Provides reports whether the plugin provides op: in protocol 2 each
-// operation its operations names, and in any other, extract alone.
+// Provides reports whether the plugin provides op: from protocol 2 on each
+// operation its operations names, and in protocol 1 extract alone.
 func (r DescribeReply) Provides(op string) bool {
-	if r.Protocol != Protocol2 {
+	if r.Protocol < Protocol2 {
 		return op == OpExtract
 	}
 	return slices.Contains(r.Operations, op)
@@ -441,7 +454,7 @@ func (r DescribeReply) Provides(op string) bool {
 // version does not allow. errata checks every reply with it, and a
 // plugin's tests can check the reply the plugin writes.
 func (r DescribeReply) Check() error {
-	if r.Protocol == Protocol2 {
+	if r.Protocol >= Protocol2 {
 		if err := r.checkOperations(); err != nil {
 			return err
 		}
@@ -462,7 +475,7 @@ func (r DescribeReply) Check() error {
 	return nil
 }
 
-// checkOperations refuses a protocol 2 reply whose operations is empty,
+// checkOperations refuses a reply of protocol 2 or 3 whose operations is empty,
 // names one the protocol does not have or one twice, or whose env the
 // protocol does not allow (checkEnv).
 func (r DescribeReply) checkOperations() error {
@@ -615,13 +628,157 @@ func (b *Built) UnmarshalJSON(data []byte) error {
 }
 
 // Description is what an entry's extractor returns, as check.Description
-// holds it for a built in kind.
+// holds it for a built in kind, and in protocol 3 the searches of the tool
+// the entry stands for, nil when the description leaves them out.
 type Description struct {
 	Label      string   `json:"label"`
 	NotLiteral bool     `json:"not_literal"`
 	Shape      string   `json:"shape"`
 	Fields     []string `json:"fields"`
 	Reads      []string `json:"reads"`
+	Searches   []Search `json:"searches,omitempty"`
+}
+
+// CheckSearches refuses searches in a description of a protocol below 3,
+// which does not define them, and searches that name a path that is not
+// names joined by / (CheckPath), a name twice in one search's names, its
+// patterns or its stop, a pattern with a * before its last name, fold on a
+// search with no pattern, a search with no name and no pattern, or more
+// than MaxCandidates names, patterns and stop names in all. errata checks every build reply with it, and a
+// plugin's tests can check the descriptions it writes.
+func (d Description) CheckSearches(protocol int) error {
+	if d.Searches == nil {
+		return nil
+	}
+	if protocol < Protocol3 {
+		return fmt.Errorf("protocol %d has no member searches", protocol)
+	}
+	total := 0
+	for i, s := range d.Searches {
+		if err := s.check(); err != nil {
+			return fmt.Errorf("search %d: %w", i, err)
+		}
+		total += len(s.Names) + len(s.Patterns) + len(s.Stop)
+	}
+	if total > MaxCandidates {
+		return fmt.Errorf("the searches name %d paths, more than %d", total, MaxCandidates)
+	}
+	return nil
+}
+
+// Search is one place a tool looks for its configuration: each of Names
+// in Dir, the directory it starts from, and when Up is set in each
+// directory above it to the root, nearest first. Dir is relative to the
+// root, "." for the root itself; nil starts from the directory of the
+// entry's file. A walk upward ends after the first directory that holds
+// one of Stop, of any kind, as mypy's ends at a .git or a .hg. errata
+// reads each of the paths that exists and sends it in the extract
+// request, and only looks whether each of Stop is there
+// (docs/plugin-protocol.md, Protocol 3).
+//
+// Patterns are names errata matches against what each directory holds,
+// where Names are read by their own path: in each name of a pattern a *
+// matches any run of bytes, none too, and FileToken stands for the name of
+// the entry's file. A * may stand in a pattern's last name alone. With
+// Fold, each name of a pattern matches in any case.
+type Search struct {
+	Dir      *string  `json:"dir,omitempty"`
+	Names    []string `json:"names"`
+	Patterns []string `json:"patterns,omitempty"`
+	Fold     bool     `json:"fold,omitempty"`
+	Up       bool     `json:"up,omitempty"`
+	Stop     []string `json:"stop,omitempty"`
+}
+
+// FileToken stands, in a search's pattern, for the name of the entry's
+// file, its last name alone: App.csproj for src/App/App.csproj, so the
+// pattern {file}.user matches src/App/App.csproj.user in a search from
+// the file's directory.
+const FileToken = "{file}"
+
+// UnmarshalJSON reads a search strictly, with its names.
+func (s *Search) UnmarshalJSON(data []byte) error {
+	type plain Search
+	return strict(data, (*plain)(s), "names")
+}
+
+// check refuses a search with no name and no pattern, a name twice in
+// names, patterns or stop, a pattern checkPatterns refuses, or a dir, a
+// name, a pattern or a stop name that is no path of names joined by /; dir
+// may be "." too.
+func (s Search) check() error {
+	if s.Dir != nil && *s.Dir != "." {
+		if err := CheckPath(*s.Dir); err != nil {
+			return fmt.Errorf("its dir: %w", err)
+		}
+	}
+	if len(s.Names) == 0 && len(s.Patterns) == 0 {
+		return errors.New("it names no file")
+	}
+	if err := checkNames(s.Names); err != nil {
+		return err
+	}
+	if err := checkPatterns(s.Patterns, s.Fold); err != nil {
+		return fmt.Errorf("its patterns: %w", err)
+	}
+	if err := checkNames(s.Stop); err != nil {
+		return fmt.Errorf("its stop: %w", err)
+	}
+	return nil
+}
+
+// checkPatterns refuses patterns that hold a path that is not names joined
+// by / (CheckPath), one path twice, or a * before the last name, and fold
+// on a search with no pattern, which folds nothing.
+func checkPatterns(patterns []string, fold bool) error {
+	if fold && len(patterns) == 0 {
+		return errors.New("fold folds the case of patterns, and the search has none")
+	}
+	if err := checkNames(patterns); err != nil {
+		return err
+	}
+	for _, p := range patterns {
+		if i := strings.LastIndexByte(p, '/'); strings.Contains(p[:max(i, 0)], "*") {
+			return fmt.Errorf("%s holds a * before its last name", strconv.Quote(p))
+		}
+	}
+	return nil
+}
+
+// checkNames refuses names that holds a path that is not names joined by
+// / (CheckPath), or one path twice.
+func checkNames(names []string) error {
+	for i, n := range names {
+		if err := CheckPath(n); err != nil {
+			return err
+		}
+		if slices.Contains(names[:i], n) {
+			return fmt.Errorf("it names %s twice", strconv.Quote(n))
+		}
+	}
+	return nil
+}
+
+// MaxPath is the longest path a search may name, and the longest of a file
+// a render, read or predict reply may hold.
+const MaxPath = 4096
+
+// CheckPath refuses a path longer than MaxPath, one with a \ or a control
+// character, and one that is not names joined by /, each neither empty,
+// . nor ...
+func CheckPath(path string) error {
+	if len(path) > MaxPath {
+		return fmt.Errorf("a path is %d bytes, longer than %d", len(path), MaxPath)
+	}
+	if strings.ContainsFunc(path, func(r rune) bool { return r == '\\' || unicode.IsControl(r) }) {
+		return fmt.Errorf("the path %s holds a \\ or a control character", strconv.Quote(path))
+	}
+	for name := range strings.SplitSeq(path, "/") {
+		if name == "" || name == "." || name == ".." {
+			return fmt.Errorf("the path %s is not names joined by /, with no name empty, . or .. alone", strconv.Quote(path))
+		}
+	}
+	return nil
 }
 
 // UnmarshalJSON reads an entry's description strictly, with every member.
@@ -856,17 +1013,48 @@ func (r *ProviderRequest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// NotLiteralAnnotation is the annotation in which a render reply marks an
+// object errata cannot vouch for, such as one a template's random or
+// clock function wrote a value of: its metadata.annotations hold it with
+// the value "true". errata removes it and reads every value of the object
+// as not literal (docs/plugin-protocol.md, render, read and predict).
+const NotLiteralAnnotation = "errata/not-literal"
+
 // ProviderReply is the files a render, read or predict request found, or
 // the error it failed with, or for read and predict the gap: why the live
-// system cannot be reached at all. Exactly one is set: Files is set, and
-// maybe empty, when the reply holds files.
+// system cannot be reached at all, or for predict alone the refusal: each
+// object the live system says it would refuse to apply (Refusal). Exactly
+// one is set: Files is set, and maybe empty, when the reply holds files.
 type ProviderReply struct {
-	Files []File  `json:"files,omitempty"`
-	Error *string `json:"error,omitempty"`
-	Gap   *string `json:"gap,omitempty"`
+	Files   []File    `json:"files,omitempty"`
+	Error   *string   `json:"error,omitempty"`
+	Gap     *string   `json:"gap,omitempty"`
+	Refused []Refusal `json:"refused,omitempty"`
 }
 
-// UnmarshalJSON reads a reply that holds exactly one of files, error and gap.
+// Refusal is one object of a predict's request that the live system says
+// it would refuse to apply: the file it came from and its place there,
+// from 1 as a document of the file, its apiVersion, kind, namespace (empty
+// for a cluster scoped object) and name, so that errata can tell which
+// rules select it, and the system's message.
+type Refusal struct {
+	File       string `json:"file"`
+	Index      int    `json:"index"`
+	APIVersion string `json:"api_version"`
+	Kind       string `json:"kind"`
+	Namespace  string `json:"namespace"`
+	Name       string `json:"name"`
+	Message    string `json:"message"`
+}
+
+// UnmarshalJSON reads a refused object strictly, with every member.
+func (r *Refusal) UnmarshalJSON(data []byte) error {
+	type plain Refusal
+	return strict(data, (*plain)(r), "file", "index", "api_version", "kind", "namespace", "name", "message")
+}
+
+// UnmarshalJSON reads a reply that holds exactly one of files, error, gap
+// and refused.
 func (r *ProviderReply) UnmarshalJSON(data []byte) error {
 	type plain ProviderReply
 	if err := strict(data, (*plain)(r)); err != nil {
@@ -877,7 +1065,10 @@ func (r *ProviderReply) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	if len(m) != 1 {
-		return errors.New("a render, read or predict reply holds exactly one of files, error and gap")
+		return errors.New("a render, read or predict reply holds exactly one of files, error, gap and refused")
+	}
+	if m["refused"] && len(r.Refused) == 0 {
+		return errors.New("a predict reply's refused names no object")
 	}
 	return nil
 }
@@ -893,6 +1084,10 @@ func (r ProviderReply) MarshalJSON() ([]byte, error) {
 		return json.Marshal(struct {
 			Gap string `json:"gap"`
 		}{*r.Gap})
+	case r.Refused != nil:
+		return json.Marshal(struct {
+			Refused []Refusal `json:"refused"`
+		}{r.Refused})
 	}
 	files := r.Files
 	if files == nil {

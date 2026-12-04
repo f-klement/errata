@@ -188,3 +188,39 @@ func TestJSONRefusesJSONC(t *testing.T) {
 		extracttest.WantError(t, err, want)
 	}
 }
+
+// A string reads as the characters every reader reads in it, or the file is
+// refused at the line that holds the first byte or escape they read
+// differently: a byte that is not UTF-8, and a \u escape of half a
+// surrogate pair, which encoding/json reads as U+FFFD and Python and Node
+// as U+D800. The rows at the edges of the surrogate ranges, and a \u after
+// an escaped backslash, which is no escape, read as characters. Planted
+// breaks: no check of UTF-8, no check of surrogates, each bound of the
+// ranges moved by one, the byte after a backslash read as the next escape's
+// start, a literal U+FFFD taken for a byte that is not UTF-8, and the line
+// named after the escape instead of at it.
+func TestJSONRefusesCharactersReadersDisagreeOn(t *testing.T) {
+	for body, want := range map[string]string{
+		`"\ud83d\ude00"`: "\U0001f600", `"\udbff\udfff"`: "\U0010ffff", `"\ud800\udc00"`: "\U00010000",
+		`"\ud7ff"`: "\ud7ff", `"\ue000"`: "\ue000", `"\\ud800"`: `\ud800`, `"\\\ud83d\ude00"`: "\\\U0001f600",
+		`"\u0041\u00e9"`: "A\u00e9", "\"\u00e9\"": "\u00e9", "\"\ufffd\"": "\ufffd",
+	} {
+		tree, err := Parse([]byte(body))
+		if err != nil || tree.Text != want {
+			t.Errorf("%s: read %v, %v, want %q", body, tree, err, want)
+		}
+	}
+	for body, line := range map[string]string{
+		`"\ud800"`: "line 1: " + core.LoneHalf, `"\udbff"`: "line 1: " + core.LoneHalf, `"\udc00"`: "line 1: " + core.LoneHalf,
+		`"\udfff"`: "line 1: " + core.LoneHalf, `"\ud83dx"`: "line 1: " + core.LoneHalf, `"\ud83d\u0041"`: "line 1: " + core.LoneHalf,
+		`"\ud83d\ud83d"`: "line 1: " + core.LoneHalf, `"\ud83d\ue000"`: "line 1: " + core.LoneHalf, `"\ud83d\\ude00"`: "line 1: " + core.LoneHalf,
+		"{\"a\": 1,\n \"\\udc00\": 2}": "line 2: " + core.LoneHalf, "[\"\\\\\",\n\n\"\\ud800\"]": "line 3: " + core.LoneHalf,
+		"{\"a\":\n\"x\xffy\"}": "line 2: " + core.NotUTF8, "\"\xe2\x80\"": "line 1: " + core.NotUTF8, "[\"\\ud800\",\n\"\x80\"]": "line 2: " + core.NotUTF8,
+		"[\"\ufffd\",\n\"\xff\"]": "line 2: " + core.NotUTF8, "[\"\\ud83d\",\n\"abcdef\"]": "line 1: " + core.LoneHalf,
+	} {
+		_, err := Parse([]byte(body))
+		if err == nil || err.Error() != line {
+			t.Errorf("%q: error %v, want %q", body, err, line)
+		}
+	}
+}

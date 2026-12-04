@@ -330,10 +330,88 @@ func NewTracked(ctx context.Context, root string) *Tracked {
 
 // List is f.List under t's root, with t's read of the index.
 func (t *Tracked) List(f Files) ([]Named, error) {
-	return f.list(t.root, func() (gitindex.Index, error) {
-		t.once.Do(func() { t.ix, t.err = runIndex(t.ctx, t.root) })
-		return t.ix, t.err
-	})
+	return f.list(t.root, t.index)
+}
+
+// index is git's index as a run at t's root reads it (runIndex), read once.
+func (t *Tracked) index() (gitindex.Index, error) {
+	t.once.Do(func() { t.ix, t.err = runIndex(t.ctx, t.root) })
+	return t.ix, t.err
+}
+
+// Submodule is the path of the first submodule t's index lists at dir,
+// below it or above it, and whether it lists one. dir is relative to the
+// root and cleaned here. A glob matches no file of a submodule, since the
+// index holds none (gitindex.Index.Submodule); a reader that must have
+// every file under a directory, as a render does, asks this first.
+func (t *Tracked) Submodule(dir string) (string, bool, error) {
+	ix, err := t.index()
+	if err != nil {
+		return "", false, err
+	}
+	sub, ok := ix.Submodule(path.Clean(filepath.ToSlash(dir)))
+	return sub, ok, nil
+}
+
+// Stray is a file a files: key names whose read takes what git's index
+// does not list: File, as the key names it, and At, the path the read
+// passes that the index lacks, File itself or a symlink or a target on
+// its way. Left is the directory above At that a sparse index lists as one
+// entry, when there is one: the index then cannot say whether git tracks
+// what the disk holds at At.
+type Stray struct {
+	File, At, Left string
+}
+
+// Untracked is the first of files, clean paths relative to t's root, whose
+// read takes a path t's index does not list, and whether one does. A
+// files: entry that names a file reads it from the disk whether git tracks
+// it or not, and a read follows a symlink git tracks to wherever it leads,
+// so the symlink and every target on its way, each hop resolved as Read
+// resolves it (tree.walk), and the file it ends at, must each be listed; a
+// reader whose result must be what a clone gives, as a render's is, asks
+// this of the files it was named. Only a path the disk holds is asked: a
+// file not there, a sparse checkout's or any other, is the read's to
+// refuse (tree.leftOut). A file git marks skip-worktree is listed, as git
+// tracks it.
+func (t *Tracked) Untracked(files []string) (Stray, bool, error) {
+	ix, err := t.index()
+	if err != nil {
+		return Stray{}, false, err
+	}
+	tr, err := openTree(t.ctx, t.root)
+	if err != nil {
+		return Stray{}, false, err
+	}
+	defer tr.close()
+	for _, f := range files {
+		if s, ok := stray(ix, tr, f); ok {
+			return s, true, nil
+		}
+	}
+	return Stray{}, false, nil
+}
+
+// stray is where the read of f in tr takes a path ix does not list, and
+// whether it takes one: a link on its way, or the file it ends at. A route
+// that ends in an error has the links before the error asked, and the
+// error is left to the read.
+func stray(ix gitindex.Index, tr tree, f string) (Stray, bool) {
+	r, err := tr.walk(f)
+	at := r.via
+	if err == nil && !r.mode.IsDir() {
+		at = append(at, r.rel)
+	}
+	for _, p := range at {
+		p = filepath.ToSlash(p)
+		if _, listed := ix.Lookup(p); listed {
+			continue
+		}
+		if left, _ := ix.LeftOut(p); left != p {
+			return Stray{File: f, At: p, Left: left}, true
+		}
+	}
+	return Stray{}, false
 }
 
 // list is List under root, with the index index gives.

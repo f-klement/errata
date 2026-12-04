@@ -497,19 +497,29 @@ func TestARunRecordsHowLongEachCheckRan(t *testing.T) {
 // Checks in copies stay within the pool's bound as checks in place do: six
 // programs on a pool of two run two at once, and no more than two copies
 // are on disk at any time, since each is made and removed in its job's
-// slot. Planted break: a copy left on disk after its check, where six
-// were there by the end.
+// slot. The first two jobs wait for each other, so the two run at once
+// however slowly the node makes their copies. Planted break: a copy left
+// on disk after its check, where six were there by the end.
 func TestCopiesStayWithinThePool(t *testing.T) {
 	root := committed(t, map[string]string{"f.txt": "x"})
 	var f flight
 	var most atomic.Int32
+	both := make(chan struct{})
+	var bothIn sync.Once
 	e := &Engine{Root: root, workers: 2, Run: func(_ context.Context, at string, c check.Check) check.Result {
 		f.enter()
 		defer f.now.Add(-1)
 		on := copiesOf(t, root)
 		for n, m := int32(len(on)), most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
 		}
-		time.Sleep(30 * time.Millisecond)
+		if started := f.started.Load(); started == 2 {
+			bothIn.Do(func() { close(both) })
+		} else if started < 2 {
+			select {
+			case <-both:
+			case <-time.After(time.Minute):
+			}
+		}
 		v := check.VerdictTrue
 		if at == root {
 			v = check.VerdictFalse

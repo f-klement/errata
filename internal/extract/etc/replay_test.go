@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
 )
@@ -71,35 +70,30 @@ func shadowShape(n int) string {
 	return b.String()
 }
 
-// The Match decider decides each setter once, so a file of eight times the
-// setters and Match lines takes about eight times as long, never the
-// sixty-four a decision of every setter for every Match line takes. The
-// bound is a ratio, so the shape stays small: 8000 of each is 500 KB.
-// Planted break: shadow walking every setter before the block again, as
-// the round-1 code did.
+// The Match decider decides each setter once, so a file of four times the
+// setters and Match lines takes at most eight times the CPU time, and a
+// tenth of a second (extracttest.WithinTime), never the sixteen a decision
+// of every setter for every Match line takes. The bound is a ratio, so the
+// shape stays small: 8000 of each is 500 KB. Planted break: shadow walking
+// every setter of its criterion before the block again, as the round-1 code
+// (37b24769) did, keeping dec.at across its own decisions. It took 12.58 s
+// of CPU against a bound of 5.72 s on builder; the correct read of both
+// sizes takes about a tenth of a second.
 func TestMatchShadowIsLinear(t *testing.T) {
 	if extracttest.MutationRun {
 		t.Skip("the bound is on a whole read, which no mutant of an operator changes")
 	}
-	took := func(n int) time.Duration {
+	read := func(n int) func() {
 		root := extracttest.Repo(t, map[string]string{"ssh_config": shadowShape(n)})
 		x, err := Build(matching("ssh_config", "identityfile", map[string]string{"user": "alice", "host": "h"}))
 		if err != nil {
 			t.Fatal(err)
 		}
-		best := time.Duration(1 << 62)
-		for range 5 {
-			start := time.Now()
+		return func() {
 			if _, err := x.Extract(t.Context(), root); err != nil {
 				t.Fatal(err)
 			}
-			best = min(best, time.Since(start))
 		}
-		return best
 	}
-	small, large := took(1000), took(8000)
-	t.Logf("1000 of each: %v, 8000 of each: %v, ratio %.1f", small, large, float64(large)/float64(small))
-	if large > 24*small {
-		t.Errorf("8000 of each took %v, over 24 times the %v of 1000", large, small)
-	}
+	extracttest.WithinTime(t, 0, read(8000), read(2000))
 }

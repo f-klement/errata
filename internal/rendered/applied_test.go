@@ -3,6 +3,8 @@ package rendered
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -153,10 +155,67 @@ func TestAnAppliedDirTellsEachSideTheOthersSettings(t *testing.T) {
 	}
 }
 
+// An entry with dir reads its files as rendered does: files that leave
+// out a file git tracks under dir, a file git does not track, a file below
+// a directory a sparse checkout leaves out and a submodule that meets dir
+// are each refused before the render, naming the kind, since a clone as a
+// reconciler renders it holds what git tracks; files that cover dir render
+// and predict, and the value reads as the predict returns it, literal.
+// Planted breaks: ExtractWith reading the files without tree.read's
+// checks; covers listing no file under dir; untracked not called; the
+// submodule check skipped; checkTree leaving under unset with a dir.
+func TestAnAppliedDirReadsAsRenderedReads(t *testing.T) {
+	obj := []provider.Object{deployment("c/templates/a.yaml", "a", "a:1", 6)}
+	try := func(root string, files ...string) (provider.Source, []check.Value, error) {
+		t.Helper()
+		var src provider.Source
+		s := appliedSpec(k8s.Object{Kind: "Deployment"}, files...)
+		s.Dir = "c"
+		vs, err := runApplied(t, s, predictor{fake: fake{got: &src, objs: obj}, predicted: obj}, root)
+		return src, vs, err
+	}
+	root := extracttest.Tracked(t, manifests)
+	src, vs, err := try(root, "c/**")
+	if err != nil || len(vs) != 1 || vs[0].Text != "6" || vs[0].NotLiteral || len(src.Files) != 4 {
+		t.Fatalf("files that cover dir: values %+v, %v, render got %d files", vs, err, len(src.Files))
+	}
+	untracked := filepath.Join(root, "c", "templates", "extra.yaml")
+	if err := os.WriteFile(untracked, []byte("kind: Deployment\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sparse := extracttest.Sparse(t, manifests, true, "c")
+	if err := os.MkdirAll(filepath.Join(sparse, "m"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sparse, "m", "new.yaml"), []byte("kind: Deployment\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sub := extracttest.Tracked(t, manifests)
+	gitIn(t, sub, "update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("1", 40)+",c/charts/sub")
+	for _, c := range []struct {
+		root  string
+		files []string
+		want  string
+	}{
+		{root, []string{"c/Chart.yaml", "c/templates/*.yaml"}, `applied: files leave out "c/values.yaml", under dir c; a render reads the whole directory, so name every file under it, such as [c/**]`},
+		{root, []string{"c/Chart.yaml", "c/values.yaml", "c/templates/a.yaml"}, `applied: files leave out "c/templates/b.yaml", under dir c`},
+		{root, []string{"c/**", "c/templates/extra.yaml"}, `applied: files name "c/templates/extra.yaml", which git does not track, so a clone may not hold it`},
+		{sparse, []string{"c/**", "m/new.yaml"}, `applied: files name "m/new.yaml", below "m/", which a sparse checkout leaves out`},
+		{sub, []string{"c/**"}, `applied: dir "c" meets the submodule "c/charts/sub", whose files git's index does not list`},
+	} {
+		src, _, err := try(c.root, c.files...)
+		extracttest.WantError(t, err, c.want)
+		if src.Dir != "" {
+			t.Errorf("files %v rendered: %+v", c.files, src)
+		}
+	}
+}
+
 // A live system the provider cannot reach is check.Unreached, which skips
 // the rule; a provider that does not predict or is not installed, and a
-// predict that fails, are errors, which make it unknown. Planted breaks:
-// the reply's gap returned as an error; lacksPredict left out.
+// predict that fails, are errors, which make it unknown
+// (TestAppliedRefusals for a refusal). Planted breaks: the reply's gap
+// returned as an error; lacksPredict left out.
 func TestAppliedGapsAndErrors(t *testing.T) {
 	root := extracttest.Tracked(t, manifests)
 	s := appliedSpec(k8s.Object{Kind: "Deployment"}, "m/**")
@@ -182,6 +241,58 @@ func TestAppliedGapsAndErrors(t *testing.T) {
 	}
 }
 
+// A refusal makes the rule false, a check.Refused naming the refused
+// objects the entry selects, by kind, apiVersion, namespace (default for
+// none) and name as the k8s reader selects them, with the system's
+// message; a refusal of objects the entry does not select is an error,
+// which makes it unknown, since whether the selected ones are applied
+// beside it is the reconciler's. Planted breaks: the refusal wrapped as
+// the predict's failure; every refused object named; a refusal of objects
+// the entry does not select taken; Selects not reading apiVersion,
+// namespace or name.
+func TestAppliedRefusals(t *testing.T) {
+	root := extracttest.Tracked(t, manifests)
+	refusal := func(apiVersion, kind, ns, name string) provider.Refusal {
+		return provider.Refusal{Object: provider.Object{File: "m/api.yaml", APIVersion: apiVersion, Kind: kind, Namespace: ns, Name: name}, Index: 1, Message: `admission webhook "x" denied the request: no`}
+	}
+	refused := &provider.Refused{Source: "plugin errata-ext-fake", Objects: []provider.Refusal{
+		refusal("v1", "ConfigMap", "prod", "api"),
+		refusal("apps/v1", "Deployment", "", "api"),
+		refusal("apps/v1", "Deployment", "prod", "api"),
+	}}
+	const head = "plugin errata-ext-fake says the live system would refuse the apply:\n"
+	line := func(kind string) string {
+		return "m/api.yaml: object 1, " + kind + ` api: admission webhook "x" denied the request: no`
+	}
+	for _, tc := range []struct {
+		sel  k8s.Object
+		want string
+	}{
+		{k8s.Object{Kind: "Deployment"}, head + line("Deployment") + "\n" + line("Deployment")},
+		{k8s.Object{Kind: "Deployment", Namespace: "default"}, head + line("Deployment")},
+		{k8s.Object{Kind: "Deployment", Namespace: "prod", Name: "api", APIVersion: "apps/v1"}, head + line("Deployment")},
+		{k8s.Object{Kind: "ConfigMap"}, head + line("ConfigMap")},
+	} {
+		_, err := runApplied(t, appliedSpec(tc.sel, "m/**"), predictor{perr: refused}, root)
+		var r *check.Refused
+		if !errors.As(err, &r) || r.Why != tc.want {
+			t.Errorf("%+v: %v, want check.Refused %q", tc.sel, err, tc.want)
+		}
+	}
+	for _, sel := range []k8s.Object{
+		{Kind: "Deployment", Namespace: "staging"},
+		{Kind: "Deployment", Name: "web"},
+		{Kind: "Deployment", APIVersion: "apps/v1beta1"},
+		{Kind: "Secret"},
+	} {
+		_, err := runApplied(t, appliedSpec(sel, "m/**"), predictor{perr: refused}, root)
+		var r *check.Refused
+		if errors.As(err, &r) || err == nil || !strings.HasPrefix(err.Error(), "applied: "+head) || !strings.Contains(err.Error(), "\nThe entry selects none of these objects") {
+			t.Errorf("%+v: %v, want an error that the entry selects none", sel, err)
+		}
+	}
+}
+
 // Globs that match no file predict nothing.
 func TestAppliedNoFilePredictsNothing(t *testing.T) {
 	root := extracttest.Tracked(t, manifests)
@@ -204,6 +315,7 @@ func TestBuildAppliedRefuses(t *testing.T) {
 		{func(s *AppliedSpec) { s.File = "m/api.yaml" }, "write files"},
 		{func(s *AppliedSpec) { s.Object.Kind = "" }, "applied: k8s"},
 		{func(s *AppliedSpec) { s.Files = []string{"/abs"} }, "applied"},
+		{func(s *AppliedSpec) { s.Dir, s.Files = "c[1]", []string{`c\[1\]/**`} }, `applied: dir "c[1]" holds one of`},
 	} {
 		s := ok
 		tc.edit(&s)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -195,15 +196,21 @@ var errNotCancelled = errors.New("the context did not end")
 
 // blocking cancels the run, then waits until its context ends, as a
 // plugin's process would run until it is stopped, and returns the context's
-// error.
-type blocking struct{ cancel context.CancelFunc }
+// error. It records in ended whether its context ended; one that never
+// does returns errNotCancelled after a minute, far past any load, so a
+// test that hands it a context of its own still ends.
+type blocking struct {
+	cancel context.CancelFunc
+	ended  *atomic.Bool
+}
 
 func (b blocking) Extract(ctx context.Context, _ string) ([]check.Value, error) {
 	b.cancel()
 	select {
 	case <-ctx.Done():
+		b.ended.Store(true)
 		return nil, ctx.Err()
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute):
 		return nil, errNotCancelled
 	}
 }
@@ -216,19 +223,19 @@ func (b blocking) ExtractWith(ctx context.Context, root string, _ map[string][]c
 // cancelled, and its rule is unknown and says it was cancelled, in the
 // form a program check's message takes, where it named the extractor's
 // error as a problem. The extractor cancels the run itself, so no timer
-// runs. Planted breaks: the rule hands the extractor a context of its own,
-// which never ends, so the extractor returns after its 5 s; the check of
-// the context after a failed extractor dropped.
+// runs, and it says whether its own context ended, so no clock is read.
+// Planted breaks: the rule hands the extractor a context of its own, which
+// never ends; the check of the context after a failed extractor dropped.
 func TestABlockedExtractorReturnsOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	start := time.Now()
-	res := Run(ctx, "", agreeRule(check.NamedExtractor{Name: "a", Extractor: blocking{cancel}}))
+	var ended atomic.Bool
+	res := Run(ctx, "", agreeRule(check.NamedExtractor{Name: "a", Extractor: blocking{cancel, &ended}}))
 	if res.Verdict != check.VerdictUnknown || res.Message != `cancelled: errata's run stopped before extractor "a" finished (context canceled)` {
 		t.Fatalf("verdict %s message %q, want unknown with the cancellation", res.Verdict, res.Message)
 	}
-	if took := time.Since(start); took > 4*time.Second {
-		t.Fatalf("the cancelled extractor took %s to return", took)
+	if !ended.Load() {
+		t.Fatal("the extractor's context did not end with the run's")
 	}
 }
 

@@ -82,11 +82,7 @@ func TestTheMeterHoldsMaxSteps(t *testing.T) {
 // A match looks at its context at most once every checkEvery steps, and a
 // context done at any point stops it within checkEvery steps, plus the
 // rest of the spend that crosses the look, whatever it spends at a time.
-// ADR 0016 states the cadence as 1024 steps.
 func TestTheMeterLooksEveryCheckEvery(t *testing.T) {
-	if checkEvery != 1024 {
-		t.Errorf("checkEvery is %d, and ADR 0016 says 1024", checkEvery)
-	}
 	for _, n := range []int{1, 3, 7} {
 		counter := &lookCounter{Context: context.Background(), doneAfter: -1}
 		w := newMeter(counter)

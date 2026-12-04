@@ -205,7 +205,10 @@ its own in the reference.
 | a setting of a systemd unit or a Podman Quadlet, with its drop-ins, such as `ExecStart=`, `Environment=`, `OnCalendar=` or `Image=` | [`systemd`](reference.md#systemd) |
 | a variable a Kubernetes container sees from its `env:` and `envFrom:` | [`k8s-env`](reference.md#k8s-env) |
 | a Dockerfile's base image, port, label, `ENV` or `ARG`, in every stage or one | [`dockerfile`](reference.md#dockerfile) |
+| the image tag, namespace, name prefix, ConfigMap generator key or Helm chart version `kustomize build` applies | [`kustomize`](reference.md#kustomize) |
 | a value of a Docker Compose service after overrides, `extends:`, `include:`, profiles and `.env`, such as its image or an environment variable | [`compose`](reference.md#compose) |
+| a Helm chart's value as a release sees it, with the values files merged in Helm's order, or its `Chart.yaml` or `Chart.lock` | [`helm`](reference.md#helm) |
+| an Argo CD or Flux resource's source, revision, chart version, path, destination, sync options or interval | [`gitops`](reference.md#gitops) |
 | one variable in every file that sets it | [`env`](reference.md#env) |
 | every container image a Dockerfile, a manifest or a chart's values name | [`image`](reference.md#image) |
 | whether a file is there, and its size | [`exists`](reference.md#exists-and-size), [`size`](reference.md#exists-and-size) |

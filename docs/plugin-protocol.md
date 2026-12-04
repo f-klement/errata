@@ -1,18 +1,22 @@
 # The plugin protocol
 
-This is versions 1 and 2 of the protocol errata speaks with a plugin: an executable that provides
+This is versions 1, 2 and 3 of the protocol errata speaks with a plugin: an executable that provides
 one extractor kind, the provider operations of one kind of live system, or both, released on tags of
 its own. errata has run plugins since v0.5.0. [ADR
 0020](adr/0020-a-plugin-is-an-executable-errata-speaks-to-over-stdin-and-stdout.md) says why a
 plugin is an executable spoken to over stdin and stdout, and not a Go plugin or a WebAssembly
 module.
 
-Protocol 1 is for offline extractor plugins, which read only the files errata sends them. It
-gives a plugin no network and no credentials. Protocol 2 adds the provider operations render, read
-and predict beside extract, and gives read and predict, and nothing else, the environment
-variables the plugin names, such as `KUBECONFIG`, so they can reach a cluster or a host
-([ADR 0023](adr/0023-a-provider-is-a-plugin-that-speaks-protocol-2.md)). Everything this document
-says of protocol 1 holds in protocol 2 unless [Protocol 2](#protocol-2) says otherwise.
+Protocol 1 is for offline extractor plugins, which read only the files errata sends them. It gives a
+plugin no network and no credentials. Protocol 2 adds the provider operations render, read and
+predict beside extract, and gives read and predict, and nothing else, the environment variables the
+plugin names, such as `KUBECONFIG`, so they can reach a cluster or a host ([ADR
+0023](adr/0023-a-provider-is-a-plugin-that-speaks-protocol-2.md)). Protocol 3 adds searches to an
+entry's description: the paths the tool the entry stands for may read, which errata reads where they
+exist and sends beside the entry's own files ([ADR
+0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)). Everything
+this document says of protocol 1 holds in protocols 2 and 3 unless [Protocol 2](#protocol-2) or
+[Protocol 3](#protocol-3) says otherwise.
 
 ## Contents
 
@@ -26,6 +30,7 @@ says of protocol 1 holds in protocol 2 unless [Protocol 2](#protocol-2) says oth
 - [What errata checks of a reply](#what-errata-checks-of-a-reply)
 - [Bounds](#bounds)
 - [Protocol 2](#protocol-2)
+- [Protocol 3](#protocol-3)
 - [Versions](#versions)
 
 ## The plugin
@@ -111,7 +116,7 @@ errata asks a plugin to describe itself once per run, before it reads the config
 the plugin's kind:
 
 ```json
-{"op": "describe", "protocols": [1, 2]}
+{"op": "describe", "protocols": [1, 2, 3]}
 ```
 
 `protocols` lists the versions of this protocol that errata speaks, lowest first. The plugin
@@ -161,7 +166,7 @@ later version may add a member to describe. A plugin that speaks none of the ver
 replies with the versions it does speak instead:
 
 ```json
-{"protocols": [3, 4], "name": "csv", "version": "0.4.0"}
+{"protocols": [4, 5], "name": "csv", "version": "0.4.0"}
 ```
 
 ## build
@@ -418,7 +423,7 @@ the extractor kind `kubernetes:`.
 
 ### describe in protocol 2
 
-The describe request is the same, with `"protocols": [1, 2]`. A reply that chooses 2 adds two
+The describe request is the same, with `"protocols": [1, 2, 3]`. A reply that chooses 2 adds two
 members:
 
 ```json
@@ -502,6 +507,11 @@ plugin chooses:
 {"files": [{"path": "apps/v1/Deployment/api/api.yaml", "data": "a2luZDogRGVwbG95bWVudAo="}]}
 ```
 
+A render marks an object whose values errata cannot vouch for, such as one a random value or the
+clock wrote into, with the annotation `errata/not-literal: "true"` in its `metadata`. errata
+removes the annotation, and `annotations` when it held only that one, and reads every value of
+the object as not literal. An object marked any other way, or not at all, is literal.
+
 or with an error, which makes what asked for the operation unknown:
 
 ```json
@@ -516,8 +526,29 @@ no cluster configured or no permission to read it:
 ```
 
 A gap skips the check that asked, as a check whose provider is not installed is skipped: the run
-lacks the system, and the check's claim was not tested. A render reply with `gap` is refused. A
-reply holds exactly one of `files`, `error` and `gap`; one that holds two, or none, is refused.
+lacks the system, and the check's claim was not tested. A render reply with `gap` is refused.
+
+A predict alone may reply with a refusal instead, when the live system says it would refuse the
+apply of some of the objects, and would again on every retry, such as a change to a field it holds
+immutable. `refused` lists each object the system refused: the
+`file` it came from, its `index` there, counting the file's documents from 1, its `api_version`,
+`kind`, `namespace` (empty for a cluster scoped object) and `name`, and the system's `message`.
+Every member is required:
+
+```json
+{"refused": [{"file": "deploy/job.yaml", "index": 1, "api_version": "batch/v1", "kind": "Job", "namespace": "prod", "name": "migrate", "message": "Job.batch \"migrate\" is invalid: spec.template: Invalid value: ...: field is immutable"}]}
+```
+
+errata matches each refused object against the selector of every check over the request. A check
+that selects one is false, an erratum whose message names the refused objects it selects, one a
+line, with the system's message as it wrote it. A check that selects none is unknown, since whether
+the objects it selects are applied beside a refused one is the reconciler's to decide. A plugin
+replies `refused` only for what the system would refuse on every apply of the same objects; a
+failure that says nothing of the apply, such as a timeout, is an error
+([ADR 0027](adr/0027-an-apply-the-server-refuses-is-an-erratum.md)). A render or a read reply
+with `refused` is refused, and so is an empty `refused` and an object that names a file the
+predict was not sent or an index below 1. A reply holds exactly one of `files`, `error`, `gap` and
+`refused`; one that holds two, or none, is refused.
 
 errata checks each file of a reply: its `path` is one or more names joined by `/`, none of them
 empty, `.` or `..`, with no `\` and no control character, and at most 4096 bytes; no path appears
@@ -550,26 +581,212 @@ A reply of 100000 files whose paths are all `<`, `>` and `&` reaches the bound e
 more is cut; errata's tests send both. A plugin that indents its reply can pass the bound with
 files errata would admit. A cancelled run is not a timeout, as for every request.
 
+## Protocol 3
+
+Protocol 3 is protocol 2 with one more member of an entry's description, `searches`. Its describe
+reply is protocol 2's, so an extractor plugin that chooses 3 writes `"operations": ["extract"]`.
+
+### Why searches
+
+Many tools read the first of several configuration files that exists: ruff reads `.ruff.toml`,
+then `ruff.toml`, then `pyproject.toml`, in the directory of the files it checks and then in each
+directory above it. In protocol 1 a plugin sees only the files the entry lists. An entry that
+lists `pyproject.toml` in a repository that also holds `ruff.toml` hands the plugin
+`pyproject.toml` alone, and the plugin answers from the file ruff ignores: a wrong value, which
+errata never accepts. The plugin cannot tell a file the entry left out from a file that is not
+there. With searches the plugin names the paths its tool looks at, and errata looks at them.
+
+### searches
+
+A build reply's `description` in protocol 3 may hold `searches`, a list of the places the tool
+looks for its configuration. Left out, or `[]`, the entry reads its own files alone, as in
+protocol 1. A description of protocol 1 or 2 that holds `searches`, even `[]`, is refused, and
+every rule with an entry of the kind is unknown.
+
+```json
+{
+  "label": "python-tool, ruff",
+  "not_literal": true,
+  "shape": "flat",
+  "fields": [],
+  "reads": [],
+  "searches": [
+    {"dir": "services/api", "names": [".ruff.toml", "ruff.toml", "pyproject.toml"], "up": true},
+    {"dir": "services/api", "names": ["mypy.ini", ".mypy.ini", "pyproject.toml", "setup.cfg"], "up": true, "stop": [".git", ".hg"]}
+  ]
+}
+```
+
+| Member | What it is |
+|---|---|
+| `dir` | optional: the directory the search starts in, relative to the root with `/` between names, or `.` for the root. Left out, the search starts in the directory of the entry's `file` |
+| `names` | the paths the tool tries in each directory, in its order, relative to that directory: one or more names joined by `/`, such as `ruff.toml` or `.config/tool.toml` |
+| `up` | optional, false when left out: `true` searches each directory above `dir` too, nearest first, up to the root and never past it |
+| `patterns` | optional: names errata matches against what each directory holds, after `names`. Each is a path relative to the directory, as a name of `names` is, in whose last name a `*` matches any run of bytes, none too, and in any of whose names `{file}` stands for the name of the entry's `file` (see [Patterns](#patterns)) |
+| `fold` | optional, false when left out: `true` matches each name of each pattern in any case, and as APFS matches it: in NFC or NFD alike and fully case folded (see [Patterns](#patterns)). It applies to `patterns` alone, and a search that sets it with no pattern is refused |
+| `stop` | optional: names whose presence in a directory ends the walk upward after that directory, as mypy ends its walk at a `.git` or a `.hg`. Each is a path relative to the directory, as a name of `names` is. errata only looks whether each is there, of any kind (a `.git` directory, or the `.git` file of a submodule), following links as a read does, and never reads it |
+
+A plugin derives its searches from the spec, as it derives `reads`: the python-tool plugin's
+`dir` field is the search's `dir`. errata refuses a build reply whose search has no name and no
+pattern, names one twice in `names`, `patterns` or `stop`, has a pattern with a `*` before its
+last name, sets `fold` with no pattern, or holds a `dir`, a name or a stop name that is not names
+joined by `/` (none empty, `.` or `..`, no `\` and no control character, at most 4096 bytes); a
+`dir` may also be `.`. The names, patterns and stop names of one description's searches number at
+most 1024 together; `names` may be `[]` in a search that has patterns. Every rule with an entry of the kind is then
+unknown, as for any reply errata refuses.
+
+### Patterns
+
+Some tools take files by a name made from the file they read, or by a wildcard. MSBuild imports
+`App.csproj.user` beside `App.csproj`, and each `App.csproj.*.props` in its `obj` directory, and
+where the file system ignores case it takes any case of those names. A list of names cannot say
+that, so a search may hold `patterns` too:
+
+```json
+{
+  "names": [],
+  "patterns": ["{file}.user", "obj/{file}.*.props", "obj/{file}.*.targets"],
+  "fold": true
+}
+```
+
+For the entry `file: src/App/App.csproj` this search, which has no `dir`, starts in `src/App`.
+errata lists `src/App` and sends each entry whose name is `App.csproj.user` in any case. It then
+looks for each entry of `src/App` named `obj` in any case that is a directory, lists it, and sends
+each file there whose name is `App.csproj.`, any run of bytes and `.props`, in any case; then the
+same for `.targets`. A file below one of `obj`'s own directories is not sent, since `*` never
+matches a `/`.
+
+- `{file}` is the last name of the entry's `file`, as the config writes it: `App.csproj`. A
+  pattern that holds it on an entry with no `file`, or with `files`, does not load. A `*` in the
+  file's own name matches only itself. A file whose name holds `{file}` itself cannot be matched.
+- `*` may stand in a pattern's last name alone. It matches any run of bytes, none and a leading
+  `.` too.
+- With `fold`, a name matches a pattern when it does after each rune of both is written as the
+  least rune that folds to it, as Go's `strings.EqualFold` folds; a byte that is no UTF-8 matches
+  only itself. It matches too when it does after both are keyed as APFS keys a name: put in
+  Unicode's NFD, then fully case folded. Before NFD the key drops the 16 code points HFS+
+  ignores (U+200C to U+200F, U+202A to U+202E, U+206A to U+206F, U+FEFF). After it the key folds
+  Georgian U+10A0 to U+10C5 and U+2D00 to U+2D25 to U+10D0 to U+10F5, and Cyrillic Ӕ ӕ Ә ә Ӡ ӡ
+  Ө ө to Latin Æ æ Ə ə Ʒ ʒ Ɵ ɵ, as HFS+ does. Last each rune of the key is written as the least
+  rune that folds to it, as in the first way. So `Äpp.csproj.user` spelt with a combining
+  diaeresis (NFD) matches `{file}.user` for the `Äpp.csproj` of the config in NFC, and
+  `STRASSE.csproj.user` matches it for `Straße.csproj`. A tool that folds case more narrowly,
+  such as by ASCII alone, may be sent a file it would not take, which the plugin passes over; a
+  narrower fold in errata would hide a file the tool takes.
+- A plugin sets `fold` when its tool runs on a file system that ignores case or normalisation, as
+  macOS and Windows do by default, or when the tool matches in any case itself. Without `fold` a
+  pattern takes only its own bytes, and a file the tool opens there under another spelling is
+  not sent.
+
+errata sends what a pattern matches as it sends a searched path that is there, with every check
+an entry's file gets. A matched name that is a directory refuses the entry, as a searched path
+does, even where the tool passes the directory over, as MSBuild passes over a directory
+`obj/App.csproj.d.props/`: errata sends no directory, and a refusal is never a wrong value. A
+matched path an entry's file could not be, such as one with a control character, refuses it too,
+as a `files:` glob that matches one is refused. A matched name that leads nowhere, a dangling
+link, refuses the entry: a tool that lists the directory takes the name and cannot read it, and
+MSBuild fails on such an import (MSB4024). A name a pattern needs as a directory that is a file
+is passed over, and so is a directory that is not there. In each directory of the
+search, errata sends what `names` finds, then what each pattern matches in the order of
+`patterns`, each pattern's files sorted by their bytes. A path sent before is not sent again.
+
+A listing is whole or the entry is refused; errata never sends part of what a directory holds.
+A directory reached through a link that leads out of the repository is refused, as a read of it is.
+On a witness errata lists what git's index lists in the fixture, as a clone holds it. In a sparse
+checkout a listing is refused when the checkout leaves out a name the pattern matches, a file or a
+directory, since a clone holds it there; what it leaves out that the pattern does not match changes
+nothing. When git's index cannot be read the listing is refused, since the index says what the
+checkout leaves out. The listings of one entry read at most 1000000 entries, the bound of a walk
+of the repository, and its patterns match at most 10000 files, the bound of a `files:` key; past
+either the entry is refused.
+
+So the request is complete. When an entry's description declares a search, a file its names or
+patterns would find that the request lacks is not in the repository: errata either sent it or
+refused the entry. A plugin may then take the absence of a name as the tool's absence of a file,
+and need not mark a value not literal for a file the entry might have left out.
+
+### What errata does with them
+
+When the config loads, errata turns each search into paths: each name in `dir`, then, for `up`,
+each name in each directory above it, to the root, and likewise for each pattern, with `{file}`
+written out and each `*` as it is, and each stop name. A path two
+searches name counts once. The
+walk upward is bounded by the root: it stops at the root because the root is where errata's tree
+ends, and a tool's files above it, such as a user's own configuration, are not the repository's
+and errata never reads them. A tool that ends its walk sooner, at a repository's top, declares
+that with `stop`; errata cannot know where the walk ends until it reads the tree, so the walk's
+paths are all checked at load and the stop is looked at on each read. An entry whose paths pass
+1024 does not load, nor does one whose path a `file:` could not be (`core.CheckSource`: a drive on Windows, a control character), nor
+one with a search that has no `dir` while the entry names no `file`.
+
+An entry whose description declares a search may leave out `file` and `files`. It then reads what
+its searches find. An entry that declares none still needs one of them.
+
+A search with no `dir` starts in the directory of the entry's `file`. An extract request does not
+carry the entry's `file`, since the spec holds only the plugin's own fields, so a plugin that
+needs that directory reads it from the request's first file, which is the entry's `file`. errata
+sends that file under its clean path, so `./src/.editorconfig` arrives as `src/.editorconfig`.
+
+On each read errata first looks at the start directory of each search. A start that is not there,
+or is no directory, refuses the entry, as a `file:` that is not there does: the tool cannot run in
+it, so an answer from a directory above it would describe no run of the tool. A start reached
+through a link is refused too, naming the directory the link leads to. ruff walks up from that
+directory, EditorConfig's cores walk up the path as written, and the two have different parents,
+so neither path stands in for the other. On a witness a start directory git's index lists no
+path below is not there, as in a clone, which holds no empty or untracked directory.
+
+Each extract request sends the entry's own files first, as protocol 1 does, then each searched
+path that is there, in the searches' order: the first search's start directory, its names in
+order, then the directory above, and so on, then the next search. A walk ends after the first
+directory that holds one of its search's `stop` names; a stop name errata cannot look at, such as
+one behind a link out of the repository, refuses the entry. A searched path that is not
+there, or that runs through a file where a directory would be, is passed over, as the tool
+passes over it; on a witness, a path git's index does not list below the fixture is not there,
+as in a clone. A searched path that is there gets every check an entry's file gets: inside the
+repository, no link out of it, not a directory, a device or a FIFO, and the entry's files and the
+searched ones together at most `max_bytes`. A path that fails one makes the rule unknown, and
+the plugin does not run. A path the entry lists and a search names or a pattern matches is sent
+once, under the searched name, even where the entry spells it another way, and so is a path two
+searches name. A file that two different paths lead to, such as a `ruff.toml` in a package that
+links to the root's, is sent under each path, since the tool takes it by one of them and the plugin
+must see that name. An entry whose description declares a search runs the plugin even when its files
+and searches find nothing, with `"files": []`, so the plugin can reply `no_value` and say where the
+tool looks next; an entry that declares none returns no values without starting the plugin, as a
+glob that matches no file does.
+
+errata sends what exists, rather than refuse an entry whose `files` miss a path that exists. The
+plugin then sees each file the tool would see, and the author writes no list of the tool's
+files, which would be the place to get it wrong ([ADR
+0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)).
+
+What the plugin does with the files is its own: it finds the first that its tool takes, as the
+tool does. The order of `files` is not the tool's precedence. The entry's own files come first,
+and a tool such as pyright, which takes a `pyrightconfig.json` in any directory above before a
+`pyproject.toml` nearer, orders its files across directories by a rule only the plugin knows. A file a search finds is still only what the request says it is, one of the request's
+`files`, so a value's `file` may name it.
+
 ## Versions
 
-The protocol has one integer version, 2 in this document, and errata speaks 1 and 2. Every change to a request or a reply
-is a new version: a member added, removed or given another meaning, a new type of field, a new
-shape. Within one version neither side meets a member it does not know.
+The protocol has one integer version, 3 in this document, and errata speaks 1, 2 and 3. Every change
+to a request or a reply is a new version: a member added, removed or given another meaning, a new
+type of field, a new shape. Within one version neither side meets a member it does not know.
 
 A plugin declares the version it speaks in its describe reply, choosing from the versions errata
 offers, and may speak several. errata speaks every version from 1 to its newest, and offers them
-all, `[1, 2]` today. An extractor plugin needs nothing protocol 2 adds and may stay on 1. A
-release that stops speaking a version is a breaking change of errata, which its release notes
-name. The five members of describe that choose the version never change (describe, above), so
-the choice works between any two versions.
+all, `[1, 2, 3]` today. An extractor plugin needs nothing protocol 2 adds and may stay on 1; one
+whose tool searches for its configuration speaks 3, and one that reads only the files its entry
+lists, as csv and hcl do, stays on 1. A release that stops speaking a version is a breaking change
+of errata, which its release notes name. The five members of describe that choose the version never
+change (describe, above), so the choice works between any two versions.
 
 When the plugin speaks none of the versions errata offers, its reply lists the versions it does
 speak, and every rule with an entry of the plugin's kind is unknown, with a message that names
 both sides and what to do:
 
 ```text
-plugin errata-ext-csv 0.4.0 speaks protocol 3, 4, and this errata speaks 1, 2: install a release
-of errata-ext-csv for protocol 1, 2, or upgrade errata
+plugin errata-ext-csv 0.4.0 speaks protocol 4, 5, and this errata speaks 1, 2, 3: install a
+release of errata-ext-csv for protocol 1, 2, 3, or upgrade errata
 ```
 
 The run fails, as it does for a plugin that is not installed, and no rule of another kind is

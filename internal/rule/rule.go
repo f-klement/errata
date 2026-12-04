@@ -28,16 +28,21 @@ func Run(ctx context.Context, root string, c check.Check) (res check.Result) {
 	defer func() { res.Duration = time.Since(start) }()
 
 	r := c.Rule()
-	var gap string
+	var h halt
 	if strings.TrimSpace(r.Assert) != "" {
-		res.Verdict, res.Message, res.Blamed, res.Extracted = assert(ctx, root, *r, &gap)
+		res.Verdict, res.Message, res.Blamed, res.Extracted = assert(ctx, root, *r, &h)
 	} else {
-		res.Verdict, res.Message, res.Note, res.Blamed, res.Extracted = agree(ctx, root, *r, &gap)
+		res.Verdict, res.Message, res.Note, res.Blamed, res.Extracted = agree(ctx, root, *r, &h)
 	}
-	if gap != "" {
+	switch {
+	case h.gap != "":
 		// An extractor could not reach its live system: the check is
 		// skipped, whatever the others returned (check.Unreached).
-		return check.Result{Check: c, Gap: gap}
+		return check.Result{Check: c, Gap: h.gap}
+	case h.refused != "":
+		// The live system refuses what the repository would have it do:
+		// the rule is false, whatever the others returned (check.Refused).
+		return check.Result{Check: c, Verdict: check.VerdictFalse, Message: h.refused, Extracted: res.Extracted}
 	}
 	switch counted := check.LeftOutCount(res.Extracted); {
 	case counted == "":
@@ -78,9 +83,9 @@ func count(n int, noun string) string {
 // skip_not_literal lists has its not literal values left out, and one whose
 // every value was left out found no value. cancelled is set when the context
 // ended before an extractor ran or while one ran and failed, and when an
-// extractor could not reach its live system, which sets *gap to why and
-// stops the run there.
-func extractAll(ctx context.Context, root string, r check.Rule, names []string, gap *string) (extracted []check.Extracted, problems []string, cancelled string) {
+// extractor could not reach its live system or its system refused, which
+// sets h to why (halt) and stops the run there.
+func extractAll(ctx context.Context, root string, r check.Rule, names []string, h *halt) (extracted []check.Extracted, problems []string, cancelled string) {
 	byName := make(map[string]check.NamedExtractor, len(r.Extractors))
 	for _, e := range r.Extractors {
 		byName[e.Name] = e
@@ -93,7 +98,7 @@ func extractAll(ctx context.Context, root string, r check.Rule, names []string, 
 			return extracted, problems, cancelMessage(ctx, fmt.Sprintf("extractor %q ran", name))
 		}
 		values, why, err := runExtractor(ctx, root, byName[name], read)
-		if why := stopAfter(ctx, name, err, gap); why != "" {
+		if why := stopAfter(ctx, name, err, h); why != "" {
 			return extracted, problems, why
 		}
 		if err != nil {
@@ -113,16 +118,30 @@ func extractAll(ctx context.Context, root string, r check.Rule, names []string, 
 	return extracted, problems, ""
 }
 
+// halt is why a rule's extractors stopped before the rule could compare
+// them, when that decides the result alone: gap, why an extractor could
+// not reach its live system (check.Unreached), or refused, the live
+// system's refusal of what the repository would have it do
+// (check.Refused).
+type halt struct {
+	gap, refused string
+}
+
 // stopAfter is why the rule's extractors stop after name returned err, or
-// "": errata's run ended while it ran, or it could not reach its live
-// system, which sets *gap to why.
-func stopAfter(ctx context.Context, name string, err error, gap *string) string {
+// "": errata's run ended while it ran, it could not reach its live system,
+// which sets h's gap to why, or its live system refused, which sets h's
+// refused to the refusal.
+func stopAfter(ctx context.Context, name string, err error, h *halt) string {
 	if err != nil && ctx.Err() != nil {
 		return cancelMessage(ctx, fmt.Sprintf("extractor %q finished", name))
 	}
 	if u := (*check.Unreached)(nil); errors.As(err, &u) {
-		*gap = u.Gap
+		h.gap = u.Gap
 		return fmt.Sprintf("extractor %q could not reach its system: %s", name, u.Gap)
+	}
+	if r := (*check.Refused)(nil); errors.As(err, &r) {
+		h.refused = fmt.Sprintf("extractor %q: %s", name, r.Why)
+		return h.refused
 	}
 	return ""
 }
@@ -330,7 +349,7 @@ func notLiteral(name string, values []check.Value) string {
 // value or a field no record holds while allow_empty does not list it,
 // makes the rule unknown before CEL runs; so does an evaluation that cannot
 // decide. A false assert blames a value (blameOf).
-func assert(ctx context.Context, root string, r check.Rule, gap *string) (check.Verdict, string, *check.Blame, []check.Extracted) {
+func assert(ctx context.Context, root string, r check.Rule, h *halt) (check.Verdict, string, *check.Blame, []check.Extracted) {
 	if r.Compiled == nil {
 		return check.VerdictUnknown, "assert: the expression was not compiled at load, so it cannot run", nil, nil
 	}
@@ -338,7 +357,7 @@ func assert(ctx context.Context, root string, r check.Rule, gap *string) (check.
 	for i, e := range r.Extractors {
 		names[i] = e.Name
 	}
-	extracted, problems, cancelled := extractAll(ctx, root, r, names, gap)
+	extracted, problems, cancelled := extractAll(ctx, root, r, names, h)
 	problems = append(problems, fieldsNoneHolds(r, extracted)...)
 	switch {
 	case cancelled != "":
@@ -744,8 +763,8 @@ type found struct {
 // what each extractor that did not fail returned, for the result, a
 // note for a rule that held, which the text output prints, and the value a
 // false rule blames.
-func agree(ctx context.Context, root string, r check.Rule, gap *string) (check.Verdict, string, string, *check.Blame, []check.Extracted) {
-	extracted, problems, cancelled := extractAll(ctx, root, r, agreed(r), gap)
+func agree(ctx context.Context, root string, r check.Rule, h *halt) (check.Verdict, string, string, *check.Blame, []check.Extracted) {
+	extracted, problems, cancelled := extractAll(ctx, root, r, agreed(r), h)
 	if cancelled != "" {
 		return check.VerdictUnknown, cancelled, "", nil, extracted
 	}

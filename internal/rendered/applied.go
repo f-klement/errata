@@ -2,6 +2,7 @@ package rendered
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -81,7 +82,7 @@ func BuildApplied(s AppliedSpec, p provider.Provider) (check.Extractor, error) {
 	if err := appliedRefusal(s, p); err != nil {
 		return nil, err
 	}
-	files, err := core.CheckFiles(AppliedKey, s.Files, s.MaxBytes)
+	t, err := checkTree(AppliedKey, s.Dir, s.Where)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +90,7 @@ func BuildApplied(s AppliedSpec, p provider.Provider) (check.Extractor, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &applied{s: s, files: files, reader: reader, provider: p, limit: core.MaxBytes(s.MaxBytes)}, nil
+	return &applied{tree: t, s: s, reader: reader, provider: p}, nil
 }
 
 // appliedReader is the k8s reader of s's selectors, or none for an entry
@@ -122,11 +123,10 @@ func appliedRefusal(s AppliedSpec, p provider.Provider) error {
 
 // applied runs one entry of the kind.
 type applied struct {
+	tree
 	s        AppliedSpec
-	files    core.Files
 	reader   core.FileReader
 	provider provider.Provider
-	limit    int64
 }
 
 // Extract is ExtractWith: the extractor reads no other extractor's values.
@@ -144,10 +144,16 @@ func (x *applied) Extract(ctx context.Context, root string) ([]check.Value, erro
 // it knows which of them say where the objects are applied (ADR 0026).
 // Globs that match no file return no value
 // without a predict. A live system the provider cannot reach at all is
-// check.Unreached, which skips the rule; a provider that does not predict,
-// and a render or a predict that fails, make it unknown, as for rendered.
+// check.Unreached, which skips the rule; a live system that would refuse
+// the apply of an object the entry selects is check.Refused, which makes
+// it false (refusal); a provider that does not predict, and a render or a
+// predict that fails, make it unknown, as for rendered. With a dir the
+// files are read as rendered reads them (tree.read): a submodule that
+// meets dir, files that leave out a file git tracks under it, and a file
+// git does not track or a sparse checkout leaves out are refused before
+// the render, since the clone a reconciler renders holds what git tracks.
 func (x *applied) ExtractWith(ctx context.Context, root string, _ map[string][]check.Value) ([]check.Value, error) {
-	files, err := readFiles(ctx, AppliedKey, root, x.files, x.limit)
+	files, err := x.read(ctx, root)
 	if err != nil || len(files) == 0 {
 		return []check.Value{}, err
 	}
@@ -184,7 +190,10 @@ func (x *applied) predict(ctx context.Context, p provider.Prediction) ([]provide
 		return nil, fmt.Errorf("%s: no installed plugin provides predict: %s", AppliedKey, why)
 	}
 	objs, gap, err := pr.Predict(ctx, p)
+	var refused *provider.Refused
 	switch {
+	case errors.As(err, &refused):
+		return nil, x.refusal(refused)
 	case err != nil:
 		return nil, fmt.Errorf("%s: %s could not predict: %w", AppliedKey, x.provider.Name(), err)
 	case gap != "":
@@ -194,6 +203,27 @@ func (x *applied) predict(ctx context.Context, p provider.Prediction) ([]provide
 		return nil, fmt.Errorf("%s: %s: %w", AppliedKey, x.provider.Name(), err)
 	}
 	return objs, nil
+}
+
+// refusal is what r, the live system's refusal to apply some of the
+// entry's objects, makes of the rule. When the entry selects one of them,
+// it is a check.Refused naming those it selects, which makes the rule
+// false: the system will not hold what the rule reads there. When it
+// selects none, it is an error, which makes the rule unknown: whether the
+// objects it selects are applied beside a refused one is the reconciler's
+// to decide. Flux applies none of a set it cannot apply whole, and Argo CD
+// applies the rest of a sync wave.
+func (x *applied) refusal(r *provider.Refused) error {
+	selected := &provider.Refused{Source: r.Source}
+	for _, o := range r.Objects {
+		if x.s.Object.Selects(o.APIVersion, o.Kind, o.Namespace, o.Name) {
+			selected.Objects = append(selected.Objects, o)
+		}
+	}
+	if len(selected.Objects) == 0 {
+		return fmt.Errorf("%s: %s\nThe entry selects none of these objects, and whether the apply of those it selects goes through beside a refused one is the reconciler's: Flux applies none of a set it cannot apply whole, and Argo CD applies the rest of a sync wave", AppliedKey, r.Error())
+	}
+	return &check.Refused{Why: selected.Error()}
 }
 
 // lacksPredict is why p cannot predict, or "" when it can: an Explained

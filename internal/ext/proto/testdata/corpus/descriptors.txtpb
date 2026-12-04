@@ -1,0 +1,3385 @@
+file:  {
+  name:  "shop.proto"
+  package:  "shop.v1"
+  message_type:  {
+    name:  "Order"
+    field:  {
+      name:  "id"
+      number:  1
+      label:  LABEL_OPTIONAL
+      type:  TYPE_STRING
+      json_name:  "id"
+    }
+    field:  {
+      name:  "items"
+      number:  3
+      label:  LABEL_REPEATED
+      type:  TYPE_MESSAGE
+      type_name:  ".shop.v1.Order.Item"
+      json_name:  "lines"
+      options:  {
+        deprecated:  true
+      }
+    }
+    field:  {
+      name:  "counts"
+      number:  4
+      label:  LABEL_REPEATED
+      type:  TYPE_MESSAGE
+      type_name:  ".shop.v1.Order.CountsEntry"
+      json_name:  "counts"
+    }
+    field:  {
+      name:  "card"
+      number:  5
+      label:  LABEL_OPTIONAL
+      type:  TYPE_STRING
+      oneof_index:  0
+      json_name:  "card"
+    }
+    field:  {
+      name:  "iban"
+      number:  6
+      label:  LABEL_OPTIONAL
+      type:  TYPE_STRING
+      oneof_index:  0
+      json_name:  "iban"
+    }
+    field:  {
+      name:  "priority"
+      number:  7
+      label:  LABEL_OPTIONAL
+      type:  TYPE_INT32
+      oneof_index:  1
+      json_name:  "priority"
+      proto3_optional:  true
+    }
+    field:  {
+      name:  "status"
+      number:  8
+      label:  LABEL_OPTIONAL
+      type:  TYPE_ENUM
+      type_name:  ".shop.v1.Status"
+      json_name:  "state"
+    }
+    nested_type:  {
+      name:  "CountsEntry"
+      field:  {
+        name:  "key"
+        number:  1
+        label:  LABEL_OPTIONAL
+        type:  TYPE_STRING
+        json_name:  "key"
+      }
+      field:  {
+        name:  "value"
+        number:  2
+        label:  LABEL_OPTIONAL
+        type:  TYPE_INT64
+        json_name:  "value"
+      }
+      options:  {
+        map_entry:  true
+      }
+    }
+    nested_type:  {
+      name:  "Item"
+      field:  {
+        name:  "qty"
+        number:  1
+        label:  LABEL_OPTIONAL
+        type:  TYPE_INT32
+        json_name:  "qty"
+      }
+      field:  {
+        name:  "price"
+        number:  536870911
+        label:  LABEL_OPTIONAL
+        type:  TYPE_SINT64
+        json_name:  "price"
+      }
+      enum_type:  {
+        name:  "Kind"
+        value:  {
+          name:  "KIND_UNSPECIFIED"
+          number:  0
+        }
+        value:  {
+          name:  "KIND_DIGITAL"
+          number:  -1
+        }
+      }
+    }
+    oneof_decl:  {
+      name:  "payment"
+    }
+    oneof_decl:  {
+      name:  "_priority"
+    }
+    reserved_range:  {
+      start:  2
+      end:  3
+    }
+    reserved_range:  {
+      start:  9
+      end:  12
+    }
+    reserved_range:  {
+      start:  40
+      end:  536870912
+    }
+    reserved_name:  "legacy"
+    reserved_name:  "old_total"
+  }
+  enum_type:  {
+    name:  "Status"
+    value:  {
+      name:  "STATUS_UNSPECIFIED"
+      number:  0
+    }
+    value:  {
+      name:  "ACTIVE"
+      number:  1
+    }
+    value:  {
+      name:  "LIVE"
+      number:  1
+      options:  {
+        deprecated:  true
+      }
+    }
+    value:  {
+      name:  "CLOSED"
+      number:  -16
+    }
+    value:  {
+      name:  "ARCHIVED"
+      number:  15
+    }
+    value:  {
+      name:  "MAXED"
+      number:  2147483647
+    }
+    value:  {
+      name:  "MINNED"
+      number:  -2147483648
+    }
+    options:  {
+      allow_alias:  true
+    }
+    reserved_range:  {
+      start:  7
+      end:  7
+    }
+    reserved_range:  {
+      start:  20
+      end:  30
+    }
+    reserved_name:  "GONE"
+  }
+  service:  {
+    name:  "Orders"
+    method:  {
+      name:  "Get"
+      input_type:  ".shop.v1.Order"
+      output_type:  ".shop.v1.Order"
+    }
+    method:  {
+      name:  "Watch"
+      input_type:  ".shop.v1.Order"
+      output_type:  ".shop.v1.Order"
+      options:  {
+        idempotency_level:  NO_SIDE_EFFECTS
+      }
+      client_streaming:  true
+      server_streaming:  true
+    }
+    options:  {
+      deprecated:  false
+    }
+  }
+  options:  {
+    java_package:  "com.example.shop"
+    java_multiple_files:  true
+    optimize_for:  CODE_SIZE
+    go_package:  "example.com/shop/v1;shopv1"
+  }
+  source_code_info:  {
+    location:  {
+      span:  2
+      span:  0
+      span:  54
+      span:  1
+    }
+    location:  {
+      path:  12
+      span:  2
+      span:  0
+      span:  18
+      leading_comments:  " A proto3 schema: a package, file options, a message with nested types,\n a map, a oneof and reservations, an enum with aliases, and a service.\n"
+    }
+    location:  {
+      path:  2
+      span:  4
+      span:  0
+      span:  16
+    }
+    location:  {
+      path:  8
+      span:  6
+      span:  0
+      span:  49
+    }
+    location:  {
+      path:  8
+      path:  11
+      span:  6
+      span:  0
+      span:  49
+    }
+    location:  {
+      path:  8
+      span:  7
+      span:  0
+      span:  34
+    }
+    location:  {
+      path:  8
+      path:  10
+      span:  7
+      span:  0
+      span:  34
+    }
+    location:  {
+      path:  8
+      span:  8
+      span:  0
+      span:  44
+    }
+    location:  {
+      path:  8
+      path:  1
+      span:  8
+      span:  0
+      span:  44
+    }
+    location:  {
+      path:  8
+      span:  9
+      span:  0
+      span:  32
+    }
+    location:  {
+      path:  8
+      path:  9
+      span:  9
+      span:  0
+      span:  32
+    }
+    location:  {
+      path:  4
+      path:  0
+      span:  11
+      span:  0
+      span:  33
+      span:  1
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  1
+      span:  11
+      span:  8
+      span:  13
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      span:  12
+      span:  2
+      span:  33
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  0
+      span:  12
+      span:  11
+      span:  12
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  0
+      path:  1
+      span:  12
+      span:  11
+      span:  12
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  0
+      path:  2
+      span:  12
+      span:  11
+      span:  12
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  1
+      span:  12
+      span:  14
+      span:  21
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  1
+      path:  1
+      span:  12
+      span:  14
+      span:  15
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  1
+      path:  2
+      span:  12
+      span:  19
+      span:  21
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  2
+      span:  12
+      span:  23
+      span:  32
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  2
+      path:  1
+      span:  12
+      span:  23
+      span:  25
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  2
+      path:  2
+      span:  12
+      span:  29
+      span:  32
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  10
+      span:  13
+      span:  2
+      span:  33
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  10
+      path:  0
+      span:  13
+      span:  11
+      span:  19
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  10
+      path:  1
+      span:  13
+      span:  21
+      span:  32
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      span:  15
+      span:  2
+      span:  16
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  5
+      span:  15
+      span:  2
+      span:  8
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  1
+      span:  15
+      span:  9
+      span:  11
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  3
+      span:  15
+      span:  14
+      span:  15
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      span:  16
+      span:  2
+      span:  67
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  4
+      span:  16
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  6
+      span:  16
+      span:  11
+      span:  15
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  1
+      span:  16
+      span:  16
+      span:  21
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  3
+      span:  16
+      span:  24
+      span:  25
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  8
+      span:  16
+      span:  26
+      span:  66
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  8
+      path:  3
+      span:  16
+      span:  27
+      span:  44
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  10
+      span:  16
+      span:  46
+      span:  65
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      span:  17
+      span:  2
+      span:  34
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  6
+      span:  17
+      span:  2
+      span:  20
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  1
+      span:  17
+      span:  21
+      span:  27
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  3
+      span:  17
+      span:  30
+      span:  33
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  8
+      path:  0
+      span:  18
+      span:  2
+      span:  21
+      span:  3
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  8
+      path:  0
+      path:  1
+      span:  18
+      span:  8
+      span:  15
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      span:  19
+      span:  4
+      span:  21
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  5
+      span:  19
+      span:  4
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  1
+      span:  19
+      span:  11
+      span:  15
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  3
+      span:  19
+      span:  18
+      span:  20
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  4
+      span:  20
+      span:  4
+      span:  20
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  4
+      path:  5
+      span:  20
+      span:  4
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  4
+      path:  1
+      span:  20
+      span:  11
+      span:  15
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  4
+      path:  3
+      span:  20
+      span:  18
+      span:  19
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  5
+      span:  22
+      span:  2
+      span:  30
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  5
+      path:  4
+      span:  22
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  5
+      path:  5
+      span:  22
+      span:  11
+      span:  16
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  5
+      path:  1
+      span:  22
+      span:  17
+      span:  25
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  5
+      path:  3
+      span:  22
+      span:  28
+      span:  29
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      span:  23
+      span:  2
+      span:  42
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      path:  6
+      span:  23
+      span:  2
+      span:  8
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      path:  1
+      span:  23
+      span:  9
+      span:  15
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      path:  3
+      span:  23
+      span:  18
+      span:  19
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      path:  8
+      span:  23
+      span:  20
+      span:  41
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      path:  10
+      span:  23
+      span:  21
+      span:  40
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      span:  25
+      span:  2
+      span:  32
+      span:  3
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  1
+      span:  25
+      span:  10
+      span:  14
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  2
+      path:  0
+      span:  26
+      span:  4
+      span:  18
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  2
+      path:  0
+      path:  5
+      span:  26
+      span:  4
+      span:  9
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  2
+      path:  0
+      path:  1
+      span:  26
+      span:  10
+      span:  13
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  2
+      path:  0
+      path:  3
+      span:  26
+      span:  16
+      span:  17
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  2
+      path:  1
+      span:  27
+      span:  4
+      span:  29
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  2
+      path:  1
+      path:  5
+      span:  27
+      span:  4
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  2
+      path:  1
+      path:  1
+      span:  27
+      span:  11
+      span:  16
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  2
+      path:  1
+      path:  3
+      span:  27
+      span:  19
+      span:  28
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  4
+      path:  0
+      span:  28
+      span:  4
+      span:  31
+      span:  5
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  4
+      path:  0
+      path:  1
+      span:  28
+      span:  9
+      span:  13
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      span:  29
+      span:  6
+      span:  27
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  1
+      span:  29
+      span:  6
+      span:  22
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  2
+      span:  29
+      span:  25
+      span:  26
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      span:  30
+      span:  6
+      span:  24
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  1
+      span:  30
+      span:  6
+      span:  18
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  1
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  2
+      span:  30
+      span:  21
+      span:  23
+    }
+    location:  {
+      path:  5
+      path:  0
+      span:  35
+      span:  0
+      span:  46
+      span:  1
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  1
+      span:  35
+      span:  5
+      span:  11
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  3
+      span:  36
+      span:  2
+      span:  28
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  3
+      path:  2
+      span:  36
+      span:  2
+      span:  28
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  4
+      span:  37
+      span:  2
+      span:  23
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  4
+      path:  0
+      span:  37
+      span:  11
+      span:  12
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  4
+      path:  0
+      path:  1
+      span:  37
+      span:  11
+      span:  12
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  4
+      path:  0
+      path:  2
+      span:  37
+      span:  11
+      span:  12
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  4
+      path:  1
+      span:  37
+      span:  14
+      span:  22
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  4
+      path:  1
+      path:  1
+      span:  37
+      span:  14
+      span:  16
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  4
+      path:  1
+      path:  2
+      span:  37
+      span:  20
+      span:  22
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  5
+      span:  38
+      span:  2
+      span:  18
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  5
+      path:  0
+      span:  38
+      span:  11
+      span:  17
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  0
+      span:  39
+      span:  2
+      span:  25
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  0
+      path:  1
+      span:  39
+      span:  2
+      span:  20
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  0
+      path:  2
+      span:  39
+      span:  23
+      span:  24
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  1
+      span:  40
+      span:  2
+      span:  13
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  1
+      path:  1
+      span:  40
+      span:  2
+      span:  8
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  1
+      path:  2
+      span:  40
+      span:  11
+      span:  12
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  2
+      span:  41
+      span:  2
+      span:  31
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  2
+      path:  1
+      span:  41
+      span:  2
+      span:  6
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  2
+      path:  2
+      span:  41
+      span:  9
+      span:  10
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  2
+      path:  3
+      span:  41
+      span:  11
+      span:  30
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  2
+      path:  3
+      path:  1
+      span:  41
+      span:  12
+      span:  29
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  3
+      span:  42
+      span:  2
+      span:  17
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  3
+      path:  1
+      span:  42
+      span:  2
+      span:  8
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  3
+      path:  2
+      span:  42
+      span:  11
+      span:  16
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  4
+      span:  43
+      span:  2
+      span:  17
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  4
+      path:  1
+      span:  43
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  4
+      path:  2
+      span:  43
+      span:  13
+      span:  16
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  5
+      span:  44
+      span:  2
+      span:  21
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  5
+      path:  1
+      span:  44
+      span:  2
+      span:  7
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  5
+      path:  2
+      span:  44
+      span:  10
+      span:  20
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  6
+      span:  45
+      span:  2
+      span:  23
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  6
+      path:  1
+      span:  45
+      span:  2
+      span:  8
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  6
+      path:  2
+      span:  45
+      span:  11
+      span:  22
+    }
+    location:  {
+      path:  6
+      path:  0
+      span:  48
+      span:  0
+      span:  54
+      span:  1
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  1
+      span:  48
+      span:  8
+      span:  14
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  3
+      span:  49
+      span:  2
+      span:  28
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  3
+      path:  33
+      span:  49
+      span:  2
+      span:  28
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  2
+      path:  0
+      span:  50
+      span:  2
+      span:  34
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  2
+      path:  0
+      path:  1
+      span:  50
+      span:  6
+      span:  9
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  2
+      path:  0
+      path:  2
+      span:  50
+      span:  11
+      span:  16
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  2
+      path:  0
+      path:  3
+      span:  50
+      span:  27
+      span:  32
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  2
+      path:  1
+      span:  51
+      span:  2
+      span:  53
+      span:  3
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  2
+      path:  1
+      path:  1
+      span:  51
+      span:  6
+      span:  11
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  2
+      path:  1
+      path:  5
+      span:  51
+      span:  13
+      span:  19
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  2
+      path:  1
+      path:  2
+      span:  51
+      span:  20
+      span:  25
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  2
+      path:  1
+      path:  6
+      span:  51
+      span:  36
+      span:  42
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  2
+      path:  1
+      path:  3
+      span:  51
+      span:  43
+      span:  48
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  2
+      path:  1
+      path:  4
+      span:  52
+      span:  4
+      span:  47
+    }
+    location:  {
+      path:  6
+      path:  0
+      path:  2
+      path:  1
+      path:  4
+      path:  34
+      span:  52
+      span:  4
+      span:  47
+    }
+  }
+  syntax:  "proto3"
+}
+file:  {
+  name:  "legacy.proto"
+  package:  "legacy"
+  dependency:  "google/protobuf/descriptor.proto"
+  message_type:  {
+    name:  "Search"
+    field:  {
+      name:  "query"
+      number:  1
+      label:  LABEL_REQUIRED
+      type:  TYPE_STRING
+      default_value:  "a\tbAAé"
+      json_name:  "query"
+    }
+    field:  {
+      name:  "page"
+      number:  2
+      label:  LABEL_OPTIONAL
+      type:  TYPE_INT32
+      default_value:  "-16"
+      json_name:  "page"
+    }
+    field:  {
+      name:  "big"
+      number:  3
+      label:  LABEL_OPTIONAL
+      type:  TYPE_UINT64
+      default_value:  "18446744073709551615"
+      json_name:  "big"
+    }
+    field:  {
+      name:  "ratio"
+      number:  4
+      label:  LABEL_OPTIONAL
+      type:  TYPE_DOUBLE
+      default_value:  "-1500"
+      json_name:  "ratio"
+    }
+    field:  {
+      name:  "limit"
+      number:  5
+      label:  LABEL_OPTIONAL
+      type:  TYPE_FLOAT
+      default_value:  "inf"
+      json_name:  "limit"
+    }
+    field:  {
+      name:  "exact"
+      number:  6
+      label:  LABEL_OPTIONAL
+      type:  TYPE_BOOL
+      default_value:  "true"
+      json_name:  "exact"
+    }
+    field:  {
+      name:  "token"
+      number:  7
+      label:  LABEL_OPTIONAL
+      type:  TYPE_BYTES
+      default_value:  "\\377"
+      json_name:  "token"
+    }
+    field:  {
+      name:  "mode"
+      number:  8
+      label:  LABEL_OPTIONAL
+      type:  TYPE_ENUM
+      type_name:  ".legacy.Search.Mode"
+      default_value:  "FAST"
+      json_name:  "mode"
+    }
+    field:  {
+      name:  "low"
+      number:  9
+      label:  LABEL_OPTIONAL
+      type:  TYPE_SFIXED32
+      default_value:  "-2147483648"
+      json_name:  "low"
+      options:  {}
+    }
+    field:  {
+      name:  "result"
+      number:  10
+      label:  LABEL_REPEATED
+      type:  TYPE_GROUP
+      type_name:  ".legacy.Search.Result"
+      json_name:  "result"
+    }
+    nested_type:  {
+      name:  "Result"
+      field:  {
+        name:  "url"
+        number:  11
+        label:  LABEL_REQUIRED
+        type:  TYPE_STRING
+        json_name:  "url"
+      }
+      field:  {
+        name:  "title"
+        number:  12
+        label:  LABEL_OPTIONAL
+        type:  TYPE_STRING
+        json_name:  "title"
+      }
+    }
+    enum_type:  {
+      name:  "Mode"
+      value:  {
+        name:  "SLOW"
+        number:  1
+      }
+      value:  {
+        name:  "FAST"
+        number:  2
+      }
+    }
+    extension_range:  {
+      start:  100
+      end:  200
+    }
+    extension_range:  {
+      start:  500
+      end:  536870912
+    }
+    reserved_range:  {
+      start:  13
+      end:  16
+    }
+    reserved_name:  "gone"
+  }
+  extension:  {
+    name:  "label"
+    number:  50000
+    label:  LABEL_OPTIONAL
+    type:  TYPE_STRING
+    extendee:  ".google.protobuf.FieldOptions"
+    json_name:  "label"
+  }
+  extension:  {
+    name:  "note"
+    number:  100
+    label:  LABEL_OPTIONAL
+    type:  TYPE_STRING
+    extendee:  ".legacy.Search"
+    json_name:  "note"
+  }
+  source_code_info:  {
+    location:  {
+      span:  2
+      span:  0
+      span:  38
+      span:  1
+    }
+    location:  {
+      path:  12
+      span:  2
+      span:  0
+      span:  18
+      leading_comments:  " A proto2 schema: groups, defaults of each scalar type, extensions and an\n extend, and reserved names as strings.\n"
+    }
+    location:  {
+      path:  2
+      span:  4
+      span:  0
+      span:  15
+    }
+    location:  {
+      path:  3
+      path:  0
+      span:  6
+      span:  0
+      span:  42
+    }
+    location:  {
+      path:  7
+      span:  8
+      span:  0
+      span:  10
+      span:  1
+    }
+    location:  {
+      path:  7
+      path:  0
+      span:  9
+      span:  2
+      span:  32
+    }
+    location:  {
+      path:  7
+      path:  0
+      path:  2
+      span:  8
+      span:  7
+      span:  35
+    }
+    location:  {
+      path:  7
+      path:  0
+      path:  4
+      span:  9
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  7
+      path:  0
+      path:  5
+      span:  9
+      span:  11
+      span:  17
+    }
+    location:  {
+      path:  7
+      path:  0
+      path:  1
+      span:  9
+      span:  18
+      span:  23
+    }
+    location:  {
+      path:  7
+      path:  0
+      path:  3
+      span:  9
+      span:  26
+      span:  31
+    }
+    location:  {
+      path:  4
+      path:  0
+      span:  12
+      span:  0
+      span:  34
+      span:  1
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  1
+      span:  12
+      span:  8
+      span:  14
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      span:  13
+      span:  2
+      span:  56
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  4
+      span:  13
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  5
+      span:  13
+      span:  11
+      span:  17
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  1
+      span:  13
+      span:  18
+      span:  23
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  3
+      span:  13
+      span:  26
+      span:  27
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  8
+      span:  13
+      span:  28
+      span:  55
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  7
+      span:  13
+      span:  29
+      span:  54
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      span:  14
+      span:  2
+      span:  44
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  4
+      span:  14
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  5
+      span:  14
+      span:  11
+      span:  16
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  1
+      span:  14
+      span:  17
+      span:  21
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  3
+      span:  14
+      span:  24
+      span:  25
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  8
+      span:  14
+      span:  26
+      span:  43
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  7
+      span:  14
+      span:  27
+      span:  42
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      span:  15
+      span:  2
+      span:  59
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  4
+      span:  15
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  5
+      span:  15
+      span:  11
+      span:  17
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  1
+      span:  15
+      span:  18
+      span:  21
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  3
+      span:  15
+      span:  24
+      span:  25
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  8
+      span:  15
+      span:  26
+      span:  58
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  7
+      span:  15
+      span:  27
+      span:  57
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      span:  16
+      span:  2
+      span:  47
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  4
+      span:  16
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  5
+      span:  16
+      span:  11
+      span:  17
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  1
+      span:  16
+      span:  18
+      span:  23
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  3
+      span:  16
+      span:  26
+      span:  27
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  8
+      span:  16
+      span:  28
+      span:  46
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  7
+      span:  16
+      span:  29
+      span:  45
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  4
+      span:  17
+      span:  2
+      span:  43
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  4
+      path:  4
+      span:  17
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  4
+      path:  5
+      span:  17
+      span:  11
+      span:  16
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  4
+      path:  1
+      span:  17
+      span:  17
+      span:  22
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  4
+      path:  3
+      span:  17
+      span:  25
+      span:  26
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  4
+      path:  8
+      span:  17
+      span:  27
+      span:  42
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  4
+      path:  7
+      span:  17
+      span:  28
+      span:  41
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  5
+      span:  18
+      span:  2
+      span:  43
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  5
+      path:  4
+      span:  18
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  5
+      path:  5
+      span:  18
+      span:  11
+      span:  15
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  5
+      path:  1
+      span:  18
+      span:  16
+      span:  21
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  5
+      path:  3
+      span:  18
+      span:  24
+      span:  25
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  5
+      path:  8
+      span:  18
+      span:  26
+      span:  42
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  5
+      path:  7
+      span:  18
+      span:  27
+      span:  41
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      span:  19
+      span:  2
+      span:  46
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      path:  4
+      span:  19
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      path:  5
+      span:  19
+      span:  11
+      span:  16
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      path:  1
+      span:  19
+      span:  17
+      span:  22
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      path:  3
+      span:  19
+      span:  25
+      span:  26
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      path:  8
+      span:  19
+      span:  27
+      span:  45
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  6
+      path:  7
+      span:  19
+      span:  28
+      span:  44
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  7
+      span:  20
+      span:  2
+      span:  42
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  7
+      path:  4
+      span:  20
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  7
+      path:  6
+      span:  20
+      span:  11
+      span:  15
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  7
+      path:  1
+      span:  20
+      span:  16
+      span:  20
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  7
+      path:  3
+      span:  20
+      span:  23
+      span:  24
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  7
+      path:  8
+      span:  20
+      span:  25
+      span:  41
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  7
+      path:  7
+      span:  20
+      span:  26
+      span:  40
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  8
+      span:  21
+      span:  2
+      span:  69
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  8
+      path:  4
+      span:  21
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  8
+      path:  5
+      span:  21
+      span:  11
+      span:  19
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  8
+      path:  1
+      span:  21
+      span:  20
+      span:  23
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  8
+      path:  3
+      span:  21
+      span:  26
+      span:  27
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  8
+      path:  8
+      span:  21
+      span:  28
+      span:  68
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  8
+      path:  7
+      span:  21
+      span:  29
+      span:  50
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  8
+      path:  8
+      path:  50000
+      span:  21
+      span:  52
+      span:  67
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  9
+      span:  22
+      span:  2
+      span:  25
+      span:  3
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  9
+      path:  4
+      span:  22
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  9
+      path:  5
+      span:  22
+      span:  11
+      span:  16
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  9
+      path:  1
+      span:  22
+      span:  17
+      span:  23
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  9
+      path:  3
+      span:  22
+      span:  26
+      span:  28
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  0
+      span:  22
+      span:  2
+      span:  25
+      span:  3
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  0
+      path:  1
+      span:  22
+      span:  17
+      span:  23
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  9
+      path:  6
+      span:  22
+      span:  17
+      span:  23
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  0
+      path:  2
+      path:  0
+      span:  23
+      span:  4
+      span:  29
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  0
+      path:  2
+      path:  0
+      path:  4
+      span:  23
+      span:  4
+      span:  12
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  0
+      path:  2
+      path:  0
+      path:  5
+      span:  23
+      span:  13
+      span:  19
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  0
+      path:  2
+      path:  0
+      path:  1
+      span:  23
+      span:  20
+      span:  23
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  0
+      path:  2
+      path:  0
+      path:  3
+      span:  23
+      span:  26
+      span:  28
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  0
+      path:  2
+      path:  1
+      span:  24
+      span:  4
+      span:  31
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  0
+      path:  2
+      path:  1
+      path:  4
+      span:  24
+      span:  4
+      span:  12
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  0
+      path:  2
+      path:  1
+      path:  5
+      span:  24
+      span:  13
+      span:  19
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  0
+      path:  2
+      path:  1
+      path:  1
+      span:  24
+      span:  20
+      span:  25
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  3
+      path:  0
+      path:  2
+      path:  1
+      path:  3
+      span:  24
+      span:  28
+      span:  30
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  5
+      span:  26
+      span:  2
+      span:  36
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  5
+      path:  0
+      span:  26
+      span:  13
+      span:  23
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  5
+      path:  0
+      path:  1
+      span:  26
+      span:  13
+      span:  16
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  5
+      path:  0
+      path:  2
+      span:  26
+      span:  20
+      span:  23
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  5
+      path:  1
+      span:  26
+      span:  25
+      span:  35
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  5
+      path:  1
+      path:  1
+      span:  26
+      span:  25
+      span:  28
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  5
+      path:  1
+      path:  2
+      span:  26
+      span:  32
+      span:  35
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      span:  27
+      span:  2
+      span:  20
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  0
+      span:  27
+      span:  11
+      span:  19
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  0
+      path:  1
+      span:  27
+      span:  11
+      span:  13
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  0
+      path:  2
+      span:  27
+      span:  17
+      span:  19
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  10
+      span:  28
+      span:  2
+      span:  18
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  10
+      path:  0
+      span:  28
+      span:  11
+      span:  17
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  4
+      path:  0
+      span:  30
+      span:  2
+      span:  33
+      span:  3
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  4
+      path:  0
+      path:  1
+      span:  30
+      span:  7
+      span:  11
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      span:  31
+      span:  4
+      span:  13
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  1
+      span:  31
+      span:  4
+      span:  8
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  2
+      span:  31
+      span:  11
+      span:  12
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      span:  32
+      span:  4
+      span:  13
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  1
+      span:  32
+      span:  4
+      span:  8
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  2
+      span:  32
+      span:  11
+      span:  12
+    }
+    location:  {
+      path:  7
+      span:  36
+      span:  0
+      span:  38
+      span:  1
+    }
+    location:  {
+      path:  7
+      path:  1
+      span:  37
+      span:  2
+      span:  29
+    }
+    location:  {
+      path:  7
+      path:  1
+      path:  2
+      span:  36
+      span:  7
+      span:  13
+    }
+    location:  {
+      path:  7
+      path:  1
+      path:  4
+      span:  37
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  7
+      path:  1
+      path:  5
+      span:  37
+      span:  11
+      span:  17
+    }
+    location:  {
+      path:  7
+      path:  1
+      path:  1
+      span:  37
+      span:  18
+      span:  22
+    }
+    location:  {
+      path:  7
+      path:  1
+      path:  3
+      span:  37
+      span:  25
+      span:  28
+    }
+  }
+}
+file:  {
+  name:  "edition.proto"
+  package:  "ed"
+  message_type:  {
+    name:  "Profile"
+    field:  {
+      name:  "name"
+      number:  1
+      label:  LABEL_OPTIONAL
+      type:  TYPE_STRING
+      json_name:  "name"
+    }
+    field:  {
+      name:  "age"
+      number:  2
+      label:  LABEL_OPTIONAL
+      type:  TYPE_INT32
+      default_value:  "18"
+      json_name:  "age"
+      options:  {
+        features:  {
+          field_presence:  EXPLICIT
+        }
+      }
+    }
+    field:  {
+      name:  "scores"
+      number:  3
+      label:  LABEL_REPEATED
+      type:  TYPE_INT32
+      json_name:  "scores"
+      options:  {
+        features:  {
+          repeated_field_encoding:  EXPANDED
+        }
+      }
+    }
+    field:  {
+      name:  "parent"
+      number:  5
+      label:  LABEL_OPTIONAL
+      type:  TYPE_MESSAGE
+      type_name:  ".ed.Profile"
+      json_name:  "parent"
+      options:  {
+        features:  {
+          message_encoding:  DELIMITED
+        }
+      }
+    }
+    reserved_range:  {
+      start:  4
+      end:  5
+    }
+    reserved_range:  {
+      start:  8
+      end:  10
+    }
+    reserved_name:  "name_old"
+    reserved_name:  "nick"
+  }
+  enum_type:  {
+    name:  "Color"
+    value:  {
+      name:  "COLOR_RED"
+      number:  1
+    }
+    value:  {
+      name:  "COLOR_BLUE"
+      number:  2
+    }
+    options:  {
+      features:  {
+        enum_type:  CLOSED
+      }
+    }
+  }
+  options:  {
+    features:  {
+      field_presence:  IMPLICIT
+      enum_type:  OPEN
+    }
+  }
+  source_code_info:  {
+    location:  {
+      span:  2
+      span:  0
+      span:  22
+      span:  1
+    }
+    location:  {
+      path:  14
+      span:  2
+      span:  0
+      span:  17
+      leading_comments:  " An edition 2023 schema: features as options, reserved names as names,\n and a default on a field of explicit presence.\n"
+    }
+    location:  {
+      path:  2
+      span:  4
+      span:  0
+      span:  11
+    }
+    location:  {
+      path:  8
+      span:  6
+      span:  0
+      span:  42
+    }
+    location:  {
+      path:  8
+      path:  50
+      path:  1
+      span:  6
+      span:  0
+      span:  42
+    }
+    location:  {
+      path:  8
+      span:  7
+      span:  0
+      span:  33
+    }
+    location:  {
+      path:  8
+      path:  50
+      path:  2
+      span:  7
+      span:  0
+      span:  33
+    }
+    location:  {
+      path:  4
+      path:  0
+      span:  9
+      span:  0
+      span:  16
+      span:  1
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  1
+      span:  9
+      span:  8
+      span:  15
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      span:  11
+      span:  2
+      span:  21
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  0
+      span:  11
+      span:  11
+      span:  12
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  0
+      path:  1
+      span:  11
+      span:  11
+      span:  12
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  0
+      path:  2
+      span:  11
+      span:  11
+      span:  12
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  1
+      span:  11
+      span:  14
+      span:  20
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  1
+      path:  1
+      span:  11
+      span:  14
+      span:  15
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  9
+      path:  1
+      path:  2
+      span:  11
+      span:  19
+      span:  20
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      span:  12
+      span:  2
+      span:  18
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  5
+      span:  12
+      span:  2
+      span:  8
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  1
+      span:  12
+      span:  9
+      span:  13
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  0
+      path:  3
+      span:  12
+      span:  16
+      span:  17
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      span:  13
+      span:  2
+      span:  67
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  5
+      span:  13
+      span:  2
+      span:  7
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  1
+      span:  13
+      span:  8
+      span:  11
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  3
+      span:  13
+      span:  14
+      span:  15
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  8
+      span:  13
+      span:  16
+      span:  66
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  8
+      path:  21
+      path:  1
+      span:  13
+      span:  17
+      span:  51
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  1
+      path:  7
+      span:  13
+      span:  53
+      span:  65
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      span:  14
+      span:  2
+      span:  74
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  4
+      span:  14
+      span:  2
+      span:  10
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  5
+      span:  14
+      span:  11
+      span:  16
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  1
+      span:  14
+      span:  17
+      span:  23
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  3
+      span:  14
+      span:  26
+      span:  27
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  8
+      span:  14
+      span:  28
+      span:  73
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  2
+      path:  8
+      path:  21
+      path:  3
+      span:  14
+      span:  29
+      span:  72
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      span:  15
+      span:  2
+      span:  61
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  6
+      span:  15
+      span:  2
+      span:  9
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  1
+      span:  15
+      span:  10
+      span:  16
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  3
+      span:  15
+      span:  19
+      span:  20
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  8
+      span:  15
+      span:  21
+      span:  60
+    }
+    location:  {
+      path:  4
+      path:  0
+      path:  2
+      path:  3
+      path:  8
+      path:  21
+      path:  5
+      span:  15
+      span:  22
+      span:  59
+    }
+    location:  {
+      path:  5
+      path:  0
+      span:  18
+      span:  0
+      span:  22
+      span:  1
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  1
+      span:  18
+      span:  5
+      span:  10
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  3
+      span:  19
+      span:  2
+      span:  37
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  3
+      path:  7
+      path:  2
+      span:  19
+      span:  2
+      span:  37
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  0
+      span:  20
+      span:  2
+      span:  16
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  0
+      path:  1
+      span:  20
+      span:  2
+      span:  11
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  0
+      path:  2
+      span:  20
+      span:  14
+      span:  15
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  1
+      span:  21
+      span:  2
+      span:  17
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  1
+      path:  1
+      span:  21
+      span:  2
+      span:  12
+    }
+    location:  {
+      path:  5
+      path:  0
+      path:  2
+      path:  1
+      path:  2
+      span:  21
+      span:  15
+      span:  16
+    }
+  }
+  syntax:  "editions"
+  edition:  EDITION_2023
+}

@@ -291,20 +291,14 @@ func TestTableForms(t *testing.T) {
 	want(t, "noheader", got)
 }
 
-// Build refuses a spec that names no target or one errata does not read, a
-// field its target does not read, and one its target needs left out, by
-// what is wrong, under the name asciidoc.
+// Build refuses what markup refuses (core/markup's TestBuildRefuses holds
+// each refusal) under the name asciidoc, and a max_bytes below 0.
 func TestBuildRefuses(t *testing.T) {
 	for _, c := range []struct {
 		spec Spec
 		want string
 	}{
 		{Spec{}, "asciidoc: target is required; write comment, section, code or table"},
-		{sel(markup.Selector{Target: "heading"}), `asciidoc: target "heading" is not one of comment, section, code and table`},
-		{sel(markup.Selector{Target: "comment", Language: "sh"}), "asciidoc: language is read only by target code, and this one is comment"},
-		{sel(markup.Selector{Target: "section"}), "asciidoc: target section needs section, the heading path"},
-		{sel(markup.Selector{Target: "table"}), "asciidoc: target table needs column"},
-		{sel(markup.Selector{Target: "code", Pattern: "x"}), "asciidoc: pattern \"x\" has no capture group"},
 		{Spec{OneFile: core.OneFile{MaxBytes: -1}, Selector: markup.Selector{Target: "code"}}, "asciidoc: max_bytes is -1"},
 	} {
 		if c.spec.File == "" {

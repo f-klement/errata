@@ -35,6 +35,8 @@ func FuzzLexer(f *testing.F) {
 	f.Add(row("python"), "    (rf'(\\{{[{_dash}])(![^}}]*)(\\}}?)', # c\n")
 	f.Add(row("ruby"), "x = %r{^/([a-z]):/}i + %w(a (b)) # c\nre = /\n a # x\n/x\ny = \"#{n ? %[-#{n}] : ''}\"\n")
 	f.Add(row("lua"), "--[[\n")
+	f.Add(row("powershell"), "# a\n$x = 'it''s' <# b #> \"`\"$(f \")\")\" a#b\n@'\n'@ x\n'@\n@\"\r\n`\n\"@\n\"@ ${a #} --% '")
+	f.Add(row("powershell"), "\u2018a'\u201cb\" @\u2018\n\u2019@\n'@ \u2013-% \"\u201d\"")
 	f.Fuzz(func(t *testing.T, row uint8, src string) {
 		ls := Languages()
 		l := ls[int(row)%len(ls)]
@@ -54,7 +56,7 @@ func FuzzLexer(f *testing.F) {
 					// Only the form that opened the span says whether it is a
 					// line comment: Lua's -- is a prefix of its --[[, whose
 					// unclosed body runs to the end, line feeds and all.
-					if i == s.Form && f.Kind == Comment && f.Close == "" && !f.ToEnd && bytes.IndexByte(data[s.Start:s.End], '\n') >= 0 {
+					if i == s.Form && f.Kind == Comment && f.Close == "" && !f.ToEnd && !f.Lost && bytes.IndexByte(data[s.Start:s.End], '\n') >= 0 {
 						t.Fatalf("%s: line comment %+v holds a line feed", l.Name, s)
 					}
 				}

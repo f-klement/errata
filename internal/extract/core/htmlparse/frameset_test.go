@@ -1,7 +1,9 @@
 package htmlparse
 
 import (
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/f-klement/errata/internal/extract/core"
@@ -94,6 +96,103 @@ func TestFramesetXNetWay(t *testing.T) {
 		}
 		if s.StandardOnly() != row.standardOnly || row.standardOnly && (s.Framed() || !x.Framed()) {
 			t.Errorf("%q: standard only %t, framed %t, in x/net's way %t", row.src, s.StandardOnly(), s.Framed(), x.Framed())
+		}
+	}
+}
+
+// A heading inside a heading, while the frameset-ok flag holds, is
+// refused only once no frameset can take the page: at the token that
+// clears the flag, which is not given, or at the end; the refusal is at
+// the inner heading's start tag. A frameset that takes the page drops it,
+// as a browser drops the body and the headings in it (train 16's fuzz
+// find). The flag is the way's own: a template in the head clears the
+// standard's alone. The planted breaks: the refusal never held, which
+// refuses the first row; a frameset's taking the page left to keep it,
+// which refuses the first row at the end; the flag's clearing left to the
+// end, which gives the x of the third row; the standard's flag read in
+// x/net's way, which refuses the last row.
+func TestHeadingInsideHeadingWaitsForTheFrameset(t *testing.T) {
+	for _, row := range []struct {
+		src     string
+		xnet    bool
+		refused bool
+		kinds   []Kind
+	}{
+		{"<h1><t><h2/><frameset>", false, false, []Kind{StartTag, StartTag, StartTag, StartTag}},
+		{"<h1><t><h2/>", false, true, []Kind{StartTag, StartTag, StartTag}},
+		{"<h1><t><h2>x<frameset>", false, true, []Kind{StartTag, StartTag, StartTag}},
+		{"<h1><t><h2>\n<h3>", false, true, []Kind{StartTag, StartTag, StartTag, Text, StartTag}},
+		{"<b><h1></b><frameset>", false, false, []Kind{StartTag, StartTag, EndTag, StartTag}},
+		{"<b><h1></b> <frameset>", false, false, []Kind{StartTag, StartTag, EndTag, Text, StartTag}},
+		{"<template></template><h1><t><h2><frameset>", false, true, []Kind{StartTag, StartTag}},
+		{"<template></template><h1><t><h2><frameset>", true, false, []Kind{StartTag, StartTag, StartTag, StartTag}},
+	} {
+		s := NewScanner([]byte(row.src), 1<<30)
+		s.Headings()
+		if row.xnet {
+			s.FollowXNetAdoption()
+		}
+		var kinds []Kind
+		for s.Next() {
+			kinds = append(kinds, s.Kind())
+		}
+		var err *NestError
+		ok := errors.As(s.Err(), &err)
+		if !slices.Equal(kinds, row.kinds) || ok != row.refused || ok && (err.At != strings.Index(row.src, "<h2") || err.Error() != nestedHeading) {
+			t.Errorf("%q, x/net's way %t: kinds %v, refusal %v; want %v, refused %t at the <h2", row.src, row.xnet, kinds, s.Err(), row.kinds, row.refused)
+		}
+	}
+}
+
+// A refusal of the scan's own, such as the token limit, stands over a
+// heading refusal held while a frameset may still take the page: the
+// sixth token of <h1><t><h2><a><b><c> is over a limit of 5.
+func TestABoundStandsOverTheHeldRefusal(t *testing.T) {
+	s := NewScanner([]byte("<h1><t><h2><a><b><c>"), 5)
+	s.Headings()
+	for s.Next() {
+	}
+	var many *TooManyTokensError
+	if !errors.As(s.Err(), &many) {
+		t.Errorf("refusal %v, want the token limit's", s.Err())
+	}
+}
+
+// A held refusal stands once an element of svg or math opens, and one
+// that comes with such an element open is raised at once: a browser's
+// nest, unlike errata's, may then read a frameset as foreign and keep the
+// body (verify pass 2's find, the first three rows). A self closing svg
+// opens nothing and ends no hold. The depth limit's refusal is never
+// held: the svg it kept out keeps the frameset foreign in a browser. The
+// planted breaks: the foreign check left out of settleHeld, which reads
+// the first four rows as no refusal; the depth limit's refusal held,
+// which reads the last as none.
+func TestForeignContentEndsTheHold(t *testing.T) {
+	deep := strings.Repeat("<div>", core.MaxDepth)
+	for _, row := range []struct {
+		src, at, refusal string
+	}{
+		{"<h1><t><h2><svg></t><frameset><pre>a</pre>", "<h2", nestedHeading},
+		{"<h1><t><h2><math></t><frameset><pre>a</pre>", "<h2", nestedHeading},
+		{"<h1><t><h2/><svg></t><frameset><pre>a</pre>", "<h2", nestedHeading},
+		{"<h1><t><h2><svg></svg><frameset>", "<h2", nestedHeading},
+		{"<h1><svg><foreignObject><t><h2><frameset>", "<h2", nestedHeading},
+		{"<A><h1><svg></A><frAmeset>", "</A", "</a> ends a formatting element"},
+		{"<h1><t><h2><svg/><frameset><pre>a</pre>", "", ""},
+		{deep + "<svg><frameset></svg><pre>a</pre>", "<svg", tooDeep},
+		{deep + "<math><frameset></math><table><td>a", "<math", tooDeep},
+	} {
+		s := NewScanner([]byte(row.src), 1<<30)
+		s.Headings()
+		for s.Next() {
+		}
+		var err *NestError
+		ok := errors.As(s.Err(), &err)
+		switch {
+		case row.at == "" && s.Err() != nil:
+			t.Errorf("%.40q: refusal %v, want none", row.src, s.Err())
+		case row.at != "" && (!ok || err.At != strings.Index(row.src, row.at) || !strings.HasPrefix(err.Error(), row.refusal)):
+			t.Errorf("%.40q: refusal %v, want %q at the %s", row.src, s.Err(), row.refusal, row.at)
 		}
 	}
 }

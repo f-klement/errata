@@ -86,11 +86,11 @@ func entryPaths(entries []Entry) []string {
 
 // parsed is the paths parseIndex lists.
 func parsed(data []byte, hash, budget int) ([]string, error) {
-	entries, _, err := parseIndex(data, hash, Limits{Bytes: int64(budget), Entries: testLimits.Entries, Name: testLimits.Name})
+	lists, err := parseIndex(data, hash, Limits{Bytes: int64(budget), Entries: testLimits.Entries, Name: testLimits.Name})
 	if err != nil {
 		return nil, err
 	}
-	return entryPaths(entries), nil
+	return entryPaths(lists.entries), nil
 }
 
 // memIndex is the Index of files, each a regular file, in their order.
@@ -175,9 +175,12 @@ func TestReadOfAWorktree(t *testing.T) {
 
 // A submodule's commit, a file a sparse checkout leaves out and the stages
 // of a conflict are no file to list, or one: ls-files lists the first two,
-// and each stage. Planted breaks: the mode test dropped, which listed the
-// submodule; the skip-worktree test dropped; the dedupe dropped, which
-// listed the conflicted file three times.
+// and each stage. The submodule's gitlink is kept apart, once for its
+// stages too, and so is one a sparse checkout leaves out. Planted breaks:
+// the mode test dropped, which listed the submodule; the skip-worktree test
+// dropped; the dedupe dropped, which listed the conflicted file three
+// times; the gitlinks not kept; their dedupe dropped, which kept conflict
+// twice; the gitlink test after the skip-worktree one, which dropped gone.
 func TestReadLeavesOutWhatIsNoFile(t *testing.T) {
 	root := repo(t, map[string]string{"a": "x", "skip": "x"})
 	blob := strings.TrimSpace(git(t, root, "hash-object", "-w", "a"))
@@ -185,15 +188,22 @@ func TestReadLeavesOutWhatIsNoFile(t *testing.T) {
 	git(t, root, "update-index", "--skip-worktree", "skip")
 	cmd := exec.CommandContext(t.Context(), "git", "update-index", "--index-info")
 	cmd.Dir = root
-	cmd.Stdin = strings.NewReader("100644 " + blob + " 1\tc\n100644 " + blob + " 2\tc\n100644 " + blob + " 3\tc\n")
+	cmd.Stdin = strings.NewReader("100644 " + blob + " 1\tc\n100644 " + blob + " 2\tc\n100644 " + blob + " 3\tc\n" +
+		"160000 " + blob + " 2\tconflict\n160000 " + blob + " 3\tconflict\n")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
+	git(t, root, "update-index", "--add", "--cacheinfo", "160000,"+blob+",gone")
+	git(t, root, "update-index", "--skip-worktree", "gone")
 	if got := tracked(t, root); !slices.Equal(got, []string{"a", "c"}) {
 		t.Errorf("got %q, want a and c", got)
 	}
-	if ix, err := readIndex(root); err != nil || !slices.Equal(ix.left, []string{"skip"}) {
+	ix, err := readIndex(root)
+	if err != nil || !slices.Equal(ix.left, []string{"skip"}) {
 		t.Errorf("left out: %q, %v, want skip", ix.left, err)
+	}
+	if !slices.Equal(ix.links, []string{"conflict", "gone", "sub"}) {
+		t.Errorf("gitlinks: %q, want conflict, gone and sub", ix.links)
 	}
 }
 

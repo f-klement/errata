@@ -30,6 +30,9 @@ linters:
     exhaustive:
       default-signifies-exhaustive: true
     forbidigo:
+      # Match by the package a selector names, not its text, so an import under another name
+      # (sc "syscall") does not slip past a pattern.
+      analyze-types: true
       forbid:
         - pattern: ^fmt\.Print(f|ln)?$
           msg: write to an io.Writer passed in, so tests can capture output
@@ -42,6 +45,36 @@ linters:
         # read a zip from the disk.
         - pattern: ^zip\.OpenReader$
           msg: read the embedded zone database with zip.NewReader; errata reads no zip from the disk
+        # The generic entry points of every system call, syscall's and golang.org/x/sys/unix's.
+        # A plugin must link them to write its reply, so the offline test of cmd/errata-ext-jsonl,
+        # which reads the plugin's symbols, cannot see a call of them in core; this rule refuses
+        # one in any package. No errata package calls them: a system call goes through its named
+        # function in os or syscall.
+        - pattern: ^(syscall|unix)\.(Raw)?Syscall6?(NoError)?$
+          msg: call the named function in os or syscall; a raw system call hides from the symbol lists the offline tests of the plugins read
+        # internal/ext/kubernetes imports Helm's pkg/ignore, pkg/chart/common, pkg/chart/v2/loader,
+        # pkg/chart/v2/util (as chartutil), pkg/chart/loader/archive, pkg/chart/common/util and
+        # pkg/engine to load and render a chart from the files errata sent; each name below opens,
+        # reads or writes the host's disk, fetches a URL or reaches a cluster (Helm v4.3.2).
+        # Scoped to that package by the exclusion below. A pattern matches a call by the name it is
+        # written with, so TestHelmIsImportedByTheNamesForbidigoMatches holds each import to the
+        # name its patterns write here.
+        - pattern: ^ignore\.ParseFile$
+          msg: parse the .helmignore errata sent with ignore.Parse; a render reads no file from the disk
+        - pattern: ^loader\.(Load|LoadDir|LoadFile|Loader|DirLoader|FileLoader)$
+          msg: load the chart from the files errata sent with loader.LoadFiles; a render reads no file from the disk
+        - pattern: ^common\.ReadValuesFile$
+          msg: read values errata sent with common.ReadValues; a render reads no file from the disk
+        - pattern: ^chartutil\.(LoadChartfile|StrictLoadChartfile|SaveChartfile|IsChartDir|SaveDir|Save|Expand|ExpandFile|Create|CreateFrom)$
+          msg: a render reads and writes no file on the disk; work on the chart LoadFiles built from what errata sent
+        - pattern: ^archive\.(EnsureArchive|NewBudgetedReader|BudgetedReader)$
+          msg: a render reads no file from the disk; load the chart from the files errata sent with loader.LoadFiles
+        # Helm's schema check loads a $ref from a file: or http(s) URL; ToRenderValues runs it.
+        - pattern: ^util\.(ToRenderValues|ValidateAgainstSchema|ValidateAgainstSingleSchema|HTTPURLLoader)$
+          msg: a schema fetches nothing; call util.ToRenderValuesWithSchemaValidation with skip true and hold values to the schema with validateSchemas
+        # New and the RenderWith functions reach a cluster through lookup; Render drops the offline one.
+        - pattern: ^engine\.(New|Render|RenderWithClient|RenderWithClientProvider|NewLookupFunction)$
+          msg: "a render reaches no cluster; render with engine.Engine{CustomTemplateFuncs: offline}"
     depguard:
       rules:
         # internal/rule evaluates over extracted values and embedded data and reads no file, so
@@ -104,19 +137,26 @@ linters:
         # deadline, for timers and durations; it reads the zone database in
         # LoadLocation and on first use of Local, such as formatting
         # time.Now(), neither of which a plugin may call. The hcl plugin
-        # imports hcl/v2, its hclsyntax and go-cty's cty; the cfn plugin
-        # imports yaml.v3, go-toml's unstable parser, and path, whose Clean
-        # reads a string. depguard reads only this repository's files, so a
-        # test of each plugin's cmd holds the modules it links to an allow
-        # list of its own, the standard packages they import today, and
-        # refuses an assembly or cgo file in any of them, on every platform
-        # errata ships for.
+        # imports hcl/v2, its hclsyntax and go-cty's cty; the cfn plugin imports
+        # yaml.v3, go-toml's unstable parser, and path, whose Clean reads a
+        # string; the python-tool plugin imports go-toml's unstable parser and
+        # path, which cleans and joins names as strings and opens nothing; the
+        # proto plugin imports emicklei/proto; the msbuild plugin imports
+        # encoding/xml, whose decoder reads the bytes it is handed and resolves
+        # no external entity, and path. depguard reads only this repository's
+        # files, so a test of internal/plugin/install holds the modules each
+        # plugin links to an allow list of its own, the standard packages they
+        # import today, and refuses an assembly or cgo file in any of them, on
+        # every platform errata ships for.
         plugin-is-offline:
           list-mode: strict
           files:
             - "**/internal/ext/**/*.go"
             - "**/internal/plugin/wire/*.go"
             - "**/internal/extract/core/lineend/*.go"
+            - "**/internal/extract/core/xmlparse/*.go"
+            - "**/internal/extract/core/clip/*.go"
+            - "!**/internal/ext/jsonl/*.go"
             - "!**/internal/ext/kubernetes/*.go"
             - "!**/internal/ext/kubernetes/cluster/*.go"
             - "!**/internal/ext/kubernetes/cluster/**/*.go"
@@ -125,6 +165,7 @@ linters:
             - bytes$
             - cmp$
             - encoding/csv$
+            - encoding/xml$
             - encoding/json$
             - errors$
             - fmt$
@@ -140,11 +181,14 @@ linters:
             - unicode/utf8$
             - github.com/f-klement/errata/internal/plugin/wire$
             - github.com/f-klement/errata/internal/extract/core/lineend$
+            - github.com/f-klement/errata/internal/extract/core/xmlparse$
+            - github.com/f-klement/errata/internal/extract/core/clip$
             - github.com/hashicorp/hcl/v2$
             - github.com/hashicorp/hcl/v2/hclsyntax$
             - github.com/zclconf/go-cty/cty$
             - go.yaml.in/yaml/v3$
             - github.com/pelletier/go-toml/v2/unstable$
+            - github.com/emicklei/proto$
         # errata-ext-kubernetes renders with Helm's and Kustomize's libraries,
         # which link packages that open files, start programs and use the
         # network, so it cannot be held to plugin-is-offline (ADR 0024). This
@@ -153,13 +197,20 @@ linters:
         # cmd/errata-ext-kubernetes holds every package it links to the
         # imports beyond the offline set that testdata/beyond-offline.txt lists,
         # so a new import of the network, a program or a file fails there.
-        # os is for Offline, which empties PATH and closes the HTTP proxy.
+        # os and net/http are for Offline alone, which empties PATH, closes the
+        # HTTP proxy and puts a transport that refuses every request in place;
+        # TestThePackageCallsOnlyTheOSAndHTTPNamesItMayCall holds the package to
+        # os.Setenv and http.DefaultTransport, Request and Response, in
+        # offline.go alone, so it opens no file, starts no program and sends no
+        # request through them.
         kubernetes-renders:
           list-mode: strict
           files:
             - "**/internal/ext/kubernetes/*.go"
             - "!$test"
           allow:
+            - archive/tar$
+            - bytes$
             - cmp$
             - context$
             - encoding/json$
@@ -167,12 +218,19 @@ linters:
             - errors$
             - maps$
             - io$
+            - net/http$
+            - net/url$
             - os$
             - path$
+            - regexp$
+            - runtime$
             - slices$
             - strconv$
             - strings$
+            - text/template/parse$
+            - time$
             - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/santhosh-tekuri/jsonschema/v6$
             - helm.sh/helm/v4/pkg/chart/common$
             - helm.sh/helm/v4/pkg/chart/common/util$
             - helm.sh/helm/v4/pkg/chart/loader/archive$
@@ -180,6 +238,8 @@ linters:
             - helm.sh/helm/v4/pkg/chart/v2/loader$
             - helm.sh/helm/v4/pkg/chart/v2/util$
             - helm.sh/helm/v4/pkg/engine$
+            - helm.sh/helm/v4/pkg/ignore$
+            - sigs.k8s.io/kustomize/api/builtins$
             - sigs.k8s.io/kustomize/api/krusty$
             - sigs.k8s.io/kustomize/api/resource$
             - sigs.k8s.io/kustomize/api/types$
@@ -218,12 +278,42 @@ linters:
             - k8s.io/apimachinery/pkg/apis/meta/v1/unstructured$
             - k8s.io/apimachinery/pkg/runtime/schema$
             - k8s.io/apimachinery/pkg/types$
+            - k8s.io/apimachinery/pkg/util/validation/field$
             - k8s.io/apimachinery/pkg/util/yaml$
             - k8s.io/client-go/discovery$
             - k8s.io/client-go/dynamic$
             - k8s.io/client-go/rest$
             - k8s.io/client-go/restmapper$
             - k8s.io/client-go/tools/clientcmd$
+        # The jsonl plugin reads each line with errata's own JSON reader: the json kind's
+        # parser and core's path reading, which check's values carry. core also holds the
+        # reads of files a built in reader makes, so it imports os and path/filepath; the
+        # plugin calls none of them, and the linker leaves each out. This rule holds the
+        # plugin's own package to plugin-is-offline's list and those three packages, and a
+        # test of cmd/errata-ext-jsonl builds the plugin and holds every function it links
+        # from os, syscall, golang.org/x/sys, io/fs, path/filepath, net and the packages below
+        # them to what a baseline program built beside it links, whatever core links.
+        # forbidigo's syscall pattern above covers the raw system call, which the symbols
+        # cannot show.
+        jsonl-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/jsonl/*.go"
+            - "!$test"
+          allow:
+            - bytes$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - slices$
+            - strconv$
+            - strings$
+            - unicode/utf8$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/check$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/json$
         # errata plugin install fetches, and a run never does (ADR 0021), so one package of
         # errata's binary reaches the network: internal/plugin/install. Every other package of
         # internal and cmd is held off the packages that open a connection (net, net/http,
@@ -232,6 +322,8 @@ linters:
         # network. net/url and net/netip open none. The Kubernetes plugin's cluster package is
         # left out: it runs in the plugin's process, for its read, which errata starts with the
         # variables the plugin names (ADR 0023), and kubernetes-reads above holds it.
+        # internal/ext/kubernetes/offline.go names net/http only to put a transport that
+        # refuses every request in place of Go's own (ADR 0024).
         # only-cli-installs holds every file but internal/cli/plugin.go off the installer
         # itself, so no other package fetches through it.
         only-install-fetches:
@@ -242,6 +334,7 @@ linters:
             - "!**/internal/plugin/install/*.go"
             - "!**/internal/ext/kubernetes/cluster/*.go"
             - "!**/internal/ext/kubernetes/cluster/**/*.go"
+            - "!**/internal/ext/kubernetes/offline.go"
             - "!$test"
           deny:
             - pkg: net$
@@ -301,6 +394,10 @@ linters:
       # What only the extractors' tests import, built as packages of their own.
       - path: internal/extract/(extracttest|coretest)/
         linters: [gosec, forbidigo]
+      # Helm's functions that touch the disk, a URL or a cluster are refused only where Helm is imported.
+      - path-except: internal/ext/kubernetes/
+        linters: [forbidigo]
+        text: "^use of `(ignore\\.ParseFile|loader\\.(Load|DirLoader|FileLoader)|common\\.ReadValuesFile|chartutil\\.|archive\\.(EnsureArchive|NewBudgetedReader|BudgetedReader)|util\\.(ToRenderValues|ValidateAgainst|HTTPURLLoader)|engine\\.(New|Render))"
 
 formatters:
   enable: [gofmt, goimports]

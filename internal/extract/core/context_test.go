@@ -221,21 +221,25 @@ func TestContextRefusals(t *testing.T) {
 // literal prefix, so its own search is a byte scan. A line of 'a's costs a
 // counted repeat about 60 microseconds a rune, so 4 MB would take about
 // 4 minutes unstopped; the line ends in the c the context needs, so its
-// search reads the whole line. Planted break: the context's clock given no
-// deadline of the search's.
+// search reads the whole line. The limit is 3 s, which a loaded node's
+// byte scan for the main search stays inside, and the time taken is the
+// test process's CPU time: on wall time with a limit of 100 ms, beside 200
+// busy loops at -cpu 1 under -race, one run took 9.3 s against 5 s and
+// another ran out in the main search. Planted break: the context's clock
+// given no deadline of the search's.
 func TestContextSharesTheTimeLimit(t *testing.T) {
 	e := contextSearch(t, `k(1)`, Context{After: 1, With: `[ab]{0,1000}c`})
-	e.TimeLimit = 100 * time.Millisecond
+	e.TimeLimit = 3 * time.Second
 	data := "k1\n" + strings.Repeat("a", 4<<20) + "c\n"
-	start := time.Now()
+	start := extracttest.CPUTime()
 	_, err := e.FromData([]byte(data))
-	took := time.Since(start)
-	want := "matching took more than 100ms, the limit, and stopped in the search of the context's with pattern; shorten a counted repeat"
+	took := extracttest.CPUTime() - start
+	want := "matching took more than 3s, the limit, and stopped in the search of the context's with pattern; shorten a counted repeat"
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("error %v, want %q", err, want)
 	}
 	if took > 5*time.Second {
-		t.Errorf("took %v past a limit of 100ms", took)
+		t.Errorf("took %v of CPU past a limit of 3s", took)
 	}
 }
 
@@ -268,39 +272,27 @@ func contextShape(n int) []byte {
 }
 
 // The time and the memory of a context grow linearly with the file: four
-// times the lines take at most six times the time, with a tenth of a
-// second for the timer, and allocate at most five times the bytes. A
-// ratio, not a time, so it holds on any node. Planted break: each match
-// searching its whole window, which costs the matches times the lines
-// and took 16 times the time. make slow runs it.
+// times the lines take at most eight times the CPU time of a quarter, and a
+// tenth of a second (extracttest.WithinTime), and allocate at most five
+// times the bytes. A ratio of CPU time, not a wall clock, so it holds on a
+// loaded node. Planted break: each match searching its whole window, which
+// costs the matches times the lines and took 16 times the time. make slow
+// runs it.
 func TestContextIsLinear(t *testing.T) {
 	slowOnly(t)
 	e := contextSearch(t, `^x (\d)`, Context{Before: 1 << 30, After: 1 << 30, With: `b`, Without: `zzz`})
 	e.TimeLimit = time.Minute
-	measure := func(n int) (time.Duration, uint64, int) {
+	read := func(n, want int) func() {
 		data := contextShape(n)
-		var took time.Duration
-		var kept int
-		alloc := extracttest.Allocated(func() {
-			start := time.Now()
-			vs, err := e.FromData(data)
-			took = time.Since(start)
-			if err != nil {
-				t.Fatal(err)
+		return func() {
+			if vs, err := e.FromData(data); err != nil || len(vs) != want {
+				t.Fatalf("%d lines: kept %d, %v; want %d", n, len(vs), err, want)
 			}
-			kept = len(vs)
-		})
-		return took, alloc, kept
+		}
 	}
-	t1, a1, k1 := measure(250_000)
-	t4, a4, k4 := measure(1_000_000)
-	t.Logf("250000 lines: %v, %d bytes; 1000000 lines: %v, %d bytes", t1, a1, t4, a4)
-	if k1 != 25_000 || k4 != 100_000 {
-		t.Fatalf("kept %d and %d, want 25000 and 100000", k1, k4)
-	}
-	if limit := 6*t1 + 100*time.Millisecond*extracttest.RaceSlowdown; t4 > limit {
-		t.Errorf("four times the lines took %v, over %v", t4, limit)
-	}
+	quarter, whole := read(250_000, 25_000), read(1_000_000, 100_000)
+	extracttest.WithinTime(t, 0, whole, quarter)
+	a1, a4 := extracttest.Allocated(quarter), extracttest.Allocated(whole)
 	if a4 > 5*a1 {
 		t.Errorf("four times the lines allocated %d bytes, over five times %d", a4, a1)
 	}

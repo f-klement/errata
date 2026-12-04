@@ -25,6 +25,9 @@ else. A live provider, such as the Kubernetes and bare metal providers of later 
 the network and credentials to reach a cluster or a host. That grant comes with a later protocol
 version, designed with the release that needs it; protocol 1 gives a plugin neither (owner,
 2026-11-19). [ADR 0023](0023-a-provider-is-a-plugin-that-speaks-protocol-2.md) is that design.
+[ADR 0030](0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md) adds protocol
+3, in which a plugin names the files its tool searches and errata sends those that exist beside
+the entry's own.
 
 ## Why an executable
 

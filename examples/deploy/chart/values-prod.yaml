@@ -1,0 +1,7 @@
+# The release in production pins its image and points the web front end at the
+# chart's own Redis.
+image:
+  tag: "1.4.0"
+  pullPolicy: null
+cache:
+  host: larder-cache-master

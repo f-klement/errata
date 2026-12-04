@@ -4,8 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/f-klement/errata/internal/check"
@@ -31,6 +36,9 @@ type extractor struct {
 	src   core.Source
 	files *core.Files
 	limit int64
+	// walks are the entry's searches as errata walks them (Spec.walks),
+	// nil for an entry whose description declares none.
+	walks []walk
 }
 
 // cannotRun is the extractor that returns why s's plugin cannot run s, and
@@ -59,21 +67,116 @@ func (s *Spec) extractor() (check.Extractor, error) {
 		return x, nil
 	}
 	x := &extractor{s: s, limit: core.MaxBytes(s.where.MaxBytes)}
-	key := s.plugin.pin.Name
-	if s.where.Files == nil {
-		src, err := core.CheckSource(key, s.where.File, s.where.MaxBytes)
-		x.src = src
+	if err := x.where(); err != nil {
 		return x, err
 	}
-	if s.where.File != "" {
-		return nil, fmt.Errorf("%s: file and files are both set; write file for one file, or files for the files a list or a glob names", key)
-	}
-	if len(s.where.Files) == 0 {
-		return nil, fmt.Errorf("%s: files lists no entry; name a file or a glob, or write file: for one file", key)
-	}
-	f, err := core.CheckFiles(key, s.where.Files, s.where.MaxBytes)
-	x.files = &f
+	walks, err := s.walks()
+	x.walks = walks
 	return x, err
+}
+
+// where checks the entry's file or files, and keeps them in x. An entry
+// whose description declares searches may name neither: it reads what
+// its searches find.
+func (x *extractor) where() error {
+	w, key := x.s.where, x.s.plugin.pin.Name
+	switch {
+	case w.Files == nil && w.File == "" && len(x.s.res.searches) > 0:
+		return nil
+	case w.Files == nil:
+		src, err := core.CheckSource(key, w.File, w.MaxBytes)
+		x.src = src
+		return err
+	case w.File != "":
+		return fmt.Errorf("%s: file and files are both set; write file for one file, or files for the files a list or a glob names", key)
+	case len(w.Files) == 0:
+		return fmt.Errorf("%s: files lists no entry; name a file or a glob, or write file: for one file", key)
+	}
+	f, err := core.CheckFiles(key, w.Files, w.MaxBytes)
+	x.files = &f
+	return err
+}
+
+// walk is one search as errata walks it: the directories it looks in,
+// nearest first, the names it tries in each, the patterns it matches in
+// each after them, and the stop names whose presence in a directory ends
+// the walk after that directory.
+type walk struct {
+	dirs, names, stop []string
+	patterns          []pattern
+}
+
+// walks are the entry's searches as errata walks them, in their order, nil
+// when the description declares no search. Every path a walk may look at,
+// each name and each stop name in each of its directories, is checked
+// when the config loads (checkPaths).
+func (s *Spec) walks() ([]walk, error) {
+	var out []walk
+	seen := map[string]bool{}
+	for _, search := range s.res.searches {
+		dirs, err := s.dirs(search)
+		if err != nil {
+			return nil, err
+		}
+		patterns, err := s.patterns(search)
+		if err != nil {
+			return nil, err
+		}
+		w := walk{dirs: dirs, names: search.Names, stop: search.Stop, patterns: patterns}
+		if err := s.checkPaths(seen, w); err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, nil
+}
+
+// dirs are the directories search looks in, nearest first: its dir, or
+// the directory of the entry's file when it names none, and when it walks
+// up, each directory above that to the root.
+func (s *Spec) dirs(search wire.Search) ([]string, error) {
+	var start string
+	switch {
+	case search.Dir != nil:
+		start = *search.Dir
+	case s.where.File != "":
+		start = path.Dir(path.Clean(filepath.ToSlash(s.where.File)))
+	default:
+		return nil, fmt.Errorf("%s: plugin %s searches from the directory of the entry's file, and the entry names no file:; write file: for the file the tool starts from", s.plugin.pin.Name, s.plugin.exe.label)
+	}
+	dirs := []string{start}
+	for search.Up && start != "." {
+		start = path.Dir(start)
+		dirs = append(dirs, start)
+	}
+	return dirs, nil
+}
+
+// checkPaths adds to seen each path w may look at that seen does not hold
+// yet, so a path two searches name counts once, a pattern as its text. It
+// refuses a path an entry's file could not be (core.CheckSource), so no
+// path leaves the root, and more than wire.MaxCandidates paths in all.
+func (s *Spec) checkPaths(seen map[string]bool, w walk) error {
+	texts := make([]string, len(w.patterns))
+	for i, p := range w.patterns {
+		texts[i] = p.text
+	}
+	for _, d := range w.dirs {
+		for _, n := range slices.Concat(w.names, texts, w.stop) {
+			p := path.Join(d, n)
+			if seen[p] {
+				continue
+			}
+			if len(seen) == wire.MaxCandidates {
+				return fmt.Errorf("%s: plugin %s searches more than %d paths for the entry", s.plugin.pin.Name, s.plugin.exe.label, wire.MaxCandidates)
+			}
+			if _, err := core.CheckSource(s.plugin.pin.Name, p, s.where.MaxBytes); err != nil {
+				return fmt.Errorf("plugin %s searches a path errata does not read: %w", s.plugin.exe.label, err)
+			}
+			seen[p] = true
+		}
+	}
+	return nil
 }
 
 // Extract is ExtractWith with no other extractor's values.
@@ -84,13 +187,15 @@ func (x *extractor) Extract(ctx context.Context, root string) ([]check.Value, er
 // ExtractWith reads the entry's files under root and returns the values the
 // plugin finds in them, given values, the values of each extractor its
 // description reads. A files entry that names no file returns no value
-// without starting the plugin.
+// without starting the plugin, unless its description declares a search:
+// the plugin then says what its tool does when it finds no file, such as
+// where it looks next (a no_value reply), which an empty answer would hide.
 func (x *extractor) ExtractWith(ctx context.Context, root string, values map[string][]check.Value) ([]check.Value, error) {
 	files, err := x.read(ctx, root)
 	if err != nil {
 		return nil, err
 	}
-	if len(files) == 0 {
+	if len(files) == 0 && x.walks == nil {
 		return []check.Value{}, nil
 	}
 	sent, err := x.values(values)
@@ -102,6 +207,13 @@ func (x *extractor) ExtractWith(ctx context.Context, root string, values map[str
 	if err != nil {
 		return nil, err
 	}
+	return x.answer(out, stderr, files)
+}
+
+// answer is the values of out, the plugin's extract reply to a request
+// that sent files, or its error or no_value, and the refusal of a reply
+// errata does not take, with stderr, what the plugin wrote there.
+func (x *extractor) answer(out, stderr []byte, files []wire.File) ([]check.Value, error) {
 	var reply wire.ExtractReply
 	if err := wire.Decode(out, &reply); err != nil {
 		return nil, x.s.plugin.refuse("extract", err, stderr)
@@ -132,18 +244,21 @@ func (x *extractor) stdoutBound(files []wire.File) int64 {
 }
 
 // read reads the entry's files under root with every check a built in
-// reader's files get, the files of a set at most max_bytes in all, each
-// file once however many names lead to it.
+// reader's files get, and then each path its searches name that is there,
+// the files of a set or a search at most max_bytes in all.
 func (x *extractor) read(ctx context.Context, root string) ([]wire.File, error) {
-	if x.files == nil {
+	if x.files == nil && x.walks == nil {
 		data, err := x.src.Read(ctx, root)
 		if err != nil {
 			return nil, err
 		}
 		return []wire.File{{Path: x.src.File, Data: data}}, nil
 	}
-	named, err := x.files.List(ctx, root)
-	if err != nil || len(named) == 0 {
+	if err := x.checkRoot(root); err != nil {
+		return nil, err
+	}
+	named, err := x.named(ctx, root)
+	if err != nil || len(named) == 0 && x.walks == nil {
 		return nil, err
 	}
 	r, err := core.OpenReader(ctx, root)
@@ -154,30 +269,258 @@ func (x *extractor) read(ctx context.Context, root string) ([]wire.File, error) 
 	return x.readSet(r, named)
 }
 
-// readSet reads each of named with r, to what the files before it left of
-// max_bytes.
+// globBytes are the bytes a tool may read as glob syntax in the absolute
+// path of the root: { } [ ] , and \.
+const globBytes = "{}[],\\"
+
+// checkRoot refuses an entry that searches when the absolute path of root,
+// or that path with its links resolved, holds one of globBytes.
+// EditorConfig's core-py and core-js build a section's glob from the
+// absolute directory of its file, so under a directory such as {a,b} or
+// [x] they match other sections than a plugin does, which sees only paths
+// inside the repository. errata cannot tell which tools do that, so it
+// refuses every search there: a refusal leaves the rule unknown, where an
+// answer could be a wrong value. Both paths count. The absolute one keeps
+// the links of a root given with them, and joins a relative root to the
+// working directory as $PWD names it, the name a shell and Emacs build
+// paths from. The resolved one is what the core reader opens and what a
+// tool's getcwd returns. A root errata knows by clean names alone cannot
+// know other names its directory has, such as a link or a mount named
+// {a,b} that an editor opens it through. On Windows the separator \ is
+// read as /, so only a \ in a name counts.
+func (x *extractor) checkRoot(root string) error {
+	if x.walks == nil {
+		return nil
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
+	if err := x.refuseGlobByte(abs, ""); err != nil {
+		return err
+	}
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return err
+	}
+	return x.refuseGlobByte(resolved, ", with its links resolved,")
+}
+
+// refuseGlobByte refuses a search in the root at path when path holds one
+// of globBytes, naming the byte and path; how says which of the root's
+// paths it is.
+func (x *extractor) refuseGlobByte(path, how string) error {
+	slashed := filepath.ToSlash(path)
+	i := strings.IndexAny(slashed, globBytes)
+	if i < 0 {
+		return nil
+	}
+	return fmt.Errorf("%s: plugin %s searches for its tool's files, and the repository's root%s %s holds `%c`; errata searches in no root whose path, as given or with its links resolved, holds { } [ ] , or \\, since a tool may read that path as a glob and find other settings than the plugin; move the checkout to a path without them", x.s.plugin.pin.Name, x.s.plugin.exe.label, how, path, slashed[i])
+}
+
+// named are the entry's own files: the files its files name, its file, or
+// none for an entry that only searches. Its file is cleaned, as the files
+// a list or a glob names are and as a search joins its paths: the file a
+// search names in another spelling, such as ./src/.editorconfig for
+// src/.editorconfig, then reaches the plugin once and under the searched
+// name, which the plugin looks it up by.
+func (x *extractor) named(ctx context.Context, root string) ([]core.Named, error) {
+	if x.files != nil {
+		return x.files.List(ctx, root)
+	}
+	if x.src.File == "" {
+		return nil, nil
+	}
+	return []core.Named{{File: path.Clean(filepath.ToSlash(x.src.File))}}, nil
+}
+
+// readSet reads each of named with r, and then walks each search, each
+// file to what the files before it left of max_bytes.
 func (x *extractor) readSet(r *core.Reader, named []core.Named) ([]wire.File, error) {
-	var out []wire.File
-	left := x.limit
-	seen := map[string]bool{}
+	// files is [] and never nil, which the request would write as null.
+	s := sending{files: []wire.File{}, left: x.limit, at: map[string]bool{}, sent: map[string]bool{}, listed: maxListed}
 	for _, n := range named {
-		if at, err := r.Resolved(core.Source{File: n.File}); err == nil {
-			if seen[at] {
-				continue
-			}
-			seen[at] = true
-		}
-		data, err := r.Read(core.Source{File: n.File, Limit: left})
-		if errors.Is(err, core.ErrTooLarge) {
-			return nil, fmt.Errorf("%s: %w; the files the extractor reads hold at most max_bytes, %d, in all", x.s.plugin.pin.Name, err, x.limit)
-		}
-		if err != nil {
+		if err := x.add(r, &s, n.File); err != nil {
 			return nil, err
 		}
-		left -= int64(len(data))
-		out = append(out, wire.File{Path: n.File, Data: data})
 	}
-	return out, nil
+	for _, w := range x.walks {
+		if err := x.search(r, &s, w); err != nil {
+			return nil, err
+		}
+	}
+	return s.files, nil
+}
+
+// sending is what an extract request's files hold so far: the files, what
+// is left of max_bytes, where each of the entry's own files is once the
+// links on its way are followed, each path sent, the entries the listings
+// of patterns may still read (core.Reader.Matching), and the files
+// patterns matched.
+type sending struct {
+	files   []wire.File
+	left    int64
+	at      map[string]bool
+	sent    map[string]bool
+	listed  int
+	matches int
+}
+
+// put sends data as the file at file, a clean path.
+func (s *sending) put(file string, data []byte) {
+	s.left -= int64(len(data))
+	s.sent[file] = true
+	s.files = append(s.files, wire.File{Path: file, Data: data})
+}
+
+// add reads file, one of the entry's own, with r to what is left of
+// max_bytes and sends it, unless a file of the entry before it led to the
+// same file. A file that is not there is refused, as a built in reader
+// refuses it.
+func (x *extractor) add(r *core.Reader, s *sending, file string) error {
+	if at, err := r.Resolved(core.Source{File: file}); err == nil {
+		if s.at[at] {
+			return nil
+		}
+		s.at[at] = true
+	}
+	data, err := r.Read(core.Source{File: file, Limit: s.left})
+	if err != nil {
+		return x.readError(err)
+	}
+	s.put(file, data)
+	return nil
+}
+
+// search sends each path w names that is there, and each file its
+// patterns match, a directory at a time, nearest first, and ends after a
+// directory that holds one of w's stop names, as the tool ends its walk
+// there. Its start must be a directory of the repository (checkStart).
+func (x *extractor) search(r *core.Reader, s *sending, w walk) error {
+	if err := x.checkStart(r, w.dirs[0]); err != nil {
+		return err
+	}
+	for _, d := range w.dirs {
+		if err := x.searchIn(r, s, w, d); err != nil {
+			return err
+		}
+		if stop, err := stopsAt(r, d, w.stop); err != nil || stop {
+			return err
+		}
+	}
+	return nil
+}
+
+// searchIn sends each path w names in the directory d that is there, in
+// w's order, then each file w's patterns match there, pattern by pattern.
+func (x *extractor) searchIn(r *core.Reader, s *sending, w walk, d string) error {
+	for _, n := range w.names {
+		if err := x.addSearched(r, s, path.Join(d, n)); err != nil {
+			return err
+		}
+	}
+	for _, p := range w.patterns {
+		if err := x.matchIn(r, s, d, p, p.names); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// addSearched reads the searched path p with r to what is left of
+// max_bytes and sends it, unless p itself was sent before. A path that is
+// not there, or that runs through a file where a directory would be, is
+// passed over, as the tool passes over it; any other error refuses the
+// entry, so the plugin never answers from a later file when errata could
+// not read the tool's first. A file two paths lead to is sent under each,
+// since the tool takes it by one name, and an entry's file that is a link
+// to it must not hide that name from the plugin.
+func (x *extractor) addSearched(r *core.Reader, s *sending, p string) error {
+	if s.sent[p] {
+		return nil
+	}
+	data, err := r.Read(core.Source{File: p, Limit: s.left})
+	switch {
+	case notThere(err):
+		return nil
+	case err != nil:
+		return x.readError(err)
+	}
+	s.put(p, data)
+	return nil
+}
+
+// readError is err, the error of a read of one of the entry's files or a
+// searched one, saying that max_bytes bounds them together when the read
+// passed it.
+func (x *extractor) readError(err error) error {
+	if errors.Is(err, core.ErrTooLarge) {
+		return fmt.Errorf("%s: %w; the files the extractor reads hold at most max_bytes, %d, in all", x.s.plugin.pin.Name, err, x.limit)
+	}
+	return err
+}
+
+// notThere reports whether err says nothing is at a path: no file, or a
+// name on the way that is a file where a directory would be, which core's
+// Read leaves as ENOTDIR.
+func notThere(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+}
+
+// stopsAt reports whether dir holds one of stop. errata looks at each as
+// a read looks at a file, following links, and reads none of them, so a
+// .git directory and a submodule's .git file count, a link that leads
+// nowhere is not there, as it is to the tools, and a stop name that errata
+// cannot look at, such as a link out of the repository, refuses the entry:
+// walking on past it could send a file from above the tool's root.
+func stopsAt(r *core.Reader, dir string, stop []string) (bool, error) {
+	for _, n := range stop {
+		_, err := r.Stat(core.Source{File: path.Join(dir, n)})
+		if err == nil {
+			return true, nil
+		}
+		if !notThere(err) {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
+// checkStart refuses a search whose start, dir, is no directory of the
+// repository. The tool cannot run in a directory that is not there, so an
+// answer from a file above it describes no run of the tool, and a mistyped
+// dir would pass unseen; an entry's file: that is not there is refused
+// too. A start that runs through a link is refused as well: one tool walks
+// up from the path as written, as EditorConfig's cores do, another from
+// the directory the link leads to, as ruff does, and the parents of the
+// two are not the same directories.
+func (x *extractor) checkStart(r *core.Reader, dir string) error {
+	if dir == "." {
+		return nil
+	}
+	at, err := r.Resolved(core.Source{File: dir})
+	var info fs.FileInfo
+	if err == nil {
+		info, err = r.Stat(core.Source{File: at})
+	}
+	switch {
+	case err != nil && !notThere(err):
+		return err
+	case err != nil || !info.IsDir():
+		return fmt.Errorf("%s: plugin %s searches from %s, which is no directory of the repository; write a dir that is there", x.s.plugin.pin.Name, x.s.plugin.exe.label, dir)
+	}
+	return x.unlinked(dir, filepath.ToSlash(at))
+}
+
+// unlinked refuses a search whose start, dir, resolves to at, another
+// path: a link on the way leads there. Its message names at and does not
+// advise writing it, since a tool that walks up from the path as written
+// reads other files from at.
+func (x *extractor) unlinked(dir, at string) error {
+	if at == path.Clean(dir) {
+		return nil
+	}
+	return fmt.Errorf("%s: plugin %s searches from %s, which a symlink leads to %s; errata searches from no path a symlink is on, since a tool may walk up from either path and the two can find different files", x.s.plugin.pin.Name, x.s.plugin.exe.label, dir, at)
 }
 
 // values are the values of each extractor the description reads, as a

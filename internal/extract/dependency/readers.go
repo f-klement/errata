@@ -46,25 +46,44 @@ var readers = []*reader{
 	{name: "Cargo.lock", pattern: "Cargo.lock", fold: exact, read: readCargoLock},
 	{name: "Gemfile", pattern: "Gemfile", fold: exact, read: readGemfile},
 	{name: "Gemfile.lock", pattern: "Gemfile.lock", fold: exact, read: readGemfileLock},
+	{name: "MSBuild", pattern: "*.*proj", fold: strings.ToLower, read: readMSBuild}, {name: "MSBuild", pattern: "Directory.Packages.props", fold: strings.ToLower, read: readMSBuild}, {name: "MSBuild", pattern: "Directory.Build.props", fold: strings.ToLower, read: readMSBuild}, {name: "MSBuild", pattern: "Directory.Build.targets", fold: strings.ToLower, read: readMSBuild}, {name: "packages.lock.json", pattern: "packages.lock.json", fold: strings.ToLower, read: readPackagesLock}, {name: "packages.config", pattern: "packages.config", fold: strings.ToLower, read: readPackagesConfig},
 	{name: "composer.json", pattern: "composer.json", fold: strings.ToLower, read: readComposer},
 	{name: "composer.lock", pattern: "composer.lock", fold: strings.ToLower, read: readComposerLock},
+	{name: "pom.xml", pattern: "pom.xml", fold: exact, read: readPom},
+	{name: "Chart.yaml", pattern: "Chart.yaml", fold: exact, read: readChart},
+	{name: "Chart.lock", pattern: "Chart.lock", fold: exact, read: readChartLock},
+	// gitops reads any other YAML file that holds an Argo CD or Flux
+	// object, and leaves any other to a row after it (errUnclaimed).
+	{name: "gitops", pattern: "*.yaml", fold: exact, read: readGitOps},
+	{name: "gitops", pattern: "*.yml", fold: exact, read: readGitOps},
 }
 
-// readerFor is the row that reads a file in the directories dirs with the
-// base name base, nil when none does.
+// readerFor is the first row that reads a file in the directories dirs
+// with the base name base, nil when none does.
 func readerFor(dirs []string, base string) *reader {
+	rs := readersFor(dirs, base)
+	if len(rs) == 0 {
+		return nil
+	}
+	return rs[0]
+}
+
+// readersFor are the rows whose pattern matches a file in the directories
+// dirs with the base name base, in the table's order.
+func readersFor(dirs []string, base string) []*reader {
 	// FileParts gives at least one directory, . for a file at the root.
 	name := dirs[len(dirs)-1] + "/" + base
+	var out []*reader
 	for _, r := range readers {
 		subject := base
 		if strings.Contains(r.pattern, "/") {
 			subject = name
 		}
 		if ok, _ := path.Match(r.pattern, subject); ok {
-			return r
+			out = append(out, r)
 		}
 	}
-	return nil
+	return out
 }
 
 // exact compares names byte for byte, as Go, npm, Cargo and RubyGems do.

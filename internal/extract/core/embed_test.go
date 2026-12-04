@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract"
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/extracttest"
@@ -580,4 +581,100 @@ func TestEmbeddedLinesInEachFileOfASet(t *testing.T) {
 	if extracttest.Texts(got) != "1@3 2@6" || got[0].At.File != "a.yaml" || got[1].At.File != "b.yaml" {
 		t.Fatalf("got %v, want 1@3 in a.yaml and 2@6 in b.yaml", got)
 	}
+}
+
+// A string the file only computes, such as a template !Sub fills in, holds
+// a document whose values are not literal, at their lines; the document of
+// an untagged string beside it reads literal, and so does a JSON string's
+// YAML document but for its tagged scalar. A JSON or TOML reader with a
+// YAML step says it may return a value that is not literal. An empty
+// mapping in a computed string is not literal either, and [*] over it
+// refuses, as an index past the end of a sequence there does; [*] over a
+// mapping with members reads them. Planted breaks: step not marking the
+// documents of a not literal string; MarkComputed marking scalars alone;
+// missed refusing a name alone, or counting a sequence's items alone.
+func TestEmbeddedInAComputedStringIsNotLiteral(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{
+		"f.yaml": "sub: !Sub |\n  b: 1\n  c: [x, {d: y}]\nplain: |\n  b: 1\nempty: !Sub |\n  e: {}\nfull: !Sub |\n  s: [a]\n  m: {a: 1}\n",
+		"f.json": `{"cfg": "a: !Ref x\nb: y\nc: !If [p, q]\n"}`,
+	})
+	emptyAsMap := extract.Of(yaml.Kind, yaml.Spec{File: "f.yaml", Path: "empty", Embedded: steps("yaml", "e"), As: "map"})
+	yaml := func(path string, e ...string) extract.Spec {
+		return extract.Of(yaml.Kind, yaml.Spec{File: "f.yaml", Path: path, Embedded: steps(e...)})
+	}
+	for _, c := range []struct {
+		name string
+		spec extract.Spec
+		want string
+	}{
+		{"a scalar in a computed string", yaml("sub", "yaml", "b"), "1@2 not literal"},
+		{"the items in a computed string", yaml("sub", "yaml", "c[0]"), "x@3 not literal"},
+		{"a plain string's document", yaml("plain", "yaml", "b"), "1@5"},
+		{"a tagged scalar in a JSON string", extract.Of(json.Kind, json.Spec{File: "f.json", Path: "cfg", Embedded: steps("yaml", "a")}), "x@1 not literal"},
+		{"an untagged scalar in a JSON string", extract.Of(json.Kind, json.Spec{File: "f.json", Path: "cfg", Embedded: steps("yaml", "b")}), "y@1"},
+		{"a JSON string's !If", extract.Of(json.Kind, json.Spec{File: "f.json", Path: "cfg", Embedded: steps("yaml", "c[1]")}), "q@1 not literal"},
+		{"[*] over a mapping with members in a computed string", yaml("full", "yaml", "m[*]"), "1@10 not literal"},
+	} {
+		if got := literalTexts(mustRun(t, c.spec, root)); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+	vs := mustRun(t, yaml("sub", "yaml", "c[1].d"), root)
+	if literalTexts(vs) != "y@3 not literal" {
+		t.Errorf("a mapping's scalar in a computed string: %q", literalTexts(vs))
+	}
+	if vs := mustRun(t, emptyAsMap, root); len(vs) != 1 || !vs[0].NotLiteral {
+		t.Errorf("an empty mapping in a computed string, as a map: %+v, want not literal", vs)
+	}
+	if _, err := run(t, yaml("empty", "yaml", "e[*]"), root); err == nil || !strings.Contains(err.Error(), "the file only computes") {
+		t.Errorf("[*] over an empty mapping in a computed string: %v, want a refusal", err)
+	}
+	_, err := run(t, yaml("full", "yaml", "s[5]"), root)
+	if err == nil || !strings.Contains(err.Error(), "the path selects nothing in a sequence at line 1, a node the file only computes") {
+		t.Errorf("an index past the end of a sequence in a computed string: %v, want a refusal", err)
+	}
+	if !extract.Of(json.Kind, json.Spec{File: "f.json", Path: "cfg", Embedded: steps("yaml", "a")}).Describe().NotLiteral {
+		t.Error("json with a yaml step is described as literal only")
+	}
+	if extract.Of(toml.Kind, toml.Spec{File: "f.toml", Path: "cfg", Embedded: steps("json", "a")}).Describe().NotLiteral {
+		t.Error("toml with a json step is described as maybe not literal")
+	}
+}
+
+// A mapping handed over whole, or a record, that holds a scalar under a tag
+// errata does not know is not literal; one that holds none is literal.
+// Planted breaks: whole and record leaving NotLiteral out; the walk not
+// clearing computed between values.
+func TestWholeValueOfAComputedScalarIsNotLiteral(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{"f.yaml": "list:\n  - {a: !Ref x, b: 1}\n  - {a: 2, b: 3}\n  - {a: 4, b: [!GetAZs r]}\n"})
+	for _, as := range []string{"map", "record"} {
+		s := yaml.Spec{File: "f.yaml", Path: "list[*]", As: as}
+		if as == "record" {
+			s.Fields = map[string]string{"a": "a"}
+		}
+		vs := mustRun(t, extract.Of(yaml.Kind, s), root)
+		want := []bool{true, false, as == "map"}
+		if len(vs) != 3 {
+			t.Fatalf("%s: %d values", as, len(vs))
+		}
+		for i, v := range vs {
+			if v.NotLiteral != want[i] {
+				t.Errorf("as %s, item %d: not literal %t, want %t", as, i, v.NotLiteral, want[i])
+			}
+		}
+	}
+}
+
+// literalTexts is each value's text and line, and "not literal" after one
+// that is not.
+func literalTexts(vs []check.Value) string {
+	var out []string
+	for _, v := range vs {
+		s := fmt.Sprintf("%s@%d", v.Text, v.At.Line)
+		if v.NotLiteral {
+			s += " not literal"
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, " ")
 }

@@ -4,6 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -160,6 +164,252 @@ func TestNoFileRendersNothing(t *testing.T) {
 	}
 }
 
+// Files that leave out a file git tracks under dir, at its top or below,
+// are refused before a render, naming the first left out, since Helm
+// renders from the whole directory; files that cover it render. Planted
+// breaks: covers not called; covers reading every file as sent; covers
+// listing only the top of dir.
+func TestFilesThatLeaveOutPartOfDirAreRefused(t *testing.T) {
+	root := extracttest.Tracked(t, chart)
+	s := spec("spec.replicas", k8s.Object{Kind: "Deployment"})
+	s.Files = []string{"c/Chart.yaml", "c/templates/*.yaml"}
+	var got provider.Source
+	_, err := run(t, s, fake{got: &got}, root)
+	extracttest.WantError(t, err, `rendered: files leave out "c/values.yaml", under dir c; a render reads the whole directory, so name every file under it, such as [c/**]`)
+	if got.Dir != "" {
+		t.Errorf("a partial send rendered: %+v", got)
+	}
+	s.Files = append(s.Files, "c/values.yaml")
+	p := fake{objs: []provider.Object{deployment("c/templates/api.yaml", "api", "api:2.0", 3)}, got: &got}
+	if _, err := run(t, s, p, root); err != nil || len(got.Files) != 4 {
+		t.Errorf("files that cover dir: %v, render got %d files", err, len(got.Files))
+	}
+	got = provider.Source{}
+	s.Files = []string{"c/Chart.yaml", "c/values.yaml", "c/templates/api.yaml"}
+	_, err = run(t, s, fake{got: &got}, root)
+	extracttest.WantError(t, err, `rendered: files leave out "c/templates/web.yaml", under dir c`)
+	if got.Dir != "" {
+		t.Errorf("a send without a nested file rendered: %+v", got)
+	}
+}
+
+// A submodule at dir, below it or above it is refused before a render:
+// git's index lists none of its files, so files cannot name them, while a
+// clone with its submodules renders them. A chart that is itself a
+// submodule is refused under a glob too, which matches none of its files.
+// Planted breaks: submodule not called; its refusal dropped; submodule
+// called only once files name a file.
+func TestASubmoduleAtDirIsRefused(t *testing.T) {
+	root := extracttest.Tracked(t, chart)
+	for _, link := range []string{"c/charts/sub", "sub", "e"} {
+		cmd := exec.CommandContext(t.Context(), "git", "update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("1", 40)+","+link)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(root, "sub", "chart"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "sub", "chart", "Chart.yaml"), []byte("name: s\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		dir   string
+		files []string
+		want  string
+	}{
+		{"c", []string{"c/**"}, `rendered: dir "c" meets the submodule "c/charts/sub", whose files git's index does not list`},
+		{"sub/chart", []string{"sub/chart/Chart.yaml"}, `rendered: dir "sub/chart" meets the submodule "sub"`},
+		{"e", []string{"e/**"}, `rendered: dir "e" meets the submodule "e"`},
+	} {
+		s := spec("spec.replicas", k8s.Object{Kind: "Deployment"})
+		s.Dir, s.Files = c.dir, c.files
+		var got provider.Source
+		_, err := run(t, s, fake{got: &got}, root)
+		extracttest.WantError(t, err, c.want)
+		if got.Dir != "" {
+			t.Errorf("dir %s with a submodule rendered: %+v", c.dir, got)
+		}
+	}
+}
+
+// A file git does not track is refused when files name it, in dir or out
+// of it, since a clone may not hold it: a chart git tracks nothing of, an
+// untracked template beside a tracked chart, a values file beside dir, and
+// a kustomization's base outside dir. A tracked file outside dir is sent
+// as named. Planted breaks: untracked not called; it checking only the
+// files under dir; core.Tracked.Untracked reporting a tracked file.
+func TestAFileGitDoesNotTrackIsRefused(t *testing.T) {
+	tracked := maps.Clone(chart)
+	tracked["overlay/kustomization.yaml"] = "resources: [../base]\n"
+	root := extracttest.Tracked(t, tracked)
+	for name, data := range map[string]string{
+		"u/Chart.yaml":            "apiVersion: v2\nname: u\nversion: 0.1.0\n",
+		"u/values.yaml":           "replicas: 7\n",
+		"u/templates/a.yaml":      "kind: Deployment\n",
+		"c/templates/extra.yaml":  "kind: Deployment\n",
+		"envs/prod.yaml":          "replicas: 5\n",
+		"base/kustomization.yaml": "resources: [cm.yaml]\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		dir   string
+		files []string
+		want  string
+	}{
+		{"u", []string{"u/Chart.yaml", "u/templates/a.yaml"}, `rendered: files name "u/Chart.yaml", which git does not track, so a clone may not hold it; commit it`},
+		{"c", []string{"c/**", "c/templates/extra.yaml"}, `rendered: files name "c/templates/extra.yaml", which git does not track`},
+		{".", []string{"**", "u/values.yaml"}, `rendered: files name "u/values.yaml", which git does not track`},
+		{"c", []string{"c/**", "envs/prod.yaml"}, `rendered: files name "envs/prod.yaml", which git does not track`},
+		{"overlay", []string{"overlay/**", "base/kustomization.yaml"}, `rendered: files name "base/kustomization.yaml", which git does not track`},
+	} {
+		s := spec("spec.replicas", k8s.Object{Kind: "Deployment"})
+		s.Dir, s.Files = c.dir, c.files
+		var got provider.Source
+		_, err := run(t, s, fake{got: &got}, root)
+		extracttest.WantError(t, err, c.want)
+		if got.Dir != "" {
+			t.Errorf("dir %s with an untracked file rendered: %+v", c.dir, got)
+		}
+	}
+	s := spec("spec.replicas", k8s.Object{Kind: "Deployment"})
+	var got provider.Source
+	p := fake{objs: []provider.Object{deployment("c/templates/api.yaml", "api", "api:2.0", 3)}, got: &got}
+	if _, err := run(t, s, p, root); err != nil || len(got.Files) != 5 {
+		t.Errorf("a tracked file outside dir: %v, render got %d files", err, len(got.Files))
+	}
+}
+
+// A refusal of the check that files cover dir names dir and the check, not
+// a glob files does not hold: here a sparse checkout leaves dir out, and
+// the file files name there is not called one git does not track.
+// Planted break: the check's files key made with the kind's name alone.
+// The file is one git marks skip-worktree, which core.Tracked.Untracked
+// counts as tracked; its asking nothing of a file the disk does not hold
+// is TestUntrackedIsFound's to witness.
+func TestARefusalOfTheCoverCheckNamesDir(t *testing.T) {
+	root := extracttest.Sparse(t, chart, false, "deploy")
+	s := spec("spec.replicas", k8s.Object{Kind: "Deployment"})
+	s.Files = []string{"c/Chart.yaml"}
+	_, err := run(t, s, fake{}, root)
+	extracttest.WantError(t, err, `rendered: errata lists every file under dir "c" as a files key of its own, [c/**], to check that files names each: files lists the glob "c/**", which matches`)
+}
+
+// The checks of one read share one read of git's index: with the index
+// read and .git then taken away, the globs, the submodule check and the
+// cover check still list from that read, and the chart is read. Planted
+// break: read listing files with x.files.List, which reads the index
+// again.
+func TestTheChecksShareOneReadOfTheIndex(t *testing.T) {
+	root := extracttest.Tracked(t, chart)
+	b, err := Build(spec("spec.replicas", k8s.Object{Kind: "Deployment"}), fake{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := b.(*extractor)
+	tr := core.NewTracked(t.Context(), root)
+	if _, _, err := tr.Submodule("c"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(root, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	files, err := x.readWith(t.Context(), root, tr)
+	if err != nil || len(files) != 5 {
+		t.Errorf("readWith = %d files, %v; want the chart's 4 and deploy/prod.yaml", len(files), err)
+	}
+}
+
+// A committed symlink whose read takes a file or link git does not track
+// is refused, since a clone holds a link that leads nowhere: a link beside
+// dir to an untracked file, one under dir that dir's glob lists, and a
+// chain of two links whose second is untracked. A committed link to a
+// committed file is sent. Planted breaks: core.Tracked.Untracked asking
+// only the path a route ends at; it asking only the first link; strayWhy
+// leaving out the path the link leads to.
+func TestASymlinkToAFileGitDoesNotTrackIsRefused(t *testing.T) {
+	files := maps.Clone(chart)
+	files["k/Chart.yaml"] = "apiVersion: v2\nname: k\nversion: 0.1.0\n"
+	root := extracttest.Repo(t, files)
+	for link, target := range map[string]string{
+		"envs/link.yaml": "../local.yaml", "k/values-link.yaml": "../local.yaml",
+		"envs/chain.yaml": "mid.yaml", "envs/ok.yaml": "../deploy/prod.yaml",
+	} {
+		extracttest.Symlink(t, target, filepath.Join(root, link))
+	}
+	gitIn(t, root, "init", "-q")
+	gitIn(t, root, "add", "-A")
+	extracttest.Symlink(t, "../deploy/prod.yaml", filepath.Join(root, "envs", "mid.yaml"))
+	if err := os.WriteFile(filepath.Join(root, "local.yaml"), []byte("replicas: 9\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		dir   string
+		files []string
+		want  string
+	}{
+		{"c", []string{"envs/link.yaml", "c/**"}, `rendered: files name "envs/link.yaml", which leads to "local.yaml", which git does not track, so a clone may not hold it`},
+		{"k", []string{"k/**"}, `rendered: files name "k/values-link.yaml", which leads to "local.yaml", which git does not track`},
+		{"c", []string{"envs/chain.yaml", "c/**"}, `rendered: files name "envs/chain.yaml", which leads to "envs/mid.yaml", which git does not track`},
+	} {
+		s := spec("spec.replicas", k8s.Object{Kind: "Deployment"})
+		s.Dir, s.Files = c.dir, c.files
+		var got provider.Source
+		_, err := run(t, s, fake{got: &got}, root)
+		extracttest.WantError(t, err, c.want)
+		if got.Dir != "" {
+			t.Errorf("files %v rendered: %+v", c.files, got)
+		}
+	}
+	s := spec("spec.replicas", k8s.Object{Kind: "Deployment"})
+	s.Files = []string{"c/**", "envs/ok.yaml"}
+	var got provider.Source
+	p := fake{objs: []provider.Object{deployment("c/templates/api.yaml", "api", "api:2.0", 3)}, got: &got}
+	if _, err := run(t, s, p, root); err != nil || len(got.Files) != 5 || string(got.Files[4].Data) != chart["deploy/prod.yaml"] {
+		t.Errorf("a committed link to a committed file: %v, render got %+v", err, got.Files)
+	}
+}
+
+// A file on the disk below a directory a sparse index lists as one entry is
+// refused, since the index cannot say whether git tracks it. Planted
+// breaks: core.Tracked.Untracked counting every path a sparse checkout
+// leaves out as tracked; strayWhy without its words for a sparse checkout.
+func TestAFileBelowACollapsedDirectoryIsRefused(t *testing.T) {
+	root := extracttest.Sparse(t, chart, true, "c")
+	if err := os.MkdirAll(filepath.Join(root, "deploy"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "deploy", "new.yaml"), []byte("replicas: 8\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := spec("spec.replicas", k8s.Object{Kind: "Deployment"})
+	s.Files = []string{"c/**", "deploy/new.yaml"}
+	var got provider.Source
+	_, err := run(t, s, fake{got: &got}, root)
+	extracttest.WantError(t, err, `rendered: files name "deploy/new.yaml", below "deploy/", which a sparse checkout leaves out, so git's index cannot say whether git tracks what the disk holds there`)
+	if got.Dir != "" {
+		t.Errorf("a file below a collapsed directory rendered: %+v", got)
+	}
+}
+
+// gitIn runs git with args in dir, with no user's or system's config.
+func gitIn(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
 // The files hold at most max_bytes in all. Planted break: left not
 // lowered by each file.
 func TestFilesHoldMaxBytesInAll(t *testing.T) {
@@ -187,6 +437,13 @@ func TestBuildRefuses(t *testing.T) {
 		{func(s *Spec) { s.File = "c/Chart.yaml" }, "write files"},
 		{func(s *Spec) { s.Object.Kind = "" }, "rendered: k8s"},
 		{func(s *Spec) { s.Files = []string{"/abs"} }, "rendered"},
+		// A dir that leaves the repository: checkTree and k8s.Build each
+		// refuse it.
+		{func(s *Spec) { s.Dir = "../c" }, "outside the repository"},
+		{func(s *Spec) { s.Dir, s.Files = "c[1]", []string{`c\[1\]/**`} }, `rendered: dir "c[1]" holds one of`},
+		{func(s *Spec) { s.Dir = `c\d` }, "which errata reads as a glob's where it checks that files name every file under dir; rename the directory"},
+		{func(s *Spec) { s.Dir = "c*" }, `rendered: dir "c*" holds one of`},
+		{func(s *Spec) { s.Dir = "c?" }, `rendered: dir "c?" holds one of`},
 	} {
 		s := ok
 		tc.edit(&s)
@@ -229,5 +486,36 @@ func TestPlaceAndResolve(t *testing.T) {
 	}
 	if r := Resolve(spec("a", k8s.Object{})); r.MaxBytes != core.DefaultMaxBytes {
 		t.Errorf("Resolve wrote max_bytes %d", r.MaxBytes)
+	}
+}
+
+// A value of an object the render marked not literal is not literal, and
+// a value of the object beside it is. Planted break: placed leaving
+// NotLiteral as the extractor read it.
+func TestAValueOfANotLiteralObjectIsNotLiteral(t *testing.T) {
+	root := extracttest.Tracked(t, chart)
+	api := deployment("c/templates/api.yaml", "api", "api:2.0", 3)
+	api.NotLiteral = true
+	p := fake{objs: []provider.Object{api, deployment("c/templates/web.yaml", "web", "web:1.0", 1)}}
+	vs, err := run(t, spec("spec.replicas", k8s.Object{Kind: "Deployment"}), p, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) != 2 || !vs[0].NotLiteral || vs[1].NotLiteral {
+		t.Errorf("values = %+v, want api's alone not literal", vs)
+	}
+}
+
+// A rendered string that holds a NEL reads back as it was, not folded to
+// a space by the YAML parse. Planted break: escapeBreaks returning doc.
+func TestANextLineInARenderedStringReadsBack(t *testing.T) {
+	root := extracttest.Tracked(t, chart)
+	p := fake{objs: []provider.Object{deployment("c/templates/api.yaml", "api", "api\u0085x y", 3)}}
+	vs, err := run(t, spec("spec.template.spec.containers[0].image", k8s.Object{Kind: "Deployment"}), p, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) != 1 || vs[0].Text != "api\u0085x y" {
+		t.Errorf("values = %+v, want the image as rendered", vs)
 	}
 }

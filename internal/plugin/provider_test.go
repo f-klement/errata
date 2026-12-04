@@ -3,8 +3,10 @@ package plugin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -102,10 +104,14 @@ func TestOnlyReadAndPredictGetTheVariablesTheirPluginNames(t *testing.T) {
 }
 
 // A reply's error makes the request fail quoting it, a gap is returned
-// for read and refused for render, and files that break the protocol's
-// rules are refused. Planted breaks: the gap returned for render; the
-// path check dropped; the duplicate check dropped; the bound compared to
-// the bytes alone, without the paths.
+// for read and refused for render, a refusal is a provider.Refused for
+// predict, which prints each refused object on a line of its own with the
+// server's message as it is, and refused for render and read, and files
+// that break the
+// protocol's rules are refused. Planted breaks: the gap returned for
+// render; the refusal taken from a read; the refusal returned as the
+// plugin's error; the path check dropped; the duplicate check dropped;
+// the bound compared to the bytes alone, without the paths.
 func TestAProviderReplyIsChecked(t *testing.T) {
 	v := kubeProvider(t)
 	ctx := context.Background()
@@ -118,6 +124,17 @@ func TestAProviderReplyIsChecked(t *testing.T) {
 	}
 	if _, err := v.RenderFiles(ctx, spec(`{"mode": "gap"}`), nil, 0); err == nil || !strings.Contains(err.Error(), "a render reply holds no gap") {
 		t.Errorf("render's gap: %v", err)
+	}
+	var refused *provider.Refused
+	const lines = "plugin errata-ext-kube 0.1.0 says the live system would refuse the apply:\n" +
+		`m/a.yaml: object 1, ConfigMap a: ConfigMap "a" is invalid: data: Invalid value: "x"` + "\n" +
+		`m/a.yaml: object 2, ConfigMap b: admission webhook "deny.example.com" denied the request: no`
+	if _, _, err := v.PredictFiles(ctx, spec(`{"mode": "refused"}`), nil, 0); !errors.As(err, &refused) || err.Error() != lines ||
+		!reflect.DeepEqual(refused.Objects[1], provider.Refusal{Object: provider.Object{File: "m/a.yaml", APIVersion: "v1", Kind: "ConfigMap", Namespace: "prod", Name: "b"}, Index: 2, Message: `admission webhook "deny.example.com" denied the request: no`}) {
+		t.Errorf("predict's refusal: %v", err)
+	}
+	if _, _, err := v.Read(ctx, spec(`{"mode": "refused"}`), 0); err == nil || !strings.Contains(err.Error(), "replied to read with a reply errata refuses: only a predict reply holds refused") {
+		t.Errorf("read's refusal: %v", err)
 	}
 	for mode, want := range map[string]string{
 		`{"mode": "badpath"}`:           `the path "a/../b" is not names joined by /`,
@@ -140,19 +157,19 @@ func TestAProviderReplyIsChecked(t *testing.T) {
 
 // The longest reply whose files errata admits, every path byte one JSON
 // writes in 6 and the most files, is read whole with the newline after
-// it, and one byte more is past the stdout bound. A plugin's files of nil
-// data, which wire.File writes as "", give the same reply. 970000 bytes
-// leave the fake's last path 2854 bytes (testdata/fake, longest). Planted
-// breaks: the bound of twice max_bytes and 1 MiB this replaced; fileCost
-// one byte short; wire.File writing nil data as null.
+// it, and one byte more is past the stdout bound. Its files are of nil
+// data, which wire.File must write as "", the shortest a file's data can
+// be written, so the reply is the longest of either. 970000 bytes leave
+// the fake's last path 2854 bytes (testdata/fake, longest). Each read is
+// 100000 files, about 13 s under -race. Planted breaks: the bound of twice
+// max_bytes and 1 MiB this replaced; fileCost one byte short; wire.File
+// writing nil data as null.
 func TestTheStdoutBoundIsTheLongestReplyErrataAdmits(t *testing.T) {
 	v := kubeProvider(t)
 	const maxBytes = 970000
-	for _, spec := range []string{`{"mode": "longest", "size": 0, "null": true}`, `{"mode": "longest", "size": 0}`} {
-		files, _, err := v.Read(context.Background(), json.RawMessage(spec), maxBytes)
-		if err != nil || len(files) != wire.MaxFiles {
-			t.Fatalf("the longest reply %s: %d files, %v", spec, len(files), err)
-		}
+	files, _, err := v.Read(context.Background(), json.RawMessage(`{"mode": "longest", "size": 0, "null": true}`), maxBytes)
+	if err != nil || len(files) != wire.MaxFiles {
+		t.Fatalf("the longest reply: %d files, %v", len(files), err)
 	}
 	want := fmt.Sprintf("wrote more than %d bytes to stdout", replyStdout(maxBytes))
 	if _, _, err := v.Read(context.Background(), json.RawMessage(`{"mode": "longest", "size": 1, "null": true}`), maxBytes); err == nil || !strings.Contains(err.Error(), want) {
@@ -178,11 +195,11 @@ func TestAProviderReplysBoundsAreExact(t *testing.T) {
 	if err := checkFiles(files, 1<<30); err == nil {
 		t.Errorf("%d files passed", len(files))
 	}
-	if err := checkPath(strings.Repeat("a", maxPath)); err != nil {
-		t.Errorf("a path of %d bytes: %v", maxPath, err)
+	if err := wire.CheckPath(strings.Repeat("a", wire.MaxPath)); err != nil {
+		t.Errorf("a path of %d bytes: %v", wire.MaxPath, err)
 	}
-	if err := checkPath(strings.Repeat("a", maxPath+1)); err == nil {
-		t.Errorf("a path of %d bytes passed", maxPath+1)
+	if err := wire.CheckPath(strings.Repeat("a", wire.MaxPath+1)); err == nil {
+		t.Errorf("a path of %d bytes passed", wire.MaxPath+1)
 	}
 }
 

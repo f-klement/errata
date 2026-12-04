@@ -72,9 +72,10 @@ func Describe(Spec) check.Description {
 // or !!float, and whether it is a plain scalar with no tag. It counts the
 // nodes YAML aliases and merge keys add from expanded, the count of the
 // files before, against core.MaxExpanded, and returns the count it ends
-// at, so the bound holds for every file read together. The facade hands it
+// at, so the bound holds for every file read together. It marks nothing not
+// literal under a tag of meaningful. The facade hands it
 // yaml.ParseNotedBools(PsychBool).
-type Parser func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool)) ([]*core.Node, int, error)
+type Parser func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), meaningful ...string) ([]*core.Node, int, error)
 
 // maxName is the longest job, variable or key that loads, in bytes. A name
 // is compared with the keys of the mappings it is looked up in, so the bound

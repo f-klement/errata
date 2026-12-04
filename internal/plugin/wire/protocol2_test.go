@@ -2,6 +2,7 @@ package wire
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -29,7 +30,8 @@ func TestADescribeReplyHoldsItsVersionsMembers(t *testing.T) {
 		`{"protocol": 2, ` + head + `}`:                                                           `the member "operations" is missing`,
 		`{"protocol": 2, ` + head + `, "operations": ["extract"], "where": "file"}`:               `the member "fields" is missing`,
 		`{"protocol": 2, ` + head + `, "operations": ["read"], "where": "file", "fields": []}`:    "where and fields are for a plugin that provides extract",
-		`{"protocol": 3, ` + head + `}`:                                                           "protocol 3 is not one this errata speaks",
+		`{"protocol": 3, ` + head + `}`:                                                           `the member "operations" is missing`,
+		`{"protocol": 4, ` + head + `}`:                                                           "protocol 4 is not one this errata speaks",
 		`{"protocol": 2, ` + head + `, "operations": []}`:                                         "operations names no operation",
 		`{"protocol": 2, ` + head + `, "operations": ["apply"]}`:                                  `operations names "apply", which is none of`,
 		`{"protocol": 2, ` + head + `, "operations": ["read", "read"]}`:                           "operations names read twice",
@@ -81,11 +83,14 @@ func TestADescribeReplyIsWrittenAsItsVersionReadsIt(t *testing.T) {
 }
 
 // A render, read or predict request is strict about its op, spec and
-// bound, and a reply holds exactly one of files, error and gap; files
-// null is refused, and a file of nil data is written as an empty one.
-// Planted breaks: the op check dropped; the reply's count check dropped;
-// File.MarshalJSON leaving nil data nil.
+// bound, and a reply holds exactly one of files, error, gap and refused,
+// whose every object names each of its members; files null is refused, and
+// a file of nil data is written as an empty one. Planted breaks: the op
+// check dropped; the reply's count check dropped; File.MarshalJSON leaving
+// nil data nil; MarshalJSON writing a refusal as files; an empty refused
+// let through; a refused object's member left out let through.
 func TestProviderRequestsAndReplies(t *testing.T) {
+	const refusal = `{"file": "m/a.yaml", "index": 1, "api_version": "v1", "kind": "ConfigMap", "namespace": "", "name": "a", "message": "no"}`
 	for raw, want := range map[string]string{
 		`{"protocol": 2, "op": "apply", "spec": {}, "files": [], "max_bytes": 1}`: `the op "apply" is none of`,
 		`{"protocol": 2, "op": "read", "spec": [], "files": [], "max_bytes": 1}`:  "the spec: an object is required",
@@ -102,10 +107,17 @@ func TestProviderRequestsAndReplies(t *testing.T) {
 		t.Errorf("a good request: %v", err)
 	}
 	for raw, ok := range map[string]bool{
-		`{"files": []}`:              true,
-		`{"gap": "g"}`:               true,
-		`{"error": "e"}`:             true,
-		`{"files": [], "gap": "g"}`:  false,
+		`{"files": []}`:                  true,
+		`{"gap": "g"}`:                   true,
+		`{"error": "e"}`:                 true,
+		`{"refused": [` + refusal + `]}`: true,
+		`{"refused": []}`:                false,
+		`{"refused": null}`:              false,
+		`{"refused": "r"}`:               false,
+		`{"refused": [` + strings.Replace(refusal, `"namespace": "", `, "", 1) + `]}`: false,
+		`{"refused": [` + strings.Replace(refusal, `"name"`, `"Name"`, 1) + `]}`:      false,
+		`{"files": [], "gap": "g"}`:                  false,
+		`{"gap": "g", "refused": [` + refusal + `]}`: false,
 		`{}`:                         false,
 		`{"files": [{"path": "a"}]}`: false,
 	} {
@@ -115,11 +127,12 @@ func TestProviderRequestsAndReplies(t *testing.T) {
 		}
 	}
 	gap := "g"
-	for _, r := range []ProviderReply{{}, {Gap: &gap}, {Error: &gap}} {
+	refused := []Refusal{{File: "m/a.yaml", Index: 1, APIVersion: "v1", Kind: "ConfigMap", Name: "a", Message: "no"}}
+	for _, r := range []ProviderReply{{}, {Gap: &gap}, {Error: &gap}, {Refused: refused}} {
 		raw, _ := json.Marshal(r)
 		var back ProviderReply
-		if err := Decode(raw, &back); err != nil {
-			t.Errorf("%s does not read back: %v", raw, err)
+		if err := Decode(raw, &back); err != nil || !reflect.DeepEqual(back.Refused, r.Refused) {
+			t.Errorf("%s does not read back: %+v, %v", raw, back, err)
 		}
 	}
 	var empty ProviderReply

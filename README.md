@@ -86,10 +86,16 @@ FALSE docs-name-the-ci-node (repo)
 ## Plugins
 
 A reader errata does not build in is a plugin: `csv` reads CSV and TSV cells, `hcl` Terraform and
-other HCL files, `cfn` AWS CloudFormation and SAM templates and CodeBuild buildspecs, `cron` a
-crontab's schedules as Vixie cron, cronie and busybox crond read them, and `dotenv` a dotenv file
-as Node, Python, Ruby or Vite reads it ([Plugins](docs/reference.md#plugins)).
-Install one before the first check that reads with it:
+other HCL files, `cfn` AWS CloudFormation and SAM templates and CodeBuild buildspecs, `autotools`
+the literal arguments of a `configure.ac`'s macros, such as `AC_INIT`'s version, `cron` a crontab's
+schedules as Vixie cron, cronie and busybox crond read them, `dotenv` a dotenv file as Node, Python,
+Ruby or Vite reads it, `python-tool` the setting a Python tool such as ruff, mypy or pytest would
+use, from the file among `pyproject.toml`, `setup.cfg`, `tox.ini` and its own that the tool reads,
+`maven` the effective value of a pom.xml across its parents and BOMs, `gemspec` the literals a Ruby
+gemspec assigns, `proto` what a Protocol Buffers file declares, `jsonl` a path in each document of a
+JSON Lines file, `editorconfig` the value EditorConfig gives a key for a path, and `msbuild` the
+properties and package versions of .NET projects ([Plugins](docs/reference.md#plugins)). Install one
+before the first check that reads with it:
 
 ```bash
 errata plugin install csv

@@ -71,7 +71,8 @@ func scanReadsIn(src string, xnet bool) (extracttest.BrowserRead, error) {
 // sameScan fails t unless the scanner places src's text in its pres and
 // headings as the HTML standard's tree builder does, or refuses src for a
 // heading inside a heading where the tree has one, for the adoption agency,
-// which it returns as "formatting", or past a bound. Where the scan says
+// which it returns as "formatting", past a bound, or for any reason where a
+// frameset took the page in the tree, "frameset". Where the scan says
 // it followed the standard where x/net does not (StandardOnly), it scans
 // src again in x/net's way and compares that. It compares nothing where
 // x/net drops a template, "template", nor where in x/net's way text came
@@ -99,6 +100,8 @@ func sameScan(t interface {
 			return "formatting"
 		case strings.Contains(msg, "tokens, the limit") || strings.Contains(msg, "levels deep, the limit"):
 			return ""
+		case want.Framed:
+			return "frameset" // a browser draws nothing of the body a frameset replaced
 		}
 		t.Fatalf("%q: refused: %v", src, err)
 	}

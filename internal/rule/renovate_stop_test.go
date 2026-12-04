@@ -11,6 +11,8 @@ import (
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/common/types/ref"
+
+	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
 // The slowest glob to compile known (ADR 0014, The cost): four brace sets,
@@ -36,7 +38,12 @@ var slowRegex = "/(?:\\pL?){300}b/"
 // is unknown on the timeout: charged as calls that ran, 52 compiles of
 // slowGlob would pass the cost limit. Its point is how soon each shape
 // ends, which the race detector and make test's coverage stretch, so it is
-// slow only.
+// slow only. What a shape spends past the timeout is the test process's
+// CPU time from the moment the timeout fires to Eval's return, the fastest
+// of up to three evaluations. On wall time, beside 200 busy loops at
+// -cpu 1, the regex shape ended 850 to 1040 ms past the timeout in each of
+// three evaluations, where the process ran a few ms of each 100. Planted
+// break: a call that looks at no context, before it starts or as it runs.
 func TestRenovateMatchStopsAtTheTimeout(t *testing.T) {
 	slowOnly(t)
 	const timeout = 200 * time.Millisecond
@@ -67,13 +74,17 @@ func TestRenovateMatchStopsAtTheTimeout(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		start := time.Now()
-		_, err = a.Eval(context.Background(), asExtracted(map[string][]string{"v": c.v}, nil, nil))
-		past := time.Since(start) - timeout
+		past := fastestOfThree(500*time.Millisecond, func() (time.Duration, error) {
+			return cpuPast(timeout, func() error {
+				_, err := a.Eval(context.Background(), asExtracted(map[string][]string{"v": c.v}, nil, nil))
+				return err
+			})
+		}, func(err error) {
+			if err == nil || err.Error() != "the evaluation did not finish within the timeout of 200ms" {
+				t.Errorf("%s: error %v, want the timeout", c.name, err)
+			}
+		})
 		t.Logf("%s: ended %s past the timeout", c.name, past)
-		if err == nil || err.Error() != "the evaluation did not finish within the timeout of 200ms" {
-			t.Errorf("%s: error %v, want the timeout", c.name, err)
-		}
 		if past > 500*time.Millisecond {
 			t.Errorf("%s: ended %s past the timeout, want under 500ms", c.name, past)
 		}
@@ -250,4 +261,34 @@ func TestRenovateMatchNamesItselfOnADynArgument(t *testing.T) {
 			t.Errorf("%s: error %v, want %v", expr, err, want)
 		}
 	}
+}
+
+// cpuPast runs eval and returns the test process's CPU time from timeout
+// after the start to eval's return, 0 when eval returns first, and eval's
+// error.
+func cpuPast(timeout time.Duration, eval func() error) (time.Duration, error) {
+	fired := make(chan time.Duration, 1)
+	timer := time.AfterFunc(timeout, func() { fired <- extracttest.CPUTime() })
+	err := eval()
+	end := extracttest.CPUTime()
+	if timer.Stop() {
+		return 0, err
+	}
+	return max(0, end-<-fired), err
+}
+
+// fastestOfThree runs timed, and again while it takes more than bound, up
+// to three times, checking each error with check, and returns the fastest
+// time. A run that a loaded node stretches passes on a later one; a
+// defect that makes every run slow fails all three.
+func fastestOfThree(bound time.Duration, timed func() (time.Duration, error), check func(error)) time.Duration {
+	best := time.Duration(1<<63 - 1)
+	for range 3 {
+		took, err := timed()
+		check(err)
+		if best = min(best, took); best <= bound {
+			break
+		}
+	}
+	return best
 }

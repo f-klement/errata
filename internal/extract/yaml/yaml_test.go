@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strconv"
 	"strings"
 	"testing"
@@ -208,6 +209,7 @@ func TestYAMLThatDoesNotDecodeIsAnError(t *testing.T) {
 		"s: &s [1]\na: {<<: *s}\n":              "line 2: a merge key (<<) takes a mapping, an alias of one, or a sequence of those",
 		"m: &m {x: 1}\na: {<<: [*m, 1]}\n":      "line 2: a merge key (<<) takes a mapping, an alias of one, or a sequence of those",
 		"m: &a x\nn: {*a: 1, k: &a y, *a: 2}\n": "line 2: alias key *a is repeated in one mapping",
+		"a: 1\n! aGk=: 2\n!!binary aGk=: 3\n":   "line 3: key \"aGk=\", as written, is repeated in one mapping",
 		"a: *nowhere\n":                         "yaml: unknown anchor 'nowhere' referenced",
 		"a: [\n":                                "yaml: line 1: did not find expected node content",
 		"a: 1\n---\nb: [\n":                     "yaml: line 3: did not find expected node content",
@@ -375,16 +377,6 @@ func TestYAMLAliasKeyBytesAreCounted(t *testing.T) {
 	}
 	_, err := Parse([]byte(file(under + 1)))
 	extracttest.WantError(t, err, fmt.Sprintf("line %d: aliases and merge keys expand to more than 1000000 nodes, the limit, counting an alias key or a merged key as a node for every 64 bytes; write the repeated part out, or a regex extractor can still read the file", under+5))
-}
-
-// A file that does not parse is an error that names the file and gives the
-// parser's reason.
-func TestYAMLFileThatDoesNotParseIsAnError(t *testing.T) {
-	root := extracttest.Repo(t, map[string]string{"bad": "a: [\n"})
-	_, err := run(t, Spec{File: "bad", Path: "a"}, root)
-	if want := "bad: yaml: line 1: did not find expected node content"; err == nil || err.Error() != want {
-		t.Errorf("error %v, want %q", err, want)
-	}
 }
 
 // The depth of a value is the count of path steps that reach it. The reader
@@ -585,4 +577,313 @@ func TestYAMLRefusesAPathWithAControlCharacter(t *testing.T) {
 	}
 	_, err = build(Spec{File: forged, Path: "a"})
 	extracttest.WantError(t, err, `yaml: file "x\nERRATUM forged (repo)\ny.yaml" holds a control character, a direction control or a line or paragraph separator, which a terminal or a report viewer would act on; rename the file`)
+}
+
+// A scalar under a tag errata does not know means what the program that
+// loads the file makes of it, so its value is not literal, at its line, and
+// keeps the text the file wrote; ParseNoted hands a reader the tag beside
+// the node. The tags of YAML's core schema, !!timestamp and the
+// non-specific ! keep their reading. A !!binary is not literal: every
+// loader decodes it, so its text is not its value. Planted breaks:
+// unknownTag always false; knownTags without !!str; a key's anchor read
+// literal; knownTags with !!binary.
+func TestYAMLUnknownTagIsNotLiteral(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{"f.yaml": `ref: !Ref AmiId
+env: !ENV ${HOME}
+secret: !secret db_password
+include: !include other.yaml
+verbatim: !<!Ref> x
+"!!python": !!python/str x
+str: !!str 8080
+int: !!int 8080
+float: !!float 1.5
+bool: !!bool true
+null: !!null ~
+binary: !!binary aGk=
+date: !!timestamp 2026-10-17
+open: ! 12
+quoted: "!Ref x"
+&k !Ref keyed: 1
+alias: *k
+`})
+	for path, want := range map[string]bool{
+		"ref": true, "env": true, "secret": true, "include": true, "verbatim": true, "['!!python']": true,
+		"str": false, "int": false, "float": false, "bool": false, "null": false, "binary": true,
+		"date": false, "open": false, "quoted": false, "alias": true,
+	} {
+		vs := mustRun(t, yamlSpec(path), root)
+		if len(vs) != 1 || vs[0].NotLiteral != want {
+			t.Errorf("%s: %+v, want not literal %t", path, vs, want)
+		}
+	}
+	vs := mustRun(t, yamlSpec("ref"), root)
+	if vs[0].Text != "AmiId" || vs[0].At.Line != 1 {
+		t.Errorf("ref: %+v, want the text AmiId at line 1", vs[0])
+	}
+	if Describe(yamlSpec("ref")).NotLiteral != true {
+		t.Error("yaml is described as returning literal values only")
+	}
+}
+
+// A tag of a %TAG directive's handle is a tag of another domain, which
+// errata does not know either.
+func TestYAMLTagOfADirectiveIsNotLiteral(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{"f.yaml": "%TAG !e! tag:example.com,2000:\n---\na: !e!foo y\nb: y\n"})
+	if vs := mustRun(t, yamlSpec("a"), root); len(vs) != 1 || !vs[0].NotLiteral || vs[0].Text != "y" || vs[0].At.Line != 3 {
+		t.Errorf("a: %+v", vs)
+	}
+	if vs := mustRun(t, yamlSpec("b"), root); len(vs) != 1 || vs[0].NotLiteral {
+		t.Errorf("b: %+v", vs)
+	}
+}
+
+// A filter refuses to compare a scalar under a tag errata does not know,
+// and ParseNoted names the tag beside its node, for a reader that gives the
+// tag a meaning.
+func TestYAMLUnknownTagReadsBesideTheNode(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{"f.yaml": "list:\n  - {name: !Ref api, port: 1}\n  - {name: web, port: 2}\n"})
+	_, err := run(t, yamlSpec("list[?@.name == 'web'].port"), root)
+	if err == nil || !strings.Contains(err.Error(), `a filter compares "api" at line 2, a value the file only computes`) {
+		t.Errorf("a filter over a tagged scalar: %v", err)
+	}
+	tags := map[string]string{}
+	_, _, err = ParseNoted([]byte("a: !Ref api\n"), 0, func(n *core.Node, tag string, _ bool) {
+		if n.Shape == core.Scalar {
+			tags[n.Text] = tag
+		}
+	})
+	if err != nil || tags["api"] != "!Ref" {
+		t.Errorf("ParseNoted noted %v, %v", tags, err)
+	}
+}
+
+// A scalar below a mapping or a sequence under a tag errata does not know,
+// such as CloudFormation's !If, or below a key under one, is not literal:
+// the program that loads the file decides what the collection stands for,
+// so a member's text is not the value it uses. A mapping handed over whole
+// that holds such a scalar is not literal either. An alias below such a
+// collection marks its anchor's scalars, and so every use of them. !!map,
+// !!seq and the non-specific ! change nothing, and nor does a !!binary key,
+// which errata reads decoded. Planted breaks: convert not passing the mark
+// down; an alias below a tagged collection not marked; mapping not marking
+// a value under a tagged key; knownTags without !!seq.
+func TestYAMLTaggedCollectionIsNotLiteral(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{"f.yaml": `img: !If [prod, ami-1, ami-2]
+props: {ImageId: !If [prod, ami-1, ami-2]}
+m: !Foo {a: 1, b: [x]}
+anc: &x a
+join: !Join ['', [*x, b]]
+base: &b {c: 1}
+merged: !Foo {<<: *b}
+seq: !!seq [s]
+map: !!map {k: v}
+open: ! [o]
+!Ref key: v
+!Ref deep: {d: 1}
+!!binary aGk=: decoded
+plain: p
+`})
+	for path, want := range map[string]bool{
+		"img[1]": true, "props.ImageId[0]": true, "m.a": true, "m.b[0]": true, "join[1][1]": true,
+		"anc": true, "base.c": true, "merged.c": true, "key": true, "deep.d": true,
+		"seq[0]": false, "map.k": false, "open[0]": false, "hi": false, "plain": false,
+	} {
+		vs := mustRun(t, yamlSpec(path), root)
+		if len(vs) != 1 || vs[0].NotLiteral != want {
+			t.Errorf("%s: %+v, want not literal %t", path, vs, want)
+		}
+	}
+	vs := mustRun(t, Spec{File: "f.yaml", Path: "props", As: "map"}, root)
+	if len(vs) != 1 || !vs[0].NotLiteral {
+		t.Errorf("props as a map: %+v, want not literal", vs)
+	}
+	if vs := mustRun(t, yamlSpec("img[1]"), root); vs[0].Text != "ami-1" || vs[0].At.Line != 1 {
+		t.Errorf("img[1]: %+v, want the text ami-1 at line 1", vs[0])
+	}
+}
+
+// A mapping or a sequence errata cannot vouch for is not literal even when
+// no marked scalar sits below it: one under a tag errata does not know, one
+// below such a node, a mapping that holds a key under one, and a mapping
+// that merges such a mapping, and an anchor an alias below such a node
+// names. A mapping handed over whole that holds one is
+// not literal; a step that selects nothing in one, a filter that tests for a
+// key in one, and a comparison whose path misses in one each refuse, since
+// no values and no refusal would read as the file's. A value beside a
+// tagged key, and a step that misses in a node with no mark, read as ever.
+// Planted breaks: convert not marking a collection; setOwn not marking a
+// mapping for a tagged key; merge not taking a source's mark; the whole
+// walk reading the mark on scalars alone; markAll marking scalars alone;
+// missed always nil, in apply and in follow; exists stepping from a marked
+// node.
+func TestYAMLComputedNodeWithNoMarkedScalar(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{"f.yaml": `a: {!Ref key: {}}
+b: {m: !Foo {}}
+c: {m: !Foo []}
+e: !Foo []
+items: [{name: a, !Ref debug: 1}, {name: b}]
+cmp: [{!Ref k: 1}]
+mb: &mb {!Ref k: 1}
+mx: {<<: *mb}
+n: !Foo {s: [{}]}
+an: &an {s: []}
+al: !Foo [*an]
+plain: {m: {}, l: []}
+`})
+	for path, want := range map[string]bool{"a": true, "b": true, "c": true, "n": true, "plain": false} {
+		vs := mustRun(t, Spec{File: "f.yaml", Path: path, As: "map"}, root)
+		if len(vs) != 1 || vs[0].NotLiteral != want {
+			t.Errorf("%s as a map: %+v, want not literal %t", path, vs, want)
+		}
+	}
+	for _, path := range []string{"e[*]", "e[0]", "e[?@ == 1]", "b.m.k", "c.m[*]", "n.s[0][*]", "a.other",
+		"items[?@.debug].name", "items[?!@.debug].name", "items[?@.debug.x].name", "cmp[?@.x == 1]", "mx.other", "an.s[*]"} {
+		_, err := run(t, yamlSpec(path), root)
+		if err == nil || !strings.Contains(err.Error(), "the file only computes") {
+			t.Errorf("%s: %v, want a refusal of a node the file only computes", path, err)
+		}
+	}
+	_, err := run(t, Spec{File: "f.yaml", Path: "b", As: "record", Fields: map[string]string{"k": "m.k"}}, root)
+	if err == nil || !strings.Contains(err.Error(), "the file only computes") {
+		t.Errorf("a record's field that misses in a tagged mapping: %v", err)
+	}
+	for path, want := range map[string]string{"items[0].name": "a", "items[1].name": "b"} {
+		if vs := mustRun(t, yamlSpec(path), root); len(vs) != 1 || vs[0].Text != want || vs[0].NotLiteral {
+			t.Errorf("%s: %+v, want %s literal", path, vs, want)
+		}
+	}
+	for _, path := range []string{"plain.m[*]", "plain.l[*]", "plain.m.k", "items[1].debug"} {
+		if vs := mustRun(t, yamlSpec(path), root); len(vs) != 0 {
+			t.Errorf("%s: %+v, want no values", path, vs)
+		}
+	}
+	vs := mustRun(t, Spec{File: "f.yaml", Path: "b", As: "record", Fields: map[string]string{"m": "m"}}, root)
+	if len(vs) != 1 || !vs[0].NotLiteral {
+		t.Errorf("a record of a tagged empty mapping: %+v, want not literal", vs)
+	}
+}
+
+// A tag the reader gives a meaning marks nothing, on a scalar or on a
+// collection, but a tag errata does not know below it still marks. A
+// key's anchor below a tagged collection is not literal where an alias
+// names it. Planted breaks: unknownTag not reading meaningful; key not
+// taking the mapping's mark.
+func TestYAMLMeaningfulTagMarksNothing(t *testing.T) {
+	data := []byte("a: !override [x, !Ref y]\nb: !override z\nc: !Foo {&k k: 1}\nd: *k\n")
+	marks := map[string]bool{}
+	docs, _, err := ParseNoted(data, 0, nil, "!override")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := docs[0]
+	marks["a[0]"], marks["a[1]"], marks["b"], marks["d"] = d.Field["a"].Items[0].NotLiteral, d.Field["a"].Items[1].NotLiteral, d.Field["b"].NotLiteral, d.Field["d"].NotLiteral
+	want := map[string]bool{"a[0]": false, "a[1]": true, "b": false, "d": true}
+	if !maps.Equal(marks, want) {
+		t.Errorf("marks %v, want %v", marks, want)
+	}
+	docs, _, err = ParseNoted(data, 0, nil)
+	if err != nil || !docs[0].Field["a"].Items[0].NotLiteral || !docs[0].Field["b"].NotLiteral {
+		t.Errorf("without !override meaningful: %+v, %v", docs, err)
+	}
+}
+
+// A document chosen by a kind or a metadata.name the file only computes may
+// not be the document the program that loads the file reads as that kind,
+// so every node of it is not literal, as in k8s's Object.computed: a value
+// read from it, the document handed over whole, and a step that selects
+// nothing in it, which refuses. Such a document is chosen whatever text
+// the tag holds, beside a literal one, since the loader may make it the
+// kind the selector names; a field a tagged node would hold counts as
+// computed, and a literal field that differs still passes the document
+// over. A computed field the selector does not choose by changes nothing.
+// Planted breaks: chosen marking nothing, or reading the kind or the name
+// alone, or each field whether the selector names it or not; mayBe
+// comparing the text alone, or taking a computed node of any text;
+// nodeAt dropping its holder's mark.
+func TestYAMLDocumentChosenByAComputedFieldIsNotLiteral(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{
+		"kind.yaml":   "kind: A\nk: 1\n---\nkind: !Ref B\nk: 2\n",
+		"meta.yaml":   "kind: A\nmetadata: !Foo {name: api}\nk: 3\n",
+		"both.yaml":   "kind: !Ref A\nmetadata: {name: x}\nk: 4\n",
+		"name.yaml":   "kind: A\nmetadata: {name: !Ref x}\nk: 5\n",
+		"tagged.yaml": "kind: A\nmetadata: !Ref m\nk: 6\n",
+		"incl.yaml":   "kind: A\nk: 1\n--- !Include more.yaml\n",
+	})
+	for _, c := range []struct {
+		name, file, kind, meta, want string
+	}{
+		{"a computed kind", "kind.yaml", "B", "", "2@5 not literal"},
+		{"a literal kind, and a computed one that may match", "kind.yaml", "A", "", "1@2 2@5 not literal"},
+		{"a literal kind that differs", "kind.yaml", "C", "", "2@5 not literal"},
+		{"a name under computed metadata", "tagged.yaml", "A", "api", "6@3 not literal"},
+		{"a name under computed metadata, chosen by name", "tagged.yaml", "", "x", "6@3 not literal"},
+		{"a computed name", "meta.yaml", "A", "api", "3@3 not literal"},
+		{"a computed kind", "both.yaml", "A", "", "4@3 not literal"},
+		{"a computed kind, chosen by name", "both.yaml", "", "x", "4@3"},
+		{"a computed name, chosen by kind", "name.yaml", "A", "", "5@3"},
+		{"a computed name, chosen by it", "name.yaml", "", "x", "5@3 not literal"},
+	} {
+		vs := mustRun(t, Spec{File: c.file, Path: "k", Kind: c.kind, Name: c.meta}, root)
+		if got := literalTexts(vs); got != c.want {
+			t.Errorf("%s in %s: got %q, want %q", c.name, c.file, got, c.want)
+		}
+	}
+	vs := mustRun(t, Spec{File: "both.yaml", Path: "metadata", Kind: "A", As: "map"}, root)
+	if len(vs) != 1 || !vs[0].NotLiteral {
+		t.Errorf("metadata of a document of a computed kind, as a map: %+v, want not literal", vs)
+	}
+	_, err := run(t, Spec{File: "both.yaml", Path: "metadata.other", Kind: "A"}, root)
+	extracttest.WantError(t, err, `the path selects nothing in a mapping at line 2, a node the file only computes`)
+	_, err = run(t, Spec{File: "incl.yaml", Path: "k", Kind: "A"}, root)
+	extracttest.WantError(t, err, `the path selects nothing in the value "more.yaml" at line 3, a node the file only computes`)
+}
+
+// literalTexts is each value's text at its line, then not literal when it
+// is not.
+func literalTexts(vs []check.Value) string {
+	out := make([]string, len(vs))
+	for i, v := range vs {
+		out[i] = v.Text + "@" + strconv.Itoa(v.At.Line)
+		if v.NotLiteral {
+			out[i] += " not literal"
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// A step that selects something in a node the file only computes reads as
+// ever, and one that selects nothing refuses: an index past the end of a
+// tagged sequence that holds items, [*] over a tagged mapping that holds
+// members, and a key a mapping lacks that merges a marked mapping, after
+// a plain one. Each refusal names the node: a scalar by its quoted text, a
+// mapping or a sequence by its shape; a filter's refusal tells a comparison
+// of a computed value from a test for a key in a computed mapping.
+// Planted breaks: missed refusing a name alone; missed counting a
+// sequence's items alone; merge taking the mark of its first source alone;
+// computedStepError and notLiteralError each with one wording for both
+// shapes.
+func TestYAMLStepInAComputedNode(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{"f.yaml": `s: !Foo [a]
+m: !Foo {a: 1}
+plain: &plain {p: 1}
+marked: &marked {!Ref k: 1}
+d: {<<: [*plain, *marked]}
+r: !Ref x
+f: [{n: !Ref a}, {!Ref k: 1}]
+`})
+	if got := literalTexts(mustRun(t, yamlSpec("m[*]"), root)); got != "1@2 not literal" {
+		t.Errorf("m[*]: got %q, want 1@2 not literal", got)
+	}
+	for path, want := range map[string]string{
+		"s[5]":           `the path selects nothing in a sequence at line 1, a node the file only computes`,
+		"d.other":        `the path selects nothing in a mapping at line 5, a node the file only computes`,
+		"r.k":            `the path selects nothing in the value "x" at line 6, a node the file only computes`,
+		"f[?@.n == 'a']": `a filter compares "a" at line 7, a value the file only computes`,
+		"f[?@.k]":        `a filter tests a key in a mapping at line 7, a node the file only computes`,
+	} {
+		_, err := run(t, yamlSpec(path), root)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want an error containing %q", path, err, want)
+		}
+	}
 }

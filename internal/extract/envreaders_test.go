@@ -138,7 +138,7 @@ func TestEnvChoosesByName(t *testing.T) {
 		"npm-shrinkwrap.json": "", "pnpm-lock.yaml": "", "yarn.lock": "", "pyproject.toml": "",
 		"requirements.txt": "", "requirements-dev.in": "", "requirements/base.txt": "",
 		"constraints.txt": "", "poetry.lock": "", "uv.lock": "", "Cargo.toml": "", "Cargo.lock": "",
-		"Gemfile": "", "Gemfile.lock": "", "composer.json": "", "composer.lock": "",
+		"Gemfile": "", "Gemfile.lock": "", "composer.json": "", "composer.lock": "", "pom.xml": "",
 		// The JSONC and JSON5 files the reference names go to no env
 		// reader, but for a name that starts .env, which stays envfile's as
 		// .env.json does.

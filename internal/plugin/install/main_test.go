@@ -15,7 +15,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/plugin"
 )
@@ -49,25 +48,44 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// buildFakes builds each of fakeBuilds in dir into fakes.
+// buildFakes builds each of fakeBuilds in dir into fakes. The builds share
+// one compile and differ in their link alone, so they run four at a time,
+// which holds the linkers' memory to four of them: one after another, they
+// were 17 s of the package's time under -race.
 func buildFakes(dir string) error {
+	data := make([][]byte, len(fakeBuilds))
+	errs := make([]error, len(fakeBuilds))
+	slots := make(chan struct{}, 4)
+	var wg sync.WaitGroup
 	for i, b := range fakeBuilds {
-		out := filepath.Join(dir, strconv.Itoa(i))
-		flags := "-X main.version=" + b[1]
-		if b[0] != "-" {
-			flags += " -X main.fixedName=" + b[0]
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			data[i], errs[i] = buildFake(filepath.Join(dir, strconv.Itoa(i)), b)
+		})
+	}
+	wg.Wait()
+	for i, b := range fakeBuilds {
+		if errs[i] != nil {
+			return errs[i]
 		}
-		cmd := exec.CommandContext(context.Background(), "go", "build", "-ldflags", flags, "-o", out, "../testdata/fake")
-		if msg, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("building the fake %v: %w\n%s", b, err, msg)
-		}
-		data, err := os.ReadFile(out)
-		if err != nil {
-			return err
-		}
-		fakes[b[0]+" "+b[1]] = data
+		fakes[b[0]+" "+b[1]] = data[i]
 	}
 	return nil
+}
+
+// buildFake builds the fake of b, a name and a version, at out, and returns
+// its bytes.
+func buildFake(out string, b [2]string) ([]byte, error) {
+	flags := "-X main.version=" + b[1]
+	if b[0] != "-" {
+		flags += " -X main.fixedName=" + b[0]
+	}
+	cmd := exec.CommandContext(context.Background(), "go", "build", "-ldflags", flags, "-o", out, "../testdata/fake")
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("building the fake %v: %w\n%s", b, err, msg)
+	}
+	return os.ReadFile(out)
 }
 
 // fake is the fake built for name at version.
@@ -117,12 +135,6 @@ type world struct {
 	redirect, apiRedirect string
 	// apiStatus, when set, is the API's answer to every request.
 	apiStatus int
-	// stall, when set, is how github.com stalls on a checksums file:
-	// "header", sending no
-	// answer; "body", sending the answer and a byte of its body; "slow",
-	// sending the whole body a byte at a time, each after a pause.
-	stall string
-	pause time.Duration
 }
 
 func newWorld(t *testing.T) *world {
@@ -151,10 +163,6 @@ func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f
 
 // serve answers as the host the request names.
 func (w *world) serve(rw http.ResponseWriter, r *http.Request) {
-	if mode, pause := w.stalls(); mode != "" && r.Host == "github.com" && strings.HasSuffix(r.URL.Path, "_checksums.txt") {
-		w.serveStalling(rw, r, mode, pause)
-		return
-	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	switch {
@@ -179,58 +187,6 @@ func (w *world) serve(rw http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(rw, r)
 	}
-}
-
-// stalls is how github.com stalls, and its pause.
-func (w *world) stalls() (string, time.Duration) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.stall, w.pause
-}
-
-// serveStalling answers r as github.com does when it stalls as mode says,
-// until the client gives up, and then closes the connection with no more
-// of an answer (abort). A handler that returned instead would let net/http
-// answer 200 with an empty body once the client's close_notify cancels
-// the request, and a client that reads that answer before its socket
-// closes takes it for an empty checksums file.
-func (w *world) serveStalling(rw http.ResponseWriter, r *http.Request, mode string, pause time.Duration) {
-	w.mu.Lock()
-	data, ok := w.assets[r.URL.EscapedPath()]
-	w.mu.Unlock()
-	if !ok {
-		http.NotFound(rw, r)
-		return
-	}
-	if mode == "header" {
-		abort(r)
-	}
-	rw.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	if mode == "silent" {
-		rw.WriteHeader(http.StatusOK)
-		rw.(http.Flusher).Flush()
-		abort(r)
-	}
-	for i := range data {
-		if i > 0 && mode == "body" {
-			abort(r)
-		}
-		if mode == "slow" {
-			time.Sleep(pause)
-		}
-		if _, err := rw.Write(data[i : i+1]); err != nil {
-			return
-		}
-		rw.(http.Flusher).Flush()
-	}
-}
-
-// abort waits for r's client to give up, and then ends the handler with
-// http.ErrAbortHandler, on which net/http closes the connection and
-// writes nothing more.
-func abort(r *http.Request) {
-	<-r.Context().Done()
-	panic(http.ErrAbortHandler)
 }
 
 // servePage answers a page of the releases API.

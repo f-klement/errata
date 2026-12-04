@@ -98,7 +98,6 @@ func TestRegenerateOracleCorpora(t *testing.T) {
 	if nodePath == "" || python == "" || rubyLib == "" {
 		t.Skip("set ERRATA_DOTENV_NODE_PATH, ERRATA_DOTENV_PYTHON and ERRATA_DOTENV_RUBYLIB to write the oracle corpora again")
 	}
-	t.Setenv("NODE_PATH", nodePath)
 	for _, c := range corpora {
 		var command []string
 		switch c.name {
@@ -107,7 +106,9 @@ func TestRegenerateOracleCorpora(t *testing.T) {
 		case "ruby":
 			command = []string{"ruby", "-I", rubyLib, "testdata/oracle/ruby/oracle.rb"}
 		default:
-			command = []string{"node", "testdata/oracle/node/oracle.mjs", c.mode}
+			// The oracle's environment is extracttest.OracleEnv's alone, so
+			// node is given NODE_PATH in its command.
+			command = []string{"env", "NODE_PATH=" + nodePath, "node", "testdata/oracle/node/oracle.mjs", c.mode}
 		}
 		extracttest.WriteCorpus(t, c.path(), c.inputs(), command...)
 	}

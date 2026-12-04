@@ -2,10 +2,8 @@ package jenkins
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/extracttest"
@@ -223,19 +221,15 @@ func TestLexerHelpers(t *testing.T) {
 }
 
 // A run of backslashes, each asked whether a line end follows it, lexes in
-// time in proportion to the file: sixteen times the bytes take at most 24
-// times the time, with a tenth of a second for the timer (ADR 0003). Each
-// size is the fastest of three reads, as extracttest's replay bounds take
-// it, so a throttled pod slowing one read cannot fail the test; the
-// quadratic form takes 256 times as long at 16 times the bytes, so a fast
-// node cannot pass it either. The planted break: lineEndAt scanning to the
-// next line end, which took 6.1 s for 128 KiB (delta review of b9e4bc4).
+// time in proportion to the file: four times the bytes take at most eight
+// times the CPU time, and a tenth of a second (extracttest.WithinTime, ADR
+// 0003); the quadratic form takes sixteen times as long. The planted
+// break: lineEndAt scanning to the next line end, which took 6.1 s for
+// 128 KiB (delta review of b9e4bc4).
 func TestLexerIsLinearInBackslashes(t *testing.T) {
-	measure := func(size int) time.Duration {
+	lexing := func(size int) func() {
 		data := []byte(strings.Repeat("\\ ", size/2))
-		best := time.Duration(math.MaxInt64)
-		for range 3 {
-			start := time.Now()
+		return func() {
 			l := newLexer(data, nil)
 			for {
 				tok, err := l.next()
@@ -246,13 +240,7 @@ func TestLexerIsLinearInBackslashes(t *testing.T) {
 					break
 				}
 			}
-			best = min(best, time.Since(start))
 		}
-		return best
 	}
-	t1, t16 := measure(16<<10), measure(256<<10)
-	t.Logf("16 KiB: %v; 256 KiB: %v", t1, t16)
-	if limit := 24*t1 + 100*time.Millisecond*extracttest.RaceSlowdown; t16 > limit {
-		t.Errorf("sixteen times the bytes took %v, over %v", t16, limit)
-	}
+	extracttest.WithinTime(t, 0, lexing(256<<10), lexing(64<<10))
 }

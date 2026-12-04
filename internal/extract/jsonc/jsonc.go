@@ -80,8 +80,9 @@ func Resolve(s Spec) Spec {
 }
 
 // describe is what s's extractor of kind returns: literal values, each
-// flat, a mapping or a record as its as key says.
+// flat, a mapping or a record as its as key says, but where an embedded
+// step reads YAML (core.EmbedsYAML).
 func describe(s Spec, kind string) check.Description {
 	shape, fields := core.TreeShape(s.As, s.Fields)
-	return check.Description{Label: kind, Shape: shape, Fields: fields}
+	return check.Description{Label: kind, NotLiteral: core.EmbedsYAML(s.Embedded), Shape: shape, Fields: fields}
 }

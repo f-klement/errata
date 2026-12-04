@@ -110,8 +110,10 @@ resource, or cannot create it, which an apply of an object the cluster does not 
 other 403 on the apply is an error that keeps the server's message: an admission webhook's denial, a
 ValidatingAdmissionPolicy's, Pod Security's, an exceeded quota and a namespace being terminated each
 say the reconciler's apply would be refused too, which is what an applied rule most needs to report,
-and a skip would hide it. A predict the server refuses for another reason, such as an object in a
-namespace that does not exist, replies with an error too, which
+and a skip would hide it. [ADR 0027](0027-an-apply-the-server-refuses-is-an-erratum.md) keeps them
+errors, and makes a refusal by kube-apiserver's own validation of a built-in kind, a change to an
+immutable field among them, an erratum rather than an error. A predict the server refuses for
+another reason, such as an object in a namespace that does not exist, replies with an error too, which
 makes the rule unknown: the system was reached, and errata could not tell.
 
 ## Considered options

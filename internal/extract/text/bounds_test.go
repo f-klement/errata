@@ -1,7 +1,6 @@
 package text
 
 import (
-	"math"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +13,10 @@ import (
 // it, one case for each bound (core/mdparse's TestMarkdownBounds holds the
 // bounds themselves), and the search's own bounds, time and values. A refusal is
 // asserted by its message, whole unless it holds a count of matches, and a
-// shape that took long before its bound must now be refused within its time.
+// shape that took long before its bound must now be refused within its time:
+// the fastest of up to three reads, in the test process's CPU time
+// (extracttest.WithinTime), which other processes on a loaded node do not
+// add to.
 // A case on a large input that -race slows past half a second is large, and
 // make slow runs it; a smaller input that reaches the same limit stays here.
 func TestTextBounds(t *testing.T) {
@@ -22,13 +24,15 @@ func TestTextBounds(t *testing.T) {
 }
 
 // The large cases of TestTextBounds. A large case's time is held to a
-// ratio, not a wall clock, so that it holds on a loaded node: a quarter of
-// its input, of the same shape, is read too, and the case may take at most
-// eight times as long, with a tenth of a second for a pause in either run. A
-// linear read takes about four times, and a quadratic one sixteen. Each is
-// timed twice and the faster run kept, so a moment of load on one run does
-// not count. Planted break: definitions walking every line before each, a
-// quadratic walk, which failed the 100000 definitions.
+// ratio, so that it holds on a node of any speed: a quarter of its input,
+// of the same shape, is read too, and the case may take at most eight times
+// as long, with a tenth of a second for a pause in either run. A linear
+// read takes about four times, and a quadratic one sixteen. Both are timed
+// by the test process's CPU time (extracttest.WithinTime), and the pair is
+// read again, up to three times, while the whole is over its limit, so a
+// moment of load on one read does not count. Planted break: the search
+// walking every match before it at each match, a quadratic walk, which
+// failed the 100001 values.
 func TestTextBoundsOnLargeInputs(t *testing.T) {
 	slowOnly(t)
 	markdownBounds(t, true)
@@ -95,23 +99,22 @@ func markdownBounds(t *testing.T, large bool) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// A case that does not test the parse's time limit sets an hour,
+			// a wall clock no load reaches, as mdparse's TestMarkdownBounds
+			// does.
 			x := e.(textExtractor)
+			x.parseTime = time.Hour
 			if c.parse > 0 {
 				x.parseTime = c.parse
 			}
 			if strings.HasPrefix(c.name, "a search") {
 				x.search.TimeLimit = 100 * time.Millisecond
 			}
-			// read extracts body as the case's README.md up to runs times,
-			// and returns the fastest run, stopping at the first that takes
-			// no more than enough. Each run wants refused.
-			read := func(body, refused string, runs int, enough time.Duration) time.Duration {
+			// read extracts body as the case's README.md, and wants refused.
+			read := func(body, refused string) func() {
 				root := extracttest.Repo(t, map[string]string{"README.md": body})
-				fastest := time.Duration(math.MaxInt64)
-				for i := 0; i < runs && fastest > enough; i++ {
-					start := time.Now()
+				return func() {
 					got, err := x.Extract(t.Context(), root)
-					fastest = min(fastest, time.Since(start))
 					switch {
 					case refused != "":
 						if err == nil || !strings.HasPrefix(err.Error(), refused) {
@@ -123,26 +126,12 @@ func markdownBounds(t *testing.T, large bool) {
 						t.Errorf("no values")
 					}
 				}
-				return fastest
 			}
-			if c.quarter == "" {
-				// A bound is a wall clock, which a loaded node can hold one
-				// read past: the case takes the fastest of up to three.
-				runs, bound := 1, c.bound*extracttest.RaceSlowdown
-				if bound > 0 {
-					runs = 3
-				}
-				if took := read(c.body, c.refused, runs, bound); bound > 0 && took > bound {
-					t.Errorf("took %v in the fastest of three tries, over %v", took, bound)
-				}
-				return
+			var quarter func()
+			if c.quarter != "" {
+				quarter = read(c.quarter, c.quarterRefused)
 			}
-			quarter := read(c.quarter, c.quarterRefused, 2, 0)
-			whole := read(c.body, c.refused, 2, 0)
-			t.Logf("the input took %v, a quarter of it %v", whole, quarter)
-			if limit := 8*quarter + 100*time.Millisecond; whole > limit {
-				t.Errorf("the input took %v, over %v, eight times the %v of a quarter of it and a tenth of a second", whole, limit, quarter)
-			}
+			extracttest.WithinTime(t, c.bound, read(c.body, c.refused), quarter)
 		})
 	}
 }

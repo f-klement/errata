@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/f-klement/errata/internal/extract/extracttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -49,36 +49,23 @@ func deepFan(depth, n int) (spec string, f wire.File) {
 	return `{"key": "a` + strings.Repeat("[*]", depth) + `.x"}`, file("t.json", data)
 }
 
-// fastest is the shortest of three runs of f.
-func fastest(f func()) time.Duration {
-	best := time.Duration(1<<63 - 1)
-	for range 3 {
-		start := time.Now()
-		f()
-		best = min(best, time.Since(start))
-	}
-	return best
-}
-
 // A walk keeps its path as linked steps and writes it out only for a
 // value, so a fan of 40000 items under 990 levels costs about what it
-// costs under 10: the fastest of three reads of each, within four times
-// and 50 ms. A walk that copied its path at each node took 0.85 s for the
-// deep one, and a file of 2 MB reached the 20 s deadline. Planted break:
-// sequence writing the steps out at every item.
+// costs under 10: within eight times the CPU time and a pause
+// (extracttest.WithinTime, with the fan under 10 levels as its quarter).
+// A walk that copied its path at each node took 0.85 s for the deep one,
+// and a file of 2 MB reached the 20 s deadline. Planted break: sequence
+// writing the steps out at every item.
 func TestADeepFanCostsItsNodesNotItsDepth(t *testing.T) {
-	read := func(depth int) time.Duration {
+	read := func(depth int) func() {
 		spec, f := deepFan(depth, 40000)
-		return fastest(func() {
+		return func() {
 			if r := extractSpec(t, spec, f); r.NoValue == nil {
 				t.Fatalf("depth %d: got %.200s, want no value", depth, shown(r))
 			}
-		})
+		}
 	}
-	shallow, deep := read(10), read(990)
-	if deep > 4*shallow+50*time.Millisecond {
-		t.Fatalf("40000 items under 990 levels took %s, past four times the %s under 10 and 50 ms", deep, shallow)
-	}
+	extracttest.WithinTime(t, 0, read(990), read(10))
 }
 
 // BenchmarkADeepFan reads a fan of a million items, a file of 2 MB, under

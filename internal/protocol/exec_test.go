@@ -15,7 +15,7 @@ import (
 )
 
 func sh(script string) check.Check {
-	return check.Check{ID: "c", Reason: "r", Scope: check.ScopeRepo, Kind: &check.Program{Run: []string{"sh", "-c", script}}, Timeout: 5 * time.Second}
+	return check.Check{ID: "c", Reason: "r", Scope: check.ScopeRepo, Kind: &check.Program{Run: []string{"sh", "-c", script}}, Timeout: time.Minute}
 }
 
 func TestRunVerdicts(t *testing.T) {
@@ -101,7 +101,7 @@ func TestWithCut(t *testing.T) {
 }
 
 func TestRunTimeout(t *testing.T) {
-	c := sh("sleep 5")
+	c := sh("sleep 30")
 	c.Timeout = 50 * time.Millisecond
 	start := time.Now()
 	res := Run(context.Background(), t.TempDir(), c)
@@ -109,8 +109,10 @@ func TestRunTimeout(t *testing.T) {
 		t.Fatalf("got %+v, want a timeout error", res)
 	}
 	// The timeout bounds the check, children included: the shell's `sleep`
-	// must not hold the run open until it exits on its own.
-	if took := time.Since(start); took > 2*time.Second {
+	// must not hold the run open until it exits on its own. The bound is
+	// far past any load and far short of the sleep, so only a run that
+	// waited for the sleep crosses it.
+	if took := time.Since(start); took > 15*time.Second {
 		t.Fatalf("a 50ms timeout took %s to return", took)
 	}
 }
@@ -120,8 +122,8 @@ func TestRunTimeout(t *testing.T) {
 // finish within its timeout, 0s for none. Planted break: the case for a
 // cancelled run dropped, which read it as one that failed.
 func TestRunCancelledIsNoTimeout(t *testing.T) {
-	for _, timeout := range []time.Duration{0, 5 * time.Second} {
-		c := sh("sleep 5")
+	for _, timeout := range []time.Duration{0, time.Minute} {
+		c := sh("sleep 30")
 		c.Timeout = timeout
 		ctx, cancel := context.WithCancel(context.Background())
 		time.AfterFunc(100*time.Millisecond, cancel)

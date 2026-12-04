@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
 )
@@ -19,46 +18,58 @@ const (
 // though they are ordinary, and that got past those limits. Times are
 // linear, linear under -race, and the quadratic pass, measured with that pass
 // put back. A quadratic case is full, at the size its times were measured
-// at, and make slow runs it; make test runs the same shape at a tenth of the
-// size, which reads within extracttest.OtherBound. One more is full, the
-// list, since no smaller input reaches its limit; another test reaches it in
-// make test.
+// at, and make slow runs it against its quarter (extracttest.Replay's
+// Quarter); make test runs the same shape at a tenth of the size, which
+// reads within extracttest.OtherBound. One more is full, the list, since no
+// smaller input reaches its limit; another test reaches it in make test.
+// Planted break: the file decoded as well, whose repeated key check made
+// the quadratic pass.
 var replays = []extracttest.Replay[Spec]{
 	// Repeated keys, quadratic in go-toml's decode.
 	// Linear 0.08 s, 0.23 s under -race;
-	// quadratic 2.74 s; bound 0.9 s.
+	// quadratic 2.74 s.
 	{Name: "TOML table of 30000 keys", Spec: Spec{File: "f", Path: "k29999"},
-		Body: func() string { return extracttest.KeyLines(30000, " = ") }, Values: 1, Last: "1", Bound: 900 * time.Millisecond, Full: true},
+		Body: func() string { return extracttest.KeyLines(30000, " = ") }, Values: 1, Last: "1", Full: true,
+		Quarter: func() string { return extracttest.KeyLines(7500, " = ") }},
 	{Name: "TOML table of 3000 keys", Spec: Spec{File: "f", Path: "k2999"},
 		Body: func() string { return extracttest.KeyLines(3000, " = ") }, Values: 1, Last: "1"},
 	// Linear 0.13 s, 0.39 s under -race;
-	// quadratic 3.96 s; bound 1.3 s.
+	// quadratic 3.96 s.
 	{Name: "30000 TOML tables of one key", Spec: Spec{File: "f", Path: "t29999.k"},
 		Body: func() string {
 			return extracttest.RepeatLines(30000, func(i int) string { return "[t" + strconv.Itoa(i) + "]\nk = 1\n" })
-		}, Values: 1, Last: "1", Bound: 1300 * time.Millisecond, Full: true},
+		}, Values: 1, Last: "1", Full: true,
+		Quarter: func() string {
+			return extracttest.RepeatLines(7500, func(i int) string { return "[t" + strconv.Itoa(i) + "]\nk = 1\n" })
+		}},
 	{Name: "3000 TOML tables of one key", Spec: Spec{File: "f", Path: "t2999.k"},
 		Body: func() string {
 			return extracttest.RepeatLines(3000, func(i int) string { return "[t" + strconv.Itoa(i) + "]\nk = 1\n" })
 		}, Values: 1, Last: "1"},
 	// Linear 0.09 s, 0.42 s under -race;
-	// quadratic 2.79 s; bound 0.9 s.
+	// quadratic 2.79 s.
 	{Name: "nested array tables, then 30000 keys", Spec: Spec{File: "f", Path: "a[1].k29999"},
 		Body: func() string {
 			return "[[a]]\n" + strings.Repeat("[[a.b]]\n", 20000) + "[[a]]\n" + extracttest.KeyLines(30000, " = ")
 		},
-		Values: 1, Last: "1", Bound: 900 * time.Millisecond, Full: true},
+		Values: 1, Last: "1", Full: true,
+		Quarter: func() string {
+			return "[[a]]\n" + strings.Repeat("[[a.b]]\n", 5000) + "[[a]]\n" + extracttest.KeyLines(7500, " = ")
+		}},
 	{Name: "nested array tables, then 3000 keys", Spec: Spec{File: "f", Path: "a[1].k2999"},
 		Body: func() string {
 			return "[[a]]\n" + strings.Repeat("[[a.b]]\n", 2000) + "[[a]]\n" + extracttest.KeyLines(3000, " = ")
 		},
 		Values: 1, Last: "1"},
 	// Linear 0.23 s, 0.94 s under -race;
-	// quadratic 3.42 s; bound 1.1 s.
+	// quadratic 3.42 s.
 	{Name: "20000 TOML sections of four keys", Spec: Spec{File: "f", Path: "s19999.d"},
 		Body: func() string {
 			return extracttest.RepeatLines(20000, func(i int) string { return fmt.Sprintf("[s%d]\na = 1\nb = \"x\"\nc = true\nd = 2\n", i) })
-		}, Values: 1, Last: "2", Bound: 1100 * time.Millisecond, Full: true},
+		}, Values: 1, Last: "2", Full: true,
+		Quarter: func() string {
+			return extracttest.RepeatLines(5000, func(i int) string { return fmt.Sprintf("[s%d]\na = 1\nb = \"x\"\nc = true\nd = 2\n", i) })
+		}},
 	{Name: "2000 TOML sections of four keys", Spec: Spec{File: "f", Path: "s1999.d"},
 		Body: func() string {
 			return extracttest.RepeatLines(2000, func(i int) string { return fmt.Sprintf("[s%d]\na = 1\nb = \"x\"\nc = true\nd = 2\n", i) })
@@ -68,9 +79,11 @@ var replays = []extracttest.Replay[Spec]{
 	// Values unbounded: a TOML list gave every item, as a regex (\d*)
 	// matched at every byte did, which TestExtractValueLimit replays at the
 	// limit. No shorter list reaches the limit, and JSON stands for TOML in
-	// TestExtractValueLimit, so the list is full.
+	// TestExtractValueLimit, so the list is full. Its quarter, of 25001
+	// items, is read whole.
 	{Name: "TOML list of 100001 items", Spec: Spec{File: "f", Path: "a[*]"},
-		Body: func() string { return "a = [" + extracttest.List(100001, "1") + "]\n" }, Refused: valuesRefused, Full: true},
+		Body: func() string { return "a = [" + extracttest.List(100001, "1") + "]\n" }, Refused: valuesRefused, Full: true,
+		Quarter: func() string { return "a = [" + extracttest.List(25001, "1") + "]\n" }},
 	// TOML dotted keys and headers that nothing bounded the depth of.
 	{Name: "TOML dotted key of 100000 parts", Spec: Spec{File: "f", Path: "a"},
 		Body: func() string { return strings.Repeat("a.", 100000) + "b = 1\n" }, Refused: deepRefused},
@@ -102,7 +115,7 @@ func TestReplayMeasuredInputs(t *testing.T) {
 	extracttest.RunReplays(t, build, replays, false)
 }
 
-// The full cases, at the sizes their times were measured at.
+// The full cases, each against its quarter.
 func TestReplayMeasuredInputsAtFullSize(t *testing.T) {
 	slowOnly(t)
 	extracttest.RunReplays(t, build, replays, true)

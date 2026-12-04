@@ -35,7 +35,7 @@ type nest struct {
 	// rebuilds the nest followed.
 	standardOnly bool
 	rebuilds     int
-	// xnet is whether the nest follows x/net v0.62.0 where standardOnly
+	// xnet is whether the nest follows x/net v0.63.0 where standardOnly
 	// says it is not the standard (Scanner.FollowXNetAdoption), and
 	// movedText whether, so, text came while an element x/net's way kept
 	// was open (Scanner.XNetMovesText).
@@ -157,7 +157,7 @@ func (n *nest) reconstruct() string {
 	}
 	for ; j < k; j++ {
 		if len(n.stack) >= core.MaxDepth {
-			return fmt.Sprintf("nested more than %d levels deep, the limit; %s", core.MaxDepth, core.OtherWay)
+			return tooDeep
 		}
 		n.afe[j].at = n.pushElement(n.afe[j].name)
 		n.afeAt[n.afe[j].at] = j
@@ -268,7 +268,7 @@ func (n *nest) openElement(name string, opens bool) string {
 	switch {
 	case !opens:
 	case len(n.stack) >= core.MaxDepth:
-		return fmt.Sprintf("nested more than %d levels deep, the limit; %s", core.MaxDepth, core.OtherWay)
+		return tooDeep
 	default:
 		n.push(name)
 	}
@@ -281,10 +281,19 @@ func (n *nest) startHeading() string {
 	if isHeading(n.top()) {
 		n.pop()
 	} else if n.headings && len(n.heading) > 0 {
-		return "a heading opens inside a heading still open, which errata does not read; end the heading first; " + core.OtherWay
+		return nestedHeading
 	}
 	return ""
 }
+
+// nestedHeading is startHeading's refusal, which the scanner holds while
+// a frameset may still take the page (Scanner.hold).
+const nestedHeading = "a heading opens inside a heading still open, which errata does not read; end the heading first; " + core.OtherWay
+
+// tooDeep is the refusal of an element past core.MaxDepth. It is a bound,
+// which the scanner never holds (Scanner.hold): the element it keeps out
+// may be an svg that keeps a later frameset foreign in a browser.
+var tooDeep = fmt.Sprintf("nested more than %d levels deep, the limit; %s", core.MaxDepth, core.OtherWay)
 
 // startLink follows a link's start tag. A link ends a link open, as the
 // adoption agency does. One out of scope, past a table, the agency
@@ -511,6 +520,10 @@ func (n *nest) endOutside(name string) string {
 func (n *nest) ignoresOutside(name string) bool {
 	return name == "p" || alwaysOpen[name] || !special[name] && !isHeading(name) || len(n.bounds) > 0 || holdsNoElement(name)
 }
+
+// foreignOpen reports whether an element of svg or math is open: the
+// stack holds more than its HTML elements.
+func (n *nest) foreignOpen() bool { return len(n.htmls) < len(n.stack) }
 
 // top is the element on top, or "".
 func (n *nest) top() string {

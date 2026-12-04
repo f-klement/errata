@@ -38,20 +38,24 @@ func (r *reading) whole(nodes []*Node, at []lineMap) ([]check.Value, error) {
 			}
 			return nil, fmt.Errorf("%s: %s selects %s at line %d, not a mapping; as: map hands assert each mapping the path selects, so add [*] to take a sequence's members", r.File, r.chain, what, r.line(at[i], n.Line))
 		}
+		w.computed = false
 		d, err := w.data(n, at[i])
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, check.Value{Text: d.Show(check.ShownBytes), At: d.At, Data: d})
+		out = append(out, check.Value{Text: d.Show(check.ShownBytes), At: d.At, Data: d, NotLiteral: w.computed})
 	}
 	return out, nil
 }
 
 // wholeWalk copies nodes into check.Data, counting what it copies.
+// computed is whether a node it copied since it was last cleared is not
+// literal, which makes the value that holds it not literal too.
 type wholeWalk struct {
-	r     *reading
-	nodes int
-	bytes int64
+	r        *reading
+	nodes    int
+	bytes    int64
+	computed bool
 }
 
 // count adds nodes and bytes to what the walk has copied, and refuses them
@@ -75,6 +79,10 @@ func (w *wholeWalk) data(n *Node, m lineMap) (*check.Data, error) {
 	if err := w.count(1, size); err != nil {
 		return nil, err
 	}
+	// A mapping or a sequence the file only computes makes the value not
+	// literal even when no scalar below it is marked: an empty one, or one
+	// whose keys are not the file's, says nothing errata can vouch for.
+	w.computed = w.computed || n.NotLiteral
 	d := &check.Data{At: check.Location{File: w.r.File, Line: w.r.line(m, n.Line)}}
 	if n.Shape == Scalar {
 		d.Kind, d.Text = check.DataScalar, n.Text

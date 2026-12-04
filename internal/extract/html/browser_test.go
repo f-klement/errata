@@ -70,13 +70,17 @@ func errataReadsFoster(src string) (extracttest.BrowserRead, bool, error) {
 // heading, only where the tree builder rebuilt one of the refused name
 // around or inside a pre or a heading (BrowserRead.RebuiltIn), which a
 // reconstruction can look like too, so the property tests cap how often
-// it may happen. It is "" when the refusal is not one of these.
+// it may happen; "frameset" for any refusal where a frameset took the
+// page, since a browser draws nothing of the body (BrowserRead.Framed).
+// It is "" when the refusal is not one of these.
 func refusedFor(err error, want extracttest.BrowserRead) string {
 	switch msg := err.Error(); {
 	case strings.Contains(msg, "a heading opens inside a heading") && want.NestedHeading:
 		return "heading"
 	case strings.Contains(msg, "errata does not follow") && want.RebuiltIn[refusedName(msg)]:
 		return "formatting"
+	case want.Framed:
+		return "frameset"
 	}
 	return ""
 }
@@ -195,6 +199,11 @@ var xnetMovedText = []string{
 	// The clone the agency leaves open after eight passes is the kept
 	// block's child in x/net's tree (flakes delta review 3, finding 2).
 	"<tABle><td><B><A><i><C><C><div>1</B></div></i><u>" + strings.Repeat("<div>", 8) + "</u>2",
+	// The div opens inside the clone of the i, which is not kept, while
+	// the kept a is open below it; x/net's next agency, for </i>, moves
+	// it into the a (FuzzBrowser's find in fix round 3, both forms).
+	"<tABle><td><B><A><i><C><C><div>1</B></div><div>></i>",
+	"<tABle><td><B><A><i><C><C><div>1</B></div><div></i><",
 }
 
 // errata reads each shape of the reviews as the HTML standard's tree
@@ -287,6 +296,10 @@ func FuzzBrowser(f *testing.F) {
 	for _, s := range xnetMovedText {
 		f.Add(s)
 	}
+	// The standard refuses where x/net's tree is a frameset: a template in
+	// the head clears the standard's flag alone (verify pass 2, finding 4).
+	f.Add("<template></template><h1><t><h2><frameset>")
+	f.Add("<template></template><b><h1></b><frameset>")
 	f.Fuzz(func(t *testing.T, src string) {
 		if !extracttest.BrowserComparable(src) {
 			t.Skip()

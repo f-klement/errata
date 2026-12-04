@@ -228,8 +228,11 @@ func TestSkippedDirsAreTheReferences(t *testing.T) {
 
 // A directory below the root that holds .git, a file for a submodule or a
 // worktree and a directory for a repository of its own, is not entered: its
-// pins are another project's. The root's own .git is the repository's. The
-// planted break: read without the .git test.
+// pins are another project's. The root's own .git is the repository's;
+// here it is no git directory, so as git's discovery finds no repository
+// the walk asks no index. Planted breaks: read without the .git test; load
+// reading the index of a root whose .git is no git directory, which
+// refused the walk.
 func TestWalkPassesOverNestedRepositories(t *testing.T) {
 	root := extracttest.Repo(t, map[string]string{
 		".pin": "", ".git/HEAD": "", "sub/.git": "gitdir: ../.git/modules/sub\n", "sub/.pin": "",
@@ -384,5 +387,117 @@ func TestDefaultWalkIsTheReferences(t *testing.T) {
 	readme := WalkLimits{Entries: row("walk entries"), Dirs: row("walk directories"), Depth: row("walk depth"), Names: row("walk names")}
 	if DefaultWalk != readme {
 		t.Errorf("DefaultWalk is %+v, the reference's Limits rows say %+v", DefaultWalk, readme)
+	}
+}
+
+// sparseWalkRepo is a repository of files, committed, with the sparse
+// checkout git sparse-checkout set makes of args.
+func sparseWalkRepo(t *testing.T, files map[string]string, args ...string) string {
+	t.Helper()
+	root := repo(t, files)
+	git(t, root, "commit", "-q", "-m", "files")
+	git(t, root, append([]string{"sparse-checkout", "set"}, args...)...)
+	return root
+}
+
+// A walk in a sparse checkout is refused as unknown at a directory it
+// reaches where the checkout leaves out what a walk of a clone reads: a
+// directory the working tree lacks, at the top or below the root (cone,
+// with and without a sparse index), one a sparse index lists as one entry
+// that the working tree holds with an untracked file, one the working tree
+// holds with a directory left out below it, and a file want accepts
+// (non-cone), each
+// named from the root. What is left out of a skipped directory, or a file
+// want does not accept, leaves the walk as a clone's, and so does a file
+// marked skip-worktree by hand that the working tree keeps. Planted breaks:
+// Walk asking no index, which gave the pins the checkout keeps; the root's
+// path below the top dropped from LeftIn's directory, which walked
+// past b; missed
+// taking every file, which refused a/other; missed taking a file want
+// accepts whether or not the listing holds it, which refused the
+// a/.pin marked by hand; missed taking every directory,
+// which refused testdata; leftOut not asking about the directory itself,
+// which walked the sparse index's b.
+func TestAWalkRefusesWhatASparseCheckoutLeavesOut(t *testing.T) {
+	files := map[string]string{
+		"s/.pin": "", "s/a/.pin": "", "s/a/other": "", "s/b/.pin": "", "s/b/c/.pin": "", "s/d/.pin": "", "s/testdata/.pin": "",
+	}
+	refused := func(name, root, want string) {
+		t.Helper()
+		got, err := walk(t, root, DefaultWalk)
+		extracttest.WantError(t, err, want)
+		if err == nil {
+			t.Errorf("%s: the walk gave %q, want it refused", name, got)
+		}
+	}
+	for _, index := range []bool{false, true} {
+		set := []string{"--cone", "s/a"}
+		if index {
+			set = append(set, "--sparse-index")
+		}
+		top := sparseWalkRepo(t, files, set...)
+		want := map[bool]string{
+			false: `walk: a clone holds "%[1]s" as a directory, and the sparse checkout leaves out "%[1]s/.pin" below it`,
+			true:  `walk: the sparse checkout leaves out "%[1]s/", the directory that holds it, which git's sparse index lists as one entry`,
+		}[index]
+		refused("cone at the top", top, fmt.Sprintf(want, "s/b"))
+		refused("cone below the top", filepath.Join(top, "s"), fmt.Sprintf(want, "b"))
+	}
+	// git keeps a directory it takes out that holds an untracked file.
+	held := sparseWalkRepo(t, files, "--cone", "--sparse-index", "s/a", "s/d")
+	if err := os.MkdirAll(filepath.Join(held, "s", "b"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, held, "s/b/untracked", "")
+	refused("a sparse index's directory on disk", filepath.Join(held, "s"), `walk: the sparse checkout leaves out "b/", the directory that holds it, which git's sparse index lists as one entry`)
+	kept := sparseWalkRepo(t, files, "--no-cone", "/*", "!/s/a/other", "!/s/testdata/")
+	if got, err := walk(t, filepath.Join(kept, "s"), DefaultWalk); err != nil || got != ".pin a/.pin b/.pin b/c/.pin d/.pin" {
+		t.Errorf("a file the walk does not want and a skipped directory left out: %q, %v; want every pin", got, err)
+	}
+	below := sparseWalkRepo(t, files, "--no-cone", "/*", "!/s/b/c/")
+	refused("a directory left out below one on disk", filepath.Join(below, "s"), `walk: a clone holds "b/c" as a directory, and the sparse checkout leaves out "b/c/.pin" below it`)
+	file := sparseWalkRepo(t, files, "--no-cone", "/*", "!/s/b/.pin")
+	refused("a file the walk wants left out", filepath.Join(file, "s"), `walk: git marks "b/.pin" skip-worktree and the working tree does not hold it`)
+	// git update-index --skip-worktree keeps a local edit out of git status.
+	byHand := repo(t, files)
+	git(t, byHand, "commit", "-q", "-m", "files")
+	git(t, byHand, "update-index", "--skip-worktree", "s/a/.pin")
+	if got, err := walk(t, filepath.Join(byHand, "s"), DefaultWalk); err != nil || got != ".pin a/.pin b/.pin b/c/.pin d/.pin" {
+		t.Errorf("a file marked skip-worktree by hand and kept: %q, %v; want every pin", got, err)
+	}
+}
+
+// Under GIT_DIR or GIT_WORK_TREE, a root that no .git holds may be the
+// work tree of a repository elsewhere, whose sparse checkout errata cannot
+// see, so a walk and a read that misses are refused there. Planted break:
+// noRepository giving gitindex.ErrNoRepository whatever is set, which
+// walked the root and gave a missing file.
+func TestARootGitIsSteeredToIsRefused(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{".pin": ""})
+	for _, v := range steeringVars {
+		t.Run(v, func(t *testing.T) {
+			t.Setenv(v, filepath.Join(t.TempDir(), "dotfiles.git"))
+			why := v + " is set and no .git holds the root or a directory above it, so git may take a repository errata does not read"
+			got, err := walk(t, root, DefaultWalk)
+			extracttest.WantError(t, err, "walk: git's index, which says what a sparse checkout leaves out of the walk, cannot be read: "+why)
+			if err == nil {
+				t.Errorf("the walk gave %q", got)
+			}
+			_, err = Source{File: "gone", Limit: DefaultMaxBytes}.Stat(t.Context(), root)
+			extracttest.WantError(t, err, "stat gone: it is not in the working tree, and git's index, which says whether a sparse checkout leaves it out, cannot be read: "+why)
+		})
+	}
+}
+
+// A walk of a root whose git index cannot be read is refused, since the
+// index cannot say what a sparse checkout leaves out. Planted break: the
+// index's error taken as no index, which walked it.
+func TestAWalkRefusesWhereTheIndexCannotBeRead(t *testing.T) {
+	root := repo(t, map[string]string{".pin": ""})
+	writeFile(t, root, ".git/index", "not an index")
+	got, err := walk(t, root, DefaultWalk)
+	extracttest.WantError(t, err, "walk: git's index, which says what a sparse checkout leaves out of the walk, cannot be read: read git's index: it does not start with DIRC")
+	if err == nil {
+		t.Errorf("the walk gave %q", got)
 	}
 }

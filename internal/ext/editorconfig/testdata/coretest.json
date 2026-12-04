@@ -1,0 +1,3243 @@
+[
+{
+"cores": {
+"c": {
+"key": "value",
+"keyc": "valuec"
+},
+"js": {
+"key": "value",
+"keyc": "valuec"
+},
+"py": {
+"key": "value",
+"keyc": "valuec"
+}
+},
+"files": {
+".editorconfig": "; test *\n\nroot=true\n\n[a*e.c]\nkey=value\n\n[Bar/*]\nkeyb=valueb\n\n[*]\nkeyc=valuec\n"
+},
+"name": "glob/star_single_ML",
+"path": "ace.c"
+},
+{
+"cores": {
+"c": {
+"key": "value",
+"keyc": "valuec"
+},
+"js": {
+"key": "value",
+"keyc": "valuec"
+},
+"py": {
+"key": "value",
+"keyc": "valuec"
+}
+},
+"files": {
+".editorconfig": "; test *\n\nroot=true\n\n[a*e.c]\nkey=value\n\n[Bar/*]\nkeyb=valueb\n\n[*]\nkeyc=valuec\n"
+},
+"name": "glob/star_zero_ML",
+"path": "ae.c"
+},
+{
+"cores": {
+"c": {
+"key": "value",
+"keyc": "valuec"
+},
+"js": {
+"key": "value",
+"keyc": "valuec"
+},
+"py": {
+"key": "value",
+"keyc": "valuec"
+}
+},
+"files": {
+".editorconfig": "; test *\n\nroot=true\n\n[a*e.c]\nkey=value\n\n[Bar/*]\nkeyb=valueb\n\n[*]\nkeyc=valuec\n"
+},
+"name": "glob/star_multiple_ML",
+"path": "abcde.c"
+},
+{
+"cores": {
+"c": {
+"keyc": "valuec"
+},
+"js": {
+"keyc": "valuec"
+},
+"py": {
+"keyc": "valuec"
+}
+},
+"files": {
+".editorconfig": "; test *\n\nroot=true\n\n[a*e.c]\nkey=value\n\n[Bar/*]\nkeyb=valueb\n\n[*]\nkeyc=valuec\n"
+},
+"name": "glob/star_over_slash",
+"path": "a/e.c"
+},
+{
+"cores": {
+"c": {
+"keyb": "valueb",
+"keyc": "valuec"
+},
+"js": {
+"keyb": "valueb",
+"keyc": "valuec"
+},
+"py": {
+"keyb": "valueb",
+"keyc": "valuec"
+}
+},
+"files": {
+".editorconfig": "; test *\n\nroot=true\n\n[a*e.c]\nkey=value\n\n[Bar/*]\nkeyb=valueb\n\n[*]\nkeyc=valuec\n"
+},
+"name": "glob/star_after_slash_ML",
+"path": "Bar/foo.txt"
+},
+{
+"cores": {
+"c": {
+"keyb": "valueb",
+"keyc": "valuec"
+},
+"js": {
+"keyb": "valueb",
+"keyc": "valuec"
+},
+"py": {
+"keyb": "valueb",
+"keyc": "valuec"
+}
+},
+"files": {
+".editorconfig": "; test *\n\nroot=true\n\n[a*e.c]\nkey=value\n\n[Bar/*]\nkeyb=valueb\n\n[*]\nkeyc=valuec\n"
+},
+"name": "glob/star_matches_dot_file_after_slash_ML",
+"path": "Bar/.editorconfig"
+},
+{
+"cores": {
+"c": {
+"keyc": "valuec"
+},
+"js": {
+"keyc": "valuec"
+},
+"py": {
+"keyc": "valuec"
+}
+},
+"files": {
+".editorconfig": "; test *\n\nroot=true\n\n[a*e.c]\nkey=value\n\n[Bar/*]\nkeyb=valueb\n\n[*]\nkeyc=valuec\n"
+},
+"name": "glob/star_matches_dot_file",
+"path": ".editorconfig"
+},
+{
+"cores": {
+"c": {
+"keyc": "valuec"
+},
+"js": {
+"keyc": "valuec"
+},
+"py": {
+"keyc": "valuec"
+}
+},
+"files": {
+".editorconfig": "; test *\n\nroot=true\n\n[a*e.c]\nkey=value\n\n[Bar/*]\nkeyb=valueb\n\n[*]\nkeyc=valuec\n"
+},
+"name": "glob/star_after_slash_ML_in_subdir",
+"path": "bat/Bar/foo.txt"
+},
+{
+"cores": {
+"c": {
+"keyc": "valuec"
+},
+"js": {
+"keyc": "valuec"
+},
+"py": {
+"keyc": "valuec"
+}
+},
+"files": {
+".editorconfig": "; test *\n\nroot=true\n\n[a*e.c]\nkey=value\n\n[Bar/*]\nkeyb=valueb\n\n[*]\nkeyc=valuec\n"
+},
+"name": "glob/star_matches_dot_file_after_slash_ML_in_subdir",
+"path": "bat/Bar/.editorconfig"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test ?\n\nroot=true\n\n[som?.c]\nkey=value\n\n"
+},
+"name": "glob/question_single",
+"path": "some.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test ?\n\nroot=true\n\n[som?.c]\nkey=value\n\n"
+},
+"name": "glob/question_zero",
+"path": "som.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test ?\n\nroot=true\n\n[som?.c]\nkey=value\n\n"
+},
+"name": "glob/question_multiple",
+"path": "something.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test ?\n\nroot=true\n\n[som?.c]\nkey=value\n\n"
+},
+"name": "glob/question_slash",
+"path": "som/.c"
+},
+{
+"cores": {
+"c": {
+"close_inside": "true"
+},
+"js": {
+"close_inside": "true"
+},
+"py": {
+"close_inside": "true"
+}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_close_inside",
+"path": "].g"
+},
+{
+"cores": {
+"c": {
+"close_outside": "true"
+},
+"js": {
+"close_outside": "true"
+},
+"py": {
+"close_outside": "true"
+}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_close_outside",
+"path": "b].g"
+},
+{
+"cores": {
+"c": {
+"close_inside": "false"
+},
+"js": {
+"close_inside": "false"
+},
+"py": {
+"close_inside": "false"
+}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_nclose_inside",
+"path": "c.g"
+},
+{
+"cores": {
+"c": {
+"close_outside": "false"
+},
+"js": {
+"close_outside": "false"
+},
+"py": {
+"close_outside": "false"
+}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_nclose_outside",
+"path": "c].g"
+},
+{
+"cores": {
+"c": {
+"choice": "true"
+},
+"js": {
+"choice": "true"
+},
+"py": {
+"choice": "true"
+}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_choice",
+"path": "a.a"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_choice2",
+"path": "c.a"
+},
+{
+"cores": {
+"c": {
+"choice": "false"
+},
+"js": {
+"choice": "false"
+},
+"py": {
+"choice": "false"
+}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_nchoice",
+"path": "c.b"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_nchoice2",
+"path": "a.b"
+},
+{
+"cores": {
+"c": {
+"range": "true"
+},
+"js": {
+"range": "true"
+},
+"py": {
+"range": "true"
+}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_range",
+"path": "f.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_range2",
+"path": "h.c"
+},
+{
+"cores": {
+"c": {
+"range": "false"
+},
+"js": {
+"range": "false"
+},
+"py": {
+"range": "false"
+}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_nrange",
+"path": "h.d"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_nrange2",
+"path": "f.d"
+},
+{
+"cores": {
+"c": {
+"range_and_choice": "true"
+},
+"js": {
+"range_and_choice": "true"
+},
+"py": {
+"range_and_choice": "true"
+}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_range_and_choice",
+"path": "e.e"
+},
+{
+"cores": {
+"c": {
+"choice_with_dash": "true"
+},
+"js": {
+"choice_with_dash": "true"
+},
+"py": {
+"choice_with_dash": "true"
+}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_choice_with_dash",
+"path": "-.f"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_slash_inside1",
+"path": "ab/cd.i"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_slash_inside2",
+"path": "abecd.i"
+},
+{
+"cores": {
+"c": {
+"slash_inside": "true"
+},
+"js": {
+"slash_inside": "true"
+},
+"py": {
+"slash_inside": "true"
+}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_slash_inside3",
+"path": "ab[e/]cd.i"
+},
+{
+"cores": {
+"c": {
+"slash_half_open": "true"
+},
+"js": {
+"slash_half_open": "true"
+},
+"py": {
+"slash_half_open": "true"
+}
+},
+"files": {
+".editorconfig": "; test [ and ]\n\nroot=true\n\n; Character choice\n[[ab].a]\nchoice=true\n\n; Negative character choice\n[[!ab].b]\nchoice=false\n\n; Character range\n[[d-g].c]\nrange=true\n\n; Negative character range\n[[!d-g].d]\nrange=false\n\n; Range and choice\n[[abd-g].e]\nrange_and_choice=true\n\n; Choice with dash\n[[-ab].f]\nchoice_with_dash=true\n\n; Close bracket inside\n[[\\]ab].g]\nclose_inside=true\n\n; Close bracket outside\n[[ab]].g]\nclose_outside=true\n\n; Negative close bracket inside\n[[!\\]ab].g]\nclose_inside=false\n\n; Negative¬close bracket outside\n[[!ab]].g]\nclose_outside=false\n\n; Slash inside brackets\n[ab[e/]cd.i]\nslash_inside=true\n\n; Slash after an half-open bracket\n[ab[/c]\nslash_half_open=true\n"
+},
+"name": "glob/brackets_slash_inside4",
+"path": "ab[/c"
+},
+{
+"cores": {
+"c": {
+"choice": "true"
+},
+"js": {
+"choice": "true"
+},
+"py": {
+"choice": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_word_choice1",
+"path": "test.py"
+},
+{
+"cores": {
+"c": {
+"choice": "true"
+},
+"js": {
+"choice": "true"
+},
+"py": {
+"choice": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_word_choice2",
+"path": "test.js"
+},
+{
+"cores": {
+"c": {
+"choice": "true"
+},
+"js": {
+"choice": "true"
+},
+"py": {
+"choice": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_word_choice3",
+"path": "test.html"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_word_choice4",
+"path": "test.pyc"
+},
+{
+"cores": {
+"c": {
+"choice": "single"
+},
+"js": {
+"choice": "single"
+},
+"py": {
+"choice": "single"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_single_choice",
+"path": "{single}.b"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_single_choice_negative",
+"path": ".b"
+},
+{
+"cores": {
+"c": {
+"empty": "all"
+},
+"js": {
+"empty": "all"
+},
+"py": {
+"empty": "all"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_empty_choice",
+"path": "{}.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_empty_choice_negative",
+"path": ".c"
+},
+{
+"cores": {
+"c": {
+"empty": "word"
+},
+"js": {
+"empty": "word"
+},
+"py": {
+"empty": "word"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_empty_word1",
+"path": "a.d"
+},
+{
+"cores": {
+"c": {
+"empty": "word"
+},
+"js": {
+"empty": "word"
+},
+"py": {
+"empty": "word"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_empty_word2",
+"path": "ab.d"
+},
+{
+"cores": {
+"c": {
+"empty": "word"
+},
+"js": {
+"empty": "word"
+},
+"py": {
+"empty": "word"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_empty_word3",
+"path": "ac.d"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_empty_word4",
+"path": "a,.d"
+},
+{
+"cores": {
+"c": {
+"empty": "words"
+},
+"js": {
+"empty": "words"
+},
+"py": {
+"empty": "words"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_empty_words1",
+"path": "a.e"
+},
+{
+"cores": {
+"c": {
+"empty": "words"
+},
+"js": {
+"empty": "words"
+},
+"py": {
+"empty": "words"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_empty_words2",
+"path": "ab.e"
+},
+{
+"cores": {
+"c": {
+"empty": "words"
+},
+"js": {
+"empty": "words"
+},
+"py": {
+"empty": "words"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_empty_words3",
+"path": "ac.e"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_empty_words4",
+"path": "a,.e"
+},
+{
+"cores": {
+"c": {
+"closing": "false"
+},
+"js": {
+"closing": "false"
+},
+"py": {
+"closing": "false"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_no_closing",
+"path": "{.f"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_no_closing_negative",
+"path": ".f"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested1",
+"path": "word,this}.g"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested2",
+"path": "{also,this}.g"
+},
+{
+"cores": {
+"c": {
+"nested": "true"
+},
+"js": {
+"nested": "true"
+},
+"py": {
+"nested": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested3",
+"path": "word.g"
+},
+{
+"cores": {
+"c": {
+"nested": "true"
+},
+"js": {
+"nested": "true"
+},
+"py": {
+"nested": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested4",
+"path": "{also}.g"
+},
+{
+"cores": {
+"c": {
+"nested": "true"
+},
+"js": {
+"nested": "true"
+},
+"py": {
+"nested": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested5",
+"path": "this.g"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested_start1",
+"path": "{{a,b},c}.k"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested_start2",
+"path": "{a,b}.k"
+},
+{
+"cores": {
+"c": {
+"nested_start": "true"
+},
+"js": {
+"nested_start": "true"
+},
+"py": {
+"nested_start": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested_start3",
+"path": "a.k"
+},
+{
+"cores": {
+"c": {
+"nested_start": "true"
+},
+"js": {
+"nested_start": "true"
+},
+"py": {
+"nested_start": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested_start4",
+"path": "b.k"
+},
+{
+"cores": {
+"c": {
+"nested_start": "true"
+},
+"js": {
+"nested_start": "true"
+},
+"py": {
+"nested_start": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested_start5",
+"path": "c.k"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested_end1",
+"path": "{a,{b,c}}.l"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested_end2",
+"path": "{b,c}.l"
+},
+{
+"cores": {
+"c": {
+"nested_end": "true"
+},
+"js": {
+"nested_end": "true"
+},
+"py": {
+"nested_end": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested_end3",
+"path": "a.l"
+},
+{
+"cores": {
+"c": {
+"nested_end": "true"
+},
+"js": {
+"nested_end": "true"
+},
+"py": {
+"nested_end": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested_end4",
+"path": "b.l"
+},
+{
+"cores": {
+"c": {
+"nested_end": "true"
+},
+"js": {
+"nested_end": "true"
+},
+"py": {
+"nested_end": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_nested_end5",
+"path": "c.l"
+},
+{
+"cores": {
+"c": {
+"closing": "inside"
+},
+"js": {},
+"py": {
+"closing": "inside"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_closing_in_beginning",
+"path": "{},b}.h"
+},
+{
+"cores": {
+"c": {
+"unmatched": "true"
+},
+"js": {
+"unmatched": "true"
+},
+"py": {
+"unmatched": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_unmatched1",
+"path": "{{,b,c{d}.i"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_unmatched2",
+"path": "{.i"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_unmatched3",
+"path": "b.i"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_unmatched4",
+"path": "c{d.i"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_unmatched5",
+"path": ".i"
+},
+{
+"cores": {
+"c": {
+"comma": "yes"
+},
+"js": {
+"comma": "yes"
+},
+"py": {
+"comma": "yes"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_escaped_comma1",
+"path": "a,b.txt"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_escaped_comma2",
+"path": "a.txt"
+},
+{
+"cores": {
+"c": {
+"comma": "yes"
+},
+"js": {
+"comma": "yes"
+},
+"py": {
+"comma": "yes"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_escaped_comma3",
+"path": "cd.txt"
+},
+{
+"cores": {
+"c": {
+"closing": "yes"
+},
+"js": {
+"closing": "yes"
+},
+"py": {
+"closing": "yes"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_escaped_brace1",
+"path": "e.txt"
+},
+{
+"cores": {
+"c": {
+"closing": "yes"
+},
+"js": {
+"closing": "yes"
+},
+"py": {
+"closing": "yes"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_escaped_brace2",
+"path": "}.txt"
+},
+{
+"cores": {
+"c": {
+"closing": "yes"
+},
+"js": {
+"closing": "yes"
+},
+"py": {
+"closing": "yes"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_escaped_brace3",
+"path": "f.txt"
+},
+{
+"cores": {
+"c": {
+"backslash": "yes"
+},
+"js": {
+"backslash": "yes"
+},
+"py": {
+"backslash": "yes"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_escaped_backslash1",
+"path": "g.txt"
+},
+{
+"cores": {
+"c": {
+"backslash": "yes"
+},
+"js": {
+"backslash": "yes"
+},
+"py": {
+"backslash": "yes"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_escaped_backslash3",
+"path": "i.txt"
+},
+{
+"cores": {
+"c": {
+"patterns": "nested"
+},
+"js": {
+"patterns": "nested"
+},
+"py": {
+"patterns": "nested"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_patterns_nested1",
+"path": "some.j"
+},
+{
+"cores": {
+"c": {
+"patterns": "nested"
+},
+"js": {
+"patterns": "nested"
+},
+"py": {
+"patterns": "nested"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_patterns_nested2",
+"path": "abe.j"
+},
+{
+"cores": {
+"c": {
+"patterns": "nested"
+},
+"js": {
+"patterns": "nested"
+},
+"py": {
+"patterns": "nested"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_patterns_nested3",
+"path": "abf.j"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_patterns_nested4",
+"path": "abg.j"
+},
+{
+"cores": {
+"c": {
+"patterns": "nested"
+},
+"js": {
+"patterns": "nested"
+},
+"py": {
+"patterns": "nested"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_patterns_nested5",
+"path": "ace.j"
+},
+{
+"cores": {
+"c": {
+"patterns": "nested"
+},
+"js": {
+"patterns": "nested"
+},
+"py": {
+"patterns": "nested"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_patterns_nested6",
+"path": "acf.j"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_patterns_nested7",
+"path": "acg.j"
+},
+{
+"cores": {
+"c": {
+"patterns": "nested"
+},
+"js": {
+"patterns": "nested"
+},
+"py": {
+"patterns": "nested"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_patterns_nested8",
+"path": "abce.j"
+},
+{
+"cores": {
+"c": {
+"patterns": "nested"
+},
+"js": {
+"patterns": "nested"
+},
+"py": {
+"patterns": "nested"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_patterns_nested9",
+"path": "abcf.j"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_patterns_nested10",
+"path": "abcg.j"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_patterns_nested11",
+"path": "ae.j"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_patterns_nested12",
+"path": ".j"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_numeric_range1",
+"path": "1"
+},
+{
+"cores": {
+"c": {
+"number": "true"
+},
+"js": {
+"number": "true"
+},
+"py": {
+"number": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_numeric_range2",
+"path": "3"
+},
+{
+"cores": {
+"c": {
+"number": "true"
+},
+"js": {
+"number": "true"
+},
+"py": {
+"number": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_numeric_range3",
+"path": "15"
+},
+{
+"cores": {
+"c": {
+"number": "true"
+},
+"js": {
+"number": "true"
+},
+"py": {
+"number": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_numeric_range4",
+"path": "60"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_numeric_range5",
+"path": "5a"
+},
+{
+"cores": {
+"c": {
+"number": "true"
+},
+"js": {
+"number": "true"
+},
+"py": {
+"number": "true"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_numeric_range6",
+"path": "120"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_numeric_range7",
+"path": "121"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_numeric_range8",
+"path": "060"
+},
+{
+"cores": {
+"c": {
+"words": "a"
+},
+"js": {
+"words": "a"
+},
+"py": {
+"words": "a"
+}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_alpha_range1",
+"path": "{aardvark..antelope}"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_alpha_range2",
+"path": "a"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_alpha_range3",
+"path": "aardvark"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_alpha_range4",
+"path": "agreement"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_alpha_range5",
+"path": "antelope"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test { and }\n\nroot=true\n\n; word choice\n[*.{py,js,html}]\nchoice=true\n\n; single choice\n[{single}.b]\nchoice=single\n\n; empty choice\n[{}.c]\nempty=all\n\n; choice with empty word\n[a{b,c,}.d]\nempty=word\n\n; choice with empty words\n[a{,b,,c,}.e]\nempty=words\n\n; no closing brace\n[{.f]\nclosing=false\n\n; nested braces\n[{word,{also},this}.g]\nnested=true\n\n; nested braces, adjacent at start\n[{{a,b},c}.k]\nnested_start=true\n\n; nested braces, adjacent at end\n[{a,{b,c}}.l]\nnested_end=true\n\n; closing inside beginning\n[{},b}.h]\nclosing=inside\n\n; opening inside beginning\n[{{,b,c{d}.i]\nunmatched=true\n\n; escaped comma\n[{a\\,b,cd}.txt]\ncomma=yes\n\n; escaped closing brace\n[{e,\\},f}.txt]\nclosing=yes\n\n; escaped backslash\n[{g,\\\\,i}.txt]\nbackslash=yes\n\n; patterns nested in braces\n[{some,a{*c,b}[ef]}.j]\npatterns=nested\n\n; numeric braces\n[{3..120}]\nnumber=true\n\n; alphabetical\n[{aardvark..antelope}]\nwords=a\n"
+},
+"name": "glob/braces_alpha_range6",
+"path": "antimatter"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test EditorConfig files with UTF-8 characters larger than 127\n\nroot = true\n\n[中文.txt]\nkey = value\n"
+},
+"name": "glob/utf_8_char",
+"path": "中文.txt"
+},
+{
+"cores": {
+"c": {
+"key1": "value1"
+},
+"js": {
+"key1": "value1"
+},
+"py": {
+"key1": "value1"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator1",
+"path": "a/z.c"
+},
+{
+"cores": {
+"c": {
+"key1": "value1"
+},
+"js": {
+"key1": "value1"
+},
+"py": {
+"key1": "value1"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator2",
+"path": "amnz.c"
+},
+{
+"cores": {
+"c": {
+"key1": "value1"
+},
+"js": {
+"key1": "value1"
+},
+"py": {
+"key1": "value1"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator3",
+"path": "am/nz.c"
+},
+{
+"cores": {
+"c": {
+"key1": "value1"
+},
+"js": {
+"key1": "value1"
+},
+"py": {
+"key1": "value1"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator4",
+"path": "a/mnz.c"
+},
+{
+"cores": {
+"c": {
+"key1": "value1"
+},
+"js": {
+"key1": "value1"
+},
+"py": {
+"key1": "value1"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator5",
+"path": "amn/z.c"
+},
+{
+"cores": {
+"c": {
+"key1": "value1"
+},
+"js": {
+"key1": "value1"
+},
+"py": {
+"key1": "value1"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator6",
+"path": "a/mn/z.c"
+},
+{
+"cores": {
+"c": {
+"key2": "value2"
+},
+"js": {
+"key2": "value2"
+},
+"py": {
+"key2": "value2"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator7",
+"path": "b/z.c"
+},
+{
+"cores": {
+"c": {
+"key2": "value2"
+},
+"js": {
+"key2": "value2"
+},
+"py": {
+"key2": "value2"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator8",
+"path": "b/mnz.c"
+},
+{
+"cores": {
+"c": {
+"key2": "value2"
+},
+"js": {
+"key2": "value2"
+},
+"py": {
+"key2": "value2"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator9",
+"path": "b/mn/z.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator10",
+"path": "bmnz.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator11",
+"path": "bm/nz.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator12",
+"path": "bmn/z.c"
+},
+{
+"cores": {
+"c": {
+"key3": "value3"
+},
+"js": {
+"key3": "value3"
+},
+"py": {
+"key3": "value3"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator13",
+"path": "c/z.c"
+},
+{
+"cores": {
+"c": {
+"key3": "value3"
+},
+"js": {
+"key3": "value3"
+},
+"py": {
+"key3": "value3"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator14",
+"path": "cmn/z.c"
+},
+{
+"cores": {
+"c": {
+"key3": "value3"
+},
+"js": {
+"key3": "value3"
+},
+"py": {
+"key3": "value3"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator15",
+"path": "c/mn/z.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator16",
+"path": "cmnz.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator17",
+"path": "cm/nz.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator18",
+"path": "c/mnz.c"
+},
+{
+"cores": {
+"c": {
+"key4": "value4"
+},
+"js": {
+"key4": "value4"
+},
+"py": {
+"key4": "value4"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator19",
+"path": "d/z.c"
+},
+{
+"cores": {
+"c": {
+"key4": "value4"
+},
+"js": {
+"key4": "value4"
+},
+"py": {
+"key4": "value4"
+}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator20",
+"path": "d/mn/z.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator21",
+"path": "dmnz.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator22",
+"path": "dm/nz.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator23",
+"path": "d/mnz.c"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test **\n\nroot=true\n\n[a**z.c]\nkey1=value1\n\n[b/**z.c]\nkey2=value2\n\n[c**/z.c]\nkey3=value3\n\n[d/**/z.c]\nkey4=value4\n"
+},
+"name": "glob/star_star_over_separator24",
+"path": "dmn/z.c"
+},
+{
+"cores": {
+"c": {
+"option1": "value1",
+"option2": "value2"
+},
+"js": {
+"option1": "value1",
+"option2": "value2"
+},
+"py": {
+"option1": "value1",
+"option2": "value2"
+}
+},
+"files": {
+".editorconfig": "[*.a]\noption1=value1\n\n; repeat section\n[*.a]\noption2=value2\n\n[*.b]\noption1 = a\noption2 = a\n\n[b.b]\noption2 = b\n\n[*.b]\noption1 = c\n"
+},
+"name": "parser/repeat_sections_ML",
+"path": "a.a"
+},
+{
+"cores": {
+"c": {
+"option1": "c",
+"option2": "b"
+},
+"js": {
+"option1": "c",
+"option2": "b"
+},
+"py": {
+"option1": "c",
+"option2": "b"
+}
+},
+"files": {
+".editorconfig": "[*.a]\noption1=value1\n\n; repeat section\n[*.a]\noption2=value2\n\n[*.b]\noption1 = a\noption2 = a\n\n[b.b]\noption2 = b\n\n[*.b]\noption1 = c\n"
+},
+"name": "parser/basic_cascade_ML",
+"path": "b.b"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test whitespace usage\n\nroot = true\n\n; no whitespace\n[test1.c]\nkey=value\n\n; spaces around equals\n[test2.c]\nkey = value\n\n; lots of space after equals\n[test3.c]\nkey  =   value\n\n; spaces before property name\n[test4.c]\n  key=value\n\n; spaces after property value\n[test5.c]\nkey=value  \n\n; blank lines between properties\n[test6.c]\n\nkey1=value1\n\nkey2=value2\n\n; spaces in section name\n[ test 7 ]\nkey=value\n\n; spaces before section name\n  [test8.c]\nkey=value\n\n; spaces after section name\n[test9.c]  \nkey=value\n\n; spacing before middle property\n[test10.c]\nkey1=value1\n  key2=value2\nkey3=value3\n\n; value with whitespace inside and the leading and trailing ws ignored\n[test11.c]\nkey= value with whitespace inside  \n\n; space in the middle of a key\n[test12.c]\nke y=value"
+},
+"name": "parser/no_whitespace",
+"path": "test1.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test whitespace usage\n\nroot = true\n\n; no whitespace\n[test1.c]\nkey=value\n\n; spaces around equals\n[test2.c]\nkey = value\n\n; lots of space after equals\n[test3.c]\nkey  =   value\n\n; spaces before property name\n[test4.c]\n  key=value\n\n; spaces after property value\n[test5.c]\nkey=value  \n\n; blank lines between properties\n[test6.c]\n\nkey1=value1\n\nkey2=value2\n\n; spaces in section name\n[ test 7 ]\nkey=value\n\n; spaces before section name\n  [test8.c]\nkey=value\n\n; spaces after section name\n[test9.c]  \nkey=value\n\n; spacing before middle property\n[test10.c]\nkey1=value1\n  key2=value2\nkey3=value3\n\n; value with whitespace inside and the leading and trailing ws ignored\n[test11.c]\nkey= value with whitespace inside  \n\n; space in the middle of a key\n[test12.c]\nke y=value"
+},
+"name": "parser/single_spaces_around_equals",
+"path": "test2.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test whitespace usage\n\nroot = true\n\n; no whitespace\n[test1.c]\nkey=value\n\n; spaces around equals\n[test2.c]\nkey = value\n\n; lots of space after equals\n[test3.c]\nkey  =   value\n\n; spaces before property name\n[test4.c]\n  key=value\n\n; spaces after property value\n[test5.c]\nkey=value  \n\n; blank lines between properties\n[test6.c]\n\nkey1=value1\n\nkey2=value2\n\n; spaces in section name\n[ test 7 ]\nkey=value\n\n; spaces before section name\n  [test8.c]\nkey=value\n\n; spaces after section name\n[test9.c]  \nkey=value\n\n; spacing before middle property\n[test10.c]\nkey1=value1\n  key2=value2\nkey3=value3\n\n; value with whitespace inside and the leading and trailing ws ignored\n[test11.c]\nkey= value with whitespace inside  \n\n; space in the middle of a key\n[test12.c]\nke y=value"
+},
+"name": "parser/multiple_spaces_around_equals",
+"path": "test3.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test whitespace usage\n\nroot = true\n\n; no whitespace\n[test1.c]\nkey=value\n\n; spaces around equals\n[test2.c]\nkey = value\n\n; lots of space after equals\n[test3.c]\nkey  =   value\n\n; spaces before property name\n[test4.c]\n  key=value\n\n; spaces after property value\n[test5.c]\nkey=value  \n\n; blank lines between properties\n[test6.c]\n\nkey1=value1\n\nkey2=value2\n\n; spaces in section name\n[ test 7 ]\nkey=value\n\n; spaces before section name\n  [test8.c]\nkey=value\n\n; spaces after section name\n[test9.c]  \nkey=value\n\n; spacing before middle property\n[test10.c]\nkey1=value1\n  key2=value2\nkey3=value3\n\n; value with whitespace inside and the leading and trailing ws ignored\n[test11.c]\nkey= value with whitespace inside  \n\n; space in the middle of a key\n[test12.c]\nke y=value"
+},
+"name": "parser/spaces_before_property_name",
+"path": "test4.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test whitespace usage\n\nroot = true\n\n; no whitespace\n[test1.c]\nkey=value\n\n; spaces around equals\n[test2.c]\nkey = value\n\n; lots of space after equals\n[test3.c]\nkey  =   value\n\n; spaces before property name\n[test4.c]\n  key=value\n\n; spaces after property value\n[test5.c]\nkey=value  \n\n; blank lines between properties\n[test6.c]\n\nkey1=value1\n\nkey2=value2\n\n; spaces in section name\n[ test 7 ]\nkey=value\n\n; spaces before section name\n  [test8.c]\nkey=value\n\n; spaces after section name\n[test9.c]  \nkey=value\n\n; spacing before middle property\n[test10.c]\nkey1=value1\n  key2=value2\nkey3=value3\n\n; value with whitespace inside and the leading and trailing ws ignored\n[test11.c]\nkey= value with whitespace inside  \n\n; space in the middle of a key\n[test12.c]\nke y=value"
+},
+"name": "parser/spaces_after_property_value",
+"path": "test5.c"
+},
+{
+"cores": {
+"c": {
+"key1": "value1",
+"key2": "value2"
+},
+"js": {
+"key1": "value1",
+"key2": "value2"
+},
+"py": {
+"key1": "value1",
+"key2": "value2"
+}
+},
+"files": {
+".editorconfig": "; test whitespace usage\n\nroot = true\n\n; no whitespace\n[test1.c]\nkey=value\n\n; spaces around equals\n[test2.c]\nkey = value\n\n; lots of space after equals\n[test3.c]\nkey  =   value\n\n; spaces before property name\n[test4.c]\n  key=value\n\n; spaces after property value\n[test5.c]\nkey=value  \n\n; blank lines between properties\n[test6.c]\n\nkey1=value1\n\nkey2=value2\n\n; spaces in section name\n[ test 7 ]\nkey=value\n\n; spaces before section name\n  [test8.c]\nkey=value\n\n; spaces after section name\n[test9.c]  \nkey=value\n\n; spacing before middle property\n[test10.c]\nkey1=value1\n  key2=value2\nkey3=value3\n\n; value with whitespace inside and the leading and trailing ws ignored\n[test11.c]\nkey= value with whitespace inside  \n\n; space in the middle of a key\n[test12.c]\nke y=value"
+},
+"name": "parser/blank_lines_between_properties_ML",
+"path": "test6.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test whitespace usage\n\nroot = true\n\n; no whitespace\n[test1.c]\nkey=value\n\n; spaces around equals\n[test2.c]\nkey = value\n\n; lots of space after equals\n[test3.c]\nkey  =   value\n\n; spaces before property name\n[test4.c]\n  key=value\n\n; spaces after property value\n[test5.c]\nkey=value  \n\n; blank lines between properties\n[test6.c]\n\nkey1=value1\n\nkey2=value2\n\n; spaces in section name\n[ test 7 ]\nkey=value\n\n; spaces before section name\n  [test8.c]\nkey=value\n\n; spaces after section name\n[test9.c]  \nkey=value\n\n; spacing before middle property\n[test10.c]\nkey1=value1\n  key2=value2\nkey3=value3\n\n; value with whitespace inside and the leading and trailing ws ignored\n[test11.c]\nkey= value with whitespace inside  \n\n; space in the middle of a key\n[test12.c]\nke y=value"
+},
+"name": "parser/spaces_in_section_name",
+"path": " test 7 "
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test whitespace usage\n\nroot = true\n\n; no whitespace\n[test1.c]\nkey=value\n\n; spaces around equals\n[test2.c]\nkey = value\n\n; lots of space after equals\n[test3.c]\nkey  =   value\n\n; spaces before property name\n[test4.c]\n  key=value\n\n; spaces after property value\n[test5.c]\nkey=value  \n\n; blank lines between properties\n[test6.c]\n\nkey1=value1\n\nkey2=value2\n\n; spaces in section name\n[ test 7 ]\nkey=value\n\n; spaces before section name\n  [test8.c]\nkey=value\n\n; spaces after section name\n[test9.c]  \nkey=value\n\n; spacing before middle property\n[test10.c]\nkey1=value1\n  key2=value2\nkey3=value3\n\n; value with whitespace inside and the leading and trailing ws ignored\n[test11.c]\nkey= value with whitespace inside  \n\n; space in the middle of a key\n[test12.c]\nke y=value"
+},
+"name": "parser/spaces_before_section_name",
+"path": "test8.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test whitespace usage\n\nroot = true\n\n; no whitespace\n[test1.c]\nkey=value\n\n; spaces around equals\n[test2.c]\nkey = value\n\n; lots of space after equals\n[test3.c]\nkey  =   value\n\n; spaces before property name\n[test4.c]\n  key=value\n\n; spaces after property value\n[test5.c]\nkey=value  \n\n; blank lines between properties\n[test6.c]\n\nkey1=value1\n\nkey2=value2\n\n; spaces in section name\n[ test 7 ]\nkey=value\n\n; spaces before section name\n  [test8.c]\nkey=value\n\n; spaces after section name\n[test9.c]  \nkey=value\n\n; spacing before middle property\n[test10.c]\nkey1=value1\n  key2=value2\nkey3=value3\n\n; value with whitespace inside and the leading and trailing ws ignored\n[test11.c]\nkey= value with whitespace inside  \n\n; space in the middle of a key\n[test12.c]\nke y=value"
+},
+"name": "parser/spaces_after_section_name",
+"path": "test9.c"
+},
+{
+"cores": {
+"c": {
+"key1": "value1",
+"key2": "value2",
+"key3": "value3"
+},
+"js": {
+"key1": "value1",
+"key2": "value2",
+"key3": "value3"
+},
+"py": {
+"key1": "value1",
+"key2": "value2",
+"key3": "value3"
+}
+},
+"files": {
+".editorconfig": "; test whitespace usage\n\nroot = true\n\n; no whitespace\n[test1.c]\nkey=value\n\n; spaces around equals\n[test2.c]\nkey = value\n\n; lots of space after equals\n[test3.c]\nkey  =   value\n\n; spaces before property name\n[test4.c]\n  key=value\n\n; spaces after property value\n[test5.c]\nkey=value  \n\n; blank lines between properties\n[test6.c]\n\nkey1=value1\n\nkey2=value2\n\n; spaces in section name\n[ test 7 ]\nkey=value\n\n; spaces before section name\n  [test8.c]\nkey=value\n\n; spaces after section name\n[test9.c]  \nkey=value\n\n; spacing before middle property\n[test10.c]\nkey1=value1\n  key2=value2\nkey3=value3\n\n; value with whitespace inside and the leading and trailing ws ignored\n[test11.c]\nkey= value with whitespace inside  \n\n; space in the middle of a key\n[test12.c]\nke y=value"
+},
+"name": "parser/spaces_before_middle_property_ML",
+"path": "test10.c"
+},
+{
+"cores": {
+"c": {
+"key": "value with whitespace inside"
+},
+"js": {
+"key": "value with whitespace inside"
+},
+"py": {
+"key": "value with whitespace inside"
+}
+},
+"files": {
+".editorconfig": "; test whitespace usage\n\nroot = true\n\n; no whitespace\n[test1.c]\nkey=value\n\n; spaces around equals\n[test2.c]\nkey = value\n\n; lots of space after equals\n[test3.c]\nkey  =   value\n\n; spaces before property name\n[test4.c]\n  key=value\n\n; spaces after property value\n[test5.c]\nkey=value  \n\n; blank lines between properties\n[test6.c]\n\nkey1=value1\n\nkey2=value2\n\n; spaces in section name\n[ test 7 ]\nkey=value\n\n; spaces before section name\n  [test8.c]\nkey=value\n\n; spaces after section name\n[test9.c]  \nkey=value\n\n; spacing before middle property\n[test10.c]\nkey1=value1\n  key2=value2\nkey3=value3\n\n; value with whitespace inside and the leading and trailing ws ignored\n[test11.c]\nkey= value with whitespace inside  \n\n; space in the middle of a key\n[test12.c]\nke y=value"
+},
+"name": "parser/value_with_whitespace_inside",
+"path": "test11.c"
+},
+{
+"cores": {
+"c": {
+"ke y": "value"
+},
+"js": {
+"ke y": "value"
+},
+"py": {
+"ke y": "value"
+}
+},
+"files": {
+".editorconfig": "; test whitespace usage\n\nroot = true\n\n; no whitespace\n[test1.c]\nkey=value\n\n; spaces around equals\n[test2.c]\nkey = value\n\n; lots of space after equals\n[test3.c]\nkey  =   value\n\n; spaces before property name\n[test4.c]\n  key=value\n\n; spaces after property value\n[test5.c]\nkey=value  \n\n; blank lines between properties\n[test6.c]\n\nkey1=value1\n\nkey2=value2\n\n; spaces in section name\n[ test 7 ]\nkey=value\n\n; spaces before section name\n  [test8.c]\nkey=value\n\n; spaces after section name\n[test9.c]  \nkey=value\n\n; spacing before middle property\n[test10.c]\nkey1=value1\n  key2=value2\nkey3=value3\n\n; value with whitespace inside and the leading and trailing ws ignored\n[test11.c]\nkey= value with whitespace inside  \n\n; space in the middle of a key\n[test12.c]\nke y=value"
+},
+"name": "parser/spaces_in_middle_key",
+"path": "test12.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test comments\n\nroot = true\n\n[test3.c]\n; Comment before properties ignored\nkey=value\n\n[test4.c]\nkey1=value1\n; Comment between properties ignored\nkey2=value2\n\n; Semicolon or hash at end of value read as part of value\n[test5.c]\nkey1=value; not comment\nkey2=value # not comment\n\n; Backslash before a semicolon or hash is part of the value\n[test6.c]\nkey1=value \\; not comment\nkey2=value \\# not comment\n\n; Escaped semicolon in section name\n[test\\;.c]\nkey=value\n\n[test9.c]\n# Comment before properties ignored\nkey=value\n\n[test10.c]\nkey1=value1\n# Comment between properties ignored\nkey2=value2\n\n# Octothorpe at end of value read as part of value\n[test11.c]\nkey=value# not comment\n\n# Escaped octothorpe in value\n[test12.c]\nkey=value \\# not comment\n\n# Escaped octothorpe in section name\n[test\\#.c]\nkey=value\n"
+},
+"name": "parser/comment_before_props",
+"path": "test3.c"
+},
+{
+"cores": {
+"c": {
+"key1": "value1",
+"key2": "value2"
+},
+"js": {
+"key1": "value1",
+"key2": "value2"
+},
+"py": {
+"key1": "value1",
+"key2": "value2"
+}
+},
+"files": {
+".editorconfig": "; test comments\n\nroot = true\n\n[test3.c]\n; Comment before properties ignored\nkey=value\n\n[test4.c]\nkey1=value1\n; Comment between properties ignored\nkey2=value2\n\n; Semicolon or hash at end of value read as part of value\n[test5.c]\nkey1=value; not comment\nkey2=value # not comment\n\n; Backslash before a semicolon or hash is part of the value\n[test6.c]\nkey1=value \\; not comment\nkey2=value \\# not comment\n\n; Escaped semicolon in section name\n[test\\;.c]\nkey=value\n\n[test9.c]\n# Comment before properties ignored\nkey=value\n\n[test10.c]\nkey1=value1\n# Comment between properties ignored\nkey2=value2\n\n# Octothorpe at end of value read as part of value\n[test11.c]\nkey=value# not comment\n\n# Escaped octothorpe in value\n[test12.c]\nkey=value \\# not comment\n\n# Escaped octothorpe in section name\n[test\\#.c]\nkey=value\n"
+},
+"name": "parser/comment_between_props_ML",
+"path": "test4.c"
+},
+{
+"cores": {
+"c": {
+"key1": "value; not comment",
+"key2": "value"
+},
+"js": {
+"key1": "value; not comment",
+"key2": "value # not comment"
+},
+"py": {
+"key1": "value; not comment",
+"key2": "value"
+}
+},
+"files": {
+".editorconfig": "; test comments\n\nroot = true\n\n[test3.c]\n; Comment before properties ignored\nkey=value\n\n[test4.c]\nkey1=value1\n; Comment between properties ignored\nkey2=value2\n\n; Semicolon or hash at end of value read as part of value\n[test5.c]\nkey1=value; not comment\nkey2=value # not comment\n\n; Backslash before a semicolon or hash is part of the value\n[test6.c]\nkey1=value \\; not comment\nkey2=value \\# not comment\n\n; Escaped semicolon in section name\n[test\\;.c]\nkey=value\n\n[test9.c]\n# Comment before properties ignored\nkey=value\n\n[test10.c]\nkey1=value1\n# Comment between properties ignored\nkey2=value2\n\n# Octothorpe at end of value read as part of value\n[test11.c]\nkey=value# not comment\n\n# Escaped octothorpe in value\n[test12.c]\nkey=value \\# not comment\n\n# Escaped octothorpe in section name\n[test\\#.c]\nkey=value\n"
+},
+"name": "parser/semicolon_or_hash_in_property",
+"path": "test5.c"
+},
+{
+"cores": {
+"c": {
+"key1": "value \\; not comment",
+"key2": "value \\# not comment"
+},
+"js": {
+"key1": "value \\; not comment",
+"key2": "value \\# not comment"
+},
+"py": {
+"key1": "value \\; not comment",
+"key2": "value \\# not comment"
+}
+},
+"files": {
+".editorconfig": "; test comments\n\nroot = true\n\n[test3.c]\n; Comment before properties ignored\nkey=value\n\n[test4.c]\nkey1=value1\n; Comment between properties ignored\nkey2=value2\n\n; Semicolon or hash at end of value read as part of value\n[test5.c]\nkey1=value; not comment\nkey2=value # not comment\n\n; Backslash before a semicolon or hash is part of the value\n[test6.c]\nkey1=value \\; not comment\nkey2=value \\# not comment\n\n; Escaped semicolon in section name\n[test\\;.c]\nkey=value\n\n[test9.c]\n# Comment before properties ignored\nkey=value\n\n[test10.c]\nkey1=value1\n# Comment between properties ignored\nkey2=value2\n\n# Octothorpe at end of value read as part of value\n[test11.c]\nkey=value# not comment\n\n# Escaped octothorpe in value\n[test12.c]\nkey=value \\# not comment\n\n# Escaped octothorpe in section name\n[test\\#.c]\nkey=value\n"
+},
+"name": "parser/backslashed_semicolon_or_hash_in_property",
+"path": "test6.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test comments\n\nroot = true\n\n[test3.c]\n; Comment before properties ignored\nkey=value\n\n[test4.c]\nkey1=value1\n; Comment between properties ignored\nkey2=value2\n\n; Semicolon or hash at end of value read as part of value\n[test5.c]\nkey1=value; not comment\nkey2=value # not comment\n\n; Backslash before a semicolon or hash is part of the value\n[test6.c]\nkey1=value \\; not comment\nkey2=value \\# not comment\n\n; Escaped semicolon in section name\n[test\\;.c]\nkey=value\n\n[test9.c]\n# Comment before properties ignored\nkey=value\n\n[test10.c]\nkey1=value1\n# Comment between properties ignored\nkey2=value2\n\n# Octothorpe at end of value read as part of value\n[test11.c]\nkey=value# not comment\n\n# Escaped octothorpe in value\n[test12.c]\nkey=value \\# not comment\n\n# Escaped octothorpe in section name\n[test\\#.c]\nkey=value\n"
+},
+"name": "parser/escaped_semicolon_in_section",
+"path": "test;.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test comments\n\nroot = true\n\n[test3.c]\n; Comment before properties ignored\nkey=value\n\n[test4.c]\nkey1=value1\n; Comment between properties ignored\nkey2=value2\n\n; Semicolon or hash at end of value read as part of value\n[test5.c]\nkey1=value; not comment\nkey2=value # not comment\n\n; Backslash before a semicolon or hash is part of the value\n[test6.c]\nkey1=value \\; not comment\nkey2=value \\# not comment\n\n; Escaped semicolon in section name\n[test\\;.c]\nkey=value\n\n[test9.c]\n# Comment before properties ignored\nkey=value\n\n[test10.c]\nkey1=value1\n# Comment between properties ignored\nkey2=value2\n\n# Octothorpe at end of value read as part of value\n[test11.c]\nkey=value# not comment\n\n# Escaped octothorpe in value\n[test12.c]\nkey=value \\# not comment\n\n# Escaped octothorpe in section name\n[test\\#.c]\nkey=value\n"
+},
+"name": "parser/octothorpe_comment_before_props",
+"path": "test9.c"
+},
+{
+"cores": {
+"c": {
+"key1": "value1",
+"key2": "value2"
+},
+"js": {
+"key1": "value1",
+"key2": "value2"
+},
+"py": {
+"key1": "value1",
+"key2": "value2"
+}
+},
+"files": {
+".editorconfig": "; test comments\n\nroot = true\n\n[test3.c]\n; Comment before properties ignored\nkey=value\n\n[test4.c]\nkey1=value1\n; Comment between properties ignored\nkey2=value2\n\n; Semicolon or hash at end of value read as part of value\n[test5.c]\nkey1=value; not comment\nkey2=value # not comment\n\n; Backslash before a semicolon or hash is part of the value\n[test6.c]\nkey1=value \\; not comment\nkey2=value \\# not comment\n\n; Escaped semicolon in section name\n[test\\;.c]\nkey=value\n\n[test9.c]\n# Comment before properties ignored\nkey=value\n\n[test10.c]\nkey1=value1\n# Comment between properties ignored\nkey2=value2\n\n# Octothorpe at end of value read as part of value\n[test11.c]\nkey=value# not comment\n\n# Escaped octothorpe in value\n[test12.c]\nkey=value \\# not comment\n\n# Escaped octothorpe in section name\n[test\\#.c]\nkey=value\n"
+},
+"name": "parser/octothorpe_comment_between_props_ML",
+"path": "test10.c"
+},
+{
+"cores": {
+"c": {
+"key": "value# not comment"
+},
+"js": {
+"key": "value# not comment"
+},
+"py": {
+"key": "value# not comment"
+}
+},
+"files": {
+".editorconfig": "; test comments\n\nroot = true\n\n[test3.c]\n; Comment before properties ignored\nkey=value\n\n[test4.c]\nkey1=value1\n; Comment between properties ignored\nkey2=value2\n\n; Semicolon or hash at end of value read as part of value\n[test5.c]\nkey1=value; not comment\nkey2=value # not comment\n\n; Backslash before a semicolon or hash is part of the value\n[test6.c]\nkey1=value \\; not comment\nkey2=value \\# not comment\n\n; Escaped semicolon in section name\n[test\\;.c]\nkey=value\n\n[test9.c]\n# Comment before properties ignored\nkey=value\n\n[test10.c]\nkey1=value1\n# Comment between properties ignored\nkey2=value2\n\n# Octothorpe at end of value read as part of value\n[test11.c]\nkey=value# not comment\n\n# Escaped octothorpe in value\n[test12.c]\nkey=value \\# not comment\n\n# Escaped octothorpe in section name\n[test\\#.c]\nkey=value\n"
+},
+"name": "parser/octothorpe_in_value",
+"path": "test11.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test comments\n\nroot = true\n\n[test3.c]\n; Comment before properties ignored\nkey=value\n\n[test4.c]\nkey1=value1\n; Comment between properties ignored\nkey2=value2\n\n; Semicolon or hash at end of value read as part of value\n[test5.c]\nkey1=value; not comment\nkey2=value # not comment\n\n; Backslash before a semicolon or hash is part of the value\n[test6.c]\nkey1=value \\; not comment\nkey2=value \\# not comment\n\n; Escaped semicolon in section name\n[test\\;.c]\nkey=value\n\n[test9.c]\n# Comment before properties ignored\nkey=value\n\n[test10.c]\nkey1=value1\n# Comment between properties ignored\nkey2=value2\n\n# Octothorpe at end of value read as part of value\n[test11.c]\nkey=value# not comment\n\n# Escaped octothorpe in value\n[test12.c]\nkey=value \\# not comment\n\n# Escaped octothorpe in section name\n[test\\#.c]\nkey=value\n"
+},
+"name": "parser/escaped_octothorpe_in_section",
+"path": "test#.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "﻿; test EditorConfig files with BOM\n\nroot = true\n\n[*]\nkey = value\n"
+},
+"name": "parser/bom_at_head",
+"path": "a.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "; test EditorConfig files with CRLF line separators\n\nroot = true\n\n[*]\nkey = value\n"
+},
+"name": "parser/crlf_linesep",
+"path": "a.c"
+},
+{
+"cores": {
+"c": {
+"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "v1024"
+},
+"js": {
+"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "v1024"
+},
+"py": {
+"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "v1024"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n; minimum supported key length of 1024 characters\n[test1]\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=v1024\n\n; minimum supported value length of 4096 characters\n[test2]\nk4096=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n; minimum supported section name length of 1024 characters (excluding [] brackets)\n[{test3,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}]\nk1024=v1024\n"
+},
+"name": "parser/min_supported_key_length",
+"path": "test1"
+},
+{
+"cores": {
+"c": {
+"k4096": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+},
+"js": {
+"k4096": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+},
+"py": {
+"k4096": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n; minimum supported key length of 1024 characters\n[test1]\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=v1024\n\n; minimum supported value length of 4096 characters\n[test2]\nk4096=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n; minimum supported section name length of 1024 characters (excluding [] brackets)\n[{test3,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}]\nk1024=v1024\n"
+},
+"name": "parser/min_supported_value_length",
+"path": "test2"
+},
+{
+"cores": {
+"c": {
+"k1024": "v1024"
+},
+"js": {
+"k1024": "v1024"
+},
+"py": {
+"k1024": "v1024"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n; minimum supported key length of 1024 characters\n[test1]\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=v1024\n\n; minimum supported value length of 4096 characters\n[test2]\nk4096=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n; minimum supported section name length of 1024 characters (excluding [] brackets)\n[{test3,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}]\nk1024=v1024\n"
+},
+"name": "parser/min_supported_section_name_length",
+"path": "test3"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": ""
+},
+"name": "parser/empty_editorconfig_file",
+"path": "test4"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "\n\n"
+},
+"name": "parser/newlines_only_editorconfig_file",
+"path": "test4"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "# Just a comment, nothing else"
+},
+"name": "parser/comments_only_editorconfig_file",
+"path": "test4"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "\n# Just comments\n\n# ... and newlines\n"
+},
+"name": "parser/comments_and_newlines_editorconfig_file",
+"path": "test4"
+},
+{
+"cores": {
+"c": {
+"key1": "",
+"key2": "",
+"key3": ""
+},
+"js": {
+"key1": "",
+"key2": "",
+"key3": ""
+},
+"py": {
+"key1": "",
+"key2": "",
+"key3": ""
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test1]\n; A value set to empty string\nkey1=\n; Whitespace after equals sign is ignored\nkey2=  \n; A file final key set to empty string\nkey3=\n"
+},
+"name": "parser/key_set_to_empty_string",
+"path": "test1"
+},
+{
+"cores": {
+"c": {
+"key1": "val1",
+"key2": "val2",
+"key3": "val3"
+},
+"js": {
+"key1": "val1",
+"key2": "val2",
+"key3": "val3"
+},
+"py": {
+"key1": "val1",
+"key2": "val2",
+"key3": "val3"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[/test1/file.{java,js,rb}]\n; Has a leading slash along with a slash in between\nkey1=val1\n[test1/file.{java,js,rb}]\n; Has no leading slash but has a slash in between\nkey2=val2\n[*.{java,js,rb}]\n; Has no slash at all but still should match\nkey3=val3\n"
+},
+"name": "parser/leading_slash_relevance",
+"path": "test1/file.java"
+},
+{
+"cores": {
+"c": {
+"indent_size": "4",
+"indent_style": "space",
+"tab_width": "4"
+},
+"js": {
+"indent_size": "4",
+"indent_style": "space",
+"tab_width": "4"
+},
+"py": {
+"indent_size": "4",
+"indent_style": "space",
+"tab_width": "4"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.c]\nindent_style = space\nindent_size = 4\n\n[test2.c]\nindent_style = tab\nindent_size = tab\n"
+},
+"name": "properties/tab_width_default_ML",
+"path": "test.c"
+},
+{
+"cores": {
+"c": {
+"indent_size": "tab",
+"indent_style": "tab"
+},
+"js": {
+"indent_size": "tab",
+"indent_style": "tab"
+},
+"py": {
+"indent_size": "tab",
+"indent_style": "tab"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.c]\nindent_style = space\nindent_size = 4\n\n[test2.c]\nindent_style = tab\nindent_size = tab\n"
+},
+"name": "properties/tab_width_default_indent_size_tab_ML",
+"path": "test2.c"
+},
+{
+"cores": {
+"c": {
+"indent_size": "tab",
+"indent_style": "tab"
+},
+"js": {
+"indent_size": "tab",
+"indent_style": "tab"
+},
+"py": {
+"indent_size": "tab",
+"indent_style": "tab"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.c]\nindent_style = tab\n\n[test2.c]\nindent_style = space\n\n[test3.c]\nindent_style = tab\ntab_width = 2\n"
+},
+"name": "properties/indent_size_default_ML",
+"path": "test.c"
+},
+{
+"cores": {
+"c": {
+"indent_style": "space"
+},
+"js": {
+"indent_style": "space"
+},
+"py": {
+"indent_style": "space"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.c]\nindent_style = tab\n\n[test2.c]\nindent_style = space\n\n[test3.c]\nindent_style = tab\ntab_width = 2\n"
+},
+"name": "properties/indent_size_default_space",
+"path": "test2.c"
+},
+{
+"cores": {
+"c": {
+"indent_size": "2",
+"indent_style": "tab",
+"tab_width": "2"
+},
+"js": {
+"indent_size": "2",
+"indent_style": "tab",
+"tab_width": "2"
+},
+"py": {
+"indent_size": "2",
+"indent_style": "tab",
+"tab_width": "2"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.c]\nindent_style = tab\n\n[test2.c]\nindent_style = space\n\n[test3.c]\nindent_style = tab\ntab_width = 2\n"
+},
+"name": "properties/indent_size_default_with_tab_width_ML",
+"path": "test3.c"
+},
+{
+"cores": {
+"c": {
+"end_of_line": "crlf",
+"indent_style": "space"
+},
+"js": {
+"end_of_line": "crlf",
+"indent_style": "space"
+},
+"py": {
+"end_of_line": "crlf",
+"indent_style": "space"
+}
+},
+"files": {
+".editorconfig": "; test property name lowercasing\n\nroot = true\n\n[test1.c]\nindent_style = Space\nend_of_line = CRLF\n\n[test2.c]\ninsert_final_newline = TRUE\ntrim_trailing_whitespace = False\ncharset = UTF-8\n\n[test3.c]\ntest_property = TestValue\n"
+},
+"name": "properties/lowercase_values1_ML",
+"path": "test1.c"
+},
+{
+"cores": {
+"c": {
+"charset": "utf-8",
+"insert_final_newline": "true",
+"trim_trailing_whitespace": "false"
+},
+"js": {
+"charset": "utf-8",
+"insert_final_newline": "true",
+"trim_trailing_whitespace": "false"
+},
+"py": {
+"charset": "utf-8",
+"insert_final_newline": "true",
+"trim_trailing_whitespace": "false"
+}
+},
+"files": {
+".editorconfig": "; test property name lowercasing\n\nroot = true\n\n[test1.c]\nindent_style = Space\nend_of_line = CRLF\n\n[test2.c]\ninsert_final_newline = TRUE\ntrim_trailing_whitespace = False\ncharset = UTF-8\n\n[test3.c]\ntest_property = TestValue\n"
+},
+"name": "properties/lowercase_values2_ML",
+"path": "test2.c"
+},
+{
+"cores": {
+"c": {
+"test_property": "TestValue"
+},
+"js": {
+"test_property": "TestValue"
+},
+"py": {
+"test_property": "TestValue"
+}
+},
+"files": {
+".editorconfig": "; test property name lowercasing\n\nroot = true\n\n[test1.c]\nindent_style = Space\nend_of_line = CRLF\n\n[test2.c]\ninsert_final_newline = TRUE\ntrim_trailing_whitespace = False\ncharset = UTF-8\n\n[test3.c]\ntest_property = TestValue\n"
+},
+"name": "properties/lowercase_values3",
+"path": "test3.c"
+},
+{
+"cores": {
+"c": {
+"testproperty": "testvalue"
+},
+"js": {
+"testproperty": "testvalue"
+},
+"py": {
+"testproperty": "testvalue"
+}
+},
+"files": {
+".editorconfig": "; test that property names are lowercased\n\nroot = true\n\n[test.c]\nTestProperty = testvalue\n"
+},
+"name": "properties/lowercase_names",
+"path": "test.c"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.a]\nkey=value\n\n[test.b]\nkey1=value1\n\n[test.c]\nkey=valueA\n\n[test.d]\nkey=value_a\n\n[test.e]\nkey=value_e\n",
+"parent_directory/.editorconfig": "[test.b]\nkey2=value2\n\n[test.c]\nkey=valueB\n\n[test.d]\nkey=value_b\n\n[test.d]\nkey=value_c\n\n[test.e]\nkey=value_f\n\n[*.e]\nkey=value_g\n"
+},
+"name": "filetree/parent_directory",
+"path": "parent_directory/test.a"
+},
+{
+"cores": {
+"c": {
+"key1": "value1",
+"key2": "value2"
+},
+"js": {
+"key1": "value1",
+"key2": "value2"
+},
+"py": {
+"key1": "value1",
+"key2": "value2"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.a]\nkey=value\n\n[test.b]\nkey1=value1\n\n[test.c]\nkey=valueA\n\n[test.d]\nkey=value_a\n\n[test.e]\nkey=value_e\n",
+"parent_directory/.editorconfig": "[test.b]\nkey2=value2\n\n[test.c]\nkey=valueB\n\n[test.d]\nkey=value_b\n\n[test.d]\nkey=value_c\n\n[test.e]\nkey=value_f\n\n[*.e]\nkey=value_g\n"
+},
+"name": "filetree/parent_and_current_dir_ML",
+"path": "parent_directory/test.b"
+},
+{
+"cores": {
+"c": {
+"key": "valueB"
+},
+"js": {
+"key": "valueB"
+},
+"py": {
+"key": "valueB"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.a]\nkey=value\n\n[test.b]\nkey1=value1\n\n[test.c]\nkey=valueA\n\n[test.d]\nkey=value_a\n\n[test.e]\nkey=value_e\n",
+"parent_directory/.editorconfig": "[test.b]\nkey2=value2\n\n[test.c]\nkey=valueB\n\n[test.d]\nkey=value_b\n\n[test.d]\nkey=value_c\n\n[test.e]\nkey=value_f\n\n[*.e]\nkey=value_g\n"
+},
+"name": "filetree/parent_dir_overload",
+"path": "parent_directory/test.c"
+},
+{
+"cores": {
+"c": {
+"key": "value_c"
+},
+"js": {
+"key": "value_c"
+},
+"py": {
+"key": "value_c"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.a]\nkey=value\n\n[test.b]\nkey1=value1\n\n[test.c]\nkey=valueA\n\n[test.d]\nkey=value_a\n\n[test.e]\nkey=value_e\n",
+"parent_directory/.editorconfig": "[test.b]\nkey2=value2\n\n[test.c]\nkey=valueB\n\n[test.d]\nkey=value_b\n\n[test.d]\nkey=value_c\n\n[test.e]\nkey=value_f\n\n[*.e]\nkey=value_g\n"
+},
+"name": "filetree/parent_dir_overload_repeat",
+"path": "parent_directory/test.d"
+},
+{
+"cores": {
+"c": {
+"key": "value_g"
+},
+"js": {
+"key": "value_g"
+},
+"py": {
+"key": "value_g"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.a]\nkey=value\n\n[test.b]\nkey1=value1\n\n[test.c]\nkey=valueA\n\n[test.d]\nkey=value_a\n\n[test.e]\nkey=value_e\n",
+"parent_directory/.editorconfig": "[test.b]\nkey2=value2\n\n[test.c]\nkey=valueB\n\n[test.d]\nkey=value_b\n\n[test.d]\nkey=value_c\n\n[test.e]\nkey=value_f\n\n[*.e]\nkey=value_g\n"
+},
+"name": "filetree/parent_dir_overload_repeat2",
+"path": "parent_directory/test.e"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.a]\nkey=value\n\n[root]\nname=root\n",
+"root_file/.editorconfig": "root = true\n",
+"root_mixed/.editorconfig": "root = TrUe\nignore = false\n\n[*.a]\nchild=true\n"
+},
+"name": "filetree/root_file",
+"path": "root_file/test.a"
+},
+{
+"cores": {
+"c": {
+"child": "true"
+},
+"js": {
+"child": "true"
+},
+"py": {
+"child": "true"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.a]\nkey=value\n\n[root]\nname=root\n",
+"root_file/.editorconfig": "root = true\n",
+"root_mixed/.editorconfig": "root = TrUe\nignore = false\n\n[*.a]\nchild=true\n"
+},
+"name": "filetree/root_file_mixed_case",
+"path": "root_mixed/test.a"
+},
+{
+"cores": {
+"c": {
+"name": "root"
+},
+"js": {
+"name": "root"
+},
+"py": {
+"name": "root"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[test.a]\nkey=value\n\n[root]\nname=root\n",
+"root_file/.editorconfig": "root = true\n",
+"root_mixed/.editorconfig": "root = TrUe\nignore = false\n\n[*.a]\nchild=true\n"
+},
+"name": "filetree/root_pattern",
+"path": "root"
+},
+{
+"cores": {
+"c": {
+"key1": "value1"
+},
+"js": {
+"key1": "value1"
+},
+"py": {
+"key1": "value1"
+}
+},
+"files": {
+".editorconfig": "; test for path separator\n\nroot=true\n\n[path/separator]\nkey1=value1\n\n[/top/of/path]\nkey2=value2\n\n[windows\\separator]\nkey3=value3\n\n[windows\\\\separator2]\nkey4=value4\n"
+},
+"name": "filetree/path_separator",
+"path": "path/separator"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test for path separator\n\nroot=true\n\n[path/separator]\nkey1=value1\n\n[/top/of/path]\nkey2=value2\n\n[windows\\separator]\nkey3=value3\n\n[windows\\\\separator2]\nkey4=value4\n"
+},
+"name": "filetree/nested_path_separator",
+"path": "nested/path/separator"
+},
+{
+"cores": {
+"c": {
+"key2": "value2"
+},
+"js": {
+"key2": "value2"
+},
+"py": {
+"key2": "value2"
+}
+},
+"files": {
+".editorconfig": "; test for path separator\n\nroot=true\n\n[path/separator]\nkey1=value1\n\n[/top/of/path]\nkey2=value2\n\n[windows\\separator]\nkey3=value3\n\n[windows\\\\separator2]\nkey4=value4\n"
+},
+"name": "filetree/top_level_path_separator",
+"path": "top/of/path"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test for path separator\n\nroot=true\n\n[path/separator]\nkey1=value1\n\n[/top/of/path]\nkey2=value2\n\n[windows\\separator]\nkey3=value3\n\n[windows\\\\separator2]\nkey4=value4\n"
+},
+"name": "filetree/top_level_path_separator_neg",
+"path": "not/top/of/path"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test for path separator\n\nroot=true\n\n[path/separator]\nkey1=value1\n\n[/top/of/path]\nkey2=value2\n\n[windows\\separator]\nkey3=value3\n\n[windows\\\\separator2]\nkey4=value4\n"
+},
+"name": "filetree/windows_separator",
+"path": "windows/separator"
+},
+{
+"cores": {
+"c": {},
+"js": {},
+"py": {}
+},
+"files": {
+".editorconfig": "; test for path separator\n\nroot=true\n\n[path/separator]\nkey1=value1\n\n[/top/of/path]\nkey2=value2\n\n[windows\\separator]\nkey3=value3\n\n[windows\\\\separator2]\nkey4=value4\n"
+},
+"name": "filetree/windows_separator2",
+"path": "windows/separator2"
+},
+{
+"cores": {
+"c": {
+"key": "value"
+},
+"js": {
+"key": "value"
+},
+"py": {
+"key": "value"
+}
+},
+"files": {
+"path_with_special_[chars/.editorconfig": "root = true\n\n[test.a]\nkey=value\n"
+},
+"name": "filetree/path_with_special_chars",
+"path": "path_with_special_[chars/test.a"
+},
+{
+"cores": {
+"c": {
+"charset": "unset"
+},
+"js": {
+"charset": "unset"
+},
+"py": {
+"charset": "unset"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[charset.txt]\ncharset=utf-8\n\n[end_of_line.txt]\nend_of_line=lf\n\n[indent_size.txt]\nindent_size=2\n\n[indent_style.txt]\nindent_style=space\n\n[insert_final_newline.txt]\ninsert_final_newline=true\n\n[tab_width.txt]\ntab_width=4\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=true\n",
+"unset/.editorconfig": "\n[charset.txt]\ncharset=unset\n\n[end_of_line.txt]\nend_of_line=unset\n\n[indent_size.txt]\nindent_size=unset\n\n[indent_style.txt]\nindent_style=unset\n\n[insert_final_newline.txt]\ninsert_final_newline=unset\n\n[tab_width.txt]\ntab_width=unset\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=unset\n"
+},
+"name": "filetree/unset_charset",
+"path": "unset/charset.txt"
+},
+{
+"cores": {
+"c": {
+"end_of_line": "unset"
+},
+"js": {
+"end_of_line": "unset"
+},
+"py": {
+"end_of_line": "unset"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[charset.txt]\ncharset=utf-8\n\n[end_of_line.txt]\nend_of_line=lf\n\n[indent_size.txt]\nindent_size=2\n\n[indent_style.txt]\nindent_style=space\n\n[insert_final_newline.txt]\ninsert_final_newline=true\n\n[tab_width.txt]\ntab_width=4\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=true\n",
+"unset/.editorconfig": "\n[charset.txt]\ncharset=unset\n\n[end_of_line.txt]\nend_of_line=unset\n\n[indent_size.txt]\nindent_size=unset\n\n[indent_style.txt]\nindent_style=unset\n\n[insert_final_newline.txt]\ninsert_final_newline=unset\n\n[tab_width.txt]\ntab_width=unset\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=unset\n"
+},
+"name": "filetree/unset_end_of_line",
+"path": "unset/end_of_line.txt"
+},
+{
+"cores": {
+"c": {
+"indent_size": "unset",
+"tab_width": "unset"
+},
+"js": {
+"indent_size": "unset",
+"tab_width": "unset"
+},
+"py": {
+"indent_size": "unset",
+"tab_width": "unset"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[charset.txt]\ncharset=utf-8\n\n[end_of_line.txt]\nend_of_line=lf\n\n[indent_size.txt]\nindent_size=2\n\n[indent_style.txt]\nindent_style=space\n\n[insert_final_newline.txt]\ninsert_final_newline=true\n\n[tab_width.txt]\ntab_width=4\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=true\n",
+"unset/.editorconfig": "\n[charset.txt]\ncharset=unset\n\n[end_of_line.txt]\nend_of_line=unset\n\n[indent_size.txt]\nindent_size=unset\n\n[indent_style.txt]\nindent_style=unset\n\n[insert_final_newline.txt]\ninsert_final_newline=unset\n\n[tab_width.txt]\ntab_width=unset\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=unset\n"
+},
+"name": "filetree/unset_indent_size_ML",
+"path": "unset/indent_size.txt"
+},
+{
+"cores": {
+"c": {
+"indent_style": "unset"
+},
+"js": {
+"indent_style": "unset"
+},
+"py": {
+"indent_style": "unset"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[charset.txt]\ncharset=utf-8\n\n[end_of_line.txt]\nend_of_line=lf\n\n[indent_size.txt]\nindent_size=2\n\n[indent_style.txt]\nindent_style=space\n\n[insert_final_newline.txt]\ninsert_final_newline=true\n\n[tab_width.txt]\ntab_width=4\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=true\n",
+"unset/.editorconfig": "\n[charset.txt]\ncharset=unset\n\n[end_of_line.txt]\nend_of_line=unset\n\n[indent_size.txt]\nindent_size=unset\n\n[indent_style.txt]\nindent_style=unset\n\n[insert_final_newline.txt]\ninsert_final_newline=unset\n\n[tab_width.txt]\ntab_width=unset\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=unset\n"
+},
+"name": "filetree/unset_indent_style",
+"path": "unset/indent_style.txt"
+},
+{
+"cores": {
+"c": {
+"insert_final_newline": "unset"
+},
+"js": {
+"insert_final_newline": "unset"
+},
+"py": {
+"insert_final_newline": "unset"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[charset.txt]\ncharset=utf-8\n\n[end_of_line.txt]\nend_of_line=lf\n\n[indent_size.txt]\nindent_size=2\n\n[indent_style.txt]\nindent_style=space\n\n[insert_final_newline.txt]\ninsert_final_newline=true\n\n[tab_width.txt]\ntab_width=4\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=true\n",
+"unset/.editorconfig": "\n[charset.txt]\ncharset=unset\n\n[end_of_line.txt]\nend_of_line=unset\n\n[indent_size.txt]\nindent_size=unset\n\n[indent_style.txt]\nindent_style=unset\n\n[insert_final_newline.txt]\ninsert_final_newline=unset\n\n[tab_width.txt]\ntab_width=unset\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=unset\n"
+},
+"name": "filetree/unset_insert_final_newline",
+"path": "unset/insert_final_newline.txt"
+},
+{
+"cores": {
+"c": {
+"tab_width": "unset"
+},
+"js": {
+"tab_width": "unset"
+},
+"py": {
+"tab_width": "unset"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[charset.txt]\ncharset=utf-8\n\n[end_of_line.txt]\nend_of_line=lf\n\n[indent_size.txt]\nindent_size=2\n\n[indent_style.txt]\nindent_style=space\n\n[insert_final_newline.txt]\ninsert_final_newline=true\n\n[tab_width.txt]\ntab_width=4\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=true\n",
+"unset/.editorconfig": "\n[charset.txt]\ncharset=unset\n\n[end_of_line.txt]\nend_of_line=unset\n\n[indent_size.txt]\nindent_size=unset\n\n[indent_style.txt]\nindent_style=unset\n\n[insert_final_newline.txt]\ninsert_final_newline=unset\n\n[tab_width.txt]\ntab_width=unset\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=unset\n"
+},
+"name": "filetree/unset_tab_width",
+"path": "unset/tab_width.txt"
+},
+{
+"cores": {
+"c": {
+"trim_trailing_whitespace": "unset"
+},
+"js": {
+"trim_trailing_whitespace": "unset"
+},
+"py": {
+"trim_trailing_whitespace": "unset"
+}
+},
+"files": {
+".editorconfig": "root = true\n\n[charset.txt]\ncharset=utf-8\n\n[end_of_line.txt]\nend_of_line=lf\n\n[indent_size.txt]\nindent_size=2\n\n[indent_style.txt]\nindent_style=space\n\n[insert_final_newline.txt]\ninsert_final_newline=true\n\n[tab_width.txt]\ntab_width=4\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=true\n",
+"unset/.editorconfig": "\n[charset.txt]\ncharset=unset\n\n[end_of_line.txt]\nend_of_line=unset\n\n[indent_size.txt]\nindent_size=unset\n\n[indent_style.txt]\nindent_style=unset\n\n[insert_final_newline.txt]\ninsert_final_newline=unset\n\n[tab_width.txt]\ntab_width=unset\n\n[trim_trailing_whitespace.txt]\ntrim_trailing_whitespace=unset\n"
+},
+"name": "filetree/unset_trim_trailing_whitespace",
+"path": "unset/trim_trailing_whitespace.txt"
+}
+]

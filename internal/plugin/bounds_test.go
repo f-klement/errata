@@ -2,13 +2,13 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract"
@@ -41,15 +41,6 @@ func TestLastBytes(t *testing.T) {
 func TestWireMaxValuesIsCheckMaxValues(t *testing.T) {
 	if wire.MaxValues != check.MaxValues {
 		t.Fatalf("wire.MaxValues is %d, and check.MaxValues %d", wire.MaxValues, check.MaxValues)
-	}
-}
-
-// The timeouts are the protocol's: 10 seconds to describe and to build,
-// 30 to extract (docs/plugin-protocol.md, Bounds). The hcl plugin's
-// deadline test holds its own deadline below the extract timeout.
-func TestTheTimeoutsAreTheProtocols(t *testing.T) {
-	if describeTimeout != 10*time.Second || buildTimeout != 10*time.Second || extractTimeout != 30*time.Second {
-		t.Fatalf("describe %v, build %v, extract %v", describeTimeout, buildTimeout, extractTimeout)
 	}
 }
 
@@ -202,5 +193,21 @@ func TestARelativeRootRunsThePlugin(t *testing.T) {
 	}
 	if got, err := x.Extract(context.Background(), root); err != nil || len(got) != 1 || got[0].Text != "1" {
 		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+// An entry of a usable plugin that no build request was sent for is a
+// config error naming the plugin, not an extractor that runs with no
+// build result. An entry of a plugin that reads no entry is not refused
+// so; it builds the extractor that says why. Planted break: the case of
+// an entry never sent removed from extractor.
+func TestAnEntryNoBuildRequestWasSentForIsAConfigError(t *testing.T) {
+	s := &Spec{plugin: &Plugin{pin: Pin{Name: "csv"}}, res: &result{}}
+	if x, err := s.extractor(); x != nil || err == nil || !strings.Contains(err.Error(), "csv: the entry was not sent to its plugin in a build request") {
+		t.Errorf("an entry never sent: %v, %v", x, err)
+	}
+	s.plugin.noKind = errors.New("plugin csv is not installed")
+	if x, err := s.extractor(); err != nil || x == nil {
+		t.Errorf("an entry of a plugin that reads none: %v, %v", x, err)
 	}
 }

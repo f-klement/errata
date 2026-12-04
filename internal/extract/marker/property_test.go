@@ -1,15 +1,14 @@
 package marker
 
 import (
-	"math"
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
 // fillers are lines a generated file holds around its marker, by the file
@@ -135,28 +134,13 @@ func FuzzScan(f *testing.F) {
 	})
 }
 
-// scanTime is the least time of five runs of reps scans of file holding
-// data.
-func scanTime(file string, data []byte, reps int) time.Duration {
-	best := time.Duration(math.MaxInt64)
-	for range 5 {
-		start := time.Now()
-		for range reps {
-			_, _ = Scan(file, data, 1<<30)
-		}
-		best = min(best, time.Since(start))
-	}
-	return best
-}
-
 // A scan is linear in its file: n opening <!-- that are no marker's, then
-// sixteen blanks for each, scan eight times as long at 8n, in a file no
-// reader reads and in a block comment. A pass that reads the blanks again
-// for each <!-- takes sixty-four times as long. The limit, 20, sits far from
-// both, since a run under coverage on a shared node read 8.4 for 4n once
-// (pipeline 3029471786), and each size is timed for at least 20 ms. Planted
-// break: markerish trimming the blanks at the end of the rest, as it did,
-// which took 2.17 s for 16384 of them on the builder node.
+// sixteen blanks for each, scan at 4n in at most eight times the CPU time,
+// and a tenth of a second (extracttest.WithinTime), in a file no reader
+// reads and in a block comment. A pass that reads the blanks again for
+// each <!-- takes sixteen times as long. Planted break: markerish trimming
+// the blanks at the end of the rest, as it did, which took 2.17 s for
+// 16384 of them on the builder node.
 func TestScanIsLinear(t *testing.T) {
 	shape := func(file string, n int) []byte {
 		body := strings.Repeat("errata <!--", n) + strings.Repeat(" ", 16*n)
@@ -165,15 +149,14 @@ func TestScanIsLinear(t *testing.T) {
 		}
 		return []byte(body)
 	}
+	scan := func(file string, n int) func() {
+		data := shape(file, n)
+		return func() { _, _ = Scan(file, data, 1<<30) }
+	}
 	for _, file := range []string{"a.txt", "a.go"} {
-		const n = 2000
-		reps := 1
-		for scanTime(file, shape(file, n), reps) < 20*time.Millisecond && reps < 1<<16 {
-			reps *= 2
-		}
-		small, large := scanTime(file, shape(file, n), reps), scanTime(file, shape(file, 8*n), reps)
-		if ratio := float64(large) / float64(small); ratio > 20 {
-			t.Errorf("%s: %d and %d openers took %v and %v, %.1f times; a linear scan takes about 8", file, n, 8*n, small, large, ratio)
-		}
+		const n = 4096
+		t.Run(file, func(t *testing.T) {
+			extracttest.WithinTime(t, 0, scan(file, 4*n), scan(file, n))
+		})
 	}
 }

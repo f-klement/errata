@@ -31,8 +31,7 @@ type releaseConfig struct {
 		ExtraFiles   []releaseFile `yaml:"extra_files"`
 	}
 	Release struct {
-		MakeLatest *bool         `yaml:"make_latest"`
-		ExtraFiles []releaseFile `yaml:"extra_files"`
+		Disable bool
 	}
 }
 
@@ -47,12 +46,14 @@ type releaseFile struct {
 // its executable for each platform errata ships for, as assetName names it,
 // the checksums file checksumsName names, and, for a plugin whose directory
 // holds licences.txt, the notices ci/plugin-notices.sh writes into build/ as
-// noticesName names them, listed in the checksums file; and the release is never marked latest. So the
-// configuration and install cannot drift apart. The snapshot build of each
-// plugin shows that GoReleaser renders the names as this test does
-// (ci/README.md, Plugin releases). Planted breaks: the csv name template
-// without its _ before the architecture, darwin left out of goos, the hcl
-// notices left out of the checksums file, and make_latest: true.
+// noticesName names them, listed in the checksums file. GoReleaser publishes
+// nothing: ci/release.sh makes the release from the checksums file, never
+// latest, and ci/tests/release.sh holds it to that. So the configuration and
+// install cannot drift apart. The snapshot build of each plugin shows that
+// GoReleaser renders the names as this test does (ci/README.md, Plugin
+// releases). Planted breaks: the csv name template without its _ before the
+// architecture, darwin left out of goos, the hcl notices left out of the
+// checksums file, and release.disable: false.
 func TestReleaseConfigNamesWhatInstallFetches(t *testing.T) {
 	dirs, err := filepath.Glob(filepath.Join("..", "..", "..", "cmd", "errata-ext-*"))
 	if err != nil || len(dirs) == 0 {
@@ -93,15 +94,12 @@ func checkReleaseConfig(t *testing.T, dir, name string) {
 	if got, want := c.Checksum.NameTemplate, checksumsName(name); got != want {
 		t.Errorf("the release's checksums file is %s, and install fetches %s", got, want)
 	}
-	if c.Release.MakeLatest == nil || *c.Release.MakeLatest {
-		t.Errorf("the plugin's release may be marked latest; set release.make_latest: false, so errata's own release stays the latest")
+	if !c.Release.Disable {
+		t.Errorf("GoReleaser would publish the plugin's release, on a tag v2.20.3 refuses; set release.disable: true, since ci/release.sh makes the release (ADR 0021)")
 	}
 	notices := noticesFiles(t, dir, name)
 	if !slices.Equal(c.Checksum.ExtraFiles, notices) {
 		t.Errorf("the checksums file lists the extra files %+v, want %+v", c.Checksum.ExtraFiles, notices)
-	}
-	if !slices.Equal(c.Release.ExtraFiles, notices) {
-		t.Errorf("the release publishes the extra files %+v, want %+v", c.Release.ExtraFiles, notices)
 	}
 }
 

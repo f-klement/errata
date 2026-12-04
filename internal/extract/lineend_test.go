@@ -50,6 +50,8 @@ func TestEveryKindNumbersALoneCRsLine(t *testing.T) {
 		"fstab":          "# c\r/a / x y\r/b v z w\r",
 		"u.rules":        "# c\rMODE=\"0\",\\\rMODE=\"1\"\r",
 		"Dockerfile":     "# c\rx\nFROM a\nLABEL a=0\rv=1\n",
+		"g.yaml":         "apiVersion: argoproj.io/v1\rkind: Application\rspec: {source: {path: v}}\r",
+		"Kustomization":  "namePrefix: p-\rnameSuffix: -s\rnamespace: ns\r",
 	}
 	root := extracttest.Repo(t, files)
 	for raw, want := range map[string]string{
@@ -85,6 +87,8 @@ func TestEveryKindNumbersALoneCRsLine(t *testing.T) {
 		`{"udev": {"file": "u.rules", "key": "MODE"}}`:                                                     "0@2 1@3",
 		`{"dockerfile": {"file": "Dockerfile", "instruction": "LABEL", "key": "v"}}`:                       "1@5",
 		`{"compose": {"file": "compose.yaml", "service": "web", "key": "image"}}`:                          "w@3",
+		`{"gitops": {"file": "g.yaml", "object": {"kind": "Application"}, "field": "path"}}`:               "v@3",
+		`{"kustomize": {"file": "Kustomization", "read": "namespace"}}`:                                    "ns@3",
 	} {
 		e, err := Build(decode(t, raw))
 		if err != nil {

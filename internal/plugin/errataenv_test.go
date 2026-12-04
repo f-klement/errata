@@ -19,11 +19,13 @@ import (
 // errata reads is a credential or setting of its own until it is listed
 // here with its reason.
 var errataReads = map[string]string{
-	"internal/cli/plugin.go os.Getenv(SourceEnv)":             "SourceEnv is wire.SourceEnv",
-	"internal/cli/plugin.go os.Getenv(plugin.TokenEnv)":       "TokenEnv is wire.TokenEnv",
-	"internal/engine/width.go os.Getenv(\"GOMAXPROCS\")":      "a Go runtime variable, which every request gets",
-	"internal/extract/compose/stage.go os.Getenv(\"TMPDIR\")": "the temporary directory, named in a message when it is relative; no credential",
-	"internal/treecopy/treecopy.go os.LookupEnv(name)":        "git's steering variables, refused when set, never read for a value",
+	"internal/cli/plugin.go os.Getenv(SourceEnv)":                "SourceEnv is wire.SourceEnv",
+	"internal/cli/plugin.go os.Getenv(plugin.TokenEnv)":          "TokenEnv is wire.TokenEnv",
+	"internal/engine/width.go os.Getenv(\"GOMAXPROCS\")":         "a Go runtime variable, which every request gets",
+	"internal/extract/compose/stage.go os.Getenv(\"TMPDIR\")":    "the temporary directory, named in a message when it is relative; no credential",
+	"internal/extract/extracttest/oracle.go os.Getenv(\"PATH\")": "test support: an oracle that writes a corpus finds its tools by it; no credential",
+	"internal/treecopy/treecopy.go os.LookupEnv(name)":           "git's steering variables, refused when set, never read for a value",
+	"internal/extract/core/fixturetree.go os.LookupEnv(v)":       "GIT_DIR and GIT_WORK_TREE, refused when set and no repository holds the root, never read for a value",
 }
 
 // Every variable errata's code reads is in wire.ErrataEnv, which env may

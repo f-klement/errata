@@ -188,3 +188,54 @@ func TestAnAppliedEntryNamesItsFieldManager(t *testing.T) {
 		t.Errorf("the run asked the cluster %v", r)
 	}
 }
+
+// refusal is a Status of code and reason, with details for the Deployment
+// api, as the API server writes one when it refuses its apply.
+func refusal(code int, reason, message string, causes ...map[string]any) map[string]any {
+	details := map[string]any{"name": "api", "group": "apps", "kind": "Deployment"}
+	if len(causes) > 0 {
+		details["causes"] = causes
+	}
+	return map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Failure", "code": code, "reason": reason, "message": message, "details": details}
+}
+
+// An apply kube-apiserver's own validation refuses, such as a change to an
+// immutable field, makes the applied rule false before the push, naming
+// the object and printing the server's message as it wrote it, whatever
+// the repository says the apply would store. Every other refusal, an
+// admission webhook's denial, a timeout and an admission plugin not ready
+// among them, makes the rule unknown, never false and never true, and so
+// does a refusal of an object the reconciler recreates, by the entry's
+// force: true. Planted breaks: the plugin replying with the
+// refusal as its error; the plugin host reading a refusal as an error;
+// rule.Run keeping the extractors' verdict; force not read.
+func TestAnApplyTheServerRefusesIsAnErratum(t *testing.T) {
+	immutable := `Deployment.apps "api" is invalid: spec.selector: Invalid value: {"matchLabels":{"app":"web"}}: field is immutable`
+	selectorCause := map[string]any{"reason": "FieldValueInvalid", "message": `Invalid value: {"matchLabels":{"app":"web"}}: field is immutable`, "field": "spec.selector"}
+	for _, tc := range []struct {
+		name, want, reason string
+		status             map[string]any
+		where              string
+	}{
+		{"immutable", "FALSE paused (applied)", "deploy/web/templates/deploy.yaml: object 1, Deployment api: " + immutable,
+			refusal(422, "Invalid", immutable, selectorCause), inProd},
+		{"webhook", "UNKNOWN paused (applied)", "deploy/web/templates/deploy.yaml: object 1, Deployment api: the server refused the apply: admission webhook",
+			refusal(403, "Forbidden", `admission webhook "policy.example.com" denied the request: replicas must be 2`), inProd},
+		{"timeout", "UNKNOWN paused (applied)", "unable to return a response in the time allotted",
+			refusal(504, "Timeout", "the server was unable to return a response in the time allotted"), inProd},
+		{"not ready", "UNKNOWN paused (applied)", "not yet ready to handle request",
+			refusal(403, "Forbidden", `deployments.apps "api" is forbidden: not yet ready to handle request`), inProd},
+		{"recreated", "UNKNOWN paused (applied)", "the entry's predict sets force, so the reconciler deletes and recreates it",
+			refusal(422, "Invalid", immutable, selectorCause), "settings: {release: api, namespace: prod}, predict: {field_manager: argocd-controller, force: true}"},
+	} {
+		s := paused(t)
+		s.RefuseApplies(tc.status)
+		code, out := check(t, placedRepo(t, s.URL, "true", tc.where, ""))
+		if code != cli.ExitErrata || !strings.Contains(out, tc.want) || !strings.Contains(out, "deploy/web/templates/deploy.yaml: object 1, Deployment api") || !strings.Contains(out, tc.reason) {
+			t.Errorf("%s: exit %d, want 1 with %q, the object and %q:\n%s", tc.name, code, tc.want, tc.reason, out)
+		}
+		if held := s.Objects(clustertest.Deployments); len(held) != 1 || held[0]["spec"].(map[string]any)["replicas"] != 3 {
+			t.Errorf("%s: the cluster changed: %v", tc.name, held)
+		}
+	}
+}

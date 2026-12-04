@@ -1,15 +1,15 @@
 package hcl
 
 import (
-	"math"
 	"runtime/debug"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	hclv2 "github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+
+	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
 // tooDeep is the error of a file nested too deeply, after its file and line.
@@ -178,48 +178,18 @@ func TestASplatIsSeenAtItsStar(t *testing.T) {
 	}
 }
 
-// deepAt takes time linear in a run of newlines or comments: over 200 KB
-// of each it takes less than 4 times as long for each byte as over 12.8
-// KB, the fastest of five, where a pass that looks back over the run at
-// each of its tokens takes 16 times as long. The large run gets a
-// deadline from the small one's time, so a quadratic pass fails at the
-// deadline, not after the minutes it would take, in each of three tries,
-// so one try a loaded machine descheduled does not fail it. Planted break:
-// directive looking back from every token.
+// deepAt takes time linear in a run of newlines or comments: over a run
+// of 40000 of each it takes at most eight times the CPU time it takes over
+// 10000 and a pause (extracttest.WithinTime), where a pass that looks back
+// over the run at each of its tokens takes 16 times as long, about a
+// second here. Planted break: directive looking back from every token.
 func TestDepthIsLinearInARunOfLineEnds(t *testing.T) {
-	const large = 200 << 10
+	const tokens = 40000
 	for _, unit := range []string{"\n", "#\n", "/**/"} {
-		run := func(size int) hclsyntax.Tokens {
-			return lex([]byte("x = 1\n" + strings.Repeat(unit, size/len(unit)) + "y = 2\n"))
+		run := func(n int) func() {
+			lexed := lex([]byte("x = 1\n" + strings.Repeat(unit, n) + "y = 2\n"))
+			return func() { deepAt(lexed) }
 		}
-		small, big := run(large/16), run(large)
-		base := time.Duration(math.MaxInt64)
-		for range 5 {
-			start := time.Now()
-			deepAt(small)
-			base = min(base, time.Since(start))
-		}
-		if !withinThreeTries(func() { deepAt(big) }, 64*base) {
-			t.Fatalf("deepAt took more than %s over 200 KB of %q in each of three tries, 64 times the %s it took over 12.8 KB", 64*base, unit, base)
-		}
+		extracttest.WithinTime(t, 0, run(tokens), run(tokens/4))
 	}
-}
-
-// withinThreeTries is whether f returns within limit in one of three tries.
-// One try on a loaded machine can lose its CPU for longer than the limit; a
-// pass 16 times slower than the limit allows overruns all three.
-func withinThreeTries(f func(), limit time.Duration) bool {
-	for range 3 {
-		done := make(chan struct{})
-		go func() {
-			f()
-			close(done)
-		}()
-		select {
-		case <-done:
-			return true
-		case <-time.After(limit):
-		}
-	}
-	return false
 }

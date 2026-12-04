@@ -1,0 +1,9 @@
+image:
+  repository: registry.example.com/larder/web
+  tag: latest
+  pullPolicy: IfNotPresent
+redis:
+  architecture: standalone
+  fullnameOverride: larder-cache
+cache:
+  host: localhost

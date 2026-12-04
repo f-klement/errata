@@ -7,14 +7,22 @@
 // Helm and Kustomize link packages that can reach the network and start
 // programs, so this package is not held to plugin-is-offline. It stays
 // offline by what it refuses, each refusal with a test seen failing on a
-// planted break: a kustomization that names a location errata did not send,
-// such as a URL or a git address (checkKustomizations); a chart that calls
-// lookup (offline); a chart whose Chart.yaml names a dependency its charts
-// directory does not hold (checkVendored). Behind them, Offline empties
-// the process's PATH, so no git is found, and points its HTTP proxy at a
-// closed local port, so no request leaves the machine. The depguard rule
+// planted break: a kustomization, or a plugin config it names, that names a
+// location errata did not send, a URL or a git address (checkKustomizations);
+// a chart that calls lookup (offline); a chart whose Chart.yaml names a
+// dependency its charts directory does not hold (checkVendored); a
+// values.schema.json that refers outside itself (validateSchemas). Behind
+// them, Offline puts a transport that refuses every request in place of
+// http.DefaultTransport, empties the process's PATH, so no git is found,
+// and points its HTTP proxy at a closed local port. The depguard rule
 // kubernetes-renders and a test of cmd/errata-ext-kubernetes name exactly
-// the packages it may link beyond the offline set.
+// the packages it may link beyond the offline set, and a test of this
+// package's source holds its use of os and net/http to offline.go.
+//
+// A chart renders once. Every object of a template whose parse tree can
+// reach a value errata cannot vouch for, such as a random function, the
+// clock or the Capabilities (reach.go), carries wire.NotLiteralAnnotation
+// in the reply.
 //
 // The plugin's read reaches a cluster, through internal/ext/kubernetes/cluster,
 // which this package does not import: the command hands it to Main as an
@@ -22,13 +30,17 @@
 package kubernetes
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path"
 	"slices"
 	"strings"
+
+	"sigs.k8s.io/yaml"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -155,15 +167,20 @@ func settingOf(ss []Setting, key string) string {
 // produced them. A dir that holds Chart.yaml is a chart, one that holds a
 // kustomization file a kustomization. The files returned hold at most
 // maxBytes in paths and bytes together, the bound errata holds a render
-// reply to.
-func Render(spec Spec, files []wire.File, maxBytes int64) ([]wire.File, error) {
+// reply to. A panic in Helm or Kustomize, which a hostile input can
+// cause, is the render's error, so the plugin still replies.
+func Render(spec Spec, files []wire.File, maxBytes int64) (_ []wire.File, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%s: the render failed: %v", spec.Dir, r)
+		}
+	}()
 	Offline()
 	in := index(files)
 	var objs []object
-	var err error
 	switch {
-	case in.has(spec.Dir + "/Chart.yaml"):
-		objs, err = renderHelm(spec, in)
+	case in.has(path.Join(spec.Dir, "Chart.yaml")):
+		objs, err = renderHelm(spec, in, maxBytes)
 	case kustomizationIn(in, spec.Dir) != "":
 		objs, err = renderKustomize(spec, in)
 	default:
@@ -175,14 +192,26 @@ func Render(spec Spec, files []wire.File, maxBytes int64) ([]wire.File, error) {
 	return bySource(objs, maxBytes)
 }
 
-// object is one rendered object and the file it came from.
+// object is one rendered object, the file it came from, and whether
+// errata cannot vouch for its values (notLiteral).
 type object struct {
-	source string
-	doc    []byte
+	source     string
+	doc        map[string]any
+	notLiteral bool
+}
+
+// errTooLarge is the error of a render whose objects come to more than
+// maxBytes.
+func errTooLarge(maxBytes int64) error {
+	return fmt.Errorf("the rendered objects come to more than max_bytes, %d; raise max_bytes to render this source", maxBytes)
 }
 
 // bySource groups objs by their source, in path order, each group's
-// documents in render order, and refuses a total past maxBytes.
+// documents in render order, as YAML (writeDocs). An object that is not
+// literal carries the annotation wire.NotLiteralAnnotation. Each file is
+// written through a writer that refuses the byte past maxBytes, paths and
+// bytes of all the files together, so a reply never grows past the bound
+// it is held to.
 func bySource(objs []object, maxBytes int64) ([]wire.File, error) {
 	var order []string
 	docs := map[string][][]byte{}
@@ -190,33 +219,84 @@ func bySource(objs []object, maxBytes int64) ([]wire.File, error) {
 		if _, ok := docs[o.source]; !ok {
 			order = append(order, o.source)
 		}
-		docs[o.source] = append(docs[o.source], o.doc)
+		d, err := yaml.Marshal(annotated(o))
+		if err != nil {
+			return nil, err
+		}
+		docs[o.source] = append(docs[o.source], d)
 	}
 	slices.SortFunc(order, cmp.Compare)
 	out := make([]wire.File, 0, len(order))
-	var total int64
+	left := maxBytes
 	for _, src := range order {
-		data := joinDocs(docs[src])
-		total += int64(len(src) + len(data))
-		if total > maxBytes {
-			return nil, fmt.Errorf("the rendered objects come to more than max_bytes, %d; raise max_bytes to render this source", maxBytes)
+		if left -= int64(len(src)); left < 0 {
+			return nil, errTooLarge(maxBytes)
 		}
-		out = append(out, wire.File{Path: src, Data: data})
+		var b bytes.Buffer
+		if err := writeDocs(&boundedWriter{w: &b, left: &left}, docs[src]); err != nil {
+			return nil, errTooLarge(maxBytes)
+		}
+		out = append(out, wire.File{Path: src, Data: b.Bytes()})
 	}
 	return out, nil
 }
 
-// joinDocs is docs as one YAML stream, each document after a --- line.
-func joinDocs(docs [][]byte) []byte {
-	var b strings.Builder
+// annotated is o's document, with wire.NotLiteralAnnotation set to "true"
+// in its metadata's annotations when o is not literal.
+func annotated(o object) map[string]any {
+	if !o.notLiteral {
+		return o.doc
+	}
+	meta, ok := o.doc["metadata"].(map[string]any)
+	if !ok {
+		meta = map[string]any{}
+		o.doc["metadata"] = meta
+	}
+	notes, ok := meta["annotations"].(map[string]any)
+	if !ok {
+		notes = map[string]any{}
+		meta["annotations"] = notes
+	}
+	notes[wire.NotLiteralAnnotation] = "true"
+	return o.doc
+}
+
+// errFull is what a boundedWriter returns for the byte past its bound.
+var errFull = errors.New("past the bound")
+
+// boundedWriter writes to w until left bytes are spent, shared by every
+// writer that points at left, and refuses a write past it whole.
+type boundedWriter struct {
+	w    io.Writer
+	left *int64
+}
+
+// Write writes p when it fits in what is left.
+func (b *boundedWriter) Write(p []byte) (int, error) {
+	if int64(len(p)) > *b.left {
+		return 0, errFull
+	}
+	*b.left -= int64(len(p))
+	return b.w.Write(p)
+}
+
+// writeDocs writes docs as one YAML stream, each document after a --- line
+// and ending in a line end, added when the document left it out.
+func writeDocs(w io.Writer, docs [][]byte) error {
 	for _, d := range docs {
-		b.WriteString("---\n")
-		b.Write(d)
+		if _, err := io.WriteString(w, "---\n"); err != nil {
+			return err
+		}
+		if _, err := w.Write(d); err != nil {
+			return err
+		}
 		if len(d) > 0 && d[len(d)-1] != '\n' {
-			b.WriteByte('\n')
+			if _, err := io.WriteString(w, "\n"); err != nil {
+				return err
+			}
 		}
 	}
-	return []byte(b.String())
+	return nil
 }
 
 // files are a request's files by path.
@@ -240,9 +320,19 @@ func (in files) has(p string) bool {
 // isDir reports whether some file lies under the directory p.
 func (in files) isDir(p string) bool {
 	for f := range in {
-		if strings.HasPrefix(f, p+"/") {
+		if _, ok := within(p, f); ok {
 			return true
 		}
 	}
 	return false
+}
+
+// within is p relative to dir, and whether p lies under dir. Both are
+// clean paths relative to the root, so every path lies under ".", the
+// root itself, which no path names with a leading "./".
+func within(dir, p string) (string, bool) {
+	if dir == "." {
+		return p, true
+	}
+	return strings.CutPrefix(p, dir+"/")
 }

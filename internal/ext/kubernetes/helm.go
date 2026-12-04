@@ -1,6 +1,8 @@
 package kubernetes
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -16,6 +18,7 @@ import (
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	chartutil "helm.sh/helm/v4/pkg/chart/v2/util"
 	"helm.sh/helm/v4/pkg/engine"
+	"helm.sh/helm/v4/pkg/ignore"
 	"sigs.k8s.io/yaml"
 )
 
@@ -31,14 +34,14 @@ var offline = map[string]any{
 
 // renderHelm renders the chart at spec's dir as helm template does with
 // the release name, namespace and values files of spec's settings.
-func renderHelm(spec Spec, in files) ([]object, error) {
+func renderHelm(spec Spec, in files, maxBytes int64) ([]object, error) {
 	set, err := spec.settings()
 	if err != nil {
 		return nil, err
 	}
-	c, err := loader.LoadFiles(chartFiles(in, spec.Dir))
+	c, err := loadChart(in, spec.Dir)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", spec.Dir, err)
+		return nil, err
 	}
 	if err := checkVendored(c, spec.Dir); err != nil {
 		return nil, err
@@ -50,28 +53,126 @@ func renderHelm(spec Spec, in files) ([]object, error) {
 	if err := chartutil.ProcessDependencies(c, vals); err != nil {
 		return nil, fmt.Errorf("%s: %w", spec.Dir, err)
 	}
-	opts := common.ReleaseOptions{Name: set.release, Namespace: set.namespace, Revision: 1, IsInstall: true}
-	top, err := util.ToRenderValues(c, vals, opts, common.DefaultCapabilities)
+	top, err := renderValues(c, vals, set, spec.Dir)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", spec.Dir, err)
+		return nil, err
 	}
 	out, err := engine.Engine{CustomTemplateFuncs: offline}.RenderWithContext(context.Background(), c, top)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", spec.Dir, err)
 	}
-	return helmObjects(out, c.Name(), spec.Dir, in)
+	if err := outputBound(out, maxBytes); err != nil {
+		return nil, err
+	}
+	return helmObjects(out, newReach(c), c.Name(), spec.Dir, in)
+}
+
+// loadChart is the chart at dir, loaded from the files sent as Helm's
+// LoadDir loads a directory (chartFiles).
+func loadChart(in files, dir string) (*chart.Chart, error) {
+	sent, err := chartFiles(in, dir)
+	if err != nil {
+		return nil, err
+	}
+	c, err := loader.LoadFiles(sent)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", dir, err)
+	}
+	return c, nil
+}
+
+// renderValues are the values the templates of c read, as helm template
+// makes them for the release set names, held to the chart's schemas by
+// validateSchemas in place of Helm's own check, whose loaders fetch.
+func renderValues(c *chart.Chart, vals map[string]any, set helmSettings, dir string) (common.Values, error) {
+	opts := common.ReleaseOptions{Name: set.release, Namespace: set.namespace, Revision: 1, IsInstall: true}
+	top, err := util.ToRenderValuesWithSchemaValidation(c, vals, opts, common.DefaultCapabilities, true)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", dir, err)
+	}
+	if err := checkValues(c, top); err != nil {
+		return nil, fmt.Errorf("%s: %w", dir, err)
+	}
+	return top, nil
+}
+
+// checkValues holds the coalesced values of top, the render's values, to
+// the schemas of c (validateSchemas). Values of another type than Helm
+// v4.3.2 makes are refused, so a Helm that changes it cannot skip the
+// check without a word.
+func checkValues(c *chart.Chart, top common.Values) error {
+	coalesced, ok := top["Values"].(common.Values)
+	if !ok {
+		return fmt.Errorf("the chart's values are a %T, not the common.Values errata holds to the chart's schemas; this Helm is not the one errata was built with", top["Values"])
+	}
+	if err := validateSchemas(c, coalesced); err != nil {
+		return fmt.Errorf("values don't meet the specifications of the schema(s) in the following chart(s):\n%w", err)
+	}
+	return nil
+}
+
+// outputBound refuses out, the engine's output by template name, when it
+// holds more than maxBytes in all, before documents parses it.
+func outputBound(out map[string]string, maxBytes int64) error {
+	var total int64
+	for _, text := range out {
+		if total += int64(len(text)); total > maxBytes {
+			return errTooLarge(maxBytes)
+		}
+	}
+	return nil
 }
 
 // chartFiles are the files under dir, each named relative to it, as Helm's
-// loader takes a chart's files.
-func chartFiles(in files, dir string) []*archive.BufferedFile {
+// loader takes a chart's files, without those Helm's LoadDir leaves out:
+// each the chart's .helmignore matches and each hidden file under
+// templates, Helm's default rule. Each file's data is without a leading
+// UTF-8 byte order mark, as LoadDir trims it.
+func chartFiles(in files, dir string) ([]*archive.BufferedFile, error) {
+	rules, err := ignoreRules(in, dir)
+	if err != nil {
+		return nil, err
+	}
 	var out []*archive.BufferedFile
 	for _, p := range slices.Sorted(maps.Keys(in)) {
-		if rel, ok := strings.CutPrefix(p, dir+"/"); ok {
-			out = append(out, &archive.BufferedFile{Name: rel, Data: in[p]})
+		if rel, ok := within(dir, p); ok && !ignored(rules, rel) {
+			out = append(out, &archive.BufferedFile{Name: rel, Data: bytes.TrimPrefix(in[p], utf8BOM)})
 		}
 	}
-	return out
+	return out, nil
+}
+
+// utf8BOM is the byte order mark LoadDir trims from the start of every
+// file it reads.
+var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
+
+// ignoreRules are the rules of the .helmignore sent at dir, if one was,
+// with Helm's defaults, as LoadDir reads them.
+func ignoreRules(in files, dir string) (*ignore.Rules, error) {
+	rules := ignore.Empty()
+	if data, ok := in[path.Join(dir, ignore.HelmIgnore)]; ok {
+		r, err := ignore.Parse(bytes.NewReader(data))
+		if err != nil {
+			return nil, fmt.Errorf("%s/%s: %w", dir, ignore.HelmIgnore, err)
+		}
+		rules = r
+	}
+	rules.AddDefaults()
+	return rules, nil
+}
+
+// ignored reports whether rules leave out the file rel as LoadDir's walk
+// does: a directory above it that a rule matches leaves out all it holds.
+// The rules read of a file only whether it is a directory, which a tar
+// header's FileInfo says without a file on disk.
+func ignored(rules *ignore.Rules, rel string) bool {
+	dir := (&tar.Header{Typeflag: tar.TypeDir}).FileInfo()
+	for i := range len(rel) {
+		if rel[i] == '/' && rules.Ignore(rel[:i], dir) {
+			return true
+		}
+	}
+	return rules.Ignore(rel, (&tar.Header{Typeflag: tar.TypeReg}).FileInfo())
 }
 
 // checkVendored refuses a chart, or a subchart, whose Chart.yaml names a
@@ -82,13 +183,14 @@ func checkVendored(c *chart.Chart, dir string) error {
 	have := map[string]bool{}
 	for _, d := range c.Dependencies() {
 		have[d.Name()] = true
-		if err := checkVendored(d, dir+"/charts/"+d.Name()); err != nil {
+		if err := checkVendored(d, path.Join(dir, "charts", d.Name())); err != nil {
 			return err
 		}
 	}
 	for _, d := range c.Metadata.Dependencies {
 		if !have[d.Name] {
-			return fmt.Errorf("%s/Chart.yaml names the dependency %s from %s, which %s/charts does not hold; errata fetches nothing, so vendor it (helm dependency build) and list it in files", dir, d.Name, d.Repository, dir)
+			charts := path.Join(dir, "charts")
+			return fmt.Errorf("%s names the dependency %s from %s, which %s does not hold; errata fetches nothing and reads only files git tracks, so commit the archive helm dependency build writes to %s, with git add -f where .gitignore leaves it out, and list it in files", path.Join(dir, "Chart.yaml"), d.Name, d.Repository, charts, charts)
 		}
 	}
 	return nil
@@ -127,36 +229,40 @@ func merge(over, top map[string]any) map[string]any {
 	return over
 }
 
-// helmObjects are the objects of out, the engine's output by template name,
-// each with the file it came from: the template's own path under dir when
-// errata sent it, as for a template of the chart or of a subchart vendored
-// as a directory, and the chart's Chart.yaml for one of a subchart vendored
-// as an archive. NOTES.txt is text, not objects, and is left out.
-func helmObjects(out map[string]string, name, dir string, in files) ([]object, error) {
+// helmObjects are the objects of out, the engine's output by template
+// name, each with the file it came from: the template's own path under dir
+// when errata sent it, as for a template of the chart or of a subchart
+// vendored as a directory, and the chart's Chart.yaml for one of a
+// subchart vendored as an archive. Every object of a template that r finds
+// reaching a value errata cannot vouch for is not literal. NOTES.txt is
+// text, not objects, and is left out.
+func helmObjects(out map[string]string, r *reach, name, dir string, in files) ([]object, error) {
 	var objs []object
 	for _, t := range slices.Sorted(maps.Keys(out)) {
 		if path.Base(t) == "NOTES.txt" {
 			continue
 		}
-		src := dir + "/" + strings.TrimPrefix(t, name+"/")
+		src := path.Join(dir, strings.TrimPrefix(t, name+"/"))
 		if !in.has(src) {
-			src = dir + "/Chart.yaml"
+			src = path.Join(dir, "Chart.yaml")
 		}
 		docs, err := documents(out[t])
 		if err != nil {
 			return nil, fmt.Errorf("%s rendered no YAML: %w", t, err)
 		}
+		varies := r.varies(t)
 		for _, d := range docs {
-			objs = append(objs, object{source: src, doc: d})
+			objs = append(objs, object{source: src, doc: d, notLiteral: varies})
 		}
 	}
 	return objs, nil
 }
 
-// documents are the objects of a YAML stream, each as YAML, without the
-// empty documents a template renders where a condition held false.
-func documents(stream string) ([][]byte, error) {
-	var out [][]byte
+// documents are the objects of a YAML stream, as YAML decodes them,
+// without the empty documents a template renders where a condition held
+// false.
+func documents(stream string) ([]map[string]any, error) {
+	var out []map[string]any
 	for doc := range strings.SplitSeq("\n"+stream, "\n---") {
 		var v map[string]any
 		if err := yaml.Unmarshal([]byte(doc), &v); err != nil {
@@ -165,11 +271,7 @@ func documents(stream string) ([][]byte, error) {
 		if len(v) == 0 {
 			continue
 		}
-		y, err := yaml.Marshal(v)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, y)
+		out = append(out, v)
 	}
 	return out, nil
 }

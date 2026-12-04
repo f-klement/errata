@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"cel.dev/cel-go/common/types"
@@ -22,6 +23,19 @@ func eval(t *testing.T, expr string, values ...string) (bool, error) {
 		t.Fatal(err)
 	}
 	return a.Eval(context.Background(), asExtracted(map[string][]string{"v": values}, nil, nil))
+}
+
+// evalInABubble is eval in a synctest bubble, for a test of the cost limit.
+// EvalTimeout's 5 s and the grace after it run on the bubble's clock, which
+// moves only while every goroutine in the bubble waits. The evaluation
+// never waits, so no load on the node brings the timeout nearer: on a
+// loaded node the real 5 s ended evaluations before they reached the cost
+// limit, and the test failed on a limit it does not test. A call that never
+// returns runs to go test's -timeout, whose panic names the test.
+func evalInABubble(t *testing.T, expr string, values ...string) (got bool, err error) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) { got, err = eval(t, expr, values...) })
+	return got, err
 }
 
 func TestParseDuration(t *testing.T) {

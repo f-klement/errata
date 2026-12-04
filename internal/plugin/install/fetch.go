@@ -29,9 +29,8 @@ const apiHost = "api.github.com"
 // headerTimeout is how long errata waits for a server's answer, and
 // idleTimeout how long for each read of its body. No bound covers a whole
 // download, so a slow link still fetches 256 MiB, but a server that stalls
-// fails the install rather than holding a CI job to its own limit. A test
-// lowers them.
-var (
+// fails the install rather than holding a CI job to its own limit.
+const (
 	headerTimeout = 30 * time.Second
 	idleTimeout   = 60 * time.Second
 )

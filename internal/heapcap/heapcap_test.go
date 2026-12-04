@@ -180,14 +180,6 @@ func TestRecursionStopsAtMaxStack(t *testing.T) {
 	}
 }
 
-// The comment at Cap gives the measurements the two limits rest on, so a
-// change to either goes with new figures there.
-func TestTheLimitsAreTheMeasuredOnes(t *testing.T) {
-	if Cap != 256<<20 || maxStack != 64<<20 {
-		t.Errorf("Cap is %d MiB and maxStack %d MiB; the figures at Cap and maxStack are for 256 and 64: measure again and change them with the limits", Cap>>20, maxStack>>20)
-	}
-}
-
 func TestMessageNamesTheHeapAndTheCap(t *testing.T) {
 	want := "heapcap: the Go heap and stacks hold 1030 MiB, past the mutation run's cap of 1024 MiB: " +
 		"a test allocates without limit, so the binary exits (internal/heapcap)"

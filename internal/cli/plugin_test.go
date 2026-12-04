@@ -250,3 +250,54 @@ func TestALiveEntryReadsThroughItsPlugin(t *testing.T) {
 		t.Fatalf("exit %d, want a refusal of the live entry in a repo rule:\n%s", code, got)
 	}
 }
+
+// A run reads what a protocol 3 plugin's search matches by names made from
+// the entry's file: errata check with the fake installed sends the
+// project's .user file in another case and the .props in its OBJ
+// directory, and the rule reports the values the plugin found in them.
+// Planted break: the extractor's walks taking no patterns, which sent the
+// project alone.
+func TestARunSendsWhatAPatternMadeFromTheFileMatches(t *testing.T) {
+	path, _ := fakePlugin(t, t.TempDir(), "searcher")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	root := t.TempDir()
+	var out, errs bytes.Buffer
+	if code := Execute(t.Context(), []string{"plugin", "install", "--root", root, "--file", path}, &out, &errs); code != ExitOK {
+		t.Fatalf("install: exit %d: %s", code, errs.String())
+	}
+	for name, text := range map[string]string{
+		"src/App/App.csproj":                   "p\n",
+		"src/App/app.CSPROJ.user":              "u\n",
+		"src/App/OBJ/App.csproj.nuget.g.props": "n\n",
+		"src/App/Other.csproj.user":            "o\n",
+		"pin.yaml":                             "v: x\n",
+		"errata.yaml": `checks:
+  - id: imports
+    reason: r
+    scope: repo
+    extract:
+      found: {searcher: {file: src/App/App.csproj, word: w, mode: search, tags: {patterns: "{file}.user,obj/{file}.*.props", fold: "1"}}}
+      pin: {yaml: {file: pin.yaml, path: v}}
+    agree: [found, pin]
+`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out.Reset()
+	if code := Execute(t.Context(), []string{"check", "--root", root, "--config", filepath.Join(root, "errata.yaml")}, &out, &errs); code != ExitErrata {
+		t.Fatalf("exit %d: %s%s", code, out.String(), errs.String())
+	}
+	want := `"src/App/App.csproj=p\n" at src/App/App.csproj (found)
+          "src/App/app.CSPROJ.user=u\n" at src/App/App.csproj (found)
+          "src/App/OBJ/App.csproj.nuget.g.props=n\n" at src/App/App.csproj (found)
+          "x" at pin.yaml:1 (pin)
+`
+	if !strings.Contains(out.String(), want) {
+		t.Errorf("the run does not report the matched files' values:\n%s", out.String())
+	}
+}

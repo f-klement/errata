@@ -124,6 +124,7 @@ func (r *reading) records(nodes []*Node, at []lineMap) ([]check.Value, error) {
 // record is the record of the element n, whose lines at maps, counted
 // through w.
 func (r *reading) record(w *wholeWalk, n *Node, at lineMap) (check.Value, error) {
+	w.computed = false
 	d := &check.Data{Kind: check.DataMap, At: check.Location{File: r.File, Line: r.line(at, n.Line)}}
 	if err := w.count(1, 0); err != nil {
 		return check.Value{}, err
@@ -136,7 +137,7 @@ func (r *reading) record(w *wholeWalk, n *Node, at lineMap) (check.Value, error)
 	if len(d.Keys) == 0 && n.Shape != Mapping {
 		return check.Value{}, r.noFieldsError(n, d.At.Line)
 	}
-	return check.Value{Text: d.Show(check.ShownBytes), At: d.At, Data: d}, nil
+	return check.Value{Text: d.Show(check.ShownBytes), At: d.At, Data: d, NotLiteral: w.computed}, nil
 }
 
 // addField adds to the record d the field f, the node its path selects

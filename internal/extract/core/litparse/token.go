@@ -185,6 +185,8 @@ func (t *tokenizer) spanToken(glued bool) (token, bool) {
 		t.linesIn(s.Start, s.End)
 		t.pos = s.End
 		return token{}, false
+	case s.Kind == core.SpanName:
+		return t.nameToken(s, glued)
 	}
 	return t.stringToken(s, glued), true
 }
@@ -203,6 +205,18 @@ func (t *tokenizer) textSpan(s core.Span) (token, bool) {
 	t.pos = s.End
 	t.skipOpener()
 	return token{}, false
+}
+
+// nameToken is the name s, a quoted name such as PowerShell's ${a}, as a
+// name token, true. One with an escape in it refuses the file: the reader
+// does not decode the name, which another spelling may write.
+func (t *tokenizer) nameToken(s core.Span, glued bool) (token, bool) {
+	if strings.ContainsRune(string(t.data[s.BodyStart:s.BodyEnd]), '`') {
+		t.err = t.lost(s.Start, "a quoted name with an escape in it stands here")
+		return t.eof(), true
+	}
+	t.pos = s.End
+	return t.emit(token{kind: tIdent, start: s.Start, end: s.End, span: s}, glued), true
 }
 
 // stringToken is the token of s, a string, which notes the line of a
@@ -284,6 +298,8 @@ func (t *tokenizer) scan(i int) token {
 		d = d[:t.span.Start] // a token stops before a span
 	}
 	switch {
+	case t.dash(d, i) > 0 && t.syn.Dashes:
+		return t.dashes(d, i)
 	case identStart(d[i]): // a sigil such as PHP's $ starts a name too
 		return t.ident(d, i)
 	case numberStart(d, i):
@@ -299,13 +315,66 @@ func (t *tokenizer) scan(i int) token {
 }
 
 // ident is the name that starts at i in d, with the ? or ! that ends a
-// name such as Ruby's empty? and save! in a row with Symbols.
+// name such as Ruby's empty? and save! in a row with Symbols, and in a
+// Scoped row the name after a scope or a drive, as $script:a.
 func (t *tokenizer) ident(d []byte, i int) token {
-	j := identEnd(d, i+1)
-	if t.syn.Symbols && j < len(d) && (d[j] == '?' || d[j] == '!') && (j+1 >= len(d) || d[j+1] != '=') {
+	j := t.nameEnd(d, i+1)
+	switch {
+	case t.syn.Symbols && j < len(d) && (d[j] == '?' || d[j] == '!') && (j+1 >= len(d) || d[j+1] != '='):
 		j++
+	case t.scope(d, i, j):
+		j = t.nameEnd(d, j+1)
 	}
 	return token{kind: tIdent, start: i, end: j}
+}
+
+// nameEnd is the end of the run of name bytes from j in d, which a
+// typographic dash ends in a row with Dashes.
+func (t *tokenizer) nameEnd(d []byte, j int) int {
+	for j < len(d) && identByte(d[j]) && t.dash(d, j) == 0 {
+		j++
+	}
+	return j
+}
+
+// scope reports whether the name from i to j in d, a variable's in a
+// Scoped row, is a scope or a drive before a : and the name after it, as
+// $script:a and $env:Path, and not before ::, a static member's.
+func (t *tokenizer) scope(d []byte, i, j int) bool {
+	return t.syn.Scoped && d[i] == t.syn.Sigil && j+1 < len(d) && d[j] == ':' && identStart(d[j+1]) &&
+		d[j+1] != '$' && t.dash(d, j+1) == 0
+}
+
+// typographic are the dashes a row with Dashes reads as -.
+var typographic = []string{"\u2013", "\u2014", "\u2015"}
+
+// dash is the length of the dash at j in d: 1 for -, 3 for a typographic
+// one in a row with Dashes, 0 for none.
+func (t *tokenizer) dash(d []byte, j int) int {
+	if d[j] == '-' {
+		return 1
+	}
+	for _, s := range typographic {
+		if t.syn.Dashes && bytes.HasPrefix(d[j:], []byte(s)) {
+			return len(s)
+		}
+	}
+	return 0
+}
+
+// dashes is the operator a dash at i in d starts in a row with Dashes:
+// two dashes, a dash and =, or a dash alone (tokenizer.cs, the cases of
+// IsDash).
+func (t *tokenizer) dashes(d []byte, i int) token {
+	j := i + t.dash(d, i)
+	switch {
+	case j == len(d):
+	case t.dash(d, j) > 0:
+		j += t.dash(d, j)
+	case d[j] == '=':
+		j++
+	}
+	return token{kind: tPunct, start: i, end: j}
 }
 
 // identEnd is the end of the run of name bytes from j in d.
@@ -449,13 +518,48 @@ func identByte(b byte) bool {
 }
 
 // is reports whether tok is the punctuation or the word w, which is not
-// empty. A string's text holds its quotes, which no word or mark does.
+// empty, in a row that Folds in any case of its ASCII letters. A string's
+// text holds its quotes, which no word or mark does.
 func (t *tokenizer) is(tok token, w string) bool {
-	return w != "" && string(t.data[tok.start:tok.end]) == w
+	text := t.text(tok)
+	return w != "" && (text == w || t.syn.Folds && foldsTo(text, w))
 }
 
-// text is tok's bytes.
-func (t *tokenizer) text(tok token) string { return string(t.data[tok.start:tok.end]) }
+// text is tok's bytes, with each typographic dash of a mark read as - in a
+// row with Dashes.
+func (t *tokenizer) text(tok token) string {
+	s := string(t.data[tok.start:tok.end])
+	if t.syn.Dashes && tok.kind == tPunct && len(s) > 2 {
+		s = dashed.Replace(s)
+	}
+	return s
+}
+
+// dashed reads each typographic dash as -.
+var dashed = strings.NewReplacer("\u2013", "-", "\u2014", "-", "\u2015", "-")
+
+// foldsTo reports whether a and b are the same in any case of their ASCII
+// letters, and alike in every other byte: PowerShell's OrdinalIgnoreCase
+// folds letters past ASCII by .NET's tables, which are not Go's.
+func foldsTo(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range len(a) {
+		if lowerASCII(a[i]) != lowerASCII(b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// lowerASCII is b in lower case when it is an ASCII letter, else b.
+func lowerASCII(b byte) byte {
+	if b >= 'A' && b <= 'Z' {
+		return b + 'a' - 'A'
+	}
+	return b
+}
 
 // oneOf reports whether tok is one of words.
 func (t *tokenizer) oneOf(tok token, words []string) bool {

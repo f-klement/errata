@@ -133,6 +133,7 @@ type Scanner struct {
 	steps      int    // the passes of Next's loop
 	modeSet    bool   // whether a token decided the page's mode
 	maxSteps   int    // the bound on steps a test sets, 0 for stepLimit's
+	held       error  // the nest's refusal held while a frameset may take the page (hold)
 }
 
 // NewScanner scans src, one block, and refuses it past maxTokens tokens.
@@ -176,6 +177,9 @@ func (s *Scanner) Next() bool {
 			return false
 		}
 		give, more := s.step()
+		if !s.settleHeld(more) {
+			return false
+		}
 		if give {
 			return true
 		}
@@ -575,11 +579,7 @@ func (s *Scanner) rawText() {
 func (s *Scanner) endTag() bool {
 	s.kind = EndTag
 	s.frames.end(s.name)
-	if err := s.nest.end(s.name); err != "" {
-		s.err = &NestError{At: s.start, msg: err}
-		return false
-	}
-	return true
+	return !s.refuse(s.nest.end(s.name))
 }
 
 // startTag follows an HTML start tag in the page, and reports whether
@@ -592,19 +592,29 @@ func (s *Scanner) startTag(selfClosing bool) bool {
 		return s.frameTag()
 	}
 	s.frames.start(s.name, s.inputHidden())
-	name, opens := s.name, !selfClosing
+	name, opens := nestName(s.name), !selfClosing
 	if s.name == "svg" || s.name == "math" {
 		name, s.foreign = foreignKey(s.name, s.name), true
 	} else {
 		opens = true
 	}
-	if err := s.nest.start(name, opens && !void[name]); err != "" {
-		s.err = &NestError{At: s.start, msg: err}
+	if s.refuse(s.nest.start(name, opens && !void[name])) {
 		return false
 	}
 	// A line feed right after these start tags is the tag's.
 	s.dropLF = s.name == "pre" || s.name == "listing" || s.name == "textarea"
 	return true
+}
+
+// nestName is the nest's name for an HTML start tag of name. The standard
+// reads an image start tag in the body as img ("in body", "image": change
+// the token's tag name to img and reprocess it), which is void. svg's own
+// image is foreign content and never comes here.
+func nestName(name string) string {
+	if name == "image" {
+		return "img"
+	}
+	return name
 }
 
 // void are the elements that have no end tag and hold nothing.
@@ -732,13 +742,13 @@ func (s *Scanner) BreaksLine() bool {
 }
 
 // StandardOnly reports whether the scan has followed a rule of the HTML
-// standard that golang.org/x/net/html v0.62.0, the browser tests' oracle,
+// standard that golang.org/x/net/html v0.63.0, the browser tests' oracle,
 // does not: the adoption agency took a fourth formatting element below a
 // block off the stack (adopt), or the two decide a frameset apart
 // (frameset.go). The browser tests compare no such page with the oracle.
 func (s *Scanner) StandardOnly() bool { return s.nest.standardOnly || s.frames.standardOnly }
 
-// FollowXNetAdoption has the scan follow golang.org/x/net/html v0.62.0,
+// FollowXNetAdoption has the scan follow golang.org/x/net/html v0.63.0,
 // the browser tests' oracle, in the rules where StandardOnly says it is
 // not the standard: the adoption agency takes a fourth formatting element
 // below a block off the list, and x/net leaves it on the stack, where the

@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/f-klement/errata/internal/check"
+	"github.com/f-klement/errata/internal/extract/core/gitindex"
 )
 
 // WalkLimits bound a walk of the repository: the files and directories it
@@ -99,13 +100,29 @@ const walkBatch = 1024
 // error: a walk is refused, never cut short. On a witness's run the walk
 // lists what git's index lists below the fixture, as a clone holds it, and
 // never the disk (tree.top), so it names no untracked file.
+//
+// In a sparse checkout the walk is refused, as unknown, at a directory it
+// reaches where the checkout leaves out what it would have walked or
+// visited (walker.leftOut): the directory itself, a file of it want
+// accepts, or a subdirectory it would enter that the working tree lacks,
+// wholly or with paths left out below it. A clone holds them, so a walk
+// that passed over them would name fewer files than the clone holds. What
+// is left out below a directory the walk passes over, or of a file want
+// does not accept, changes nothing. git's index says what is left out, as
+// for a read (leftOutError): on a real run the index of the repository
+// that holds root, read once for the walk, and a walk is refused when it
+// cannot be read; on a witness's run the fixture's.
 func Walk(ctx context.Context, root string, l WalkLimits, want func(dir, name string) bool, visit func(dir string, names []string) error) error {
 	t, err := openTree(ctx, root)
 	if err != nil {
 		return err
 	}
 	defer t.close()
-	w := walker{limits: l, want: want, visit: visit}
+	ix, below, err := t.sparseIndex()
+	if err != nil {
+		return fmt.Errorf("walk: git's index, which says what a sparse checkout leaves out of the walk, cannot be read: %w", err)
+	}
+	w := walker{limits: l, want: want, visit: visit, index: ix, below: below}
 	return w.dir(t.top(), ".", 0)
 }
 
@@ -117,11 +134,15 @@ type walker struct {
 	entries int
 	dirs    int // the directories entered
 	names   int // the bytes of the names of the directories waiting
+	// What a sparse checkout leaves out (leftOut): git's index, nil where
+	// no repository holds the root, and the root's path below its top.
+	index *gitindex.Index
+	below string
 }
 
 // dir walks the directory d, at rel, depth directories below the root.
 func (w *walker) dir(d folder, rel string, depth int) error {
-	files, dirs, err := w.read(d, rel)
+	files, dirs, err := w.list(d, rel)
 	if err != nil {
 		return err
 	}
@@ -151,6 +172,56 @@ func (w *walker) dir(d folder, rel string, depth int) error {
 		}
 	}
 	return nil
+}
+
+// list is what read lists of the directory d, at rel, refused where a
+// sparse checkout leaves out what a walk of a clone reads there (leftOut).
+func (w *walker) list(d folder, rel string) (files, dirs []string, err error) {
+	files, dirs, err = w.read(d, rel)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := w.leftOut(rel, files, dirs); err != nil {
+		return nil, nil, fmt.Errorf("walk: %w", err)
+	}
+	return files, dirs, nil
+}
+
+// leftOut refuses the directory rel, which the walk lists as files and
+// dirs (read), where a sparse checkout leaves out what the walk would read
+// there in a clone (Walk): rel itself or a directory above it, a file of
+// rel that want accepts and the listing lacks, or a subdirectory the walk
+// would enter that the listing lacks. A subdirectory the listing holds is
+// asked when the walk enters it. It passes anything where no index says.
+func (w *walker) leftOut(rel string, files, dirs []string) error {
+	if w.index == nil {
+		return nil
+	}
+	if err := leftAtError(w.index, w.below, rel); err != nil {
+		return err
+	}
+	for _, e := range w.index.LeftIn(slashpath.Join(w.below, rel)) {
+		if !w.missed(rel, e, files, dirs) {
+			continue
+		}
+		if err := leftOutError(w.index, w.below, slashpath.Join(rel, e.Path)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// missed reports whether a walk of a clone would read e, what a sparse
+// checkout leaves out directly in rel (gitindex.Index.LeftIn), where the
+// walk of the working tree, which lists rel as files and dirs, does not: a
+// file want accepts, or a directory the walk does not pass over by name.
+func (w *walker) missed(rel string, e gitindex.Entry, files, dirs []string) bool {
+	if !e.Dir() {
+		_, listed := slices.BinarySearch(files, e.Path)
+		return !listed && w.want(rel, e.Path)
+	}
+	_, listed := slices.BinarySearch(dirs, e.Path)
+	return !listed && !skipped(rel, e.Path)
 }
 
 // read lists the directory d, at rel: the names of the files want accepts

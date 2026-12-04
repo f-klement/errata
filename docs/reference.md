@@ -66,6 +66,9 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [`applied`](#applied)
   - [`dockerfile`](#dockerfile)
   - [`compose`](#compose)
+  - [`gitops`](#gitops)
+  - [`helm`](#helm)
+  - [`kustomize`](#kustomize)
   - [`systemd`](#systemd)
   - [`k8s-env`](#k8s-env)
   - [`env`](#env)
@@ -76,12 +79,20 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [`errata.lock`](#erratalock)
   - [Where errata looks for a plugin](#where-errata-looks-for-a-plugin)
   - [How a plugin runs](#how-a-plugin-runs)
+  - [The `autotools` plugin](#the-autotools-plugin)
   - [The `cron` plugin](#the-cron-plugin)
   - [The `csv` plugin](#the-csv-plugin)
   - [The `hcl` plugin](#the-hcl-plugin)
+  - [The `gemspec` plugin](#the-gemspec-plugin)
   - [The `cfn` plugin](#the-cfn-plugin)
+  - [The `maven` plugin](#the-maven-plugin)
   - [The `dotenv` plugin](#the-dotenv-plugin)
   - [The `kubernetes` plugin](#the-kubernetes-plugin)
+  - [The `python-tool` plugin](#the-python-tool-plugin)
+  - [The `proto` plugin](#the-proto-plugin)
+  - [The `jsonl` plugin](#the-jsonl-plugin)
+  - [The `editorconfig` plugin](#the-editorconfig-plugin)
+  - [The `msbuild` plugin](#the-msbuild-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -1116,9 +1127,12 @@ extract:
 | [`github-actions`](#github-actions) | `file`, `job`, `step` for a step by its id or name, and `variable` or `key` | the value the step, or the job, sees of an environment variable or a key such as `runs-on` or `with.node-version`, one for each job of a matrix (see [`github-actions`](#github-actions)) |
 | [`jenkins`](#jenkins) | `file`, `variable`, and `stage` | the value a stage of a declarative Jenkinsfile sees of an environment variable (see [`jenkins`](#jenkins)) |
 | [`dockerfile`](#dockerfile) | `file`, `instruction`, `key` for one key, and `stage` | the values one instruction of a Dockerfile sets: each stage's image, each port, or each value of a label, an environment variable or a build argument (see [`dockerfile`](#dockerfile)) |
+| [`kustomize`](#kustomize) | `file`, `read`, and `name`, `field` or `key` as `read` needs | the value `kustomize build` gives one field, worked out from a kustomization file and the kustomization files of its local resources and components: an image's `newName`, `newTag` or `digest`, the namespace, the name prefix, a ConfigMap generator's key, or a Helm chart's version (see [`kustomize`](#kustomize)) |
+| [`gitops`](#gitops) | `file` or `files`, `object` with its `kind`, and `field` | one field of the Argo CD and Flux resources the object selector matches: a source, a revision, a chart or its version, a path, a destination or namespace, sync options or an interval (see [`gitops`](#gitops)) |
 | [`systemd`](#systemd) | `file`, `section` and `key`, and `variable` for one variable of `Environment=`; `variable` alone for an environment file | every value of the key in a systemd unit or a Podman Quadlet file with its drop-ins applied, or every value the unit's `Environment=` or an environment file gives the variable (see [`systemd`](#systemd)) |
 | [`k8s-env`](#k8s-env) | `file`, `variable`, and `container` for the containers of one name | the value each container of the manifest's Kubernetes workloads sees of an environment variable from its `env:` and `envFrom:`, each naming the object and the container (see [`k8s-env`](#k8s-env)) |
 | [`compose`](#compose) | `file`, `service`, `key`, `overrides` for the files merged over it, and `profiles` | every value below the key in the service's effective configuration, each at the file and line that set it (see [`compose`](#compose)) |
+| [`helm`](#helm) | `file`, the chart's `Chart.yaml`, `path`, and `from` and `values` | every scalar the path selects in the chart's values, its `values.yaml` with the values files merged over it in Helm's order, or in its `Chart.yaml` or `Chart.lock`, each at the file that sets it (see [`helm`](#helm)) |
 | [`env`](#env) | `name`, `files`, and `readers` to give a file its reader | every value of one variable in the files, each read by the reader its name chooses, and each naming its reader and its job, step or stage (see [`env`](#env)) |
 | [`image`](#image) | `files`, and `readers` to give a file its reader | every container image reference the files name, each read by every reader its name chooses, and each naming its reader and the stage, container or values key it holds for (see [`image`](#image)) |
 | [`exists`](#exists-and-size) | `file` | `true` when a regular file is there, and `false` when none is, not an unknown (see [`exists` and `size`](#exists-and-size)) |
@@ -1352,12 +1366,17 @@ octal 15. An infinity or a NaN equals no literal. A YAML number too large for a 
 `1e400`, is a string to yaml.v3, so it equals `'1e400'` and not `1e400`, while JSON's `1e400` is
 a number. YAML 1.1's `yes`, `no`, `on` and `off` are strings to yaml.v3, so
 `[?@.privileged == true]` does not select `privileged: yes`, which Kubernetes reads as true. A
-YAML timestamp, a `!!binary` and a scalar with a tag errata does not know, such as `!Ref api`,
-compare as the string the file wrote, and so do TOML's dates and times. TOML has no null.
+YAML timestamp compares as the string the file wrote, and so do TOML's dates and times. TOML has
+no null. A `!!binary`, which every loader decodes, and a scalar with a tag errata does not know,
+such as `!Ref api`, are not literal ([`yaml`](#yaml)), so a filter that compares one makes the rule
+unknown, and so does a filter that tests for a key in a mapping errata cannot vouch for, such as
+one under such a tag.
 
 A path after `@` that selects nothing equals no literal, `null` included: `[?@.env == null]`
 selects the elements where `env` is null, not those without it. A path that selects a mapping or
-a sequence equals no literal either. A filter on a scalar selects nothing.
+a sequence equals no literal either. A filter on a scalar selects nothing. A step that selects
+nothing in a value the file only computes refuses instead, as `[*]` over a list a Ruby file appends
+to does: the program may give it what the file does not write.
 
 A path from `@` with no `==` is a test that it exists, RFC 9535's existence test: it holds when
 the path selects at least one node from the member, whatever that node holds, `null` and an empty
@@ -1425,36 +1444,49 @@ the keys of `base` that the mapping does not set itself.
 
 ### Values a file only computes
 
-Some files hold a value that only running them produces: `$(git describe)` in a shell script,
-`${{ inputs.tag }}` in a CI file, a reference or a function call in HCL or a Makefile. A reader
-for such a file marks the value as not literal. Its text is what the file wrote, not the value the
-file means, so a rule never compares it. Each extractor's documentation says whether it can return
-a not literal value. Of errata's kinds only `ini` can, for the files and sections that
-[`ini`](#ini) lists, `properties` for a placeholder Spring Boot or Log4j fills in and for a
-template file ([`properties`](#properties)), `tool_version` for a version
-that names none, such as `lts/*` or `system` ([`tool_version`](#tool_version)), `package_version`
-for a version the build computes, such as `dynamic = ["version"]` in pyproject.toml
-([`package_version`](#package_version)), `dependency` for a range or a version the file takes
-from elsewhere, such as `workspace:*` or Cargo's `{ workspace = true }`, or a Go version such as `v1` the go command resolves ([`dependency`](#dependency)),
-`envfile` for a substitution of a key the file does not
-set before it, a name alone that compose takes from the environment, and in a template file
+Some files hold a value that only running them produces: `$(git describe)` in a shell script, `${{
+inputs.tag }}` in a CI file, a reference or a function call in HCL or a Makefile. A reader for such
+a file marks the value as not literal. Its text is what the file wrote, not the value the file
+means, so a rule never compares it. Each extractor's documentation says whether it can return a not
+literal value. Of errata's kinds only `yaml` can, for a scalar under a tag errata does not know,
+such as `!Ref api` ([`yaml`](#yaml)), `json`, `jsonc`, `json5` and `toml` for such a scalar in a
+YAML document a string holds ([Documents in strings](#documents-in-strings)), `ini` for the files
+and sections that [`ini`](#ini) lists, `properties` for a placeholder Spring Boot or Log4j fills in
+and for a template file ([`properties`](#properties)), `tool_version` for a version that names none,
+such as `lts/*` or `system` ([`tool_version`](#tool_version)), `package_version` for a version the
+build computes, such as `dynamic = ["version"]` in pyproject.toml
+([`package_version`](#package_version)), `dependency` for a range or a version the file takes from
+elsewhere, such as `workspace:*` or Cargo's `{ workspace = true }`, or a Go version such as `v1` the
+go command resolves ([`dependency`](#dependency)), `envfile` for a substitution of a key the file
+does not set before it, a name alone that compose takes from the environment, and in a template file
 ([`envfile`](#envfile)), `gitlab-ci` for a value GitLab computes, such as `$CI_COMMIT_SHA` or a
-plain `3.10` ([`gitlab-ci`](#gitlab-ci)), `shell` for a value the shell expands, such as
-`$(git describe)` ([`shell`](#shell)), `github-actions` for a `${{ }}` expression
-other than a matrix variable, or a plain `3.10` ([`github-actions`](#github-actions)), `jenkins` for
-a value Groovy computes, such as `credentials('id')` ([`jenkins`](#jenkins)), `k8s-env` for a
-value from `valueFrom` or `envFrom`, or one the kubelet expands, such as `$(HOST)` ([`k8s-env`](#k8s-env)), `dockerfile` for a
-value only the build knows, such as `$TARGETARCH` or a build argument with no default
-([`dockerfile`](#dockerfile)), `etc` for a value
-OpenSSH expands, such as `%h/.ssh/keys`, and in a template file ([`etc`](#etc)), `table` in a
-template file ([`table`](#table)), `k8s` for a command, an arg, an env value or a `subPathExpr` the kubelet
-expands, such as `$(PORT)`, and in a template file ([`k8s`](#k8s)), `compose` for a value that names a variable the project's
-`.env` files do not set ([`compose`](#compose)), `literal` for a
-value a program computes, such as `os.environ["PORT"]` or `"v" + VERSION` ([`literal`](#literal)), `code` for
-the same and for a Go value only the running program knows, such as `os.Getenv("PORT")` ([`code`](#code)), `env` for
-any of these that the reader of its file marks, and `image` for a base image a build argument
-names, a chart's image whose tag its template fills in, and in a template file ([`image`](#image)); a `${{ }}` read with `yaml:` is still plain text,
-and two workflows that use the same expression agree.
+plain `3.10` ([`gitlab-ci`](#gitlab-ci)), `shell` for a value the shell expands, such as `$(git
+describe)` ([`shell`](#shell)), `github-actions` for a `${{ }}` expression other than a matrix
+variable, or a plain `3.10` ([`github-actions`](#github-actions)), `jenkins` for a value Groovy
+computes, such as `credentials('id')` ([`jenkins`](#jenkins)), `k8s-env` for a value from
+`valueFrom` or `envFrom`, or one the kubelet expands, such as `$(HOST)` ([`k8s-env`](#k8s-env)),
+`dockerfile` for a value only the build knows, such as `$TARGETARCH` or a build argument with no
+default ([`dockerfile`](#dockerfile)), `kustomize` for a scalar YAML 1.1 retypes, such as a plain
+`yes`, a Helm chart version that is a range, such as `~1.2.0`, or has no `repo`, an env file entry
+with no `=` or in quotes, a value a patch, `replacements`, `transformers`, `generators` or a remote
+component may change after it, every value the build writes into objects in a tree with a `vars`,
+`replacements` or `patchesJson6902` entry or a patch that changes a field, or with an object errata
+cannot identify, such as a remote's or a Helm chart's, and in a template file
+([`kustomize`](#kustomize)), `etc` for a value OpenSSH expands, such as `%h/.ssh/keys`, and in a
+template file ([`etc`](#etc)), `table` in a template file ([`table`](#table)), `k8s` for a command,
+an arg, an env value or a `subPathExpr` the kubelet expands, such as `$(PORT)`, and in a template
+file ([`k8s`](#k8s)), `compose` for a value that names a variable the project's `.env` files do not
+set ([`compose`](#compose)), `helm` in a values file that is a template, for a plain scalar Helm's
+YAML 1.1 reads as other text, such as `1.10`, under a `global` below the top one, for a value Helm
+refuses, and for a version that names no one release ([`helm`](#helm)), `gitops` for an
+ApplicationSet's placeholder no list element fills, a value of a template a `templatePatch`
+overrides, a chart's version range, a `{{ }}` or a `${cluster}` Flux substitutes
+([`gitops`](#gitops)), `literal` for a value a program computes, such as `os.environ["PORT"]` or
+`"v" + VERSION` ([`literal`](#literal)), `code` for the same and for a Go value only the running
+program knows, such as `os.Getenv("PORT")` ([`code`](#code)), `env` for any of these that the reader
+of its file marks, and `image` for a base image a build argument names, a chart's image whose tag
+its template fills in, and in a template file ([`image`](#image)); a `${{ }}` read with `yaml:` is
+still plain text, and two workflows that use the same expression agree.
 
 PHP reads `error_reporting = E_ALL` as the number the constant stands for, so the text `E_ALL` is
 not literal:
@@ -1514,12 +1546,25 @@ message then says the rule compared nothing from that extractor. The floor of tw
 counts only the values left.
 
 `skip_not_literal` may list only an extractor that can return a not literal value: for any other the
-key would load and leave nothing out, so it does not load. That holds for every kind but `ini`,
-`properties`, `tool_version`, `package_version`, `dependency`, `envfile`, `gitlab-ci`, `shell`,
-`github-actions`, `jenkins`, `dockerfile`, `etc`, `table`, `literal` and `code`, for an `ini` extractor whose file errata models no transform for, such as
-`pytest.ini`, and for a `properties` file that is neither a template nor one of Spring Boot's or
-Log4j's. The message names the kind, and
-for `ini` the dialect and the file:
+key would load and leave nothing out, so it does not load. These are the kinds that can, each always
+or under its condition:
+
+- `code`, `compose`, `dependency`, `dockerfile`, `env`, `envfile`, `github-actions`, `gitlab-ci`,
+  `gitops`, `helm`, `image`, `jenkins`, `k8s`, `k8s-env`, `kustomize`, `literal`, `package_version`,
+  `shell`, `tool_version`, `udev` and `yaml`: always.
+- `json`, `jsonc`, `json5` and `toml`: with a step in `embedded` that reads `yaml`.
+- `ini`: in the `ansible`, `php`, `systemd` and `tox` dialects, in the `plain` dialect on
+  `setup.cfg`, `mypy.ini`, `.mypy.ini` and `.coveragerc`, and on a template file.
+- `properties`: on a file Spring Boot or Log4j fills placeholders in (`application`, `bootstrap` and
+  `log4j2`, each alone or with `-something` after it, and `log4j`, each then `.properties`), and on a
+  template file.
+- `systemd`: on a unit file, and on an environment file that is a template.
+- `etc`: in the `sshd` and `ssh` dialects, and on a template file.
+- `table`: on a template file.
+- `sudoers`: on a template file, and with a `user` that names a user or a `%group`.
+
+Under any other condition the key does not load. The message names the kind, and for `ini` the
+dialect and the file:
 
 ```console
 $ errata check -c errata.yaml
@@ -1541,7 +1586,13 @@ A file without `kind` or `name` must hold at most one document. Empty documents,
 trailing `---` makes, do not count. With `kind`, `name` or both, errata keeps each document whose
 top-level `kind` and `metadata.name` equal them, and returns the values from all of them. A
 selector that matches no document, and a file of several documents without a selector, make the
-rule unknown with a message that says which.
+rule unknown with a message that says which. A `kind` or a `metadata.name` under a tag errata does
+not know, such as `kind: !Ref B`, may be any kind or name once the program that loads the file
+fills the tag in, so its document is kept whatever text the tag holds: passing over it for a
+`kind: A` beside it would read the file's `A` documents as one, though the loader may make it an
+`A` too. Every value of such a document is not literal, and a step that selects nothing in it
+refuses, as in [`yaml`](#yaml). A field a tagged node would hold counts as under the tag, such as
+the name in `metadata: !Ref m` or the kind of `--- !Include more.yaml`.
 
 ### Documents in strings
 
@@ -1800,6 +1851,34 @@ kinds](#extractors). [Paths](#paths) and [Filters](#filters) give the path's gra
 [Several YAML documents](#several-yaml-documents), [Documents in strings](#documents-in-strings),
 [Mappings whole](#mappings-whole) and [Records](#records) say what its other fields do.
 
+A scalar under a tag errata does not know is not literal, at its line, with the text the file wrote
+after the tag: `!Ref AmiId` returns `AmiId`. Such a tag is a local one, such as CloudFormation's
+`!Ref` and `!Sub`, mkdocs' `!ENV` or Home Assistant's `!secret` and `!include`, a tag of another
+domain, or one of YAML's own outside those below. The program that loads the file gives such a
+scalar its value, and errata does not know what it computes. List the extractor in
+`skip_not_literal` ([Values a file only computes](#values-a-file-only-computes)) to leave these
+values out. errata knows the tags of YAML's core schema, `!!str`, `!!int`, `!!float`, `!!bool`,
+`!!null`, `!!map` and `!!seq`, and `!!timestamp` and the non-specific `!`, and reads a node under
+one of them as it reads one with no tag. Under `!`, `12` is a number, as yaml.v3 reads it, where
+YAML 1.2 makes it a string, as PyYAML does; the text is `12` either way, and only a filter that
+compares it differs. A `!!binary` is not literal: every loader decodes it, so its text is not its
+value. Every scalar below a mapping, a sequence or a key under a tag errata does not know is not
+literal too: in `ImageId: !If [prod, ami-1, ami-2]`, CloudFormation picks one of the members, so
+`ami-1` is not the value it uses. An alias below such a node marks the scalars of its anchor, so
+every other use of the anchor is not literal either. A mapping or a sequence under such a tag, or
+below one, is not the file's either, nor is a mapping that holds a key under such a tag, or merges a
+mapping errata cannot vouch for: `{m: !Foo {}}` handed over whole is not literal, though no scalar
+in it is marked. A value beside a tagged key stays literal: in `{name: a, !Ref other: 1}`, `name`
+is `a`, since a loader that made `!Ref other` into `name` would repeat the key, and no loader errata
+knows of resolves a key that way. A path step that selects nothing in such a node, such as `[*]`
+over `!Foo []` or a key it lacks, refuses rather than return no values, and so does a filter that
+tests for a key in one: the loader may give it what the file does not write. A mapping handed over
+whole, or a record, that holds such a node is not literal, and so is every value of a document in a
+string under such a tag, such as a template `!Sub` fills in. A reader built on `yaml`, such as
+`k8s` or `compose`, reads these tags in the same way, unless its section says it gives a tag a
+meaning. A [plugin](#plugins) that gives a tag a meaning, such as one for CloudFormation, reads the
+tag in the file errata sends it: errata sends a plugin only literal values.
+
 ### `json`
 
 `json` reads a JSON file as [`yaml`](#yaml) reads a YAML file, by the same sections, but for
@@ -1809,6 +1888,19 @@ in the [table of kinds](#extractors).
 `json` reads strict JSON, as RFC 8259 writes it. A file with a comment or a comma after the last
 member, as `tsconfig.json` and VS Code's settings often hold, does not parse, so a rule that reads
 it with `json` is unknown, never true. Read such a file with [`jsonc` or `json5`](#jsonc-and-json5).
+
+A file that is not UTF-8, as RFC 8259 requires, does not parse, and the message names the line of
+the first byte that is not. Neither does a string holding a `\u` escape of half a surrogate pair
+with no other half, such as `"\ud800"`, or `"\ude00"` with no high half before it: Python and Node
+read U+D800 there, Go reads U+FFFD, and jq refuses a lone high half and reads a lone low half as
+U+FFFD, so errata cannot say which value the file holds. A pair, `"\ud83d\ude00"`, is its one
+character.
+
+A .NET repository's `global.json` and `.config/dotnet-tools.json` are read with `json`: the SDK
+version is `json: {file: global.json, path: sdk.version}` and a local tool's version
+`json: {file: .config/dotnet-tools.json, path: 'tools["dotnet-ef"].version'}`. Either file with a
+comment is then unknown rather than read in a dialect errata has not checked against the .NET
+host's parser. A project's properties and packages are the [`msbuild` plugin](#the-msbuild-plugin)'s.
 
 ### `jsonc` and `json5`
 
@@ -1825,6 +1917,11 @@ extractor reads is read in it, whatever its name:
   ECMAScript's escapes and a backslash that continues it on the next line, and a number with a
   sign, a point that leads or ends it, in hexadecimal, `Infinity` and `NaN`. White space includes
   Unicode's space characters.
+
+Both refuse a byte that is not UTF-8 in a string, and a `\u` escape of half a surrogate pair with no
+other half, as [`json`](#json) does, at the line that holds it. In JSON5 one or more line
+continuations may stand between the two halves of a pair, `'\ud83d\` and a line end, then `\ude00'`:
+the json5 package reads the pair there, and so does errata.
 
 JSON5 reads every JSONC file into the same values, so a `files:` set that holds files of both
 dialects is read with `json5`. `jsonc` refuses what only JSON5 allows, such as an unquoted key in
@@ -2204,6 +2301,7 @@ the file; set `language:` to read it as one of the rows. The rows:
 | | `dockerfile` | `Dockerfile`, `Containerfile`, `.dockerfile` | `#` at the start of a line | none |
 | | `makefile` | `Makefile`, `makefile`, `GNUmakefile`, `.mk`, `.mak` | `#` | `"..."`, `'...'`, and `\#` |
 | | `hcl` | `.tf`, `.tfvars`, `.hcl` | `#`, `//`, `/* */` | `"..."` |
+| | `powershell` | `.ps1`, `.psm1`, `.psd1` | `#` and `<# #>` at a line's start or after a blank or `;`, outside `[...]` | `'...'`, `"..."`, here strings `@'...'@` and `@"..."@`, the braced name `${...}`, and `` `# `` |
 | SQL and Lua | `sql` | `.sql` | `--`, `/* */` | `'...'`, PostgreSQL's `E'...'` and `$tag$...$tag$`, and the names `"..."`, `` `...` `` and `[...]` |
 | | `lua` | `.lua`, `.rockspec` | `--`, `--[[ ]]` | `"..."`, `'...'`, `[[...]]` |
 | HTML and XML | `html` | `.html`, `.htm`, `.xhtml` | `<!-- -->` | attribute values after `=` |
@@ -2232,14 +2330,17 @@ The code inside an interpolation, JavaScript's `` `${...}` ``, Ruby's and Elixir
 Python's f-string `{...}` (where `{{` is a brace, and a `:` or `!` with no other bracket open and
 no `=` after it starts a format spec, which holds no code but its own `{...}` fields, as in
 `f"{n:#x}"` and `f"{x:{w}}"`), Kotlin's and Groovy's `${...}`, Scala's in an `s`, `f` or `raw`
-string, Swift's
-`\(...)` and `\#(...)`, and PHP's `{$...}` and `${...}`, is read as the language's code, up to the
+string, where a backslash before `$` escapes nothing, so `raw"\${x}"` is a backslash and code, Swift's
+`\(...)` and in a raw string a backslash, the string's own run of `#` and a parenthesis, as
+`\##(...)` in `##"..."##`, where `\#(` is text, and PHP's `{$...}` and `${...}`, is read as the language's code, up to the
 bracket that closes it, at any depth up to 256: a string or a comment inside it is one, and its
 quote does not close the string around it. Code that never closes makes the rule unknown, as a
 string that runs to the end of the file does, and so does a heredoc whose code closes past its
 closer's line. No other language writes a format spec inside its interpolation. A Scala string
-with another prefix, a custom interpolator such as `sql"..."`, is read as a plain string, whose `${`
-is text. A regular expression `/.../` opens only where a value starts, after `=`, `(`, `,`, `:`,
+with another prefix, a custom interpolator such as `sql"..."`, is read as a plain string whose
+`${...}` is code the reader does not read (see `literal`). In an `s`, `f` or `raw` string `$$` is a
+dollar and opens no code, so the string `s"$${"` ends at its second quote. Python's raw f-string, `rf"..."`, and
+Scala's `raw"..."` decode no escape: `rf"a\\d"` is `a\\d`. A regular expression `/.../` opens only where a value starts, after `=`, `(`, `,`, `:`,
 `[`, `!`, `&`, `|`, `?`, `{`, `;` or `~`, or a word such as `return`, `case` or `typeof`, past the
 blanks and line ends before it, or at the start of the file. In Ruby and Groovy it opens after an
 operator too, after `if`, `unless`, `when`, `and`, `or` and the other words a value follows, and at
@@ -2258,6 +2359,42 @@ between `|`, `!` or `/`, open where a value starts; a `%` after a value is the o
 an apostrophe in its HTML opens no comment and no string, and `<?xml` stays text, as it does in PHP
 with `short_open_tag` off. Ruby's `__END__` alone on a line makes the rest of the file data,
 which neither the comment nor the literal extractor reads.
+PowerShell decides where a token starts by how it is parsing the line, which errata does not
+follow. So a `#` or `<#` starts a comment only at a line's start, or after a space, a tab, a
+lone CR or a `;`, none of them escaped by a backtick, and only where the innermost bracket open
+in code is not a `[`. A line comment ends at a LF or at a lone CR. Its block comment ends at the
+first `#>` and does not nest. A `#` or `<#` anywhere else, as in `a#b`, `$x#c`, `a$(1)#c`,
+`if (1) {}.<#`, `$o.<#c#>M` or `` a` #c ``, may be part of a word or a comment depending on how
+PowerShell parses the line, so it makes the rule unknown, even where PowerShell would read a
+comment. Inside `[...]` PowerShell reads a type literal's assembly name byte for byte, so in
+`[string, <#c]` the `<#` is part of the name; a comment whose innermost open bracket is a `[`
+makes the rule unknown, in an index such as `$a[0 #c` too. One inside `(...)`, `{...}`,
+`@(...)` or `$(...)` is read, even within a `[...]`, as in `[Parameter(Mandatory, #c`. Past a
+`,` inside `[...]`, up to its `]`, any quote, `${` or comment's opener makes the rule unknown,
+since `a'b` in `[string, a'b]` is an assembly name to PowerShell; `$a[0, 'b']` makes it unknown
+too. A bracket inside a string or a comment counts for none of this.
+A single quoted string writes a quote as `''`, and a double quoted one writes it as `""` or
+`` `" ``; its `$(...)` is code. Inside it, and inside a double quoted here string, `${` opens a
+braced name, as PowerShell reads `"${a"b}"` as the variable `a"b`: the name ends at the first `}`
+no backtick takes, and a quote or a comment's opener inside it opens nothing. A line end inside
+that name makes the rule unknown. PowerShell reads `$$` before a `{` as a variable, so `$${` in a
+double quoted string or here string makes the rule unknown; `` `$${ `` is a `$` and a braced name.
+A here string's opener `@'` or `@"` ends its line,
+after blanks at most, and its closer `'@` or `"@` starts a line with no blank before it; text
+after the opener, or a here string with no closer, makes the rule unknown. The opener opens a
+here string only at a line's start, or after a blank, a lone CR, `;`, `(`, `{`, `,` or `&`, none
+of them escaped by a backtick. Anywhere else, as in `a@'`, `a=@'` or `a$(1)@'`, PowerShell may
+read a word and a single quoted string, so it makes the rule unknown, even where PowerShell
+would read a here string, as in `$y=@'`. PowerShell reads the
+typographic quotes `‘ ’ ‚ ‛` as `'` and `“ ” „` as `"`. The lexer opens a string at one and closes
+it at the ASCII quote, and a typographic quote of the string's own kind inside its body, where
+PowerShell may end it, makes the rule unknown. After a word whose value is `--%`, PowerShell
+passes the rest of the line on untouched. It builds that value without the word's backticks and
+empty strings, so `` --`% ``, `` `--% `` and `--''%` stop parsing too. A dash, any of
+PowerShell's dashes, followed by `%` past backticks and empty strings makes the rule unknown, as
+in `-%` and `` a-`% ``, which do not stop parsing. A quoted `'--%'` or `"--%"` is a string.
+PowerShell adds a quoted part's text to the word as well, so `--'%'` and `-"-"%` stop parsing,
+and a string of any kind straight after a dash makes the rule unknown, as in `--'a'%`.
 Markdown's HTML comments are read by Markdown's own extractor, not this one.
 
 errata builds the text the pattern searches this way:
@@ -2346,7 +2483,7 @@ checks:
     agree: [settings, chart]
 ```
 
-It reads Python, Ruby, JavaScript, TypeScript, PHP, Groovy, Kotlin, Scala, Swift, Elixir and Lua,
+It reads Python, Ruby, JavaScript, TypeScript, PHP, Groovy, Kotlin, Scala, Swift, Elixir, Lua and PowerShell,
 each through its row of the [comment](#comment) extractor's lexer table, which knows its comments
 and string forms and how the language spells literal data. One grammar serves them all, so a
 language is one row of the table.
@@ -2387,7 +2524,8 @@ Ruby's `.freeze` straight after a string literal is the one exception: `"1.2.3".
 string `1.2.3`, since it returns the string it is called on, while `"1.2".dup` and
 `"1.2".freeze.upcase` are not literal),
 a string with code inside it (`f"{x}"`, `"#{x}"`, `` `${x}` ``, `"$x"`, `"\(x)"`; in Scala `${x}` in
-any string, since the lexer does not see its `s` prefix), a string with an escape the language does
+any string, since the lexer does not see its `s` prefix, but not after `$$`, which is a dollar in
+an `s`, `f` or `raw` string, so `s"$${x}"` is `${x}`), a Scala `f` string, whose `%` formats, a string with an escape the language does
 not decode as errata does (an octal escape, `\x` past ASCII, which is a character in Python and a
 byte in Ruby, one the language keeps as written, such as Python's `\d` and `\e`, one it reads as
 the letter alone, such as JavaScript's `\a`, and `\u` in a Python bytes literal), a command in
@@ -2397,16 +2535,71 @@ is not literal, a mapping that names a key twice, a key that is a variable, and 
 items and entries. A call with literal arguments is the call's data, never what it returns:
 `env('APP_NAME', 'Laravel')` is a mapping whose `['1']` is `Laravel`. A path that selects a call or
 a list is an error, as it is for `yaml`. A filter that would compare a value marked not literal
-makes the rule unknown, and a filter that only tests that a key exists reads it.
+makes the rule unknown, and a filter that only tests that a key exists reads it. A path that steps
+past a value marked not literal refuses, as `LIST[*]` does where a later line appends to `LIST`:
+the program may give the value a key or an item the file does not write.
 
 A name the file changes after it assigns it is marked not literal too, since the text it wrote is
 not the value it ends with: assigned again inside a block, a function or a condition; assigned
-through an element or a member (`D['k'] = 1`, `A.b = 1`), or with an operator such as `+=` or
-Ruby's `<<`; a method called on it (`APPS.append('x')`), and in Ruby, Groovy, Elixir and Lua,
-which call without parentheses, any member of it (`LIST.push 'b'`); handed first to a function
-that changes it, which only Lua names (`table.insert(deps, 'b')`, `table.remove`, `table.sort`,
-`rawset`); bound again by a word such as `def`, `for`, `import` or Python's `case`; and in Python,
-every name a `from m import *` after it could replace. Reading the name elsewhere changes nothing.
+through an element or a member (`D['k'] = 1`, `A.b = 1`); in a list of names one assignment sets,
+bare as `A, B = 1, 2`, `A, *B = 1, 2` and Ruby's `A, = 1`, or in brackets as Python's `[A, B] =`
+and `(A, B) =`, JavaScript's `[A, B] =` and `({A, B} = o)`, PHP's `[$a, $b] =` and
+`list($a, $b) =`, Groovy's and Swift's `(A, B) =`, and Elixir's `{a, b} =` and `[a, b] =`; with
+`++` or `--` before it, after it or before a bracket around it (`++(A)`), or with an operator
+such as `+=` or Ruby's `<<`; a method called on it (`APPS.append('x')`), and in Ruby, Groovy,
+Elixir and Lua, which call without parentheses, any member of it (`LIST.push 'b'`); handed first
+to a function that changes it, which only Lua names (`table.insert(deps, 'b')`, `table.remove`,
+`table.sort`, `rawset`); bound again by a word such as `def`, `for`, `import` or Python's `case`;
+and in Python, every name a `from m import *` after it could replace. Reading the name elsewhere
+changes nothing.
+The reader reads the code inside a string too: PowerShell's `"$(...)"`, Ruby's and Elixir's
+`"#{...}"`, Python's `f"{...}"` with the code in its format spec, JavaScript's and TypeScript's
+`` `${...}` ``, and the `${...}` of Kotlin, Groovy, Scala and PHP and Swift's `\(...)`. A piece
+that assigns (`=`, `+=`, `:=` and the other assignments), that holds `++` or `--`, or in
+PowerShell that holds `&`, a dot source or any command the next paragraphs name, marks every name
+assigned before its statement not literal, since the reader does not follow which name it
+changes: `"Step $($step++)"` and `f"{(B := 2)}"` do so. So does a Scala string that a word other
+than `s`, `f` or `raw` processes and that holds `${`, as `sql"... ${n += 1}"`, and a Ruby or Elixir
+piece that ends in a character literal of its closer, as `"#{?}; x += 1}"`, whose code goes on past
+the `}`. A piece marks what the same code outside a string marks: `"#{L.push 'b'}"`,
+`f"{L.append('b')}"` and `` `${L.push('b')}` `` mark `L`, as the call does on a line of its own. A
+piece that only reads, as `"v $($v.Major)"` or `f"{B:>4}"`, changes nothing. Strings whose code
+nests so deep that reading it would take more than twice the file's bytes make the rule unknown.
+A statement at the top that may end the run marks every name assigned after it not literal, since
+the run may never get there, and a name assigned before it keeps its value. Such a statement holds,
+anywhere in it, `exit` in Python, Ruby, PHP and PowerShell; `throw` in JavaScript, TypeScript, PHP,
+Groovy, Ruby and PowerShell; `raise` in Python and Ruby; or Python's `quit`, `assert`, `sys.exit`
+and `os._exit`, Ruby's `exit!`, `abort`, `fail`, `Kernel.exit` and `Process.exit`, JavaScript's
+`process.exit`, PHP's `die`, Groovy's `System.exit`, Lua's `error` and `os.exit`, or PowerShell's
+`break`, `continue` and `[Environment]::Exit`. Outside PowerShell such a word counts only at its
+statement's own level, outside any bracket or block, or in a statement a condition, a loop or a
+handler rules, and none in a statement that starts with `def`, `function`, `fun`, `sub` or `fn`:
+so `x or sys.exit()`, `$c or die();` and `if x: sys.exit(0)` count, while a helper that raises,
+`def need(n): raise E`, a Rakefile's `task :t do raise 'no' end` and a callback's
+`() => { process.exit(1) }` leave the names after them literal. This assumes that whatever loads
+the file does not catch what the word raises, as the reader assumes for any call that raises: a
+run the word ends then hands the loader no name. A loader that catches gets the names set before
+the word and reads them where the file goes on to change them: Ruby's
+`begin; load f; rescue SystemExit; end`, Python's `exec` under `except SystemExit`, JavaScript's
+`vm.runInContext` inside a `try` and Lua's `pcall(dofile, f)` do. In PowerShell a file that dot sources the file keeps
+what it set before the word, so the word counts anywhere in a statement at the top:
+`Write-Output $(exit)`, `"$(exit)"` and `1 | ForEach-Object { break }` count, and since the reader does not
+follow a call, a word in a function's body counts where the function is written, whether or not
+the file calls it. A method's body in a class ends nothing, so a method that exits and is called
+later leaves the names after the call literal, a case the reader does not see. `return` counts where it starts a statement at the
+top, in Ruby, JavaScript, TypeScript, PHP, Groovy, Lua and PowerShell, or inside a statement at the
+top that a condition, a loop or a handler rules, such as `if`, `while`, `try` or `catch`, as
+`if ($c) { return }` and `$y = if ($c) { return }` do; in PowerShell `& { ... }` and `. { ... }`
+are ruled too. A `return` in a function's body ends only the function, so it keeps the names after
+it literal. In PowerShell a bare `break` or `continue` inside a statement that starts with
+`foreach`, `for`, `while`, `do` or `switch`, past a label such as `:outer`, leaves only that
+statement and counts nowhere, when every block around it is one a control opens, as
+`foreach ($i in $l) { if ($c) { break } }`; one with a label after it, `break outer`, or one in a
+block that runs later, `foreach ($i in $l) { $sb = { break } }`, counts. A control's word rules a
+block only where a statement or an expression starts: first on its line, after a label, `=`, an
+opening bracket, `;` or a `}` that closes a block. Elsewhere it is an argument, as the `while` of
+`Write-Output while { break }` or of `Write-Output {} while { break }`, and the block after it is a
+value whose `break` counts.
 The reader cannot tell a mutating method from one that only reads, so `NAME.upper()` marks `NAME`
 too. It does not watch a name handed to any other function: `register(APPS)` leaves `APPS` as the
 file wrote it, though the function may change it.
@@ -2435,6 +2628,141 @@ line's end (as one does whose line Lua's `\z` runs on), and code in an interpola
 closes make the rule unknown, and the message names the line: `settings.py: line 4: a bracket
 opens here and never closes, so the literal reader lost its place ...`. Ruby's `if`, `unless`,
 `while` and `until` after a value are modifiers and open no block.
+
+**PowerShell.** `$name = value` sets the key `name`, and `${name} = value` does too; a braced name
+with a backtick in it makes the rule unknown. Names and words fold the case of ASCII's letters, as
+PowerShell's do: `$Port` and `$port` are one key, spelt as the file first writes it. A name written
+with a letter past ASCII is not literal, nor is one whose key the file first spelt so, since
+PowerShell folds those letters as Go does not (`$ſ` and `$s` are two names). A name with a scope
+or a drive, `$script:a`, `${env:Path}`, sets no key, and makes the name after its colon not
+literal. The names PowerShell sets itself, such as `$Matches`, `$LASTEXITCODE`, `$_` and `$args`,
+are never literal. A single quoted string is its text
+with `''` read as one quote. A double quoted or `@"` string decodes `""` and the backtick escapes
+Windows PowerShell 5.1 and PowerShell 7 share: `` `0 `a `b `f `n `r `t `v ``, and a backtick before
+a quote, `$`, `#`, `/`, `\` or another backtick. `` `e `` and `` `u{...} ``, which 5.1 does not read,
+and any other escape make the string not literal. So does a `$` before anything but a blank or the
+string's end, since PowerShell reads `$x`, `$?`, `$(...)` and `${...}` there. A here string keeps its
+line ends as written, CRLF included. A number is literal when it is decimal and within a double's range: `010`, `0x10`, `1kb`
+and `1e400` are not literal, nor are `$true`, `$false`, `$null`, a hashtable `@{...}`, an array or a
+`[type]` cast. `f('a', 'b')` passes one array to the command `f`, so the reader reads no call. A
+statement that starts with a word without a `$` is a command, so `Port = 8080` sets nothing, nor
+does a `=` that starts a line. A line that starts with `|`, `||` or `&&` goes on with the
+pipeline before it, as PowerShell 7 reads it, so `$x = 'a'` then `| ForEach-Object {...}` is not
+literal. A name in a list an assignment sets, `$a, $b = 1, 2`, is not literal, and neither is any
+name assigned before a dot source, `. ./more.ps1` at the top or in any block, which runs in the
+file's own scope. A dot glued to a variable, a string or a block sources it too: `.$f`,
+`."./more.ps1"`, `.{ ... }`; a dot glued to a path, `./more.ps1`, runs the file in a scope of its
+own and changes nothing. Nor is any name assigned before a statement that holds one of the variable
+cmdlets, `Set-Variable`, `New-Variable`, `Clear-Variable`, `Remove-Variable` or their aliases
+`sv`, `nv`, `clv`, `rv`, or one of the common parameters that set a variable, `-OutVariable`,
+`-ErrorVariable`, `-WarningVariable`, `-InformationVariable`, `-PipelineVariable` and their
+aliases and prefixes, or a word or a string that starts with the variable drive, `variable:`, as
+`Set-Item variable:a 1` and `New-Item -Path 'Variable:b'` write: any of them may set any name. So
+may `Get-Variable` and `gv`, as `(Get-Variable a).Value = 1` does, a session state's
+`PSVariable`, as `$ExecutionContext.SessionState.PSVariable.Set('a', 1)`, `Tee-Object -Variable`,
+and `Invoke-Command -NoNewScope`. The drive must stand in the statement that sets, so an item
+cmdlet, such as `Set-Item`, `New-Item`, `Get-Item`, `Get-ChildItem`, `Remove-Item` or
+`Set-Content`, may set any name when its statement holds anything but plain words, strings,
+numbers and the marks of a path or a parameter (`Set-Item $p 1`, a string with a `$`, a backtick
+or a wildcard), and when `Set-Location`, `Push-Location` or an alias of either stands anywhere
+before it in the file. So may a reference, `[ref]$a` or a `PSReference`, wherever it travels, and
+the call operator `&` before a string that names a command or a script file, as
+`& 'Set-Variable' a 1` or `& "$d/build.ps1"`: `& git status`, `& { ... }`, `2>&1` and a job's
+trailing `&` set none. A name the file computes may be any command, an alias cmdlet among them, so
+it makes every name of the file not literal: `&` or a dot source before anything but a bare word
+(no `$`, quote, backtick or wildcard in it), a block or such a string, as `& $exe`, `. $f`,
+`& ('Set-Ali'+'as')`, `& "Set-Al$('ias')"`, `& Set$v` or `& Set-'Variable'`. A string names a
+script file when its text ends in `.ps1` or `.psm1` and nothing is glued after it: pwsh 7.7
+resolves no such name to a cmdlet, an alias or a function the file does not define, while it
+resolves `"$m\Set-Alias"` and a module's path before `\Set-Alias` to the cmdlet. So does
+`Get-Command` or `gcm` with anything but a plain argument after it in its command, as
+`Get-Command $n`; `ForEach-Object`, or `%` or `foreach` after a `|`, and the `.ForEach(` and
+`.Where(` members, with anything but a plain argument or a block in their own arguments, as
+`$l | % ('Invoke'+'Script')`, `ForEach-Object -MemberName $n` or `.ForEach($n)`, since they call
+the member a name gives; and an item cmdlet that writes, `Set-Item`, `New-Item`, `Copy-Item`,
+`Rename-Item`, `Set-Content` or an alias of one, where the paragraph above has an item cmdlet set
+any name: `Set-Item ('ali'+'as:s') Set-Variable` defines an alias, and so does `New-Item s` after
+`Set-Location ('ali'+'as:')`. Without `&`, a word with a string
+glued after it or a backtick inside it, as `Set-Var'iable' a 1` or ``Set-Var`iable a 1``, names a
+command the reader cannot read as written, which may be any of the commands below, and makes every
+name of the file not literal; a backtick that ends its line only continues it. Any of these inside a block or a function's body, which may run after any
+statement, as `$sb = { Set-Variable a 1 }` run later by `1 | ForEach-Object $sb`, makes every name
+of the file not literal. So does any of these anywhere in the file: an alias the file defines,
+with `Set-Alias`, `New-Alias`, `Import-Alias`, `sal`, `nal`, `ipal` or on the `alias:` drive,
+`$alias:s` and `${alias:s}` among them; a drive the file makes, with `New-PSDrive`, `ndr`,
+`mount` or a session state's `Drive` member, which may serve the alias, the function or the
+variable provider under any name, as `ndr v Variable ''` then `Set-Item v:x b` does; a function the `function:` drive defines, as
+`$function:s = '...'` or `Set-Item function:s '...'`; a script block made from a string, by
+`[scriptblock]::Create`, `NewScriptBlock`, a parser's `GetScriptBlock()` or a static `Create`
+reached through any value, as `$sb::Create(...)` or `{}::'Create'(...)` (so
+`[IO.File]::Create` counts too); `Invoke-Expression` and `iex`; `$PSDefaultParameterValues`, the
+variable in any scope or its name, since a default it gives, as `'*:OutVariable' = 'x'`, makes
+every later command set a variable; and code that reaches the engine
+by reflection, by a member it names at run time or by code it compiles. Reflection counts by
+what the reader lets through rather than by a list of the ways to the engine. A method called
+counts unless its name is one of a short list of pure members: `ToString`, `Equals`, the string
+members (`Trim`, `TrimStart`, `TrimEnd`, `Split`, `Replace`, `Contains`, `StartsWith`,
+`EndsWith`, `Substring`, `ToLower`, `ToUpper` and their invariant forms, `IndexOf`,
+`LastIndexOf`, `PadLeft`, `PadRight`, `Join`, `Format`, `IsNullOrEmpty`, `IsNullOrWhiteSpace`),
+the collection members `Add`, `Insert`, `Clear`, `ContainsKey`, `Clone`, `ToArray` and
+`GetEnumerator`, and `ForEach` and `Where`. So `.GetType()`, `$m.CreateDelegate(...)`,
+`.Set('x', 'b')` and `.Remove('x')` count, and so does a block in place of the paren, as
+`$l.ConvertAll{ $_ }`. The reader takes the member's name past blanks and a backtick that ends
+its line, as pwsh does, so `{}. GetType()` counts too; a comment there makes the rule unknown. A
+static member counts unless a type literal of a pure type stands before it and the member is
+one of that type's pure members: the ones that parse, convert, compute or name a constant, and
+`new`, on `string`, `char`, `byte`, the integer and floating point types, `decimal`, `bool`,
+`math`, `convert`, `datetime`, `timespan`, `regex`, `guid`, `version`, `IO.Path`,
+`Text.Encoding` and `StringComparison`, with or without `System.`. So `[Math]::Round(1.5)` and
+`[IO.Path]::Combine(...)` keep their reads, while `[string]::Create`, `[regex]::Replace`,
+`[array]::ConvertAll`, `[Environment]::FailFast`, `[delegate]::CreateDelegate`,
+`[AppDomain]::CurrentDomain`, `[Collections.Generic.List[string]]::new()` and `$t::Join(...)`
+count, and so does a type literal's member on a type off the list, as `[AppDomain].Assembly`.
+The `PSObject` member counts, since it reaches members by strings. The member a name gives to
+`ForEach-Object`, to `%` or `foreach` after a `|`, or to `.ForEach(` is held to the same list,
+so `% Set x b`, `.ForEach('GetType')` and `$l | % Name` count: the reader cannot tell a
+property from a method there. `Select-Object` and `Group-Object` with anything but plain names,
+blocks and calculated properties whose parts are plain or blocks count, as
+`Group-Object ('PSVar'+'iable')`, `Select-Object @{n='p';e=$n}`, `Select-Object *` or a
+splat, `Select-Object @p`; so does `-ExpandProperty` (any prefix from `-exp`) with anything but
+a plain name, a wildcard among them, as `-ExpandProperty PSVar*`. A pure member or a pure
+type's static member hands back no engine object and looks up no type by name, and a static
+one takes no delegate. A pure member's name may name another type's member that takes a
+delegate, which a file can give as a method group, `$o.M`, with no call written. Two do: a
+regex's `Replace` takes a `MatchEvaluator`, and no engine method takes a `Match`; a `List<T>`'s
+`ForEach` takes an `Action<T>`, which a session state's `PSVariable.Remove` fits, so `.ForEach(`
+is held to the lookup rule above, with its name in quotes too: `.'ForEach'([Action[string]]$v.Remove)`
+and `."ForEach"($n)` count. `Add-Member` and `Update-TypeData` with anything but plain arguments
+or blocks count too, since an `AliasProperty` whose `-Value` the file computes, as
+`('PSVar'+'iable')`, reads any property under a name the reader cannot follow.
+Beside that, a member or a string that holds `invoke` in any
+case, or a word that does given to `ForEach-Object` or `%`, counts, as `.Invoke(`, `.DynamicInvoke(`,
+`.InvokeScript(`, `$ExecutionContext.InvokeProvider` or `$m | % Invoke`, since the file runs a
+method found by reflection, a delegate or a nested pipeline with one of them; so do a `.` or a `::` before a
+variable, a bracket or a string that is not plain, as `$o.$n()`, `$h.$k`, `{}::$m(...)` or
+`$o.('Invoke'+'Script')()`, a member the file names at run time; and `Add-Type` with anything but
+`-AssemblyName` and plain names after it, as `Add-Type -TypeDefinition $c` or `Add-Type -Path
+./c.dll`, whose code runs as the file's. A command word is no member, so `Invoke-WebRequest $u`
+and `Get-Command Invoke-Build` count for none of it. A runspace made with
+`[powershell]::Create('CurrentRunspace')`, whose `AddCommand` runs in the file's runspace, counts
+through its static `Create`. A string
+that names one counts, as `& 'Set-Alias' s sv` or `([type]'ScriptBlock')::Create(...)` do. A type
+constraint does not: `[scriptblock]$a` and `param([scriptblock[]] $a)` make no block from a string,
+while `$t = [scriptblock]` still counts, since `$t::Create` may follow. Each may run code the
+reader cannot see after any statement. A dot with a blank after it sources whatever
+stands before it, as `$y =. ./more.ps1` or `1 |. ./more.ps1`; a dot glued to a variable, a string
+or a bracket after it sources unless a name, a string, a number or a closing bracket stands glued
+before it, so `{. ./more.ps1}`, `$(. ./more.ps1)`, `.(Join-Path $d more.ps1)` and `$y =.$f`
+source and `$x.y`, `$h.$k` and `@{}.$k` are members. A `}` that closes a control's or a
+function's block ends no value, so `if ($c) {}.$f` and `function g {}.$f` source, while
+`$sb = {}.$f` is a member. The reader assumes that no code outside the file defines an alias or
+a function the file then calls, as it assumes `register(APPS)` leaves `APPS` as the file wrote it.
+A file that breaks the assumption reads wrong: one whose alias a dot sourced file, a script file it
+calls or a module defines, as `. ./defs.ps1`, `& "$PSScriptRoot\defs.ps1"` or
+`Import-Module ./m.psm1`, a script the file itself writes as it runs and then sources among them,
+as `Set-Content m.ps1 'Set-Alias s sv'` then `. ./m.ps1`; or the profile or the caller, before it
+ran the file. There `s x 'b'` reads as a command that sets nothing, and `$x` keeps the value the file
+wrote though the run ends with another.
 
 The read is one pass over the file, under the node limit and the depth limit of `toml` (see
 [Limits](#limits)): a dotted name of more than 1000 parts is refused as a bracket nested that deep
@@ -2570,7 +2898,8 @@ indentation as Java does; a Python class written on one line (`class A: X = 1`);
 indented `object A:`, which reads neither `A.X` nor `X`; a Ruby `class << self`; the declarators
 after the first of one statement, as Java's `int A = 1, B = 2;` (which makes `A` not literal and
 reads no `B`) and PHP's `const X = 1, Y = 2;`; and a Kotlin property with a getter
-(`val Y get() = 2`). Everything else `literal` says about a value a program computes, and about the
+(`val Y get() = 2`); and a PowerShell class's members, since the reader knows no PowerShell class,
+so for a `.ps1` file `name:` reads a top level `$name`. Everything else `literal` says about a value a program computes, and about the
 forms its lexer does not understand, holds here.
 
 **const.** `const:` reads the name as `name:` does, and refuses a name the file does not declare a
@@ -2578,8 +2907,8 @@ constant, so a rule fails as unknown when someone turns the constant into someth
 may change. A constant is a Go `const`; a JavaScript or TypeScript `const`, or TypeScript
 `readonly`; a PHP `const`; a Java or Groovy `final`, and every field of a Java `interface`, which
 Java makes `static final`; a Kotlin `const` or `val`; a Scala `val`; and a Swift `let`. A constant
-the class's body or one of its methods changes is none. Python, Ruby, Elixir and Lua declare no
-constant, so `const:` does not load for their files.
+the class's body or one of its methods changes is none. Python, Ruby, Elixir, Lua and PowerShell
+declare no constant the reader reads, so `const:` does not load for their files.
 
 The read is one pass over the file, under the node limit and the depth limit of `toml` (see
 [Limits](#limits)): classes nested more than 1000 deep are refused as brackets are. A Go file is
@@ -2887,8 +3216,9 @@ puts in that element. errata reopens a formatting element a block's end closed b
 text, as a browser does, so `<h1>a<div><b></div>c<h2>` opens the `<h2>` inside the `<h1>`. Where
 the builder would reorder formatting elements around a pre or a heading (its adoption agency, for
 `<b><pre>a</b>`), and for a heading opened inside a heading, errata refuses the file at that
-tag's line rather than read it otherwise; close the elements in order. Elsewhere it follows the
-adoption agency's passes, so what the rebuild leaves open, an svg among it, is what the builder
+tag's line rather than read it otherwise, unless a frameset then replaces the body (below); close
+the elements in order. Elsewhere it follows the adoption agency's passes, so what the rebuild
+leaves open, an svg among it, is what the builder
 leaves open. Text a page puts in a table outside a cell, which
 a browser moves before the table, errata reads where it is written.
 
@@ -2902,7 +3232,11 @@ a `button`, a `table`, an `hr`, a `textarea`, an `xmp`, an `iframe`, a `select`,
 a `wbr`, a `keygen`, and an `input` whose type is not `hidden`, and a `</br>`, which a browser
 reads as a `<br>`. Once a frameset replaces the body, errata reads nothing after it but comments,
 since a browser draws the frames' pages and nothing of this one: a `code`, `section` or `table`
-target finds no value there, and `<frameset><pre>a</pre>` holds no code block. Anywhere else a
+target finds no value there, and `<frameset><pre>a</pre>` holds no code block. errata refuses
+neither a heading opened inside a heading nor a reordering of formatting elements when a frameset
+then replaces the body, since a browser draws nothing of that body: `<h1><t><h2><frameset>` and
+`<b><h1></b><frameset>` hold no values. An svg or a math opened between them still makes errata
+refuse, since a browser may then read the frameset as the svg's and keep the body. Anywhere else a
 browser ignores a `<frameset>`, as it always ignores a `<frame>` outside a frameset, and errata
 does too: neither opens an element, so in `x<frameset><pre>a</frameset>b` the `</frameset>`
 closes nothing and the code block is `ab`, and in `<pre><frameset>` and a line feed the line feed
@@ -3218,7 +3552,9 @@ the text errata returns. These are the values errata marks:
   without `PY`; errata marks it all the same, since it cannot know the environment mypy runs in.
 - In .coveragerc and the `[coverage:*]` sections of setup.cfg and tox.ini: a `$$`, a `$name`, and a
   `${name}`, `${name?}` or `${name-default}`, the forms coverage.py substitutes; `${ name }` and a `${`
-  with no `}` are text, as coverage leaves them.
+  with no `}` are text, as coverage leaves them. Also a file option (`data_file` and `debug_file`
+  of `[run]`, `[html]` `directory`, and `output` of `[xml]`, `[json]` and `[lcov]`) and an entry of a
+  `[paths]` list that starts with `~`, which coverage.py expands to the home directory.
 - In an ansible inventory: a host with a range (`web[01:20]`) or with a port ansible takes off
   (`db1:2222`, or a port of any decimal digits Python's `\d` reads, such as `٢٢`), which it does only when what is left is an address or a host name, so `fe80::1`
   and `we$b:22` are hosts ansible keeps whole and errata returns literal; a number
@@ -3433,7 +3769,14 @@ or a directory: a submodule, a worktree or a repository of its own, whose pins a
 project's too. It does not read `.gitignore`. It does not enter a symlink to a directory, so a pin
 below one is not found; a symlink at a pin's name is read as `file` reads one, followed when it
 ends inside the repository and refused when it leads out, and passed over when it dangles inside.
-Several links to one file read it once, and give its versions at each link's path. A walk that
+Several links to one file read it once, and give its versions at each link's path. In a sparse
+checkout the walk makes the rule unknown, naming the sparse checkout, at a directory where the
+checkout leaves out a file of the table or a directory the walk would enter, since a clone holds a
+pin there; what it leaves out inside a directory of the list below changes nothing. A walk in a
+repository whose git index errata cannot read is unknown too, since the index says what the
+checkout leaves out, and so is a walk where `GIT_DIR` or `GIT_WORK_TREE` is set and no `.git`
+holds the root or a directory above it, since git may then take a repository errata does not
+read. A walk that
 passes a limit, meets a path over 4096 bytes or a directory it cannot open or read makes the rule
 unknown (see [Limits](#limits)). `files` names the files instead, and each one it names must exist, inside a
 skipped directory or a submodule too. errata reads a file by its name, so a file the table does
@@ -3693,6 +4036,7 @@ tool reads, written so that semver reads it the same way:
 | Composer | `@dev` | `*` | a stability flag alone is any version at that stability |
 | RubyGems | `"7.1"`, `"= 7.1"` | `==7.1` | a bare version is that version alone |
 | Poetry | `foo = "1.2"`, `{ version = "1.2" }` | `==1.2` | a bare version is that version alone; `^`, `~` and `~=` read alike in Poetry and in semver |
+| NuGet | `1.2.3`, `[1.2.3]`, `[1.0,2.0)`, `(,2.0]` | `>=1.2.3`, `==1.2.3`, `>=1.0 <2.0`, `<=2.0` | NuGet reads a bare version as that version or any above it, and writes an interval with brackets; a floating version such as `1.*`, whichever match a feed holds at restore, is not literal |
 
 npm's, pnpm's and Yarn's ranges, PEP 508 requirements, which always write an operator, and every
 resolved version but a requirements file's pin, which loses its `==` (below), are the text the
@@ -3705,12 +4049,12 @@ when an entry names it, and makes the rule unknown when a glob matches it. The f
 `max_bytes` in all, and so do the values.
 
 `name` is the package as its ecosystem names it: `golang.org/x/mod`, `@types/node`, `requests`,
-`serde`, `rails` or `monolog/monolog`. Python's readers compare names as PEP 503 normalizes them, so
-`Requests_OAuthlib` and `requests-oauthlib` are one package, and Composer's in any case; the others
-compare them as written. The value is the text the file wrote, `v0.42.0` in a go.mod, `>=2.31,<3`
-in a requirements file, `~> 7.1` in a Gemfile, but for the ranges the table above rewrites. errata
-reads no registry, so a range the file
-takes from elsewhere is not literal (see [Values a file only computes](#values-a-file-only-computes)).
+`serde`, `rails`, `monolog/monolog` or `Serilog`. Python's readers compare names as PEP 503
+normalizes them, so `Requests_OAuthlib` and `requests-oauthlib` are one package, and Composer's and
+NuGet's in any case; the others compare them as written. The value is the text the file wrote,
+`v0.42.0` in a go.mod, `>=2.31,<3` in a requirements file, `~> 7.1` in a Gemfile, but for the ranges
+the table above rewrites. errata reads no registry, so a range the file takes from elsewhere is not
+literal (see [Values a file only computes](#values-a-file-only-computes)).
 
 `module: true`, in place of `name`, returns the module path each go.mod's `module` directive
 declares, so a rule can check that the import path the docs give is the module's. It reads go.mod
@@ -3733,6 +4077,13 @@ files only, and takes no `only`.
 | `Gemfile.lock` | Gemfile.lock | the version of each gem in the `specs:` of a `GEM`, `PATH`, `GIT` or `PLUGIN SOURCE` section, without the platform after a `-`, as in `nokogiri (1.16.2-x86_64-linux)`. The ranges of a gem's own dependencies, indented below it, and the `DEPENDENCIES` section, which copies the Gemfile, are not read |
 | `composer.json` | composer.json | the range `require` and `require-dev` give it, read as Composer reads it (above); `self.version`, the root package's version, and a branch, such as `dev-main` or `2.x-dev`, are not literal |
 | `composer.lock` | composer.lock | the `version` of each package of `packages` and `packages-dev`; a branch installed, such as `dev-main`, is not literal |
+| a project whose extension ends in `proj`, such as `App.csproj`, `App.fsproj` or `App.vbproj`, and `Directory.Packages.props`, `Directory.Build.props` and `Directory.Build.targets` | MSBuild | the `Version` and `VersionOverride` of each `PackageReference`, `PackageVersion` and `GlobalPackageReference` of an `ItemGroup` that names the package, as an attribute or an element, read as NuGet reads it (above), with the item type as the part of the file. The file is read alone and not evaluated: a range under a `Condition`, a `Choose` or a `Target`, one an `Update` sets, and one that reads a property such as `$(Version)`, an item or an escape are not literal. A package item inside `ProjectExtensions`, a `UsingTask`'s `Task`, or the value of a property or of metadata gives none, since MSBuild does not parse it as one. The [`msbuild` plugin](#the-msbuild-plugin) evaluates a project with its imports |
+| `packages.lock.json` | packages.lock.json | the `resolved` version of the package under each target framework of `dependencies`, with the framework, such as `net8.0`, as the value's condition |
+| `packages.config` | packages.config | the `version` of each `<package>` whose `id` names it (resolved) |
+| `Chart.yaml` | Chart.yaml | the `version` of each of `dependencies` whose `name` is the package, never its `alias`, as the file writes it. Helm reads it with Masterminds semver as a constraint, whose syntax is not errata's (`~> 1.2` is below 1.3 there), so it is not literal unless it names one release: three numbers, with a `v` or not, and a SemVer pre-release or not, such as `17.3.14` or `v1.2.3-rc.1`. `1.2`, `~17.3.0`, `>= 1, < 2`, `1.2.3+build` and `1.2.3-01` are not literal. Neither is any version of a chart whose `apiVersion` is not `v2`, since Helm takes a `v1` chart's dependencies from its `requirements.yaml` when it has one. A dependency with no version, as a chart in a directory may have, gives nothing, and so does a file whose first document, the one Helm reads, is empty. |
+| `Chart.lock` | Chart.lock | the `version` of each of `dependencies` whose `name` is the package, not literal unless it names one release, as in `Chart.yaml`. In both files a plain version Helm's YAML 1.1 reads as other text, such as `1.10`, is not literal |
+| `pom.xml` | pom.xml | the `version` of each `dependency` of `dependencies` and `dependencyManagement` named `groupId:artifactId`, each under a profile too; a version in brackets or parentheses, `[1.0,2.0)`, is a range, and any other is resolved. `${...}` expands from the file alone: its properties and the project's groupId, artifactId and version, or its parent element's. A version that reads anything else, such as a parent's property, `${env.X}` or the CI friendly `${revision}`, or a property a profile sets, is not literal and as written, and so is every version under a profile and one whose dependency a profile declares again in the same list, compared once both are expanded, an empty `<classifier/>` dropped in `dependencies`; when the coordinates of either do not expand, any dependency a profile declares in the list counts. In `dependencies` a version is not literal either when another dependency of the file names its artifact, compared the same way, or when a parent declares it under a key Maven does not merge, such as `<classifier/>` beside none: Maven keeps both and builds with the higher version. For that the reader follows a literal version's parents as Maven finds them in the repository: at `relativePath`, `../pom.xml` when it is left out, the `pom.xml` of a directory, with the parent element's groupId, artifactId and version as written and packaging `pom`, up to 32 deep, the parents' bytes counted in `max_bytes`. A parent at an empty `relativePath`, named by a version range, not in the repository or another POM, and a cycle or a deeper chain, are refused: Maven then reads the parent from a repository, which errata does not, or refuses the build. A dependency without a version gives none, and one whose groupId or artifactId errata cannot expand is refused. The [`maven` plugin](#the-maven-plugin) reads the effective version across parents and BOMs |
+| any other `*.yaml` or `*.yml` file that holds an Argo CD or Flux object | gitops | the chart versions of the Argo CD and Flux resources it holds, each a range, since both tools take a semver range there: the `targetRevision` of each source Argo CD syncs from of an `Application` or `ApplicationSet` whose `chart` is the package, filled from the list generators as [`gitops`](#gitops) reads it, and the `version` of a Flux `HelmRelease` (`chart.spec`) or `HelmChart` of it. A placeholder no element fills, a `{{ }}`, a `${name}` and a range other than one exact version of three numbers, which Masterminds semver reads otherwise, are not literal. So is a version under a tag errata does not know, and each version of a chart whose name is under one, which is read whatever its text; a document under such a tag that is no mapping, such as `--- !Include apps.yaml`, makes the rule unknown. A file only a glob matches that holds Kubernetes objects (each document has an `apiVersion` and a `kind`, and a null one, `~`, is passed over), none of them an Argo CD or Flux object, holds no dependency. Any other YAML file with no such object makes the rule unknown, as a file of no other row does: one an entry names outright, a values file, a file of no document. A row after gitops that matches the file's name reads a file the gitops row declines. A Flux chart's `version` from a `GitRepository` or a `Bucket` is not literal, since Flux builds the chart at the version its `Chart.yaml` writes |
 
 The JSON, TOML and YAML files hold to the node limits of their formats, and go.mod and go.work to
 theirs (see [Limits](#limits)). A file that does not parse, or that writes a range or a version as
@@ -4037,7 +4388,7 @@ Some values are out of reach offline, and errata never guesses them:
 | a variable of a job that gets a dotenv report: from a job its `needs:` names with artifacts, or with no `needs:` one `dependencies:` lists, or by default any job of an earlier stage, that declares `artifacts:reports:dotenv`, under `default:` too | unknown, naming the job that writes the report: the pipeline writes it as it runs, and it outranks the file |
 | a variable set in a project's, group's or instance's settings, by a pipeline, or a predefined one such as `CI_COMMIT_SHA` | not in the files: a variable no file sets is no value, and the message says it may come from those settings; `allow_empty` still lets the rule hold |
 | a value that names a variable, as `$NAME`, `${NAME}`, `%NAME%`, `$$` or an input's `$[[ ]]` | not literal; `expand: false` keeps it literal, and so does a `script` line, whose `$` is the shell's |
-| a plain scalar that GitLab's YAML loader, Psych, types as something other than a string: `3.10` (the float 3.1), `010` (8), `1:30` (90), `yes`, `null` or a date, and a scalar with a tag other than `!!str`, which Psych types the same way: `!!int 010`, and every `!!float` and `!!binary` | not literal; quote it, or tag it `!!str`, to give the job the text. A decimal integer such as `20` is literal |
+| a plain scalar that GitLab's YAML loader, Psych, types as something other than a string: `3.10` (the float 3.1), `010` (8), `1:30` (90), `yes`, `null` or a date, and a scalar with a tag other than `!!str`, which Psych types the same way: `!!int 010`, and every `!!float` and `!!binary`, and a scalar below a mapping or a sequence under a YAML tag errata does not know, such as `!!omap` (as in [`yaml`](#yaml)) | not literal; quote it, or tag it `!!str`, to give the job the text. A decimal integer such as `20` is literal |
 
 Variables in GitLab's settings or a pipeline rank above every value in the file, so a value errata
 returns is what the file gives the job; a setting in GitLab can still override it.
@@ -4270,7 +4621,7 @@ Some values are out of reach offline, and errata never guesses them:
 | a matrix that passes 256 jobs only through jobs an expression may remove or add, as with an `exclude:` entry an expression writes | unknown for a value that names the matrix, naming the expression; a matrix of more than 256 jobs no expression decides is refused |
 | a variable read after a step that runs an action not on the list below, a local (`./path`) or a Docker action among them | unknown, naming the action and its step: an action writes `GITHUB_ENV` with `core.exportVariable` |
 | a variable no `env:` sets: one the runner sets, or the repository's variables | no value, and the message names where errata looked; `allow_empty` still lets the rule hold |
-| a plain scalar that YAML's core schema types as something other than a string: `3.10` (the number 3.1), `010` (10), `1e3`, `0x1f`, `True`, `null`, or an integer of more than 15 digits, which a double cannot hold, and a scalar with a tag other than `!!str` | not literal; quote it to give the step the text. A decimal integer such as `20`, and `true` and `false`, are literal |
+| a plain scalar that YAML's core schema types as something other than a string: `3.10` (the number 3.1), `010` (10), `1e3`, `0x1f`, `True`, `null`, or an integer of more than 15 digits, which a double cannot hold, a scalar with a tag other than `!!str`, one that holds a matrix reference too, and a scalar below a mapping or a sequence under such a tag (as in [`yaml`](#yaml)) | not literal, as written; quote it to give the step the text. A decimal integer such as `20`, and `true` and `false`, are literal |
 
 errata reads no action's code. It knows a short list of actions that set no variable for the
 steps after them: `actions/checkout`, `actions/cache` (with `actions/cache/restore` and
@@ -5049,15 +5400,15 @@ extract:
   hosts:    {k8s: {file: deploy/cert.yaml, object: {kind: Certificate, name: web}, path: "spec.dnsNames[*]"}}
 ```
 
-`object` selects objects by `kind`, which it must name, and by `apiVersion`, `namespace` and
-`name` (`metadata.name`), each when it is set, each compared with the text the object writes.
-`apiVersion` is compared whole, so `apps/v1` does not select `extensions/v1beta1`. `namespace`
-matches the object's `metadata.namespace`, or `default` for an object that writes none, which is
+`object` selects objects by `kind`, which it must name, and by `apiVersion`, `namespace` and `name`
+(`metadata.name`), each when it is set, each compared with the text the object writes. `apiVersion`
+is compared whole, so `apps/v1` does not select `extensions/v1beta1`. `namespace` matches the
+object's `metadata.namespace`, or `default` for an object that writes none or a null one, which is
 where `kubectl apply` puts it with no `-n` and no namespace in the context. Left out, `namespace`
 matches every namespace. Every object a selector matches returns values: two Deployments named
-`api` in two namespaces both do when `namespace` is left out, so an `agree` rule compares both,
-and a rule meant for one names its namespace. A cluster scoped object, such as a `ClusterRole` or
-a `Namespace`, writes no namespace, so `namespace: default` selects it too: which kinds have no
+`api` in two namespaces both do when `namespace` is left out, so an `agree` rule compares both, and
+a rule meant for one names its namespace. A cluster scoped object, such as a `ClusterRole` or a
+`Namespace`, writes no namespace, so `namespace: default` selects it too: which kinds have no
 namespace is the API server's to say, and errata reads no cluster.
 
 The objects are the documents of a YAML file, the one object of a `.json` file, and the items of
@@ -5089,6 +5440,27 @@ the whole pod spec, or a mapping above it such as `template`: there it is marked
 engine's marks, or inside one of its blocks, is not literal. A `{{ }}` in a file that is no template, such as an alert rule in a
 ConfigMap, is plain text.
 
+A value under a tag errata does not know is not literal, as in [`yaml`](#yaml). An object whose
+`kind`, or the `apiVersion`, `name` or `namespace` the selector names, is under such a tag, or is
+missing from a mapping under one, may be the object the selector names once the tool that fills
+the tag in has run, whatever text the tag holds: `kind: !Ref Job` is chosen by `kind: Pod`, rather
+than passed over. Since errata may then be reading another object than that tool, every value the
+rule reads is not literal, and so is every value read from a container, a port or a volume chosen
+by a name under such a tag. A document, a `List`'s `items` or one of its items under such a tag
+that is no mapping, such as `--- !Include pods.yaml`, may load as an object the selector chooses,
+so it makes the rule unknown, in a file of a set too, rather than be passed over; so do a `List`'s
+tagged `items` that hold no item.
+
+Such a `kind` or `apiVersion` also leaves the object's shape in doubt, since they decide whether it
+is a `List` and where its pod spec is. An object that holds `items` under a `kind: !Ref K` may load
+as a `List` whose items apply after the objects beside it, so it makes the rule unknown, whatever
+text the tag holds. So does an object whose kind or apiVersion is computed when the rule names a
+container or a volume and the object holds containers or volumes at the place of any kind's pod
+spec: at `spec`, as a Pod does, or at `spec.template.spec`, as a Deployment does. errata cannot
+tell which of them the object's pod reads. A `path` read through such an object finds `$(NAME)`
+and `$$` not literal at each of those places, even when the selector does not choose by the
+computed field.
+
 The [`image`](#image) kind reads a manifest too: the `image` of every container of every workload,
 each naming the object and the container.
 
@@ -5115,18 +5487,36 @@ extract:
 | Key | Type | What it does |
 |---|---|---|
 | `provider` | string, required | the plugin that renders, pinned in `errata.lock` |
-| `dir` | string, required | the chart's or the kustomization's directory |
-| `files`, `max_bytes` | list, required; number | every file the render may read, as globs or names (`file` is refused, since a render reads many files), and the most bytes they hold together |
+| `dir` | string, required | the chart's or the kustomization's directory, a path with none of `*`, `?`, `[` or `\` in it |
+| `files`, `max_bytes` | list, required; number | every file the render may read, as globs or names, every file git tracks under `dir` among them (`file` is refused, since a render reads many files), and the most bytes they hold together |
 | `settings` | mapping | the plugin's settings, each a string or a list of strings, sent in the order of their keys |
 | `object`, `container`, `port`, `volume`, `path` | | as for [`k8s`](#k8s) |
 
-A render reads only the files `files` names. A file it would need and was not sent, such as a
-chart dependency that is not vendored or a kustomization's remote base, is not fetched: the
-render fails and the rule is unknown. Each value is at the file its object came from, line 0,
-since a rendered line is no line of that file. A value is not literal for the reasons a `k8s` value
-is not. Globs that match no file render nothing and return no value, so `allow_empty` decides. A
-render that fails, a plugin that does not provide render, and a plugin that is not installed make
-the rule unknown, and the last names the `errata plugin install` command that installs it.
+A render reads only the files `files` names, and `files` must name every file git tracks under
+`dir`: Helm renders a chart from its whole directory, so a file left out, such as the
+`.helmignore`, `values.yaml` or a file a template globs, would change what it renders. Files that
+leave one out are refused before the render, and the error names the first, so the rule is
+unknown; `[<dir>/**]` names them all. A submodule in `dir`, at it or holding it, is refused
+the same way, even when `files` matches nothing: git tracks none of its files, so `files` cannot
+name them, while a clone with its submodules renders them. A file that `files` names and git does
+not track is refused, under `dir` or out of it, such as a values file or a kustomization's base
+beside `dir`, since a clone may not hold it; commit it. So is a committed symlink that leads to a
+file or a link git does not track, and a file on the disk below a directory a sparse index lists as
+one entry, where git's index cannot say whether git tracks it. A symlink to a directory, such as
+`templates -> ../tpl`, is refused even when git tracks both: the read takes it as a directory
+(`is a directory`), while a render on a clone follows it. A file it would need and was not sent,
+such as a chart dependency that is not vendored or a kustomization's remote base, is not fetched:
+the render fails and the rule is unknown. A file a chart's templates read through `.Files` is the
+exception: Helm renders it as empty, and the plugin marks the template's objects not literal. Each
+value is at the file its object came from, line 0, since a rendered line is no line of that file.
+That file is where the object came from, not always the file that set the value: a value a values
+file sets sits at the template that writes it, and an image tag an overlay sets sits at the base's
+resource file. A value is not literal for the reasons a `k8s` value is not, and also when the plugin
+marks its object as one it cannot vouch for, as the [`kubernetes` plugin](#the-kubernetes-plugin)
+does for an object a random value, the clock or a cluster's version wrote into. Globs that match no
+file render nothing and return no value, so `allow_empty` decides. A render that fails, a plugin
+that does not provide render, and a plugin that is not installed make the rule unknown, and the last
+names the `errata plugin install` command that installs it.
 
 ### `live`
 
@@ -5154,6 +5544,7 @@ describe it ([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a
 | `object` | mapping, required | `kind`, required, and `apiVersion`, `namespace` and `name`, each optional, as for [`k8s`](#k8s); the plugin reads only the objects they select |
 | `container`, `port`, `volume`, `path` | | as for [`k8s`](#k8s) |
 | `max_bytes` | number | the most bytes the objects read hold together, 32 MiB when left out |
+| `pinned` | mapping | `file` or `files`, and `max_bytes`, as for [`k8s`](#k8s): the manifests that pin the images of the pods `object` selects, in place of `path` (see [A pod whose spec names another digest than git pins](#a-pod-whose-spec-names-another-digest-than-git-pins)) |
 
 Each value is at the path of the object in the plugin's reply, such as
 `apps/v1/Deployment/prod/api.json`, line 0, and no report places it in a file of the repository:
@@ -5172,6 +5563,88 @@ plugin's message. While some group's discovery fails, as an aggregated API's doe
 down (metrics-server during a node restart, say), an `object` with a `kind` and no `apiVersion` is
 refused, naming the failed groups, since one of them could serve that kind: the rule is unknown
 until the group answers, and an `apiVersion` keeps it readable meanwhile.
+
+#### A pod whose spec names another digest than git pins
+
+With `pinned`, a `live` entry reads the pods `object` selects and the manifests `pinned` names,
+and returns each container whose spec names another digest than the one its manifest pins, as
+the cluster and git write the two references
+([ADR 0028](adr/0028-a-running-image-is-compared-by-the-digest-the-pod-was-started-from.md)).
+`object` names `kind: Pod`, and `path`, `container`, `port` and `volume` are refused.
+
+```yaml
+- id: runs-the-pin
+  reason: every pod in prod runs the digest git pins for it
+  scope: live
+  provider: kubernetes
+  extract:
+    running: {live: {provider: kubernetes, object: {kind: Pod, namespace: prod}, pinned: {files: ["deploy/**/*.yaml"]}}}
+  allow_empty: [running]
+  assert: size(running) == 0
+```
+
+```text
+FALSE runs-the-pin (live)
+  why:  every pod in prod runs the digest git pins for it
+  said: assert: the expression is false
+          expression: size(running) == 0
+          running[0] = "nginx:1.27@sha256:aa…" at deploy/api.yaml:9 from pod "prod/api-7d-x" container "api", whose spec names sha256:bb… where git pins sha256:aa…, as the runtime confirms; sha256:bb… may be another image, or one platform's manifest of the index sha256:aa…
+```
+
+Each value is the pin as its manifest writes it, at its file and line, and names the pod, the
+container and both digests. A pod's pin is in the nearest object above it the manifests hold: the
+pod, its controller, or the controller of its ReplicaSet or Job, so a Deployment pins the pods of
+its ReplicaSets and a CronJob those of its Jobs. errata reads the ReplicaSets and Jobs in the pods'
+namespace when it needs them. An object matches by API group, kind, namespace and name.
+
+A manifest object that writes no namespace, or a null one such as `namespace: ~`, pins no pod. Its
+namespace is decided outside the file, by kubectl's context, a kustomization's `namespace:` or an
+Argo destination, so errata cannot tell which pods it is above. A pod whose owner chain reaches an
+object of that group, kind and name makes the rule unknown, in every namespace and in `default`
+too, naming the manifest and the pod. To make such a pin count, write the namespace in the
+manifest. A template file that computes the namespace or the name of an object with a pin, such as
+`namespace: "{{ ns }}"` or a `name:` inside an `{% if %}` block, is refused, naming the file and
+the line: the rendered names are not the file's, so errata cannot tell which pods the object is
+above. In any file, a plain `.yaml` of a Helm chart included, an object with a pin is refused when
+its namespace is no DNS-1123 label or its name no DNS-1123 subdomain, as
+`"{{ .Release.Namespace }}"` and `"~"` are not, since no pod's owner carries such a name, and when
+it writes no name, as an object written with `generateName` does, since the API server picks the
+name. It is refused too when its namespace or its name is a number or a boolean, such as
+`name: 123`, which the API server refuses (`!!str 123` is a string), when either sits under a tag
+errata does not know, such as `name: !Ref api`, and when a document is such a tag, such as
+`--- !Include pods.yaml`.
+
+`pinned` reads the manifests as the files write them, not as kustomize or Helm render them. A
+kustomize base reads with its own images, so a digest the kustomization's `images:` sets is not
+seen, and a `namePrefix` or `namespace:` changes names the pods' owners carry. Point `pinned` at
+files that hold the objects as they are applied. Init containers match the
+manifest's init containers. A container no manifest pins, such as an injected sidecar, is passed
+over, as are an ephemeral container, a container that has not started, and a pod that succeeded or
+failed.
+
+A pin with a tag and no digest, such as `nginx:1.27`, is a value too, unpinned, and is not
+compared. A pin a template file computes, and one that is no image reference errata reads, such as
+`${REGISTRY}/api`, is a value not literal, which `skip_not_literal` leaves out. So is a pin under a
+tag errata does not know, and one whose object's kind or apiVersion, or whose container's name,
+sits under such a tag, since the pin may then be another container's.
+
+The digest a pod runs is the one it was started from. A container's image ID may name another
+digest of the same image, such as one platform's manifest of the index git pins, so errata
+compares as follows, with G the pinned digest:
+
+- the image ID names G: the pod runs the pin;
+- the pod's spec names a digest for the container and the image ID or the status's image names it
+  too: that digest is compared with G, and another is a value. errata compares the references as
+  the cluster and git write them, so a spec that names one platform's manifest P where git pins
+  the index G is reported too, and the value says that P may be a platform manifest of G;
+- otherwise the rule is unknown, naming the pod, the container, both digests and the pin: the spec
+  names a tag, or a digest the runtime does not confirm, and errata cannot tell without the
+  registry whether the image it runs is G's. Where the spec names a tag or another digest, naming
+  the pinned digest in the pod's image resolves it; where it names G already, the message says the
+  runtime does not confirm G.
+
+These make the rule unknown too: a selector of pods none of which any manifest pins, so a glob
+over the wrong files is no pass, and a container two manifests pin, naming both.
 
 ### `applied`
 
@@ -5195,8 +5668,8 @@ extract:
 | Key | Type | What it does |
 |---|---|---|
 | `provider` | string, required | the plugin that predicts, pinned in `errata.lock` |
-| `files`, `max_bytes` | list, required; number | the manifests an apply sends, or with `dir` every file the render reads, as globs or names (`file` is refused), and the most bytes they hold together |
-| `dir` | string | a chart's or a kustomization's directory, rendered first, as [`rendered`](#rendered) renders it |
+| `files`, `max_bytes` | list, required; number | the manifests an apply sends, or with `dir` every file the render reads, every file git tracks under `dir` among them, as globs or names (`file` is refused), and the most bytes they hold together |
+| `dir` | string | a chart's or a kustomization's directory, rendered first, as [`rendered`](#rendered) renders it, a path with none of `*`, `?`, `[` or `\` in it |
 | `settings` | mapping | the render's settings, as for `rendered`; refused without `dir` |
 | `predict` | mapping of strings | the predict's own settings, sent in the order of their keys; the [`kubernetes` plugin](#the-kubernetes-plugin) requires `field_manager`, the manager the reconciler applies as |
 | `object`, `container`, `port`, `volume`, `path` | | as for [`k8s`](#k8s) |
@@ -5205,7 +5678,11 @@ extract:
 Without `dir`, the predict gets the files as the repository holds them. With `dir`, errata first
 sends the sources to the plugin's render, which runs offline, and then sends the rendered objects
 to the predict, each under the template or resource it came from. A predict never renders. Each
-value is at the file its object came from, line 0.
+value is at the file its object came from, line 0. With `dir`, `files` is held to what a clone
+holds, as for [`rendered`](#rendered): files that leave out a file git tracks under `dir`, a file
+`files` names that git does not track or that sits below a directory a sparse checkout leaves out,
+and a submodule in `dir`, at it or holding it, are refused before the render, so the rule is
+unknown; `[<dir>/**]` names every file under `dir`.
 
 With `dir`, errata tells the render the predict's settings and the predict the render's, since both
 are the plugin's own and only the plugin knows which of them say where the objects go. The
@@ -5218,8 +5695,14 @@ Only a rule of [scope](#scopes) `applied` that names the same `provider` holds a
 and a rule of scope `applied` holds at least one. When the plugin cannot reach the running system
 at all, as with no cluster configured or no permission to apply even as a dry run, the rule is
 skipped with the plugin's gap, and so is a rule whose plugin is not installed or does not provide
-predict, as for [`live`](#live). A predict that fails for another reason, such as an object the
-server refuses, makes the rule unknown.
+predict, as for [`live`](#live). When the running system says it would refuse the apply of an
+object the entry's `object` selects, as the Kubernetes API server refuses a change to an immutable
+field, the rule is false, an erratum before the push, whose
+message names each refused object it selects, one a line, with the system's message as it wrote it
+([its predict](#the-kubernetes-plugin) says which refusals those are). A refusal of objects the
+entry does not select makes the rule unknown: Flux applies none of a set it cannot apply whole,
+Argo CD applies the rest of a sync wave, and errata does not know which applies the entry. A predict
+that fails for another reason, such as a timeout, makes the rule unknown.
 
 #### Fields git cannot remove
 
@@ -5466,6 +5949,12 @@ repository is returned as written, below the root, where docker compose would fo
 `max_bytes` bounds every file read in all, and one extractor reads and includes at most 150
 files, an include visited again counted again.
 
+A value under a tag errata does not know, such as `image: !Ref web`, is not literal, as in
+[`yaml`](#yaml), though compose-go reads it as the text after the tag: a tool that writes such a
+tag fills the value in before docker compose reads the file. `!reset` and `!override`, the tags
+docker compose gives a meaning, keep it: a value under `!override`, or below a mapping or a
+sequence under it, reads literal.
+
 `${VAR}` reads only the `.env` file of the project, and of each included project its own `.env` or
 the `env_file:` of its `include:` entry, never the environment errata runs in. In an included
 project a variable the including project sets wins over its own, as docker compose has it. A value
@@ -5548,6 +6037,486 @@ for another beside it, in the order `compose.yaml`, `compose.yml`, `docker-compo
 
 `compose` is an image reader too: [`image`](#image) reads a file of these names with it the same
 way, refusing what `env` refuses, and returns the `image:` of each service, each naming the service.
+
+### `gitops`
+
+`gitops` returns one field of the Argo CD and Flux resources in manifest files, each object
+selected by its kind, namespace and name. It reads the files as they are written. It runs neither
+`argocd` nor `flux`, renders nothing, and fetches nothing from a repository or registry a source
+names.
+
+```yaml
+extract:
+  chart:    {gitops: {file: apps/web.yaml, object: {kind: Application, name: web}, field: version}}
+  release:  {gitops: {files: ["clusters/**/*.yaml"], object: {kind: HelmRelease, name: podinfo}, field: version}}
+  branch:   {gitops: {file: flux-system/gotk-sync.yaml, object: {kind: GitRepository}, field: revision}}
+  options:  {gitops: {files: ["apps/*.yaml"], object: {kind: Application}, field: sync_options}}
+```
+
+`object` selects objects as [`k8s`](#k8s) does, by `namespace` and `name` when each is set, but
+`kind` must be one of the kinds below, and the object's `apiVersion` must name that kind's API
+group at any version. So kustomize's own `Kustomization`, of `kustomize.config.k8s.io`, is not
+Flux's. The objects are the documents of a YAML file, the object of a `.json` file and the items of a
+`List`. `files:` reads every file a list or a glob names, and a file with no matching object adds
+no value. With `file:`, such a file makes the rule unknown, as does a file that does not parse.
+
+A value under a tag errata does not know is not literal, as in [`yaml`](#yaml). An object whose
+`kind` or `apiVersion`, or the `name` or `namespace` the selector names, is under such a tag is
+chosen, rather than passed over, as in [`k8s`](#k8s): it is read as the kind the selector names,
+and every value read from it is not literal. A document under such a tag that is no mapping, such
+as `--- !Include apps.yaml`, makes the rule unknown, as in `k8s`. So does a list under such a tag
+that holds no item, such as `sources: !Ref []`, wherever errata reads a list: an Application's
+sources, an ApplicationSet's generators and a list generator's elements, an AppProject's
+destinations and a list of scalars such as `syncOptions`.
+
+`field` is one of these, and a kind that does not write a field refuses it when errata loads:
+
+| Kind (group) | `source` | `revision` | `chart`, `version` | `path` | `destination`, `namespace` | `sync_options`, `interval` |
+|---|---|---|---|---|---|---|
+| `Application` (`argoproj.io`) | each source's `repoURL` | each source's `targetRevision` | each source's `chart`, and the `targetRevision` of a source that names a chart | each source's `path` | `destination.server` and `destination.name`; `destination.namespace` | each item of `syncPolicy.syncOptions` |
+| `ApplicationSet` (`argoproj.io`) | as `Application`, in `spec.template`, and each git generator's `repoURL` | as `Application`, and each git generator's `revision` | as `Application` | as `Application` | as `Application` | as `Application` |
+| `AppProject` (`argoproj.io`) | each of `sourceRepos` | | | | each destination's `server` and `name`; its `namespace` | |
+| `GitRepository` (`source.toolkit.fluxcd.io`) | `url` | the one `ref` the controller checks out: the first of `commit`, `name`, `tag`, `semver` and `branch` that it writes, and not empty | | | | `interval` |
+| `OCIRepository` (`source.toolkit.fluxcd.io`) | `url` | the one `ref` the controller pulls: the first of `digest`, `semver` and `tag` that it writes, and not empty | | | | `interval` |
+| `HelmRepository` (`source.toolkit.fluxcd.io`) | `url` | | | | | `interval` |
+| `HelmChart` (`source.toolkit.fluxcd.io`) | `sourceRef.name` | | `chart`, `version` | | | `interval` |
+| `HelmRelease` (`helm.toolkit.fluxcd.io`) | `chart.spec.sourceRef.name` and `chartRef.name` | | `chart.spec.chart`, `chart.spec.version` | | `targetNamespace` | `interval` |
+| `Kustomization` (`kustomize.toolkit.fluxcd.io`) | `sourceRef.name` | | | `path` | `targetNamespace` | `interval` |
+
+An Application's sources are the ones Argo CD syncs from: each item of `spec.sources` when it
+holds one, and `spec.source` otherwise, which Argo CD passes over beside a non-empty
+`spec.sources`. With `spec.sourceHydrator` set, Argo CD syncs from the hydrator's `syncSource`
+instead, which errata does not read: `source`, `revision`, `path` and `chart` make the rule
+unknown, and `version` gives no value. A GitRepository's or an OCIRepository's `revision` is the
+one ref the controller takes, in the order of precedence of its code, where a tag comes before a
+semver range in a GitRepository whatever the API's comments say. An empty ref is the ref left
+out, as the controller tests each with `!= ""`. A field left out or written as null gives no
+value. A mapping or a list where the kind writes a scalar, a scalar where it writes a
+list, and a number or a boolean where it writes a string, such as `targetRevision: 1.20`, make the
+rule unknown, since the API server refuses the object too. So does an Application's destination
+that writes both a `server` and a `name`, neither empty, which Argo CD refuses; a value with text
+around its placeholder, such as `https://{{cluster}}`, is never empty, and without `goTemplate`
+neither is one with a blank around it, which fasttemplate keeps, unless a tag writes a trim mark
+such as `{{-`. So does an ApplicationSet with a list element whose Application gets both. Argo CD
+leaves a side not empty when the element fills it, `{{values.k}}` from the element's `values`
+among them, and an element's string holding `{{` too, which Argo CD does not render again; when
+the template writes it, with text around a placeholder or a goTemplate comment; when it writes a
+placeholder back for a key the element lacks, one of several placeholders too; when it prints
+`<no value>`, a number or a boolean under goTemplate; and when a null or empty element leaves the
+template unrendered. A destination whose server or name may come out empty, such as one a matrix
+fills, one under a tag errata does not know, or one that several placeholders make from empty
+strings, is read. A Helm chart's template that escapes the placeholders of both sides,
+`server: '{{ "{{" }}server{{ "}}" }}'` and the same for `name`, is refused: errata reads the file
+as written, where the text outside Helm's tags is never empty, though Helm renders it to
+placeholders an element may leave empty. kubectl, Argo CD and Flux read YAML 1.1, where a plain
+`on`, `yes` or `0b1` is a boolean or a number, not the string errata reads: such a value in a YAML
+file is not literal, quoted or not, since errata cannot tell which the file wrote.
+
+A chart's `version`, the `targetRevision` of a source that names a chart, and a `semver` ref are
+constraints, which Argo CD and Flux read as the Masterminds semver library reads one. Its syntax
+is not errata's (`~> 1.2` is below 1.3 there), so each is not literal unless it is one exact
+version of three numbers, such as `6.5.0` or `v1.2.3-rc.1`, whose pre-release Masterminds reads:
+`1.2.3-01` and `1.2.3-rc..1` are not literal. Flux ignores the `version` of a chart whose
+`sourceRef.kind` is `GitRepository` or `Bucket`: it builds the chart at the version its
+`Chart.yaml` writes. Any `sourceRef.kind` but `HelmRepository` makes that `version` not
+literal.
+
+Argo CD reads the `targetRevision` of a source that names no chart, and an ApplicationSet git
+generator's `revision`, through Masterminds as well: a text the library reads as a version, such
+as `1.2` or `v1.0.0`, is taken as written, and one it reads as a constraint, such as `1.x`,
+`~> 1.2` or `>=1.0`, is the highest tag that satisfies it, so it is not literal. A branch, a
+commit or `HEAD` is taken as written. An empty `targetRevision` is `HEAD`, and a source with a
+`tagPrefix` has the prefix put before the version Argo CD resolves, so both are not literal.
+
+Each value's origin names the kind, the object's name and where the value stands in it, such
+as `Application "web" spec.sources[1].targetRevision`, so a report says which source pins which
+version.
+
+An ApplicationSet's template is read with its list generators' elements put in. A value that is
+one placeholder whole, `{{version}}`, or `{{ .version }}` under `goTemplate: true`, gives the value
+each element writes under that key, at the element's line. The placeholder itself stays a value,
+not literal, when an element lacks the key, when any other generator is there to fill it (a git
+generator, `elementsYaml`, a `selector`, a matrix or any other), or when no element is there. A
+value with anything more between its braces, such as `{{cluster}}-ns`, is not literal. errata
+computes no template and reads no repository, so a git generator's parameters stay unknown, and a
+git generator's own `repoURL` and `revision` are read as written, never filled from a list beside
+it.
+
+Without `goTemplate`, Argo CD's list generator fails on an element that is not a mapping, a
+parameter that is not a string, such as `version: 1.20`, and a `values` that is not a mapping of
+strings, so such an element makes the rule unknown. Under `goTemplate` the element goes to Go's
+template whole, which prints `1.20` as `1.2`, so a placeholder a parameter other than a string
+fills stays not literal. An ApplicationSet with a `templatePatch`, or a generator that writes its
+own `template`, overrides what its template writes, so every value of its template is not
+literal.
+
+A value that holds `{{` is not literal in any kind, since a Helm chart's template computes it,
+and neither is a `${name}`, which Flux's post-build substitution replaces. In a template file, a
+value with the engine's marks, or inside one of its blocks, is not literal, as in [`k8s`](#k8s).
+
+[`dependency`](#dependency) reads the same chart versions, so a rule can say that the version an
+Application or a HelmRelease asks for agrees with the docs or a lockfile. A file a glob matches
+that holds only other Kubernetes objects, such as a Namespace, holds no dependency, so a glob over
+a whole Flux tree loads:
+
+```yaml
+extract:
+  podinfo: {dependency: {name: podinfo, files: ["argocd/apps/*.yaml", "clusters/**/*.yaml"]}}
+agree: [podinfo]
+compare: semver
+```
+
+### `helm`
+
+`helm` reads a path in what a Helm chart's files state: its values, its `Chart.yaml` or its
+`Chart.lock`. It reads the files as they are written and renders nothing: what a template computes
+belongs to the [`rendered`](#rendered) kind and the Kubernetes provider's render operation. It never
+runs helm, fetches a dependency or reaches a registry, and links no Helm library.
+
+```yaml
+extract:
+  tag:      {helm: {file: charts/api/Chart.yaml, path: image.tag}}
+  prod:     {helm: {file: charts/api/Chart.yaml, values: [charts/api/values-prod.yaml, env/prod/api.yaml], path: image.tag}}
+  version:  {helm: {file: charts/api/Chart.yaml, from: chart, path: appVersion}}
+  redis:    {helm: {file: charts/api/Chart.yaml, from: lock, path: "dependencies[?@.name == 'redis'].version"}}
+```
+
+`file` is the chart's `Chart.yaml`, and the chart's directory is the one that holds it. A file of
+another name does not load. A chart in a `charts/` directory beside a `Chart.yaml` is that chart's
+subchart, whose values the parent overrides, so a `values` rule on it is unknown and names the
+parent: read the parent's values with the subchart's key before the path, its `alias` in the
+parent's `dependencies` or else its `name`, as in `redis.image.tag`. The parent changes neither the
+subchart's `Chart.yaml` nor its `Chart.lock`, which `chart` and `lock` read. `from` chooses what
+`path` reads, in the grammar of [Paths](#paths):
+
+- `values`, the default: the chart's `values.yaml` with each file of `values` merged over it in
+  turn, as `helm template -f a.yaml -f b.yaml` merges them. Each entry of `values` is a path from
+  the repository's root, as every `file` is, and as the `values` setting of a chart the
+  [`rendered`](#rendered) kind renders writes it. A chart with no `values.yaml` has no defaults; a
+  file `values` lists must exist.
+- `chart`: the `Chart.yaml`, such as `version`, `appVersion` or a dependency's `version`.
+- `lock`: the `Chart.lock` beside it, which must exist.
+
+The merge is Helm 4's, checked against `helm template` 4.3. A mapping over a mapping merges key by
+key, and any other value of a later file takes the place of an earlier one's, so a list is replaced
+whole and a mapping over a string replaces it. The documents of one values file merge in turn, as
+separate files do. A `null` removes the key: one a values file writes removes what `values.yaml`
+sets there, and one `values.yaml` writes removes its own key, at any depth. A `null` a values file
+writes where `values.yaml` sets nothing stays, and so does one below the top where `values.yaml`
+writes a `null` too, since Helm removes the chart's nulls before it merges. A null that stays reads
+as the file spells it: `~`, `null` or `Null`, and the empty string for a key with no value. Under a
+subchart's key Helm also merges the subchart's own `values.yaml`, which errata does not read: a
+`null` a values file writes over a value of the parent's `values.yaml` stays null in Helm when the
+subchart sets no such key, and errata gives no value there. Only the first document of a
+`Chart.yaml` or a `Chart.lock` is read, as Helm reads it, even when it is empty or a `null` such as
+`~`. A line of a values file that starts with `---` and holds more than a comment, as in `--- {a:
+1}`, makes the rule unknown, as Helm refuses it.
+
+Each value is at the file and the line that set it, so an `agree` failure names the values file
+that overrode the chart. A value is the text the file writes, an image kept as written. Some values
+are not literal (see [Values a file only computes](#values-a-file-only-computes)):
+
+- In a values file whose name ends in a template's suffix, such as `values.yaml.tmpl`, a value with
+  the engine's marks, or inside one of its blocks.
+- A value that holds `{{`, in any values file. The release's values hold the text as written, but
+  a chart that passes it through `tpl`, as many do with an image's tag, renders it, so the
+  manifest may hold other text. The mark is the safe side for a value no template renders.
+- A plain scalar Helm holds as other text. Helm reads its files as YAML 1.1, through
+  sigs.k8s.io/yaml, and then as JSON: `yes`, `on`, `y` and `Off` are booleans, `0777` is 511,
+  `0x1F` is 31, `1e3` is 1000, `1.10` is 1.1, and `1000000` prints as `1e+06`. In a `Chart.yaml`
+  or a `Chart.lock`, a number its string field writes back otherwise too, such as
+  `appVersion: 1.10`, which `helm list` shows as 1.1. A scalar with a tag other than `!!str` is not
+  literal either. Quote the value to keep its text: `tag: "1.10"`.
+- A value under any key `global` but the top one, such as `redis.global.x`: Helm copies the
+  chart's own `global` over the `global` of each subchart it loads, whether the `Chart.yaml` lists
+  it, a `requirements.yaml` does, or it stands in `charts/` alone, and over those of their
+  subcharts.
+- A value under the key of one of the `Chart.yaml`'s dependencies, by its alias or its name, that
+  is no mapping, such as `redis: off` or a values file's `redis: null`: Helm refuses the chart.
+  Under the key of a subchart the `Chart.yaml` does not list, such as a dependency's own
+  dependency in `redis: {inner: off}`, a value Helm refuses reads as the file writes it.
+- With `chart`, the chart's own `version` unless it names one release, as a dependency's literal
+  version does, with a build after a `+` or not, such as `1.2.3+b`, which Helm keeps as written.
+  Helm refuses `abc` and `1.2.3-01`; it takes `1.2`, and the mark errs to the safe side there.
+- With `chart` or `lock`, a dependency's `version` that names no one release, as
+  [`dependency`](#dependency) reads it, and with `chart` every dependency's `version` of a chart
+  whose `apiVersion` is not `v2`.
+
+Every other value is literal. A plain key YAML 1.1 renames, such as `yes:`, which Helm reads as the
+key `true`, makes the rule unknown, naming its line, wherever it stands in a values file and in the
+`Chart.yaml` or `Chart.lock` a `chart` or `lock` rule reads, and so does a plain key written over
+lines; a quoted key is the key it writes.
+
+The files hold at most `max_bytes` in all, and so do the values. A file that does not parse, a
+document that is no mapping and a `Chart.yaml` that holds nothing make the rule unknown, as Helm
+refuses each. errata does not read: a subchart's own values, which Helm reads from `charts/`, and
+the values a parent passes it under its name; `--set`; and a value `values.schema.json` would
+refuse.
+
+The versions a `Chart.yaml` asks of its dependencies and those its `Chart.lock` records are
+[`dependency`](#dependency)'s too.
+
+### `kustomize`
+
+`kustomize` returns the value `kustomize build` gives one field, as kustomize api v0.21 builds the
+tree, each value at the line of the file that sets it. It supports kustomize v5.8.1 (api v0.21.1,
+embedded in kubectl v1.37) to v5.8.3 (api v0.21.3); a value is literal only where every release of
+that range builds the tree and writes the same value. A `labels` entry that states
+`includeVolumeClaimTemplates` fails in v5.8.1, so it leaves no value literal, and an image whose
+digest is not `sha256`, which only v5.8.3 matches an `images` entry by, leaves no value literal
+where a file of the tree runs `images` or `imageTags`. It reads the kustomization file, the
+kustomization files of its local resources and components, and their env files, and from what they
+state works out what the build applies. It never runs kustomize or helm and fetches no remote
+resource. Of the manifests the tree names it reads only each object's apiVersion, kind, name and
+namespace, to match the entries that must match an object (below); the values the build renders into
+the objects belong to the Kubernetes provider's render operation.
+
+```yaml
+extract:
+  tag:       {kustomize: {file: deploy/overlays/prod/kustomization.yaml, read: images, name: nginx, field: newTag}}
+  namespace: {kustomize: {file: deploy/overlays/prod, read: namespace}}
+  prefix:    {kustomize: {file: deploy/overlays/prod, read: namePrefix}}
+  level:     {kustomize: {file: deploy/overlays/prod, read: configMapGenerator, name: app, key: LOG_LEVEL}}
+  chart:     {kustomize: {file: deploy/ingress, read: helmCharts, name: ingress-nginx}}
+```
+
+`file` is a kustomization file, or a directory, which is read through its kustomization file:
+`kustomization.yaml`, `kustomization.yml` or `Kustomization`. `read` names the field by its key in
+the file:
+
+| `read` | takes | returns |
+|---|---|---|
+| `images` | `name`, `field` | the `newName`, `newTag` or `digest`, as `field` names it, the build gives the image `name` |
+| `namespace` | | the namespace the build gives the objects |
+| `namePrefix` | | the name prefix the build gives the objects: the prefixes of the files it passes through, the outer first |
+| `configMapGenerator` | `name`, `key` | the value of `key` in each ConfigMap a generator of the name makes, from its `literals` and its `envs` files (and the older `env`), once the generators after it have merged into it |
+| `helmCharts` | `name` | the `version` of each `helmCharts` entry of the name, as the file states it |
+
+errata follows the tree in kustomize's order (`accumulateTarget`). Each base under `resources` (and
+the older `bases`) is built on its own first, through its own transformers. Then come the file's
+generators, then its `components` in order, each acting on everything gathered so far, and last
+the file's own transformers: patches, `namespace`, `namePrefix`, `nameSuffix`, `patchesJson6902`,
+`images`, then `replacements` and `transformers`. So an overlay's `newTag` and `namespace` replace
+its base's, a component's replace what came before it but not what its parent sets after it, and
+the read returns the one that wins, at its line. Objects enter the build where a file names a
+manifest, a remote, a generator or a Helm chart, or where a `Kustomization` names no resource at
+all; a value that reaches no such object, such as an overlay's `images` entry for a name the
+base's `newName` has already changed, does not come back. Objects from different places can end
+with different values, and then each comes back once. A field the build gives no object makes the
+rule unknown.
+
+An `images` entry's `name` is a regular expression to kustomize. errata matches it as one; a name
+with any syntax but dots, or one that may match a tag after the image's name, gives a value that is
+not literal. A `newName` changes the name the entries after it must match. A `newTag` or `digest`
+replaces both the tag and the digest, and a `tagSuffix` appends to a tag a file set. The older
+`imageTags` entries count after `images`. Once a file sets the tag or the digest, errata matches
+each later entry against the whole reference, as kustomize does: a tag with a byte other than
+letters, digits and `_.{}-`, such as `1+b`, matches no later entry, and so does a `tagSuffix` of
+such bytes after the manifest's tag. A `newName` with a colon or `@` past its first slash, or a
+`newTag` with an `@`, is not literal, since kustomize splits the reference there. errata takes
+the manifest's image to be `name` with a valid tag and digest; an image whose tag holds other
+bytes, such as a `${TAG}` placeholder a later step fills in, takes no entry, and errata cannot see
+that.
+
+A ConfigMap generator makes a ConfigMap of its `name` and `namespace`. A later generator of the
+same name and namespace, under any name and namespace the ConfigMap has had since, changes it:
+with `behavior: merge` its keys replace the ConfigMap's, with `behavior: replace` its keys are
+the only ones left, and with no behavior kustomize refuses the tree, and so does errata. A merge
+or replace that matches no object of the build is refused, as kustomize refuses it; a Secret
+generator follows the same rules for Secrets.
+
+Some entries must match objects of the build, and kustomize refuses the tree when one does not:
+a patch with no target, inline, by `path` or under `patchesStrategicMerge`, must name exactly one
+object; a generator that merges or replaces must find one object of its name, and one that creates
+must find none; a `replicas` entry must name a Deployment, ReplicationController, ReplicaSet or
+StatefulSet. errata matches them as kustomize does (ADR
+[0031](adr/0031-kustomize-reads-the-ids-of-the-objects-an-entry-must-match.md)). It reads the
+apiVersion, kind, name and namespace of each object the tree's manifests hold, and of each
+ConfigMap and Secret a generator makes, and follows them through the build: a `namespace` goes on
+every object but a cluster scoped one, and renames a `Namespace`, and a `namePrefix` or
+`nameSuffix` goes on every name but a CustomResourceDefinition's, a Namespace's and an APIService's.
+An entry matches an object by its group, version, kind, name and namespace, as the object has them
+now or had them before any of these steps, with no namespace and `default` the same. So a patch of
+the base's `web` matches it after the base's `namePrefix: b-` as `web` or `b-web`, and a patch of
+`web` in the namespace `other` matches nothing. A JSON patch with no target is refused, and so
+is a patch with a target that holds two strategic merge patches. An empty patch file, and a patch
+of an empty list, `[]`, patch nothing, with a target or none: kustomize reads `[]` as no object,
+not as a JSON patch. A `patchesStrategicMerge` entry that holds a list is refused, since
+kustomize reads it as objects. Where
+errata cannot know every id the build holds, it cannot tell whether an entry matches, and no value
+is literal: beside a remote, a URL, a manifest over the limits below or one whose apiVersion, kind
+or name it cannot read, a generator plugin, a Helm chart, a patch with `options` or a `$patch`,
+or a JSON patch with an operation on the object's `kind`, `apiVersion`, `metadata`, or its
+`name`, `namespace` or `annotations`, which may rename what it patches, a patch or manifest that
+writes one of kustomize's `internal.config.kubernetes.io/` annotations (a key and a `$patch` count
+as YAML decodes them, escapes such as `\x2F` included), and a tree with `crds`,
+`configurations` or `openapi`. A JSON patch whose operations touch none of those keeps the ids. A
+patch that starts with `[` is a JSON patch to kustomize only when it is JSON, so one written in
+YAML's flow style, such as `[{op: add, path: /spec/replicas, value: 3}]`, which kustomize cannot
+parse, leaves no value literal. A Helm chart's objects join the build after the file's ConfigMaps
+and Secrets, so they never match that file's generators.
+
+kustomize refuses a build that holds two objects of one id, and errata refuses it where it knows
+both ids. Where the build holds an object errata cannot identify, a second object of its id may
+hide beside it, so no value the build writes is literal: a remote
+resource or component, a Helm chart, a `generators` or `transformers` entry, which may add
+objects, a manifest errata cannot read, and, in a build of two objects or more, an object a step
+errata does not read may have renamed. So every overlay of a remote base, and every tree with a
+Helm chart, reads no literal image, namespace, prefix or generator key. A `namespace`, `namePrefix` or `nameSuffix` errata reads
+leaves the ids it knows known, and counts only over objects it cannot identify already. With
+`openapi`, whose schema may make a custom kind cluster scoped, two objects that differ in their
+namespace alone make no value literal. The owner chose this on 2026-11-30 over reading literal
+beside objects errata cannot see (ADR
+[0031](adr/0031-kustomize-reads-the-ids-of-the-objects-an-entry-must-match.md)).
+
+A Helm chart's `version` is the kustomization file's own text: kustomize hands it to helm as the
+file states it, and no step of the build changes it. So no mark of the build reaches it: not an
+object errata cannot identify, not an entry it cannot match, and not a `vars` or `replacements`
+entry, not a patch that may not apply (the owner, 2026-12-01). It is not literal only for what
+it means: no `repo`, a range, a template file. A file the kustomization names and kustomize
+cannot decode, such as a `replacements`, `configurations` or `valuesFile` file, leaves it literal;
+a kustomization file kustomize cannot decode is refused.
+
+errata assumes the manifests are well formed Kubernetes objects, as `kubectl apply` refuses the
+rest. It checks one way a manifest is not: kustomize's builtin transformers walk fixed field paths
+(the field specs of kustomize's `builtinpluginconsts`), and kustomize refuses the build where such a
+path meets a scalar where it goes on, such as `volumes: 5` in a Deployment. For each object it
+reads, errata walks the paths of the name reference transformer, which every build runs, and of each
+transformer the file runs that walks fields: `namespace`, `images` and `imageTags`, `replicas`,
+`commonLabels`, `commonAnnotations`, and a `labels` entry with `includeSelectors` or
+`includeTemplates`. Where a path meets a scalar, no value the build writes is literal. The check
+reads the shape of the fields on the way, and the field at the end of a path only for `images` and
+`imageTags`, which refuse an image that is a mapping or a list. It follows the field specs of
+kustomize v5.8.1 to v5.8.3, the paths of both. It checks two walks of kustomize's own code too:
+`images` and `imageTags` read every list under a `containers` or `initContainers` key, at any depth,
+of every object but a CustomResourceDefinition, as a list of mappings whose `image` is a scalar,
+and the name reference and `namespace` transformers read the `subjects` of a RoleBinding or
+ClusterRoleBinding as one. The name reference transformer refuses too a subject of a RoleBinding
+that states a `namespace` and a `kind` that is not a string, or a ServiceAccount whose `namespace`
+is not a string, such as `namespace: null`. A manifest malformed in another way may still read
+literal from a build kubectl refuses.
+
+Some steps errata does not read: `patches`, `patchesStrategicMerge`, `patchesJson6902`, a `labels`
+entry with `fields` of its own, `replacements`, `transformers`, `generators`, and a remote
+component. Where one runs after a value is set on an object, it may change it, and the value is
+not literal. A strategic merge patch with no `options` keeps the kind, name and namespace of the object
+it patches, so a value it may change is not literal, and the ids stay known.
+
+kustomize also refuses a patch that does not apply to its object: a JSON patch operation on a path
+the object does not hold, such as a `remove` of a missing key or an `add` under a missing parent,
+a `test` that fails, an operation it cannot read, such as `{}` or `null`, and a strategic merge
+patch that holds a field in another kind than the object does (a scalar where the object holds a
+list) or than a later step reads it as. errata reads the ids of the objects, not their fields, so
+it cannot show that a patch applies. A JSON patch with an operation, and a strategic merge patch
+that states more than its object's `apiVersion`, `kind` and `metadata` `name` and `namespace`,
+make no value the build writes literal, with a target or none. A patch whose target matches no
+object applies nothing and builds, but errata does not resolve targets, so it counts the same.
+Every `patchesJson6902` entry counts, since kustomize refuses even an empty one. The owner chose
+this to close the gap of a value from a build kubectl refuses on a patch. `vars`,
+`configurations` and `crds` may change any object of the build, so a file of the tree that holds
+one makes every value not literal. So does a `vars` or `replacements` entry anywhere in the tree
+for every value the build writes: kustomize refuses the build when a var's object or a replacement's
+source is not there, and errata does not match them. A `labels` entry with `fields` counts the
+same: kustomize refuses a field spec whose path meets a scalar, and errata does not read the fields
+it walks. The other fields of kustomize's Kustomization change no field
+errata reads. A field kustomize does not know is refused, as kustomize refuses it, and so is one
+written in another case, which kustomize's decoder reads as the field. The same holds for the keys
+inside the entries of `images`, `imageTags`, `configMapGenerator` (with its `options`),
+`secretGenerator`, `generatorOptions`, `helmCharts`, `labels` (with its `fields`), `vars` (with
+its `objref` and `fieldref`) and `replacements` (with its `source`, `targets` and their
+`options`): a key such as
+`NewTag` or `newTags` is refused. It holds too inside the fields errata does not read, since
+kustomize refuses the whole file on an unknown key there: `metadata`, `replicas`, `sortOptions`,
+`helmGlobals`, `helmChartInflationGenerator`, and `patches` and `patchesJson6902` with their
+`target` and `options`. A map of free keys, such as a chart's `valuesInline`, takes any
+key but a null one, such as `~` or `Null`, which kustomize cannot write as JSON; errata keeps no
+key's quotes, so it refuses a quoted `"~"` as well, which kustomize takes. It refuses an infinity or a NaN, such as a plain `.inf` or `.nan`, at any depth, which
+kustomize cannot write as JSON. A map of strings, such as a label's `pairs`, refuses a key YAML 1.1
+types as no string, such as `1` or `true`, quoted or not: kustomize writes the key back without its
+quotes and refuses the build. kustomize refuses the whole file on a value of another shape than
+its field's, at any depth, and so does errata: a list where kustomize reads a mapping, such as
+`commonLabels: [a]`, a mapping or a scalar where it reads a list, such as `images: {name: nginx}`,
+a scalar item where it reads a mapping, such as `replicas: [web]`, and a list or a mapping where it
+reads a string, such as a value of `commonLabels`. A scalar is refused where its type is not its field's. Where kustomize
+reads a boolean, errata takes only a plain YAML 1.1 boolean word, such as `true` or `yes`, or a
+`!!bool` tag, and refuses `includeCRDs: "true"`, `includeSelectors: maybe` or `1`. Where it reads an
+integer, errata takes only a plain integer, such as `2` or `0x2`, or an `!!int` tag, such as
+`!!int "2"`, and refuses `count: "2"`, `abc`, `true` or `2.5`; it refuses `2.0` too, which kustomize
+builds. Where it reads a string, a tag `!!int`, `!!float` or `!!bool` is refused, such as
+`newTag: !!int 2`. A `replicas` entry with no `name`, which matches no object, is refused. A null fits any field, as kustomize reads
+it as the field left out. errata does not check `vars` or `replacements` inside. A remote resource or component, such as
+`https://github.com/org/repo//base?ref=v1`, `github.com/org/repo/base` or `git@github.com:org/repo`,
+is never fetched. A field only it may set makes the rule unknown, and the message names it. A path
+is a remote when kustomize parses it as a git repository, even where the repository holds a
+directory of that path. A resource the repository holds as a file at such a path, such as
+`github.com/org/repo.yaml`, is refused, naming both readings: kustomize builds the remote whenever
+the file fails to accumulate, and errata cannot tell whether the file accumulates, so it cannot
+tell which the build holds. A path under
+`vendor/`, a `gh:` path and a host with no scheme or user, such as `example.com/org/repo`, are local
+paths, refused when the repository does not hold them.
+
+A literal `KEY=VALUE` gives the text after its first `=`, with one pair of quotes around it taken
+off, as kustomize takes them off. An env file is read as v0.21 reads it: the blanks at a line's
+start dropped, a line that is then empty or starts with `#` passed over, and the rest split at its
+first `=`. v0.21 gives a line with no `=` the empty value and keeps the quotes around a value;
+earlier releases took the value from the environment kustomize runs in and took the quotes off.
+errata cannot tell which release builds, so both values are not literal. A key a `files` item sets
+takes the whole text of that file, so reading it makes the rule unknown; read the file with
+another extractor.
+
+helm reads a chart's `version` as a range: a version of three numbers, with a `v` before it or not,
+is one release, and any other, such as `1.2`, `~1.2.0` or `>=4.0`, is a range helm resolves when it
+pulls the chart, so it is not literal. An entry with no `repo` renders the chart directory the
+repository holds and never reads its `version`, so that version is not literal either, and an entry
+with neither states nothing. An entry with a `repo` and no `version`, of which helm pulls the latest
+release, makes the rule unknown. kustomize reads its file with a YAML 1.1 loader, so a plain scalar
+it types as a number or a boolean, such as `yes`, `off`, `010` or `1.5e3`, is refused where it
+reads a string, as kustomize refuses it, and a plain timestamp, such as `2024-01-02`, or a scalar
+with a tag other than `!!str` is not literal; write it in quotes. A value is otherwise the text the file writes: an image name is kept as written. In
+a template file, such as `kustomization.yaml.j2`, a value with the engine's marks, or inside one of
+its blocks, is not literal, and a resource or env file whose path the engine computes makes the
+rule unknown.
+
+errata resolves the links on a directory's path before it joins a path onto it, as kustomize's
+loader does, so `../base` from a linked overlay is the base beside the overlay's real directory.
+
+errata refuses these trees, as kustomize refuses them, and the rule is unknown: a resource or
+component that is, or holds, a directory on the way to it, which kustomize reads as a cycle; a
+path that leaves the repository, or that the repository does not hold and that is no remote,
+whether a resource, a patch's `path`, a `patchesStrategicMerge` entry, a generator's `files`,
+`envs` or `env`, or a `generators`, `transformers` or `validators` entry that is no inline object;
+an entry that matches no object, or two, as above; two objects of one id, whether two manifests,
+two documents of one file, a base and its overlay, or a `namespace` that gives them one; a
+`patchesStrategicMerge` list whose entries hold no patch between them; a ConfigMap or Secret
+generator entry with no `name`, or an empty one; a
+directory path with a name that holds `..` and is no `..`; a directory with no kustomization file,
+or with two; a `Component` under `resources`, or any other kind or a file under `components`; a
+manifest, env file or kustomization file whose links lead out of its kustomization file's
+directory, which kustomize's default load restrictor refuses; a generator that sets the key twice,
+that makes a ConfigMap again with no `merge` or `replace`, or that matches two; two bases that
+make one ConfigMap, or two routes that bring the objects of one file into the build with the
+same names and namespace, which kustomize refuses as an id it holds already (on routes that give
+them other namespaces a cluster scoped object still clashes: errata refuses it where it reads the
+object, and else no value is literal);
+a namespace a file sets over objects of one file that reached the build on routes with other
+namespaces, which gives them one id, as kustomize's NamespaceTransformer refuses it (when a step
+errata does not read may have renamed them, the values are not literal instead); a kustomization
+file that states nothing but its `apiVersion` and `kind`, which kustomize refuses as empty; a
+`kind` other than `Kustomization` or `Component`; an `apiVersion` other than
+`kustomize.config.k8s.io/v1beta1` for a `Kustomization` or `kustomize.config.k8s.io/v1alpha1` for
+a `Component`;
+a `helmChartInflationGenerator` under a `helmCharts` read, which errata does not read;
+a ConfigMap generator whose `name`, `namespace` or `behavior` a template
+computes or YAML retypes; an env file line that is not UTF-8, holds a carriage return before its
+end, or whose key is no environment variable name; a literal that is not `KEY=VALUE`; and a field
+written in a shape kustomize refuses, as above. An env file line of 65536 bytes or
+more is refused too: kustomize drops it and every line after it, and errata refuses rather than
+read less. A file that does not parse, or holds more than one document, is refused. The files of
+one read hold at most `max_bytes` in all, and the manifests and patches it reads hold at most
+`max_bytes` and 10000 files of their own; one past that is not read, and its objects are ones errata
+cannot know, lead to one another at most 64 deep, and are followed
+along at most 1048576 steps, where each file on each route, each object a file's transformers run
+over, and each `images` entry run over each object is a step.
 
 ### `systemd`
 
@@ -5752,8 +6721,15 @@ first, then each `env:` entry in order over it. So:
 A value is literal when the entry writes it with `value:`. It is not literal
 ([Values a file only computes](#values-a-file-only-computes)) when it comes from `valueFrom`,
 whose text names the source, such as `secretKeyRef db/password` or `fieldRef metadata.name`, or
-when the kubelet would change its text: a `$(NAME)` it expands, or a `$$` it writes as `$`. An
-entry with no `value:`, or a null one, sets the empty string.
+when the kubelet would change its text: a `$(NAME)` it expands, or a `$$` it writes as `$`. It is
+not literal under a tag errata does not know, as in [`yaml`](#yaml), and neither is a value of an
+entry, or of the container `container` names, chosen by a name under such a tag. A node under such
+a tag that errata cannot read as objects makes the rule unknown, as in [`k8s`](#k8s): a document
+or a `List` item that is no mapping, a `List`'s `items` that are no sequence or hold no item, and an
+object with `items` whose kind is under such a tag. So does a workload whose `kind` or `apiVersion`
+is under such a tag and that holds containers or volumes at the place of any kind's pod spec, such
+as `spec` or `spec.template.spec`: errata cannot tell which kind it is, so it cannot tell whether
+they are its pod's. An entry with no `value:`, or a null one, sets the empty string.
 
 kubectl reads YAML as YAML 1.1 does, and the API server takes only a string for an `env:` name or
 value. errata refuses what the server would in each `env:` entry of the variable's name, not the
@@ -5970,7 +6946,7 @@ variable the project's `.env` file sets, and gives an image that looks up one it
 written, not literal, since docker compose takes it from its shell; in a project merged from
 several files, one such lookup anywhere makes every image not literal, as [`compose`](#compose)
 says of every value. A Kubernetes container
-whose `image` is null or left out adds nothing, and one whose `image` is a number, a boolean, a
+whose `image` is null, empty or left out adds nothing, and one whose `image` is a number, a boolean, a
 mapping or a sequence makes the rule unknown, since the API server refuses the object. Each reader
 reads a template file as its own extractor does, so a value its engine writes is not literal
 ([Values a file only computes](#values-a-file-only-computes)).
@@ -6022,6 +6998,7 @@ still makes the rule unknown.
 | a root that is not there, or is no directory | unknown | unknown |
 | nothing, where a sparse checkout leaves the file out, or a directory above it | unknown | unknown |
 | nothing, where git's index, which says whether a sparse checkout leaves the file out, cannot be read | unknown | unknown |
+| nothing, where `GIT_DIR` or `GIT_WORK_TREE` is set and no `.git` holds the root or a directory above it | unknown | unknown |
 
 `file` is read as for any extractor: relative to the root, its `..` resolved by name before any
 symlink, and its symlinks followed as the operating system follows them, with the same refusal of
@@ -6068,6 +7045,33 @@ declares. errata decodes it as strictly as a built in kind's entry: a key the pl
 declare, a key in another case, a field of the wrong type and a string YAML 1.1 reads as another
 type do not load. A map field reaches the plugin in the order the config writes its keys.
 [The plugin protocol](plugin-protocol.md) is how errata speaks to one.
+
+A plugin that speaks protocol 3 may name, for each entry, the files its tool searches for its
+configuration, such as ruff's `.ruff.toml`, `ruff.toml` and `pyproject.toml` in a directory and
+each one above it ([Protocol 3](plugin-protocol.md#protocol-3)). errata then reads each of those
+files that exists, with the checks an entry's file gets, and sends it beside the files the entry
+names, so the plugin reads the file the tool reads whatever `file` or `files` say. Such an entry
+may leave out `file` and `files`. The walk upward stops at the root, and errata never reads a file
+above it; a plugin whose tool stops sooner, at a `.git` or a `.hg`, says so and errata stops there
+too. A search whose start directory is not there, or is reached through a symlink, does not run.
+Nor does any search when the absolute path of the repository's root, as given or with its links
+resolved, holds `{`, `}`, `[`, `]`, `,` or `\`, as a checkout in `~/src/{a,b}/repo` or
+`~/src/[x]/repo` does, and as `~/work/repo` does when it is a link to one of them. A relative root
+is joined to the working directory as `$PWD` names it, the name a shell and Emacs build paths
+from, and is judged with its links resolved too. EditorConfig's core-py and core-js build a
+section's glob from the absolute path of its file, so there they match other sections than the
+plugin, which sees only paths inside the repository: core-py gives `space` where the plugin would
+give `tab`. errata cannot tell which tools read the path this way, so the rule of every entry that
+searches is unknown there, and the message names the byte and the path that holds it. errata
+cannot know every name a directory has: a root given by its clean real path is searched even when
+a link or a mount named `{a,b}` gives it another name, and an editor that opens a file by that
+name may read other settings than the plugin.
+A search may also match names made from the entry's `file`, such as MSBuild's `App.csproj.user`
+and `obj/App.csproj.*.props` for `file: src/App/App.csproj`, in any case
+([Patterns](plugin-protocol.md#patterns)); errata lists the directories they need and sends every
+file that matches, or makes the rule unknown where it cannot list one whole, such as in a sparse
+checkout that leaves out a matching name.
+An entry that declares no search reads as anywhere else. The `csv` and `hcl` plugins read only the files their entry names and declare no search.
 
 A run starts a plugin it finds installed and never fetches one. `errata plugin install` fetches
 it, writes the lock and the cache, and with `--vendor` the vendored directory. [Where a plugin
@@ -6200,6 +7204,143 @@ when the config loads; an entry the plugin refuses makes the config fail to load
 plugin's message quoted. A rule is unknown when its plugin fails an extract or replies with values
 the protocol does not allow. errata counts each value's text toward `max_bytes`, as it does for a
 built in kind, and for a plugin the key and the condition too.
+
+### The `autotools` plugin
+
+`errata-ext-autotools` provides the kind `autotools`, which reads an argument of each call of an
+autoconf, automake or pkg-config macro in a `configure.ac`: the version `AC_INIT` names, the files
+`AC_CONFIG_FILES` lists, the modules `PKG_CHECK_MODULES` asks pkg-config for. It reads the file
+with a scanner of m4's syntax as autoconf sets it up, with `[` and `]` as quotes and `#` starting a
+comment, and runs no m4. It was checked against autoconf 2.69 and 2.72, automake 1.17 and
+pkgconf's `pkg.m4`. A value m4 could change is not literal, and a file m4 would read otherwise
+than the scanner does is refused.
+
+```yaml
+extract:
+  version:
+    autotools: {file: configure.ac, macro: AC_INIT, argument: version}
+  glib:
+    autotools: {file: configure.ac, macro: PKG_CHECK_MODULES, argument: modules, module: glib-2.0}
+```
+
+Only text with no letter in it is literal, so a version made of digits and dots, such as
+`AC_INIT`'s `[1.2.3]` or `PKG_PROG_PKG_CONFIG`'s `[0.29]`, is the value most configure.ac files
+give literally. An entry with `module` gives a literal value only when the module's name has no
+letter in it, so in practice never: a real list such as `[glib-2.0 >= 2.56]` gives the list as
+written, not literal, and a rule cannot compare it. The glib entry above shows the module as the
+file writes it (see the list of names below).
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind |
+| `macro` | string, required | the macro whose calls the entry reads, one of the table below |
+| `argument` | string | the argument of each call, by the name the table gives it; required for a macro with more than one |
+| `module` | string | for a module list only: the module whose version each comparison names is the value |
+
+| Macro | Arguments | Values |
+|---|---|---|
+| `AC_INIT` | `package`, `version`, `bug-report`, `tarname`, `url` | the argument |
+| `AC_PREREQ`, `PKG_PREREQ`, `PKG_PROG_PKG_CONFIG` | `version` | the argument |
+| `AC_CONFIG_SRCDIR` | `file` | the argument |
+| `AC_CONFIG_AUX_DIR`, `AC_CONFIG_MACRO_DIR`, `AC_CONFIG_LIBOBJ_DIR`, `AC_CONFIG_TESTDIR` | `dir` | the argument |
+| `AM_INIT_AUTOMAKE` | `options` | each option |
+| `AC_CONFIG_FILES`, `AC_CONFIG_HEADERS`, `AC_CONFIG_LINKS` | `files`, `headers`, `links` | each word |
+| `AC_CONFIG_MACRO_DIRS`, `AC_CONFIG_SUBDIRS` | `dirs` | each word |
+| `PKG_CHECK_EXISTS` | `modules` | each module |
+| `PKG_CHECK_MODULES`, `PKG_CHECK_MODULES_STATIC` | `prefix`, `modules` | the argument; each module |
+
+Each value is at the line its text starts on, keyed by the argument's name. m4 takes one level of
+quotes off an argument, so `[1.2.3]` and `1.2.3` are both the version `1.2.3`. A list gives a value
+for each word, split at blanks and line ends as automake and `m4_foreach_w` split it, each at its
+own line. A module list gives each module's name, with its comparison and version as the
+condition, such as `>= 2.56`; with `module`, the value is the version each comparison of that
+module names, keyed by the module, with the comparison as its condition. A module is written as
+pkg-config reads it: its name, then a comparison and a version with blanks around the comparison,
+modules apart by blanks or commas. A call that leaves the argument out gives no value; when no call
+gives one, the extractor says so, so `allow_empty` decides.
+
+These values are not literal, given as the file writes them, quotes and all; a rule never compares
+them:
+
+- a call inside quotes or inside another macro's argument, such as `AS_IF`'s or `m4_ifdef`'s, which
+  m4 may expand once, more than once or never, with `inside quotes` or `inside AS_IF` as its
+  condition;
+- an argument that holds any byte but a digit or one of `.`, `-`, `+`, `/`, `:`, `=` and `,`, with
+  blanks between the words of a list, and `<`, `>` and `~` in a module list too: `[1.2.3]` and
+  `[3.0 >= 2]` are literal, and `[hello]`, `[1.0rc1]`, `[1_0]`, `[Makefile]`, `[1(0]`, `[1 2]` as a
+  version and `[~/1]` as a file are not. A letter or `_` starts a name, quoted or not: a macro defined
+  in `aclocal.m4`, `acinclude.m4` or a file of `m4/`, which errata does not read, may have any
+  name, and autoconf and the configure script read the arguments again, so
+  `AC_CONFIG_FILES([hello])` makes the file a definition of `hello` names. `@` can make a
+  quadrigraph such as `@<:@`, which autom4te turns into `[`. `AC_INIT` hands its arguments unquoted
+  to a later macro, where `(` opens an argument list nothing closes. The configure script writes
+  each word of a list between double quotes and `config.status` reads the list through an unquoted
+  `for`, so the shell expands `$`, `` ` ``, quotes and `~`, globs `*`, joins lines at `\`, stops on
+  `)`, and redirects at `<` and `>`: `config.status` makes `AC_CONFIG_FILES([>2])` the file `2`.
+  Some macros write a scalar into the configure script with no quotes, where a blank splits it as
+  well: `PKG_PROG_PKG_CONFIG([1 2])` sets the version `1` and runs `2`. pkg.m4 hands a module list
+  to pkg-config between double quotes, where `<`, `>` and `~` stay as written. A `#` may start a
+  comment and a `[` or `]` is a quote m4 may take off;
+- a version of `AC_PREREQ` or `PKG_PREREQ` that is not digits between single dots, since m4 reads
+  it: `m4_version_compare` reads `-` and `,` as a dot, computes `1+2`, and stops on `:`, `=` and
+  `[.2]`. Its `eval` wraps a field past 2147483647, so `2.4294967365` compares as `2.69` and a
+  field is literal only up to 9 digits; and `PKG_CHECK_MODULES`' prefix, which starts the names
+  of shell variables;
+- every argument of a call one of whose arguments holds a name outside quotes, such as
+  `AC_INIT([hello], m4_esyscmd([build-aux/git-version-gen .tarball-version]))`, since what it
+  expands to can move the arguments after it;
+- every call of the read macro, before it as well as after it, when one call hands m4 text errata
+  cannot see, through `esyscmd`, `include` and the like inside its arguments: that text can define
+  any macro, and autoconf expands at `AC_OUTPUT` what earlier calls stored, such as the case labels
+  of `AC_CONFIG_FILES` that `config.status <file>` reads;
+- an `AC_INIT` after the first: autoconf keeps the package and version the first one defines.
+
+So every field that names a package, a file or a directory with a letter in it is not literal:
+`AC_INIT`'s `package`, `bug-report`, `tarname` and `url`, a version with letters such as `1.0rc1`,
+`AM_INIT_AUTOMAKE`'s options, the files, headers, links, directories and source file, and module
+names. A later protocol 3, which reads a committed `aclocal.m4` and `m4/` directory along with
+`configure.ac`, could tell which names are macros and make most of them literal again.
+
+Each of these makes the rule unknown, naming the file and the line:
+
+- `changequote`, `changecom`, `changeword` or `changesyntax`, with or without `m4_`, anywhere in
+  the file, since m4 then reads the rest of it otherwise;
+- `include`, `sinclude`, `esyscmd` or `syscmd`, with or without `m4_`, and `m4_esyscmd_s`, outside
+  the read call's arguments, since they hand m4 text errata cannot see;
+- a macro that can define, copy, rename or call a macro by a name m4 computes, which would hide a
+  definition from errata: any m4sugar macro (`m4_`) but those that define a name as written
+  (`m4_define`, `m4_pushdef`, `m4_defun` and their kin) or hand back an argument (`m4_if`,
+  `m4_ifdef`, `m4_default` and their kin) and the text inputs above; `AU_ALIAS`, `AS_VAR_PUSHDEF`,
+  `AS_VAR_POPDEF`, `AS_FOR`, `AS_TR_SH`, `AS_TR_CPP` and `AC_FOREACH`; a call of an m4 builtin
+  autoconf keeps, such as `define`, `defn` or `len`; any macro whose name starts with `_m4_`,
+  `_AC_`, `_AS_`, `_AM_`, `_AT_`, `_AU_` or `_PKG_`; and an allowed one or a definer standing
+  without `(` after it, as text another macro could call;
+- a name m4 can join from quoted pieces, such as `[m4_def][ine]`, when a piece or the joined name
+  is one the file defines, an m4 builtin or one in the namespaces below; a name with quotes between
+  it and a `(`; a name of more than 16 pieces; a parameter of a macro's body such as `$1` with a
+  name, a digit, a `(` or another parameter against it; and text right after a call's `)` that m4
+  reads with what the call expands to, such as a name, a digit or `(`;
+- a definition whose name m4 computes, a definition of the read macro itself, of an m4 builtin or
+  `dnl`, and of a name starting with `m4_`, `AC_`, `AS_`, `AM_`, `AT_`, `AU_` or `PKG_` or one of
+  the internal prefixes above: `AC_INIT` keeps an `AC_PACKAGE_VERSION` the file defines first;
+- `dnl(`, an unclosed quote or call, and quotes and calls nested deeper than 100;
+- `AM_INIT_AUTOMAKE` with a second argument that is not empty: automake reads that old form as the
+  package's name and version, and no options;
+- a module list errata cannot split as pkg-config does, such as `glib-2.0>=2.56` written without
+  blanks, or a comparison with no module before it or no version after it;
+- a CR anywhere, which m4 reads as a blank and errata ends a line at, a NUL byte, and a file that
+  is not UTF-8.
+
+Each kind of value was checked against both autoconf versions with `autoconf --trace` and by
+running the configure script with `--no-create` and asking it and `config.status` what they read.
+For the files, headers and links, `config.status` also ran and created them, and the files it
+created were checked against the words.
+
+errata reads `configure.ac` alone. A macro defined in `acinclude.m4`, in a file of `m4/` or in a
+macro directory on the system is out of its sight. A name it could define is never literal, as
+above, but such a file can also redefine a macro the kind reads, such as `AC_INIT` itself, which
+errata cannot tell. `Makefile.am` is not read: it is a Makefile, which a reader of Makefiles would
+read.
 
 ### The `cron` plugin
 
@@ -6433,6 +7574,153 @@ not, so at the top of `max_bytes`, 64 MiB, the slowest templates the bounds allo
 on the 2 core machine: a heredoc of 2040 lines of 32 KiB, 66.8 MB, parses in 20.5 s there and is
 refused with the plugin's message, and a string of 8150 `$${` and 1040000 `${a}` parses in 16.6 s.
 
+### The `gemspec` plugin
+
+`errata-ext-gemspec` provides the kind `gemspec`, which reads a Ruby gem's specification, a
+`*.gemspec` file: an attribute the block of `Gem::Specification.new` assigns, or the requirements
+of one dependency the block adds. A gemspec is Ruby, and RubyGems runs it to read it. The plugin
+runs nothing: it reads only the literals the block assigns, and stores each as RubyGems 3.6.7
+would. Any other value is returned as the file wrote it and marked not literal, or the file is
+refused.
+
+```yaml
+extract:
+  gem_version:
+    gemspec: {file: widget.gemspec, attribute: version}
+  ruby:
+    gemspec: {file: widget.gemspec, attribute: required_ruby_version}
+  rails:
+    gemspec: {files: ["*.gemspec"], dependency: rails}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind |
+| `attribute` | string | the attribute whose value is read: `name`, `version`, `summary`, `description`, `homepage`, `email`, `authors`, `licenses`, `bindir`, `post_install_message`, `required_ruby_version`, `required_rubygems_version`, `executables`, `extensions`, `extra_rdoc_files`, `rdoc_options`, `require_paths`, `test_files` or `requirements` |
+| `dependency` | string | the gem whose requirements are read, from each `add_dependency`, `add_runtime_dependency` and `add_development_dependency` that names it |
+
+An entry sets one of `attribute` and `dependency`. `author`, `license`, `executable`,
+`require_path` and `test_file` set a list, so the entry names the list: `s.author = "Ann"` gives
+`authors` the value `Ann`. `files` is refused, since RubyGems' reader of it adds the test files,
+executables, extra rdoc files and extensions to what the gemspec assigns.
+
+**What it reads.** The block's parameter, such as `s` or `spec`, is the gem. A statement of the
+block that assigns an attribute, `s.version = "1.2.3"`, gives the attribute its value when it
+starts its line or follows a `;` and no `if`, `unless`, `while` or `until` holds it. The last such
+assignment wins. A `rescue` after a literal changes nothing, since a literal does not raise, but a
+modifier after the `rescue` holds the assignment, brackets in the value after the `rescue` or
+not: Ruby reads `x rescue y if c` and `x rescue (y) if c` as `(x rescue y) if c`. The plugin reads a string literal, with `.freeze` or without: `"..."`, `'...'`, `%q()`, `%Q()` and
+`%()`; a list of them in brackets, or `%w()` and `%W()` words; `Gem::Version.new("...")` for
+`version`; and `Gem::Requirement.new(...)` of strings and lists of strings for the two
+requirements. A name and a version passed to
+`Gem::Specification.new("widget", "1.2.3")` are assigned before the block runs. Each value is
+then stored as RubyGems' writer of the attribute stores it:
+
+- `version` is stripped and each `-` written `.pre.`, so `" 1.0-rc1 "` reads `1.0.pre.rc1`. A
+  version `Gem::Version` refuses, or a blank one, makes the rule unknown.
+- `required_ruby_version` and `required_rubygems_version` give one value for each requirement, in
+  the order written, after a string written twice is dropped: the operator, a space and the
+  version, so `">=3"` reads `>= 3` and a bare `"3.3"` reads `= 3.3`. No requirement reads `>= 0`.
+  A requirement `Gem::Requirement` refuses, such as `">= 2.7, < 4"`, makes the rule unknown, and
+  so does a `required_ruby_version` of a four part version such as `~> 2.7.0.0`, which RubyGems
+  rewrites.
+- `summary` is stripped, and its line ends joined as `summary=` joins them.
+- A list attribute gives one value for each string; a list assigned to `licenses` through
+  `s.license =` is not literal, since RubyGems stores a list inside the list.
+
+Each string's escapes are read as Ruby reads them. A value is at the line its string starts on, as
+errata counts lines, and its key is the attribute.
+
+A dependency gives one value for each requirement of each call that adds it, read as the
+requirements above; a call with no requirement gives `>= 0`. Its condition is `runtime` or
+`development`, and its key the gem's name. The call may write its arguments in parentheses or
+without them, across lines. A call inside an `if` or a block, or held by a modifier, gives one
+value marked not literal, the call's source, and so does a call with a requirement the file
+computes.
+
+**What it marks not literal.** The value is the source of the assignment or of the change, and
+not literal, when:
+
+- the value is anything but the literals above: a constant such as `Widget::VERSION`, a string
+  with `#{}`, `#@` or `#$`, a string with an octal, hex, control or meta escape, two strings
+  side by side, a heredoc, a call, an operator or a conditional;
+- the block changes the attribute another way: `+=`, `||=` or another operator assignment, `<<`,
+  an index, an assignment of several attributes at once, an assignment inside an `if`, a block or
+  an expression, or one a modifier holds;
+- the block calls a method of a value that could change in place: a list, a requirement, the
+  summary, or a string that neither `.freeze` nor the magic comment `# frozen_string_literal:
+  true` freezes. The comment counts as Ruby reads it before the first line of code; a
+  `=begin` there, or a line that names it another way, such as Emacs' `-*-` form, counts as no
+  comment;
+- the block never assigns the attribute but calls a method on it, as `s.licenses.push("MIT")`
+  does to RubyGems' default.
+
+A call of `s.files` counts as a call on `test_files`, `extra_rdoc_files` and `extensions`, since
+RubyGems' reader of `files` returns their strings. A `#{}` that holds the attribute and nothing
+else, as `"#{s.name}"` does, counts as no call: it copies the string and changes nothing.
+
+**What it refuses.** Each of these makes the rule unknown, naming the file and the line:
+
+- a file that is not UTF-8, a string, a heredoc, a `#{}` or a `=begin` never closed, and
+  brackets or blocks that do not pair;
+- a file that does not call `Gem::Specification.new` with a block of one parameter at the start
+  of a statement once, that names `Specification` anywhere else, or that runs code after the
+  block, since RubyGems takes the file's last value as the gem;
+- `instance_eval`, `instance_exec`, `class_eval` and the other evals, `send`, `public_send`,
+  `define_method`, `alias_method`, `remove_method`, `const_set`, `const_get`,
+  `instance_variable_set`, `extend`, `include`, `prepend`, `refine`, `attr_accessor`, and
+  `method`, `instance_method` and the others that take a method by name, wherever they are
+  called; `def`, `class`, `module`, `alias` and `undef`; `ObjectSpace`, `TracePoint`,
+  `set_trace_func`, `BEGIN` and `END`;
+- `return` anywhere in the file, even in a block, since it returns from RubyGems' loader, which
+  then stores no specification;
+- `next`, `break`, `redo` or `retry` outside any block inside the block of
+  `Gem::Specification.new`, since Ruby skips what follows it; a `while`, `until` or `for` loop
+  counts as no block here. A `rescue` or `else` clause of the block's body, which runs only on
+  whether the body raised;
+- an assignment to a constant, alone or as any target of an assignment of several
+  (`A, b = ...`, `(a, A), b = ...`, `*A, b = ...`), a `for` loop that assigns a constant
+  (`for A in ...`), and a class variable. RubyGems evaluates a gemspec inside a method of
+  `Gem::Specification`, so a constant the file assigns would stand in for one such as `String`
+  that the attributes' writers read;
+- a `rescue` clause other than a plain one: a list of constants by name (`A`, `A::B`, `::A`)
+  with commas between them and line ends after a comma, then `=>` and a local or instance
+  variable, each part optional. A clause can assign the exception to a constant
+  (`rescue => String`) or to an attribute (`rescue => s.authors`), and its list can hold any
+  expression, so the plugin refuses the rest: `rescue foo(1) => e`, `rescue (A) => e` and
+  `rescue => $e` among them. A `rescue` after a value is a modifier and assigns nothing;
+- the block's parameter used other than to call a method on it, such as `t = s`, `"#{s}"` or a
+  block that names its own parameter `s`, a `for` loop that assigns through it, such as
+  `for s.version in ...`, and a method on it the plugin does not know to leave the attributes
+  alone, such as `s.normalize`, or one that hands it on, such as `s.tap`;
+- when the entry reads a dependency: a call that adds one inside an expression, a gem name the file
+  computes, a gem added twice with the same type, which RubyGems' check refuses too, and any
+  mention of `s.dependencies`, `s.runtime_dependencies` or `s.development_dependencies`;
+- `/`, `%`, `<<` or `?` after a bare name with a space before it and none after, such as
+  `x /2/`, which Ruby reads one way when the name is a local variable and the other when it is a
+  method.
+
+A file that names no attribute or dependency the entry reads finds no value and says so, so
+`allow_empty` decides. The plugin reads the code before `__END__`, and stops where Ruby stops,
+at a NUL, `^D` or `^Z`.
+
+The plugin follows a gemspec written in good faith, and does not hold against one written to
+mislead it. Its refusals are a list of the Ruby it knows to change a value, and no such list of
+Ruby is complete. `require`, `require_relative` and `load` run files the plugin does not read,
+and a required file that redefines a writer of `Gem::Specification` changes what RubyGems stores
+without the plugin seeing it; so can a hook or a method of Ruby's that the list misses. A
+gemspec in a pull request from someone the project does not trust needs a reader who reads it.
+
+The plugin assumes a committed gemspec loads in Ruby, as `gem build` and `bundle install` need it
+to. A file Ruby refuses, or that raises while it loads, may still give the values its literals
+hold.
+
+The read takes time in proportion to the file: it lexes the file once and finds each statement's
+end once. On one of errata's CI nodes, 8192 lines of `s.name = "x"`, 107 KB, read in 17 to
+21 ms, about 0.2 µs a byte, and a chain of 4096 assignments, `s.name = s.name = ... "x"`, in 7 ms.
+At that rate 32 MiB, the default `max_bytes`, reads in about 6 s, inside errata's 30 s for an
+extract; a slower machine may not, and the deadline then makes the rule unknown.
+
 ### The `cfn` plugin
 
 `errata-ext-cfn` provides the kind `cfn`, which reads an AWS CloudFormation or SAM template, in
@@ -6582,6 +7870,109 @@ such as the role SAM makes for a function, is not literal, so a SAM template nee
 `skip_not_literal: [refs]`; so is a name inside a loop, which may be the loop's identifier.
 `Fn::Sub`'s `${Name}` is not read.
 
+### The `maven` plugin
+
+`errata-ext-maven` provides the kind `maven`, which reads the value a Maven 3.9 build takes from
+a `pom.xml`: the effective value, after its parents, its properties, dependencyManagement and the
+BOMs it imports, rather than the text one file holds. It never runs Maven, reads no
+`settings.xml` and opens no connection; it works the value out from the files the entry sends, as
+Maven's model builder would, and where it cannot know what Maven would do the value is not
+literal or the rule is unknown
+([ADR 0029](adr/0029-the-maven-plugin-reads-the-effective-pom-without-maven.md)). It parses with
+the `xml` kind's parser and its node limit.
+
+```yaml
+extract:
+  java_release:
+    maven: {file: pom.xml, path: properties.maven.compiler.release}
+  guava:
+    maven: {files: [app/pom.xml, pom.xml], context: [pom.xml], path: "dependencies.dependency[artifactId=guava].version"}
+  surefire:
+    maven: {file: pom.xml, path: "build.plugins.plugin[artifactId=maven-surefire-plugin].version"}
+  version:
+    maven: {files: [app/pom.xml, pom.xml, .mvn/maven.config], context: [pom.xml, .mvn/maven.config], path: version}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: the POMs, and the parents, BOMs and `.mvn/maven.config` files they need |
+| `path` | string, required | the value to read: a project field (`groupId`, `artifactId`, `version`, `packaging`, `name`, `description`, `modelVersion`, `parent.groupId`, `parent.artifactId`, `parent.version`, `parent.relativePath`), `properties.<name>`, `modules.module`, `[dependencyManagement.]dependencies.dependency.<field>` with a field of `groupId`, `artifactId`, `version`, `type`, `classifier`, `scope` or `optional`, or `build.[pluginManagement.]plugins.plugin.<field>` with `groupId`, `artifactId` or `version` |
+| `context` | list of strings | the files among the entry's files that only help: a parent, a BOM or a `maven.config`. They give no values of their own |
+
+A bracket after `dependency` or `plugin` keeps the entries whose field has that value, after
+`${...}` is expanded: `[artifactId=guava]`, `[groupId=org.example][scope=test]`. A dependency's
+bracket compares `groupId`, `artifactId`, `type`, `classifier` or `scope`; a plugin's `groupId` or
+`artifactId`. Each value is at the line of the element that sets it, as errata counts lines, which
+may be a parent's, a property's or a managed entry's: a version that is `${guava.version}` is at
+the line of `<guava.version>`. A dependency's or a plugin's value has its coordinates as its key,
+such as `com.google.guava:guava`. A field a POM leaves out takes Maven's default: `packaging` is
+`jar`, a plugin's `groupId` `org.apache.maven.plugins`, and a parent's `relativePath`
+`../pom.xml`.
+
+`${...}` reads the project's fields (`project.version`, the older `pom.version`), then the `-D`
+properties of a `.mvn/maven.config` the entry sends, which outrank the POMs', then the properties of
+the POM and its parents, the nearest first. A `maven.config` applies to the POMs below its `.mvn`
+directory; two that apply to one POM make the rule unknown, since which one Maven reads depends on
+where it runs. It reads lines of `-Dname=value`, and `-Dname` as `true`, and refuses `-D name`,
+`--define` and a quote, which the shell would read before Maven. A `maven.config` the entry does not
+send is not read. Not literal:
+
+- a value that reads `env.*`, `settings.*` or `session.*`, or a name nothing sets;
+- a `maven.config` value that holds `${`, which Maven expands against the JVM's system
+  properties before it reads the POM;
+- `${revision}`, `${sha1}` and `${changelist}`, the CI friendly versions, which a build sets on
+  its command line over the POM's default, and `properties.revision` itself;
+- a value a profile can change, a profile of an imported BOM included. Whether a profile is
+  active depends on the machine, so the value comes as written and not literal. A property's or
+  a module's is followed by the profile's own value with the condition
+  `profile "ci" of pom.xml is active`; a dependency's or a plugin's is not. A profile's
+  dependency or plugin is the POM's when their coordinates agree once both are expanded. Maven
+  merges a profile on the coordinates as written and keeps both entries when only their
+  expansions agree; Maven 3.9.11 then builds with the higher version of the two, so the POM's is
+  not literal either way. In `dependencies` an empty `<classifier/>` and none are one artifact;
+  under `dependencyManagement` they are two keys;
+- a dependency whose artifact another dependency of the effective list names under a key Maven
+  does not merge, such as one with `<classifier/>` beside one without, in one POM or across a
+  parent: Maven keeps both and builds with the higher version, so neither is literal;
+- a build plugin whose artifact another build plugin of the effective list names under a key
+  Maven merges only once expanded, such as `${cp}` beside `maven-compiler-plugin`: Maven keeps
+  both and builds with the later one, a child's over its parent's, so neither is literal. A
+  build plugin whose artifactId errata cannot expand, such as an undefined `${nope}`, makes every
+  build plugin of the list not literal, since `-Dnope=` on the command line may name any of them;
+- a plugin version that two `pluginManagement` entries manage under keys that agree only once
+  expanded: Maven manages the plugin with the later entry, where under `dependencyManagement`
+  the first wins;
+- a plugin version that no POM sets, which Maven's own release chooses: its text is empty and it is at
+  the plugin's line.
+
+A command line `-D` and a `settings.xml` profile can change a value errata reads as literal.
+errata sees neither, so a rule about a build that passes `-Dguava.version=...` asks about a value
+its files do not hold.
+
+A parent is the POM at its `relativePath` when that file names the groupId, artifactId and version
+the parent element does and has packaging `pom`, as Maven reads a parent locally. A child inherits
+its parent's groupId, version, properties, dependencies, plugins and managed entries; its own
+dependency replaces the parent's of the same groupId, artifactId, type and classifier as written,
+and its own plugin merges into the parent's field by field. A version a dependency or a plugin
+leaves out comes from `dependencyManagement` or `pluginManagement`, the nearest POM's first, and
+then from the BOMs a `<scope>import</scope>` names, in order, the first that manages it winning. A
+BOM is a POM of the entry's files whose effective coordinates are the import's.
+
+The rule is unknown, with the plugin's message naming the file, the line and the coordinates, for a
+parent outside the repository, one at an empty `relativePath`, one the entry did not send and one
+named by a version range; a BOM the entry did not send, or two files that both are it; a cycle of
+parents, of BOM imports or of `${...}`, and one more than 100 expressions deep; a dependency with no
+version anywhere, which Maven refuses; a groupId or artifactId the plugin cannot expand where a
+bracket needs it, or of a profile's dependency or plugin; a parent's plugin that sets `inherited`; a
+profile that imports a BOM, for the managed dependencies; and a POM Maven would read otherwise than
+errata's XML parse: an element with a namespace prefix, an element written twice, a property or a
+dependency declared twice, and text where Maven reads elements. The refusal of a parent is only for
+a value the parent could set: the child's own `artifactId` is still read.
+
+Expanding `${...}` may write at most `max_bytes` in all. More than 100000 values, and files not
+read within 20 s, below errata's 30 s for an extract, make the rule unknown with the plugin's
+message.
+
 ### The `dotenv` plugin
 
 `errata-ext-dotenv` provides the kind `dotenv`, which reads a key of a dotenv file as a program's
@@ -6671,26 +8062,82 @@ vendored dependencies under `charts/`. It reads three settings: `release`, the r
 [`applied`](#applied)); and `values`, the
 values files in order, a later one overriding an earlier one. A chart that calls `lookup` is
 refused, since `lookup` reads a cluster. So is a chart whose `Chart.yaml` names a dependency its
-`charts/` directory does not hold; run `helm dependency build` and list the result in `files`.
-Each object is at the template it came from.
+`charts/` directory does not hold. errata reads only files git tracks, so commit the archive
+`helm dependency build` writes under `charts/` (with `git add -f` where `.gitignore` leaves `charts/`
+out) and list it in `files`.
+A `values.schema.json` holds the values to it as Helm does, but a `$ref` to anything outside the
+schema itself, a URL or another file, is refused. Each object is at the template it came from.
+errata loads the files sent as `helm install` loads a chart's directory: it leaves out each file the
+chart's `.helmignore` matches, each file under a directory it matches, and each hidden file under
+`templates/`; it trims a byte order mark from the start of every file. The `.helmignore` is
+under `dir`, so `files` names it (see [`rendered`](#rendered)), and a file it leaves out is
+still sent.
+
+Some of a chart's output is not a function of the files errata sent, so errata cannot vouch for
+it. That output is what a template writes from a random function (`randAlphaNum`, `uuidv4`,
+`genCA` and the other key and certificate functions), from `keys` and `values`, which return a
+map's entries in Go's random order, from the clock (`now`, `date`, `ago` and the
+rest), from a host lookup or an `os` path function, from `.Capabilities`, the Kubernetes version and
+API versions Helm assumes with no cluster, or from `.Release.IsUpgrade`, `.Release.IsInstall` and
+`.Release.Revision`, which a cluster's release history decides. Comparing renders can show that a
+value varies but never that it does not: a template that branches on `randInt` takes the same
+branch in two renders half the time. So the plugin renders once and reads each template's parse
+tree. Every object of a template is not literal when the tree can reach any of these, on any
+branch, through the templates it includes with `include` or `template`, and through `tpl`. Three
+more things count as reaching them, since errata cannot see where they lead: an `include` whose
+name is not written out, a `tpl` over a string that is not written out, such as
+`tpl .Values.x .`, and the root of the values, `.Release` or `.Subcharts` handed whole to a
+function, written out or branched on, since each holds the Capabilities and the release.
+
+A template that reads the chart's own files through `.Files` counts as reaching them too, unless
+errata can hold the read to the files it was sent. Helm renders `""` for a file the chart does
+not hold, while the chart on the cluster's side may hold it. So `.Files.Get`, `.Files.GetBytes`
+and `.Files.Lines` of a path errata was not sent mark the template, and so does a path that is
+not written out and `.Files` read any other way, such as `.Files.AsConfig`. Every `.Files.Glob`
+marks the template, so the ConfigMap idiom `(.Files.Glob "conf/*").AsConfig` from Helm's own
+docs is not literal: the chart on the cluster's side may hold a file the pattern matches that git
+does not track, such as a dependency's archive, and errata cannot tell from the files it was sent
+whether a pattern matched them all. A named template that reads a file is held to every chart of
+the render, since any of them may include it.
+
+errata does not read for a value that prints as a memory address, which differs on every render:
+`printf "%p"`, or `.Chart` written out whole when the chart names maintainers or dependencies.
+`toYaml .Chart` writes the values, not the addresses.
+
+The mark is wide, and that is its cost. It falls on every object of the template, not only on the
+one that holds the value, so the `rollme: {{ randAlphaNum 5 | quote }}` annotation that rolls a
+Deployment on each upgrade makes that Deployment's image tag not literal too. A chart that writes
+its values through `tpl`, as many library charts do, is not literal wherever it does. And a named
+template handed the root inside a dict, as in `include "x" (dict "context" $ "v" .Values.v)`, is
+read as if every key of its dot might hold the root, so writing `.v` out there marks the template.
+Split a value you want literal into a template of its own that reaches none of these.
+
+errata adds the annotation `errata/not-literal: "true"` to each such object in the plugin's reply
+and removes it as it reads the reply. A chart that writes an `errata/not-literal` annotation of its
+own loses it the same way, so a rule that reads annotations does not see it, and with the value
+`"true"` the annotation makes its object not literal.
 
 A `dir` that holds `kustomization.yaml`, `kustomization.yml` or `Kustomization` is a kustomization,
 rendered as `kustomize build` would. It reads no settings. Every location a kustomization names
-must be a file or directory errata sent: a URL or a git address is refused before Kustomize runs,
-and so is `helmCharts`, which inflates a chart Kustomize would fetch. Each object is at the
-resource file it came from.
+must be a file or directory errata sent, the locations in the configs of `generators`,
+`transformers` and `validators` included. A URL is refused before Kustomize runs. So is a
+location Kustomize reads as a git address, such as `github.com/org/repo`, even when a directory of
+that name was sent, since Kustomize would try to clone it first; name a vendored base by a path
+that starts with `./`. `helmCharts` and a `HelmChartInflationGenerator` config are refused, since
+Kustomize would fetch the chart. Each object is at the resource file it came from.
 
 Its predict, which the [`applied`](#applied) kind asks, sends each object to the cluster the
 kubeconfig names as a server-side apply with `dryRun=All`, and returns the object the API server
-would store. It reads two settings: `field_manager`, the field manager the apply runs under, and
+would store. It reads three settings: `field_manager`, the field manager the apply runs under;
 `namespace`, the namespace of a namespaced object that names none, as a reconciler's destination
-namespace is. `field_manager` is required and has no default: name the manager your reconciler
-applies as, `argocd-controller` for Argo CD, `kustomize-controller` for a Flux Kustomization or
-`helm-controller` for a Flux HelmRelease. An apply under another reconciler's manager keeps the
-fields your reconciler's apply would remove and reports each as kept ([Fields git cannot
-remove](#fields-git-cannot-remove)), so every value the rule reads could be wrong. A
-predict that names none makes the rule unknown, naming those three, and asks the cluster nothing
-(an entry whose files match nothing sends no predict).
+namespace is; and `force`, `true` or `false`, which says whether the reconciler deletes and
+recreates an object it cannot apply (below). `field_manager` is required and has no default: name
+the manager your reconciler applies as, `argocd-controller` for Argo CD, `kustomize-controller` for
+a Flux Kustomization or `helm-controller` for a Flux HelmRelease. An apply under another
+reconciler's manager keeps the fields your reconciler's apply would remove and reports each as kept
+([Fields git cannot remove](#fields-git-cannot-remove)), so every value the rule reads could be
+wrong. A predict that names none makes the rule unknown, naming those three, and asks the cluster
+nothing (an entry whose files match nothing sends no predict).
 A chart is applied in the namespace it is rendered for: an `applied` entry's chart
 renders for its `namespace` setting, or the predict's when it names none, and a predict that names
 none applies in the render's. Two that disagree, and a chart with neither, make the rule unknown,
@@ -6720,16 +8167,91 @@ read does, it also refuses one that upgrades the connection, watches, follows a 
 the objects of a resource.
 
 No cluster, a server that does not answer, a refusal of the credentials, and the authorizer's
-refusal to patch or create the resource are a gap. Every other 403 on the apply, such as an admission
-webhook's denial, a policy's, Pod Security's, an exceeded quota or a namespace being terminated, is
-an error with the server's message, since the reconciler's apply would be refused too. A cluster
-scoped object that names a namespace, and a kind the cluster does not serve, are errors, and so is
-an object the server refuses for another reason.
+refusal to patch or create the resource are a gap.
+
+The dry run passes the object through the validation and admission an apply meets, so some of its
+refusals are the reconciler's sync failing on every retry. The plugin replies with a refusal, which
+makes false a rule that selects a refused object, only for kube-apiserver's own refusal of a change
+to an immutable field of a kind it serves as one of its own, which rests on the object and its live
+copy alone ([ADR 0027](adr/0027-an-apply-the-server-refuses-is-an-erratum.md)). It takes a refusal
+when all of these hold:
+
+- the kind's `APIService` carries the label `kube-aggregator.kubernetes.io/automanaged: onstart`,
+  which kube-apiserver sets on its own groups, and not `"true"`, which it sets on a
+  CustomResourceDefinition's;
+- the Status has reason `Invalid`, details naming the object, and causes that are each an
+  immutable field's: a `FieldValueInvalid` whose message ends `: field is immutable`, or a
+  `FieldValueForbidden` whose message starts `Forbidden: field is immutable`;
+- the message starts `<kind>.<group> "<name>" is invalid: `, as validation writes it, so no
+  admission webhook's denial, which starts `admission webhook "<name>" denied the request`, is
+  one;
+- the live copy, which the plugin reads with a `GET`, shows no client-side apply (the
+  `kubectl.kubernetes.io/last-applied-configuration` annotation, or an `Update` entry of the field
+  manager), has no `metadata.deletionTimestamp`, and sets no `spec.ttlSecondsAfterFinished`, so
+  the reconciler's retry meets it as the dry run did.
+
+Examples are a `Job`'s `spec.template`, a `Deployment`'s selector changed ("field is immutable"),
+an immutable `ConfigMap`'s data, and on kube-apiserver v1.37 and later a `StatefulSet`'s
+`serviceName`, `podManagementPolicy`, `volumeClaimTemplates` or `selector`.
+
+The refusal names each object the server refused, at its file and place there, with the server's
+message; an object it refuses does not stop the others. Every other failure is an error, which
+makes the rule unknown, never false:
+
+- every admission webhook's denial, Kyverno's and Gatekeeper's among them, since a webhook may
+  decide on a policy or an object that another entry of the push changes;
+- any other validation refusal of a built-in kind, such as a value out of range or one field
+  checked against another, since a mutation before it, such as `LimitRanger`'s default limits, may
+  have written what it checks; kube-apiserver v1.36 and older refuse a change to a
+  `StatefulSet`'s spec in such other words ("updates to statefulset spec for fields other than"),
+  so it is among them there;
+- Pod Security's refusal, since the namespace's label sets it;
+- every ValidatingAdmissionPolicy denial;
+- a custom resource's validation, since its CRD may change in the same push;
+- a refusal that rests on state the apply changes or that changes with time: an exceeded quota, a
+  Service's port or IP that another Service holds ("provided port is already allocated"), a quota
+  whose usage is not known yet, a namespace being terminated or not found, an admission plugin not
+  ready;
+- a webhook that does not support dry run or could not be called, a LimitRange's refusal, a
+  timeout, too many requests, a conflict and an internal error;
+- a 403 or a 422 whose body is no Status.
+
+A mutating webhook runs before validation and can change the object. A change the repository
+makes to an immutable field is refused whatever a mutation writes elsewhere, so errata takes that
+refusal all the same.
+
+A refusal of an object the reconciler deletes and recreates is an error too, since a create is a
+request the server may let through: an object with Flux's annotation
+`kustomize.toolkit.fluxcd.io/force: enabled`, or with Argo CD's `argocd.argoproj.io/sync-options`
+holding `Replace=true` or `Force=true`; and a hook, an object annotated `helm.sh/hook` or
+`argocd.argoproj.io/hook` with any value, which Helm and Argo CD delete and create again on each
+run. The reconciler's own setting is not in the objects, so when
+the reconciler recreates objects, write `force: true` under the entry's `predict`: when the Flux
+Kustomization sets `spec.force: true`, the Argo CD Application's sync options hold `Replace=true`,
+or Helm runs with `--force`. Without it errata reports a change to an immutable field as false,
+which is wrong for such a reconciler.
+
+A cluster scoped object that names a namespace, and a kind the cluster does not serve, are errors
+too.
 
 The plugin links packages of Helm and Kustomize that can open files, start programs and reach the
 network, so it does not follow the rule that holds errata's other plugins to the packages that do
-none of these. It stays offline by what it refuses, above, and by emptying its `PATH` and pointing
-its HTTP proxy at a closed port before a render ([ADR 0024](adr/0024-the-kubernetes-plugin-stays-offline-by-guards.md)).
+none of these. It stays offline by what it refuses, above. Before a render it also puts an HTTP
+transport that refuses every request in place of Go's own, empties its `PATH`, and points its HTTP
+proxy at a closed port ([ADR 0024](adr/0024-the-kubernetes-plugin-stays-offline-by-guards.md)).
+
+errata gives a render 60 s and reads at most a reply the files' `max_bytes` bounds, then kills the
+plugin. The plugin refuses output past `max_bytes` itself, as soon as Helm or Kustomize returns
+it, and stops a render whose heap grows past 64 MiB and 8 times `max_bytes` over what it held
+before. Each refusal is the render's error, so the rule is unknown with the plugin's message.
+
+The heap bound is the tighter one for a chart of many small objects, since parsing and writing
+them back takes about 24 bytes of heap for each byte of output. At the default `max_bytes` of
+32 MiB, one template of small ConfigMaps rendered 14 MiB of output in 26 s with the heap 319 MiB
+up, and was refused at 24 MiB, where the render alone would have taken 45 s and 463 MiB (one run
+of each). So such a chart renders up to a little under half of `max_bytes`, and the
+60 s ends it before `max_bytes` in any case. Raise `max_bytes` to render a larger one, if it
+renders within the 60 s.
 
 A read reaches the cluster with client-go, through the kubeconfig its default loading rules find:
 `KUBECONFIG`, else `.kube/config` in the home directory, else a pod's service account. The plugin's
@@ -6742,6 +8264,700 @@ resource reads as a built in kind does. Every request it sends is a GET: the plu
 other method before it leaves the process. A request times out after 20 s and the whole read after
 50 s. The read's code is in a package the render does not link, so a render still reaches no
 network ([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a-package-render-cannot-link.md)).
+
+### The `python-tool` plugin
+
+`errata-ext-python-tool` provides the kind `python-tool`, which reads the setting a Python tool
+would use. Most tools look for their configuration among `pyproject.toml`, `setup.cfg`, `tox.ini`
+and files of their own, each in an order of its own, and read one of those files. The plugin finds
+that file as the tool does and reads the setting from it. A setting in a file the tool passes over
+is not the tool's setting, and the tool ignores it, so the plugin ignores it too. When
+`pyproject.toml` and `ruff.toml` both set `line-length`, ruff reads `ruff.toml` and ignores
+`[tool.ruff]`, and so the value is the one in `ruff.toml`. The plugin never runs the tool.
+
+```yaml
+extract:
+  ruff_width:
+    python-tool: {files: ["*"], tool: ruff, key: line-length}
+  black_width:
+    python-tool: {files: ["*"], tool: black, key: line-length}
+  api_strict:
+    python-tool: {files: ["services/api/*", "services/*", "*"], tool: mypy, key: strict, dir: services/api}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: the files the plugin may read. List every directory the tool looks in, below |
+| `tool` | string, required | `ruff`, `black`, `mypy`, `pyright`, `pytest`, `flake8`, `isort`, `coverage` or `pylint` |
+| `key` | string, required | the setting, as the tool's configuration writes it: `line-length`, `lint.select` or `lint.isort.known-first-party` for ruff, `run.branch` (a section, then an option) for coverage, and the option's name alone for every other tool |
+| `dir` | string, default `.` | the directory the tool runs in, relative to the root: for ruff and black, the directory of the files it checks. A path that is absolute or holds `..` is refused |
+
+Each tool's files, in the order the tool tries them in a directory. The first file that counts is
+the configuration, and the tool reads no other:
+
+| Tool | Files, in order | A file counts when | Looks in |
+|---|---|---|---|
+| ruff | `.ruff.toml`, `ruff.toml`, `pyproject.toml` | `pyproject.toml` has `[tool.ruff]`; the others always | `dir`, then each directory above it |
+| black | `pyproject.toml` | it has `[tool.black]` | `dir`, then each directory above it |
+| mypy | `mypy.ini`, `.mypy.ini`, `pyproject.toml`, `setup.cfg` | `pyproject.toml` has `[tool.mypy]`, `setup.cfg` has `[mypy]`; the others always | `dir`, then each directory above it |
+| pyright | `pyrightconfig.json`, `pyproject.toml` | `pyproject.toml` has `[tool.pyright]`; `pyrightconfig.json` always | `dir`, then each directory above it |
+| pytest | `pytest.toml`, `.pytest.toml`, `pytest.ini`, `.pytest.ini`, `pyproject.toml`, `tox.ini`, `setup.cfg` | `pyproject.toml` has `[tool.pytest.ini_options]`, or `[tool.pytest]` with a setting; `tox.ini` has `[pytest]`; `setup.cfg` has `[tool:pytest]`; the others always | `dir`, then each directory above it |
+| flake8 | `setup.cfg`, `tox.ini`, `.flake8` | it has `[flake8]` or `[flake8:local-plugins]` | `dir`, then each directory above it |
+| isort | `.isort.cfg`, `pyproject.toml`, `setup.cfg`, `tox.ini`, `.editorconfig` | one of its sections holds a setting: `[settings]` or `[isort]` in `.isort.cfg`, `[tool.isort]`, `[isort]` or `[tool:isort]` | `dir`, then each directory above it |
+| coverage | `.coveragerc`, `.coveragerc.toml`, `setup.cfg`, `tox.ini`, `pyproject.toml` | `.coveragerc` and `.coveragerc.toml` always; the others when a `[coverage:*]` or `[tool.coverage.*]` section sets an option | `dir` alone |
+| pylint | `pylintrc`, `pylintrc.toml`, `.pylintrc`, `.pylintrc.toml`, `pyproject.toml`, `setup.cfg`, `tox.ini` | a `.toml` file has `[tool.pylint]`; `setup.cfg` and `tox.ini` have `[pylint]` or `[pylint.*]`; an rc file always | `dir` alone |
+
+The table comes from each tool's documentation and its source: ruff 0.17.6, black
+26.10.1, mypy 2.4.1, pyright 1.1.414, pytest 9.2.0 with iniconfig 2.3.1, flake8 7.5.0,
+isort 9.0.2, coverage 7.17.5 and pylint 4.1.4. The plugin's source cites the lines each row was
+read from. The plugin reads each file as its tool does. TOML is read as `tomllib` reads it. An INI
+file is read as the tool's `configparser` reads it, with the tool's arguments: option names
+lowered, a value continued on indented lines, `DEFAULT`'s options inherited (a section that holds
+none of its own but exists counts as setting what `DEFAULT` sets, for isort and coverage too), and
+inline comments and duplicate sections as the tool allows them. coverage reads, in `.coveragerc`
+and `.coveragerc.toml`, the first of `[coverage:run]` and `[run]` that exists
+(`[tool.coverage.run]` and `[run]` in TOML), and passes over the other even when the first lacks
+the option. pytest's INI files are read as `iniconfig` reads them, and `pyrightconfig.json` as
+JSON with comments and trailing commas.
+
+The search stops at the root. When none of the entry's files is a file the tool takes, the
+extractor finds no value and says where the tool would look next: a file above the root, the
+user's configuration, or the tool's defaults. So does a file the tool takes that does not set the
+key, and the message names the file. When something other than the tool's default supplies the
+key, the message says so: isort's `profile`, and for a pyright diagnostic rule the rules of
+`typeCheckingMode`.
+
+The plugin sees only the entry's files, so a file the entry does not list counts as absent. If the
+tool would read that file first, the plugin reads the next one and gives a wrong value: with
+`files: [pyproject.toml]`, a `ruff.toml` beside it is unseen, and the value comes from
+`[tool.ruff]`, which ruff ignores. List every candidate, each file name of the tool's row in each
+directory it looks in, as `["services/api/*", "services/*", "*"]` does for `dir: services/api`. A
+glob matches only files git tracks.
+
+The plugin assumes the tool runs with no option that names its configuration and with no
+environment variable that does: no `--config`, `--config-file`, `--rcfile` or `--isolated`, no
+`COVERAGE_RCFILE` or `PYLINTRC`. errata does not see the command line or the environment a tool
+runs with. When the plugin cannot tell which file the tool reads, or which value it takes, the
+rule is unknown, with a message that names the file:
+
+- a file the tool reads that does not parse, a file the tool itself refuses (pytest's
+  `setup.cfg` with a `[pytest]` section, a `pytest.toml` with a setting outside `[pytest]`, a
+  `pyproject.toml` with both `[tool.pytest]` and `[tool.pytest.ini_options]`), and for pytest a
+  later file of the same directory that does either, since pytest reads those too;
+- a key set twice in the file the tool reads, in two of its sections or spelled with `-` and with
+  `_` when the tool reads both as one; a key spelled the other way, when the tool does not;
+- a key that names a table, or a list that holds one;
+- for ruff, a key it gathers along files that extend one another (`select`, `ignore`,
+  `fixable`, `unfixable`, `per-file-ignores`, `exclude`, `include` and every `extend-` key), a
+  setting written under `[lint]` and also at the top of a file of the chain, where ruff takes the
+  `[lint]` one within a file and the nearer file's along the chain, and `target-version` when a
+  `pyproject.toml` of the chain, before the file that sets it, has `requires-python` in
+  `[project]`, which ruff turns into that file's `target-version`;
+- for mypy, a key the section also sets in another spelling of the same option, since mypy reads
+  `allow_redefinition_new` as `allow_redefinition`, `no_X` as the inverse of `X`, `allow_X` as
+  that of `disallow_X` and `show_X` as that of `hide_X`, and takes the later key; a key the section
+  sets only in another spelling; a key the section leaves out while it sets `strict`, which
+  turns on flags of mypy's own list; and every key but `strict` while a per-module section, a
+  `[mypy-*]` section or a table of `[[tool.mypy.overrides]]`, sets `strict`, since mypy applies
+  that one to its global flags after `[mypy]`, over what `[mypy]` sets; and a `pyproject.toml`
+  whose `tool.mypy.overrides` is not an array of tables, such as a single
+  `[tool.mypy.overrides]`, or holds a table with no `module`, since mypy then drops the file and
+  reads the next one; a `pyproject.toml` with a value mypy fails on, a date, a table, a list at
+  an option that takes none, a list item that is not a string, a value other than a string at
+  a path option such as `cache_dir`, anything but a list of strings at `deprecated_calls_exclude`,
+  and any value at `cache_map`, `report_dirs` or `per_module_options`; a `pyproject.toml` that
+  sets `_glob_options`, `_unused_configs`, `enabled_error_codes`, `disabled_error_codes` or a key
+  that spells the inverse of an option that is no boolean, such as `no_files` or `no_platform`,
+  each of which mypy skips with a message: the plugin refuses the whole file, though mypy reads
+  its other keys; and the key's value when
+  mypy's conversion of that option rejects it, since mypy then prints an error and runs with the
+  option's default: at a boolean option a value other than a boolean or one of `1`, `yes`, `true`,
+  `on` and their opposites, at `python_version` anything but a string
+  of `3.10` or later (mypy checks a lower one as 3.10, and a TOML float `3.10` is `3.1` to it), a `follow_imports` or `junit_format` it does not have, at an integer option a value
+  other than an integer or one written with a leading zero or as `-0`, which `int()` drops, a
+  value other than a string or a list at a list option such as `plugins`,
+  a `*`, `/` or `\` in `untyped_calls_exclude`, and a boolean at `custom_typing_module` or
+  `platform`, which `str()` writes `True`;
+- for pyright, a `pyrightconfig.json` above `dir`, which its command line reads and its language
+  server does not, a `pyproject.toml` read while a `pyrightconfig.json` lies above it, and a
+  diagnostic rule (a `report*` key, or a boolean rule such as `strictListInference`) that only a
+  file beyond one setting `typeCheckingMode` sets, since the mode replaces every rule of the files
+  it extends; and the key's value when pyright does not take it there, since pyright then logs an
+  error and keeps its default or a base's value: a value other than a boolean at a boolean setting,
+  a rule's level other than a boolean, `error`, `warning`, `information` or `none`, a
+  `typeCheckingMode` other than `off`, `basic`, `standard` or `strict`, a `pythonVersion` that is
+  not a string of the form `3.12`, a value other than a string at a path setting such as
+  `venvPath`, other than a number at `typeEvaluationTimeThreshold`, and other than a list of
+  strings at `include`, `exclude`, `ignore`, `strict` or `extraPaths`, or an absolute path in
+  `include`, `exclude` or `strict`;
+- for isort, an `.editorconfig` the search reaches with a section for Python files, `[*]`,
+  `[*.py]`, `[**.py]` or `[*.{...}]` naming `py`, whose settings isort translates; a file with a
+  value isort does not convert, since isort then drops the whole file and reads the next one: at a
+  boolean setting a value other than a boolean or one of `y`, `yes`, `t`, `on`, `1`, `true` and
+  their opposites, at an integer setting a value other than an integer, at `multi_line_output`
+  one that names no wrap mode, `GRID` included, a list item that is not a string, a `%` that is
+  not `%%` in an INI file; and a file isort fails on: a setting it does not know, a `profile`,
+  `py_version` or `sort_order` it does not have, any `formatter`, and a `wrap_length` above the
+  `line_length` it takes; and the keys `source`, `sources` and `runtime_src_paths`, since isort
+  sets `source` to the file's path and drops the other two;
+- for pylint, an INI file with a `%` that is not `%%` in a section pylint reads, since pylint then
+  drops the file and uses none of its settings;
+- for coverage, a `setup.cfg`, `tox.ini` or `pyproject.toml` that counts but lacks the key while a
+  later file sets it, since coverage takes the first only when it sets an option coverage knows;
+- a file that is not UTF-8, that starts with a byte order mark, or that holds a character Python
+  takes for white space or a line end and Go does not, such as a form feed or U+2028; for mypy,
+  which reads its file in the machine's encoding, any file that is not ASCII.
+
+Ruff's `extend` and pyright's `extends` are followed inside the repository, each path relative to
+the file that names it. The extending file's setting wins, and a setting it leaves out is read from
+the file it extends, with two exceptions, both refused (above): ruff's `target-version` after a
+`pyproject.toml` with `requires-python`, and pyright's diagnostic rules after a file that sets
+`typeCheckingMode`. A path outside the repository, one with `~` or `$`, which the tool expands, a
+file the entry does not list, and a cycle make the rule unknown.
+
+Each value is the setting's text at the line it starts on, as errata counts lines: a string's
+text without its quotes, a number or a boolean as the file writes it, and an INI value with its
+lines joined by a line end. A list gives one value for each item, at the item's line. A value the
+tool reads as other text is not literal:
+
+- one that holds `%` in an INI file of isort or pylint, whose `configparser` interpolates;
+- one that holds `$` for coverage, which substitutes environment variables in every value, or
+  `~` in a coverage file option (`run.data_file`, `run.debug_file`, `html.directory`,
+  `xml.output`, `json.output`, `lcov.output`) or a `[paths]` list;
+- one that holds `$` or `~` in a path setting that mypy (`cache_dir`, `mypy_path` and the like),
+  pylint (the import graph files) or ruff (`cache-dir`, `src`) expands, and `$`, `~`, `*`, `?`
+  or `[` in mypy's `files` and pylint's `source-roots`, which they also glob;
+- for pylint, a value of an option it takes the quotes off (`indent-string`, `msg-template`,
+  `evaluation`, `notes-rgx`, `generated-members`, `spelling-ignore-words`,
+  `spelling-ignore-comment-directives`, `init-hook`) that starts or ends with a quote, or is an
+  item of a TOML list, and any TOML list item that holds a comma, since pylint joins a list with
+  commas and splits it again;
+- for isort, a `known_*` entry ending in `/` that does not start with one, which isort joins to
+  the file's directory, a `comment_prefix` or `indent` with a quote at an end, an `indent` of
+  digits, ASCII or not (Python's `isdigit()` takes U+0664, the Arabic-Indic four), or `tab`, and a
+  list item with white space at an end;
+- a TOML float, and a TOML integer not written in plain decimal, since Python's `str()` writes
+  them otherwise: `py-version = 3.10` is `3.1` to pylint, `minversion = 6.10` is `6.1` to pytest,
+  and `1_00`, `0x64` and `+100` are each `100`;
+- a TOML boolean, date or time that the tool reads through `str()`, as `True` or
+  `1979-05-27 07:32:00+00:00`: every one for pylint, a value of `[tool.pytest.ini_options]` (not
+  `[tool.pytest]` or `pytest.toml`, which keep the types) for pytest, and for isort every one but
+  a boolean of a setting that is a boolean, such as `force_single_line`.
+
+errata refuses a value wherever the tool runs with a value other than the answer: a file the tool
+drops, a key it ignores, a conversion that changes the text. Where the tool exits with an error on
+the file, it runs with no value at all and says so on every run, so errata answers what the file
+sets. It refuses some such files anyway, isort's and mypy's, since a refusal is never a wrong
+value.
+
+errata answers a key the tool does not know as written, as `bogus = 1` gives `1`, although the tool
+ignores it or warns. That answer matters only to a rule that asks for the same unknown key, such as
+pylint's `max_line_length` for its `max-line-length`; a rule that asks for the right key gets the
+right answer. Refusing an unknown key would need each tool's set of keys, and pylint and pytest
+plugins add keys the plugin cannot see.
+
+The files one entry reads may make at most one token for every 16 bytes of its `max_bytes`, 2097152
+at the default, counted before each file is parsed; a token is a line end, a comma, an opening
+bracket or brace, an `=` or a `:`. On a 2 core build node, 1 MiB of each of eleven dense shapes
+(blank INI lines, INI options and sections, pytest's INI, TOML keys, tables, inline tables and
+arrays, JSON keys, arrays and nesting) parsed in at most 0.36 s. The densest, a TOML array of one
+digit items, allocated 363 bytes a token and held 307, so a request at the limit allocates about 23
+times `max_bytes`.
+
+### The `proto` plugin
+
+`errata-ext-proto` provides the kind `proto`, which reads what a Protocol Buffers file declares: its
+package, its syntax or edition, its options, each message's fields and what it reserves, each enum's
+values, and each service's methods. It reads proto2, proto3 and editions. It parses with
+[emicklei/proto](https://github.com/emicklei/proto) and resolves no import, so it reads no file but
+the one named, and nothing about a type another file declares.
+
+```yaml
+extract:
+  order_id:
+    proto: {file: api/v1/shop.proto, path: message.Order.field.id}
+  generated_id:
+    regex: {file: gen/shop.pb.go, pattern: 'protobuf:"bytes,(\d+),opt,name=id'}
+  go_packages:
+    proto: {files: [api/*/*.proto], path: option.go_package}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind |
+| `path` | string, required | the steps to the value, below |
+
+A path is steps after one another with a dot between each. Each step but the last names one by
+name, as `message.Order`, or every one with `[*]`, as `message[*]`:
+
+| Path | Selects | Value |
+|---|---|---|
+| `package` | the file's package | `shop.v1` |
+| `syntax` | the syntax the file states | `proto2` or `proto3` |
+| `edition` | the edition the file states | `2023` |
+| `option.<name>` | an option of the file | `option.go_package`, `option.(my.ext).size` |
+| `message.<M>.field.<f>` | the number of field `f` of message `M` | `1` |
+| `message.<M>.message.<N>...` | a message declared in `M`, and so on down | |
+| `message.<M>.enum.<E>...`, `enum.<E>...` | an enum declared in `M`, or at the file's top | |
+| `enum.<E>.value.<V>` | the number of value `V` of enum `E` | `-16` |
+| `service.<S>.rpc.<r>` | the name of method `r` of service `S` | `Watch` |
+| `....reserved.number` | each number or range a message or an enum reserves | `2`, `9 to 11`, `40 to max` |
+| `....reserved.name` | each name a message or an enum reserves | `legacy` |
+| `....option.<name>` | after a message, an enum, a service, a field, an enum value or a method, its option | `message.Order.field.id.option.json_name` |
+
+An option's name takes the rest of the path, as the file writes it: names with a dot between each,
+any of them a full name in parentheses, as `features.field_presence` or `(my.ext).size`. A field's
+`default` is an option too, `message.Search.field.page.option.default`. A field of a oneof is a field
+of its message, and a group is a field named in lower case, as protoc names it, and a message of the
+group's name. A field an `extend` declares belongs to no message, so no path selects it; nor does an
+`extensions` statement's option. A group in an `extend` makes the file unknown: protoc declares the
+group's message beside the `extend`, and errata does not keep it. A path that does not parse is refused when the config loads, naming its column.
+
+Each value is at the line its token is on, as errata counts lines, with what it names as its key:
+the field's, the value's or the method's name, the option's name, `package`, `syntax`, `edition` or
+`reserved`. When the path holds `[*]`, each value's condition is the path it matched, such as
+`message.Order.field.id`. Values come in the file's order, file by file.
+
+A value is what protoc reads. An integer is in decimal, so `0x4`, `05` and `017` give `4`, `5` and
+`15`, protoc reading a leading 0 as octal, and `-0` gives `0`. A float, `inf` and `nan` are as the
+file writes them, sign and all. A string has its escapes read and adjacent strings joined, so
+`"com.example." "shop"` gives `com.example.shop`, and a head surrogate with a trail surrogate after it,
+`"\ud83d\ude00"`, is one character, 😀, as protoc joins them; a string whose bytes are not UTF-8, such as a
+bytes default `"\xff"`, is returned as the file writes it and marked not literal. An enum constant,
+`true` and `false` are names as written. A value is returned as the file wrote it and marked not
+literal when an imported file decides it: an option in parentheses, whose extension another file
+declares, and the default of a field whose type is an enum or a message. So is an option's
+aggregate, a value in braces.
+
+Under editions, a feature is an option like any other: `option.features.field_presence` gives
+`IMPLICIT` as the file writes it, and errata resolves no feature, neither from the edition's
+defaults nor from an enclosing scope. So a claim about a default reads what the file writes: a field
+that writes no `default` has no value at `option.default`, under editions as under proto2, and a
+proto3 file that writes one is refused, as protoc refuses it. A claim that a field has a default
+under the edition's features is not one errata can check.
+
+A rule's canonical claims fit this kind. A field number a doc or a generated file states can be
+compared with `message.<M>.field.<f>`. A number or a name a message or an enum reserves can be
+compared too, and a file that reuses one makes the rule unknown, naming both lines, since protoc
+refuses the file and no value of it describes a program. So does a field number outside 1 to
+536870911 or in 19000 to 19999, which protoc keeps for itself, a number or a name two fields of a
+message take, a number an extension range takes, an enum number two values take without
+`allow_alias`, a builtin option set twice in one place, unless its name is one of the four some
+options message of descriptor.proto declares repeated (`targets`, `edition_defaults`, `declaration`,
+`uninterpreted_option`), a default that does not suit its field's type, and a statement
+emicklei/proto reads differently from protoc.
+
+These are not all the checks protoc makes. errata makes no check that needs an imported file, such
+as whether a type resolves, and does not make every check of one file either: protoc refuses
+overlapping reserved ranges, two messages of one name, an enum value name used twice in one scope,
+an unknown edition, a builtin option of the wrong type, a JSON name clash, a proto3 enum whose first
+value is not 0, and a builtin option the element's options message does not declare, such as
+`targets` at a file's top or `uninterpreted_option` set by name anywhere, and errata reads such a
+file. Each value it returns is still what the file writes.
+
+A path that selects nothing in any file finds no value and says so, so `allow_empty` decides. A file
+that emicklei/proto does not parse makes the rule unknown, naming the file, the line and
+emicklei/proto's message, which starts `emicklei/proto does not parse it`, and
+so do a path that ends at a message, an enum or a service, which hold no one value, and more than
+100000 values across the files.
+
+The plugin reads a file twice. Its own lexer reads the tokens as protoc's tokenizer does, and
+refuses the tokens protoc's tokenizer refuses, naming the line: a string never closed or run past
+its line end, a `/*` never closed, a number such as `08`, `1_000` or `1e`, a byte outside ASCII that
+stands outside a string or a comment, a NUL byte in a string or a comment, and a `\u` escape naming
+a surrogate with no partner. It also refuses a string in single quotes that holds a `"`, a backquote or a
+backslash, which emicklei/proto reads differently; written in double quotes, it reads. emicklei/proto then parses the tokens into declarations, and
+errata reads every value from its own tokens at the place emicklei/proto names, refusing the
+file when the two disagree. So emicklei/proto's own reading never reaches a value: it reads
+`010` as 10 where protoc reads 8, and joins `'a b'` to `ab`.
+
+emicklei/proto does not parse some files protoc takes, and those make the rule unknown with its
+message. Most are comments between the tokens of one statement: between a keyword and its name
+(`message /* c */ M`), between an option's name and its `=`, between adjacent strings, inside
+`map<...>`, inside a reserved or extensions range, and between a field's label and its type. A
+blank or a comment after a minus sign, as in `- 1`, is refused too. It also refuses a syntax written as adjacent strings, edition 2024's
+`export` and `local`, and an aggregate key in brackets, such as `[type.googleapis.com/x.Y]`. A
+comment on a line of its own, or after a statement's `;`, reads.
+
+Before the parse, the plugin bounds what a small file can make emicklei/proto do, and refuses a
+file past a bound, naming its line, so the rule is unknown. A file may make at most one token for
+every 16 bytes of the entry's `max_bytes`, 2097152 at the default, counting each comment as a
+token, as the `hcl` plugin counts. It may nest braces, brackets and parentheses at most 1000 deep,
+since emicklei/proto calls itself once for each. It may not write two minus signs or three labels in
+a row, which protoc refuses and emicklei/proto reads by calling itself once for each. And joining
+its text may cost at most 16 times `max_bytes`: emicklei/proto builds a dotted name, a run of
+adjacent strings and an option's aggregate by adding each part to the text so far, so a run costs
+its parts times its bytes, a string in single quotes its bytes squared, since emicklei/proto reads
+it again, and each key of an aggregate its depth times the bytes of its own name, of the keys above it and 16 more,
+since emicklei/proto sorts each level's keys once for each level above them.
+
+The bounds were measured at the default `max_bytes`, 32 MiB, on a 2 core node limited to 1.5 cores,
+with files of each dense shape made up to the token limit: 2097152 enum values, fields, custom
+options, builtin options, field options, empty messages, semicolons or comments, and fields after
+as many reserved names, reserved numbers or extension ranges. Each read in 0.8 to 1.9 s with a
+peak heap of 320 to 530 MB, about 16 times `max_bytes`, and the run's pod peaked at 921 MiB. The
+slowest were the 419430 builtin options, at 1.9 s: errata keeps the options each element sets, and
+what each message and enum reserves, in sets and sorted indexes, so each check costs one lookup and
+not a comparison with every one before it. A file nested 999 messages deep read in under 0.01 s. Files built to cost more than the join limit, 66 KB
+of adjacent strings and an aggregate 300 levels deep with 100 keys at each, were refused in under
+0.01 s, before emicklei/proto read them.
+
+The plugin also gives the files of one request 20 s, below errata's 30 s for an extract, and refuses
+them past that with an error naming the file and the 20 s, so the rule is unknown with the plugin's
+message and not with a timeout.
+
+emicklei/proto was chosen over bufbuild/protocompile, which compiles as protoc does, on four counts
+measured in November 2026. emicklei/proto is MIT and imports only the standard library;
+protocompile is Apache-2.0 and links google.golang.org/protobuf, whose `internal/detrand` opens the
+running executable when it loads, which the plugin's offline rule refuses. A program that parses
+one file is 1.7 MB with emicklei/proto and 5.3 MB with protocompile, both built with `-trimpath -s
+-w`. emicklei/proto released v1.14.3 in February 2026 and has commits to August; protocompile's last
+tag is v0.14.1, of August 2024. Both report a line and a column for each declaration.
+
+### The `jsonl` plugin
+
+`errata-ext-jsonl` provides the kind `jsonl`, which reads a JSON Lines or NDJSON file (`.jsonl`,
+`.ndjson`): one JSON document a line, as event logs, seed data and test fixtures are written. It
+reads each line's document with the [`json`](#json) kind's own parser and path, so a line gives
+the values a JSON file of that one document gives `json`, with the same refusals.
+
+```yaml
+extract:
+  audit_levels:
+    jsonl: {file: testdata/events.jsonl, path: level, where: {type: audit}}
+  tenants:
+    jsonl: {files: [seed/*.ndjson], path: tenant}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: one file, or a list or glob of files |
+| `path` | string, required | the path read in each line's document, in the [path grammar](#paths) `json` reads; `$` is the whole document |
+| `where` | map | the top level members a document must hold, each key a member and each value its text. A member matches when it is a string of that text. A member that is a number, `true`, `false` or `null` makes the rule unknown at its line, since errata reads `where: {active: true}` as the text `true` and the member's type would decide the match unseen: compare that member in a filter of the path instead, such as `[?@.active == true]` |
+| `as` | `map` or `record` | as `json` takes it: `map` hands each mapping the path selects over whole, `record` reads `fields` from each node into one record |
+| `fields` | map | for `as: record`, as `json` takes it |
+
+Each value is at the line of its document. Its condition is the `where`, such as `type=audit`,
+and a record's key is its line. Every value is literal, as in `json`: a number is the text the
+line wrote, so `12345678901234567890` stays that text, which a JavaScript reader would round to
+a double. When `where` matches no document, the extractor finds no value and says which document
+it looked for, so `allow_empty` decides; a path that selects nothing in a document that matched
+gives no value from that line.
+
+A line ends at a LF, and the CR of a CRLF is not part of it. The last line's LF is optional, as
+[JSON Lines](https://jsonlines.org/) says; [NDJSON 1.0](https://github.com/ndjson/ndjson-spec)
+writes one, and leaving it out changes no document. errata returns a value only where every
+reader of either format reads the same document from the line, a number taken as the text the
+line writes. The rule is unknown, naming the file and the line, for:
+
+| The file holds | Why errata refuses it |
+|---|---|
+| a line that is not one JSON document (RFC 8259), or holds two | each line is one JSON value in both formats; a file of one document across lines, such as a pretty printed array, is named as the `json` kind's |
+| a repeated key in a document, or a document nested past 1000 levels | the `json` kind's refusals: readers differ on which of two values a key keeps |
+| a blank line, or one of spaces and tabs alone | JSON Lines allows none, and an NDJSON reader may skip it or refuse it (NDJSON 3.2) |
+| a CR that no LF follows, but as the file's last byte | errata ends a line there and a reader that splits at LF does not; NDJSON's texts hold no CR (3.1). A CR that ends the file is a line end, as Python, Node, jq and Go read it |
+| U+0085, U+2028 or U+2029 written as the character | JSON allows each in a string; Node's `readline` ends a line at U+2028 and U+2029, and Python's `str.splitlines` at all three. Write it as a `\u` escape |
+| a UTF-8 byte order mark | JSON Lines forbids one, and RFC 8259 (8.1) lets a reader skip it or refuse it |
+| bytes that are not UTF-8 | both formats require UTF-8; Go reads each such byte as U+FFFD, Python refuses the file |
+| a `\u` escape of half a surrogate pair with no other half | it is no character: Go reads U+FFFD, Python and JavaScript keep the half |
+| a line that starts with U+001E | the file is a JSON text sequence (RFC 7464), another format |
+
+The plugin bounds its work as `json` does: a file that could hold more nodes than one for every
+8 bytes of `max_bytes` is refused before a line is parsed, and so are values past `max_bytes`
+in all, their keys and conditions counted, and more than 100000 values across the files.
+
+### The `editorconfig` plugin
+
+`errata-ext-editorconfig` provides the kind `editorconfig`, which reads the value EditorConfig
+gives a key for a path. It reads the `.editorconfig` of the path's directory and of each directory
+above it, up to the first whose preamble says `root = true`, and matches their sections against
+the path as the [EditorConfig specification](https://spec.editorconfig.org/) 0.17 says. It reads
+the files as the three reference cores read them: editorconfig-core-c 0.12, editorconfig-core-py
+0.17 and editorconfig-core-js 4.0. What they read differently is refused, never guessed.
+
+```yaml
+extract:
+  go_indent:
+    editorconfig: {path: src/main.go, key: indent_style}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind. Leave out `file` and `files`: the plugin has errata search for the `.editorconfig` files. `max_bytes` bounds the files the search finds, together |
+| `path` | string, required | the file whose setting to read, relative to the repository's root, as names joined by `/` |
+| `key` | string, required | the setting, such as `indent_style` or `tab_width`, in any case; errata keeps it lower case |
+
+The value is the last pair of the key in a section that matches the path: the files are read from
+the farthest to the nearest and each from the top, so a later section and a nearer file win. It is
+at that pair's line, with the key as its key. The values of `charset`, `end_of_line`,
+`indent_size`, `indent_style`, `insert_final_newline` and `trim_trailing_whitespace` are lower
+case, as every core gives them; any other key's value keeps its case, `tab_width`'s too. A key no
+matching section sets, and one whose nearest setting is `unset`, give no value and say why, so
+`allow_empty` decides.
+
+The cores derive the keys of indentation from each other, and so does the plugin: `indent_style =
+tab` sets an unset `indent_size` to `tab`, an `indent_size` other than `tab` sets an unset
+`tab_width` to it, and an `indent_size` of `tab` takes `tab_width`'s value when that is set. Such a
+value is at the line of the pair it comes from.
+
+The plugin speaks plugin protocol 3, so it runs under an errata that speaks protocol 3. Its
+entry's description searches for `.editorconfig` in the path's directory and in each directory
+above it up to the repository's root ([Protocol 3](plugin-protocol.md#protocol-3)), and errata
+sends every one of them that exists. A directory with no `.editorconfig` is passed over, as the
+cores pass over it. The search covers the repository and nothing above it: when no `.editorconfig`
+from the path's directory up to the root says `root = true`, a key no file sets gives no value with
+a note that a file above the root may set it, and a value derived from a key no file sets makes the
+rule unknown.
+
+The search makes the rule unknown, with errata's message, where it cannot show what the cores would
+read: when the path's directory is not a directory of the repository, or is reached through a
+symlink; when a `.editorconfig` on the way is a link out of the repository; when a sparse checkout
+leaves out a `.editorconfig` on the way, or a directory that holds one; and when the absolute path
+of the repository's root, as given or with its links resolved, holds `{`, `}`, `[`, `]`, `,` or `\`,
+such as `~/src/{a,b}/repo`, where editorconfig-core-py and editorconfig-core-js read the absolute
+path as part of a section's glob ([Plugins](#plugins)). The cores open the name `.editorconfig` and
+no other, and so does the search, so a tracked `.EditorConfig` is not read. A file the entry lists
+that is no `.editorconfig` on the way, such as that `.EditorConfig`, is passed over too. On a file
+system that ignores case, the cores and errata's search both find a `.EditorConfig` under the name
+`.editorconfig` and read it.
+
+Globs take `*`, `**`, `?`, classes such as `[abc]`, `[a-z]` and `[!abc]`, choices such as
+`{a,b}` and `{,.min}`, nested too, and numbers such as `{1..12}`. A glob with no `/` matches in
+the file's directory and below it; one with a `/` matches from the file's directory, and a leading
+`/` only anchors it. Each of these makes the rule unknown, naming the file and the line, when the
+section sets the key the entry reads or one it is derived from:
+
+- a `\` in a glob, a `[` no `]` closes, a `{` no `}` closes or a `}` that closes none, a `]` or a
+  `/` inside a class, `***`, a `.` or `..` name, and `//`;
+- a `**` inside a glob with no `/`, which editorconfig-core-py also matches against the
+  directories above the file's; two names `**` in a row; a `**` beside a `{`, `,` or `}`;
+- a class `[!...]` the path matches only at a `/`, and a `?` or class against a path that is not
+  ASCII, which editorconfig-core-c matches a byte at a time;
+- a range of letters such as `{a..c}`, a range that runs backwards such as `{3..1}`, a range beside
+  a wildcard or another range, and a number with a sign, a leading zero or more than nine digits,
+  or the number 0, against a range;
+- a directory on the chain whose name holds one of `*?[]{},\`, which editorconfig-core-js reads as
+  a glob.
+
+These make the rule unknown whatever the key:
+
+- a file that is not UTF-8, a CR that ends no line, a control character other than a tab, a blank
+  outside ASCII, and a line of more than 4950 bytes, which editorconfig-core-c fails;
+- a comment after blanks, which editorconfig-core-py refuses; a line that is no section, pair or
+  comment; a `:` before the first `=`; a pair with no key, or a key that is not ASCII; a line that
+  starts with `[` and does not end with `]`; a section with no name, or whose name holds a `;` or
+  `#` with no `\` before it; `root` set twice in a preamble;
+- a section whose name holds a `[` no `]` closes, or a class the list above refuses: an empty one,
+  one with a range that runs backwards or from one kind to another, such as `[z-a]` or `[a-Z]`,
+  and one holding anything but ASCII letters, digits, `.`, `_`, a space, a `-` at an end and ranges.
+  editorconfig-core-py compiles every section of a file and gives no setting at all when one fails,
+  which most of these do;
+- a section whose braces editorconfig-core-py turns into a group that no `}` closes, such as
+  `[}{]`, `[a}b{c]` or `[\{]`, which fails its compile in the same way: it opens a group for a
+  `{` that no `}` follows before a `,` when the name holds as many `{` as `}` with no `\` before
+  them.
+
+And these when the pair is the key's or one it is derived from:
+
+- a `;` or `#` after a blank in a value, where editorconfig-core-c ends the value;
+- a value editorconfig-core-js reads as JSON and writes otherwise, such as `"a"`, `4.50` or
+  `1e3`, a value of more than 4096 bytes, and `unset` in another case, such as `Unset`;
+- a value of one of the six keys above that is not ASCII, and a `tab_width` in capitals that an
+  `indent_size` of `tab` takes, which editorconfig-core-c alone lowers.
+
+The matching work is bounded: a read past 8 times `max_bytes` of it makes the rule unknown.
+
+### The `msbuild` plugin
+
+`errata-ext-msbuild` provides the kind `msbuild`, which reads a property or the versions of a
+package from a .NET project: a `.csproj`, `.fsproj`, `.vbproj` or any file whose extension ends in
+`proj`. It evaluates the project as MSBuild's first pass reads it: it parses with Go's
+`encoding/xml` and runs no MSBuild, SDK or NuGet.
+
+```yaml
+extract:
+  framework:
+    msbuild: {file: src/App/App.csproj, property: TargetFramework}
+  serilog:
+    msbuild: {file: src/App/App.csproj, package: Serilog}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `max_bytes` | | errata's, as for any kind: the project's file. An entry names one project, with `file` |
+| `property` | string | the property whose final value the project has. An entry sets one of `property` and `package` |
+| `package` | string | the package whose version the project's references ask for, its id compared in any case as NuGet compares it |
+| `imports` | list of strings | more files for errata to send: the files the project imports by its own `Import`, such as `[eng/Versions.props, build/*.props]` (below) |
+
+The plugin speaks protocol 3, and its searches
+([Protocol 3](plugin-protocol.md#protocol-3)) have errata send each file MSBuild reads beside the
+project without the project naming it: `Directory.Build.props`, `Directory.Packages.props`,
+`Directory.Build.targets` and `Directory.Build.rsp` in the project's directory and each directory
+above it, and in the project's directory alone `MSBuild.rsp`, `<project>.user` and the extension
+files `obj/<project>.*.props` and `obj/<project>.*.targets`. errata matches each name in any case
+and normalisation, as a file system that ignores case does. So a file of these names that the
+request lacks is not in the repository, and the entry names only the project. The searches need
+the entry's `file`; an entry with `files` does not load.
+
+A file the project imports by its own `Import`, such as `eng/Versions.props` from a
+`Directory.Build.props`, is sent only when `imports` names it. Each entry is a path from the top of
+the repository, whichever file imports it, with `/` between names. A `*` in its last name matches
+any run of bytes but `/`, as in a search's pattern ([Patterns](plugin-protocol.md#patterns)), so
+`eng/*.props` sends every `.props` file in `eng`. An entry matches by its own bytes, not in another
+case, since MSBuild on Linux opens an import by its own bytes. The plugin turns the list into one
+more search from the top. An `Import` of a file the list leaves out is one the kind cannot read
+(below), and its message names the file to add, so a stale list makes a value not literal and
+never wrong. A file whose path holds a character the list refuses (below) cannot be listed, and
+the message says so. An `Import` whose path ends in `/` or `\` names a directory, which MSBuild
+refuses (MSB4019), and the kind reads no value through it. The plugin refuses an entry that is
+not names joined by `/` (one empty, `.` or `..`, a leading `/`, a `\` or a control character), one
+that starts with a drive such as `C:`, one with a `?`, `[`, `]`, `{`, `}` or `,`, which errata
+does not take in a path it searches, one with a `*` before its last name, an entry named twice,
+and more than 64 entries; the config then does not load. A project the list matches, other than the
+entry's own, is a file to import and gives no value of its own. `GetPathOfFileAbove` takes the
+nearest file at or above a directory, and errata searches each directory above the project for the
+four names above alone, so the kind reads it only for one of them; for another name, `imports` may
+send one such file but never says there is no nearer one.
+
+The kind reads:
+
+- `Directory.Build.props` before the project and `Directory.Build.targets` after it, for a
+  project that names an SDK or imports `Microsoft.Common.props` and the common targets, as
+  MSBuild finds them: the nearest at or above the project's directory, and no other. A file
+  that imports its parent's, as `$([MSBuild]::GetPathOfFileAbove('Directory.Build.props',
+  '$(MSBuildThisFileDirectory)../'))` does, reads it in order.
+  The project's extension props, `obj/<project>.*.props`, follow `Directory.Build.props`, and
+  `Directory.Packages.props` comes next, as `NuGet.props` imports it. After the project come its
+  `<project>.user`, its extension targets `obj/<project>.*.targets`, then
+  `Directory.Build.targets`. An extension file's name matches in any case, and the files are
+  read in the order MSBuild sorts them, ignoring case. `ImportDirectoryBuildProps`,
+  `ImportDirectoryBuildTargets`, `ImportDirectoryPackagesProps`, `ImportProjectExtensionProps`
+  and `ImportProjectExtensionTargets` set to `false` turn one off.
+- Each `PropertyGroup`, `Import`, `ImportGroup` and `Choose` in order, so a later definition
+  wins and `$(Prop)` reads the value set before it, in any case. A `Choose` applies its first
+  true `When`, or its `Otherwise`.
+- Then each `ItemGroup` with the properties' final values, as MSBuild's items pass does: a
+  `PackageReference`'s `Include` adds it, an `Update` sets the `Version` of the references before
+  it, and a `Remove` drops them.
+
+A package's version is its reference's `Version`, as an attribute or an element. Where
+`ManagePackageVersionsCentrally` and `CentralPackageVersionsFileImported` are both `true`, it is the
+reference's `VersionOverride`, or else the `Version` of the `PackageVersion` that names it; a
+`GlobalPackageReference` is then a reference with its own version, unless
+`RestoreEnableGlobalPackageReference` is `false`. `NuGet.props` sets
+`CentralPackageVersionsFileImported` to `true` where it imports a `Directory.Packages.props`, and a
+file may set it too. A version is returned as written: a range such as `[1.0,2.0)` stays a range,
+where the [`dependency`](#dependency) kind rewrites it. Each reference gives a value,
+at the line its version is written on, which may be in another file, with the property or
+package name as its key and `project <path>` as its condition. A property no file sets has no
+value, and a package no project references has none.
+
+errata cannot vouch for a value MSBuild computes when it builds, so such a value is not literal
+(see [Values a file only computes](#values-a-file-only-computes)) and its message names the
+cause:
+
+- a condition the kind cannot decide from literal values: one that calls a function such as
+  `Exists`, compares with `<` or `>`, compares numbers written differently, or reads a property
+  that is not literal. `==` and `!=` of two literal strings, `and`, `or`, `!` and the boolean
+  words MSBuild reads are decided;
+- a property function, `$([System.IO.Path]::Combine(...))` or `$([MSBuild]::Add(...))`, an item
+  list `@(...)`, item metadata `%(...)`, and an escape such as `%3B`;
+- a `$(Prop)` no file of the entry sets, which the environment or a global property may set, or
+  an SDK when the project names one;
+- every value set before an import the kind cannot read: a path outside the repository, a
+  wildcard, a file errata does not send because `imports` does not name it, `GetPathOfFileAbove`
+  of a name other than `Directory.Build.props`, `Directory.Packages.props`,
+  `Directory.Build.targets` and `Directory.Build.rsp`, or from a directory that is neither the
+  project's nor one above it, or a property such as `DirectoryBuildPropsPath` that
+  moves an implicit import. `BaseIntermediateOutputPath`, `MSBuildProjectExtensionsPath`,
+  `UseArtifactsOutput`, `ArtifactsPath` and `ProjectToOverrideProjectExtensionsPath` move the
+  extension files from `obj/`. `CustomAfterDirectoryBuildProps`, set in `Directory.Build.props`,
+  and `CustomAfterDirectoryBuildTargets`, set in `Directory.Build.targets`, name a file MSBuild
+  imports right after that one;
+- every value, when a file sets a property that selects the path of one of the toolset's
+  imports, such as `LanguageTargets`, `CustomAfterMicrosoftCommonTargets` or `PublishProfile`
+  (which imports `Properties/PublishProfiles/<name>.pubxml`), since MSBuild then imports the file
+  it names;
+- a value written as more than one run of text, or with an element or a comment inside it;
+- a property the SDK's props and targets may set over what the files set, in a project that
+  imports them: one they assign with no condition, or under a condition other than its own
+  emptiness. The .NET SDK 10.0.404 assigns 295 properties so in its props and targets and in its
+  workload manifests' targets, among them `OutputPath`,
+  `IntermediateOutputPath`, `OutDir` and `PublishDir`, which gain a `\`, a target framework or a
+  runtime identifier; `DefineConstants` and `WarningsAsErrors`, which gain entries; `LangVersion`,
+  which becomes `Preview` under `EnablePreviewFeatures`; `OutputType` under `TargetType`;
+  `RuntimeIdentifier`, `RuntimeIdentifiers`, `DocumentationFile` and `TargetPlatformVersion`;
+  and `TargetsCurrent` and `TargetsNet9`, which a workload manifest sets from the target framework.
+  It also sets the toolset's own names, which start with `_`, and extends the lists of targets
+  whose names end in `DependsOn`, so these are not literal either. The plugin's package doc says
+  how they were found;
+- a property a file sets to the empty string that the SDK fills where it is empty, in a project
+  that imports the SDK's targets: `<AssemblyName></AssemblyName>` gives the project's name. The
+  .NET SDK 10.0.404 fills 494 properties so, some only before the project, which leave the empty
+  value as it is; the kind does not tell these apart;
+- every value of a project MSBuild reads a response file for: `MSBuild.rsp` in the project's
+  directory, or `Directory.Build.rsp` there or in the nearest directory above it. Their `-p:`
+  switches set global properties, which override every file's value, and `MSBuild.rsp`'s win
+  over `Directory.Build.rsp`'s. The kind does not read the file, so a property no file sets is
+  unknown, naming it, and so is a package no reference names, since a switch may turn a
+  condition, a `Remove` or central management and bring a reference in. MSBuild on Linux finds
+  neither name in another case, such as `msbuild.rsp`; on a file system that ignores case, as
+  Windows' and macOS's do by default, it finds both, so the kind counts such a file too;
+- every value, when errata sends a file the kind cannot place by its name: errata matched it in
+  another spelling that the kind does not fold, such as `App.csproj.user` in NFD for an `App.csproj`
+  in NFC, or `STRASSE.csproj.user` for `Straße.csproj`. MSBuild may read it as that file where the
+  file system ignores case or normalisation, so a property no file sets and a package no reference
+  names are unknown too. This holds when a project also imports the file by its own `Import`, since
+  MSBuild there reads it a second time as the implicit file. A search's directories are exact, so
+  only a file's own name and the name of its `obj` directory can be another spelling. Where those
+  are ASCII alone, the file can stand only for a name made from a project's file name, so it counts
+  only beside a project whose file name is not ASCII alone, and only when it ends in `.user` or lies
+  in a directory named `obj`: an `i.props` that `src/Café/Café.csproj` imports is placed, and so is
+  the `src/Café/common.props` that `src/Café/sub/s.csproj` imports, while a file in a directory
+  whose ASCII letters spell `obj` beside a code point outside ASCII counts. A file `imports` names
+  counts as placed only outside the project's directory, the directories above it, and its `obj`
+  directory in any spelling errata's search matches; in those places such a file may be another
+  spelling of an implicit file, so the rule above holds for it too;
+- a floating version, such as `1.*`, which NuGet resolves when it restores;
+- a version under central management written on the `PackageReference` (NuGet's NU1008), a
+  package no `PackageVersion` names (NU1010), a `VersionOverride` with
+  `CentralPackageVersionOverrideEnabled` set to `false` (NU1013), and references or
+  `PackageVersion`s of one package that disagree;
+- a reference with an `Exclude`, one an `ItemDefinitionGroup` gives metadata, every reference
+  when a `Target` holds a package item, which changes the items when it runs, and an `Update`
+  or `Remove` that names the package only in another case.
+
+The kind sees the repository, not how MSBuild is run. A `-p:` on the command line, an
+environment variable, and a response file that reaches a project through another one override
+what it reads. A `Directory.Build.rsp` or `MSBuild.rsp` beside a project that references this one,
+or above it, gives its properties to each project that project builds, and so does one beside a
+solution file. The searches look for response files from the entry's project alone, so the kind
+does not see these.
+
+A property an SDK may set and no file of the entry sets makes the rule unknown, naming the SDK. So
+does an `Include` the kind cannot expand, for a package no reference names, since it may name it.
+MSBuild's reserved names of the project and the current file, such as `$(MSBuildProjectName)`
+and `$(MSBuildThisFile)`, are literal; the directories, such as `$(MSBuildProjectDirectory)`,
+are not, except in an import's path.
+
+A file that does not parse, a `DOCTYPE`, a root other than `Project`, an element in a namespace
+other than MSBuild's, an element MSBuild does not take inside its parent, such as `<Foo/>` in a
+`Project` or a `Choose`, an element after a `Target`'s `OnError` other than another
+`OnError`, a second `ProjectExtensions` in a `Project`, an attribute MSBuild does not take on
+its element, such as `include` on an item, `Foo` on a `PropertyGroup` or `label` on a property,
+text, a CDATA section or a processing instruction where MSBuild takes only elements, such as
+`x` in a `PropertyGroup` (MSB4067; white space is taken), and an encoding other than UTF-8 make
+the rule unknown, naming the file and the line. A file may
+hold one element or attribute for every 3 bytes of `max_bytes`, nested
+at most 1000 deep; the evaluations of an entry's projects may visit one element and expand one
+byte of values for every byte of `max_bytes`; and files not read within 20 s make the rule
+unknown with the plugin's message.
+
+The other files of a .NET repository are read by built in kinds. `global.json`'s SDK version is
+`json: {file: global.json, path: sdk.version}`, and a local tool's version in
+`.config/dotnet-tools.json` is `json: {file: .config/dotnet-tools.json, path:
+'tools["dotnet-ef"].version'}`. The [`dependency`](#dependency) kind reads the packages of
+projects, `packages.lock.json` and `packages.config`.
 
 ## Limits
 
@@ -7353,4 +9569,3 @@ bytes, 2% under 10 MB read as 10,000,000 bytes. Past it, errata leaves out resul
 if the file does not fit with none, it cuts each rule's help to 1,024 characters and each
 notification's message and reason to 200, then leaves out notifications. A warning notification
 counts what was left out or cut; read the file or the job to see it.
-

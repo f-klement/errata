@@ -25,8 +25,8 @@ type linkedPkg struct {
 
 // readerLinks are the packages this package links on any platform errata
 // ships for, by import path, each with the imports, assembly files and cgo
-// files it has on any of them, as cmd/errata-ext-hcl's linked reads the
-// plugin's.
+// files it has on any of them, as internal/plugin/install's linked reads
+// a plugin's.
 func readerLinks(t *testing.T) map[string]*linkedPkg {
 	t.Helper()
 	out := map[string]*linkedPkg{}

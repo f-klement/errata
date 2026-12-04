@@ -409,7 +409,7 @@ func readYarnBerry(rd *reading, data []byte) error {
 		if v == nil || v.Shape != core.Scalar {
 			continue
 		}
-		if err := rd.add(found{text: v.Text, role: Resolved, line: v.Line}); err != nil {
+		if err := rd.add(found{text: v.Text, role: Resolved, line: v.Line, notLiteral: v.NotLiteral}); err != nil {
 			return err
 		}
 	}

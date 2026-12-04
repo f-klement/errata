@@ -463,8 +463,10 @@ func hexDigit(c byte) (rune, bool) {
 }
 
 // str reads a string and returns its decoded text. A byte that is not
-// UTF-8, and a \u escape of half a surrogate pair, read as U+FFFD, as
-// encoding/json reads them for the json reader.
+// UTF-8, and a \u escape of half a surrogate pair with no other half, are
+// refused, as the json reader refuses them: encoding/json reads either as
+// U+FFFD, Node and the json5 package keep U+D800 for "\ud800", and Python
+// refuses the byte, so no value read from them is the one a reader sees.
 func (r *reader) str() (string, error) {
 	quote := r.data[r.i]
 	r.quote = r.i
@@ -497,10 +499,20 @@ func (r *reader) strChar(b *strings.Builder) error {
 		b.WriteByte(c)
 		r.i++
 	default:
-		ru, size := utf8.DecodeRune(r.data[r.i:])
-		b.WriteRune(ru)
-		r.i += size
+		return r.char(b)
 	}
+	return nil
+}
+
+// char reads the character at the reader's offset into b, or refuses a
+// byte there that is not UTF-8.
+func (r *reader) char(b *strings.Builder) error {
+	ru, size := utf8.DecodeRune(r.data[r.i:])
+	if ru == utf8.RuneError && size == 1 {
+		return r.fail("%s", core.NotUTF8)
+	}
+	b.WriteRune(ru)
+	r.i += size
 	return nil
 }
 
@@ -534,7 +546,10 @@ func (r *reader) unicodeEscape(b *strings.Builder) error {
 		return r.fail("\\u takes four hex digits")
 	}
 	if utf16.IsSurrogate(u) {
-		u = r.lowHalf(u)
+		var ok bool
+		if u, ok = r.lowHalf(u); !ok {
+			return r.fail("%s", core.LoneHalf)
+		}
 	}
 	b.WriteRune(u)
 	return nil
@@ -555,10 +570,7 @@ func (r *reader) json5Escape(b *strings.Builder, c byte) error {
 		r.lineContinuation(c)
 		return nil
 	}
-	ru, size := utf8.DecodeRune(r.data[r.i:])
-	b.WriteRune(ru)
-	r.i += size
-	return nil
+	return r.char(b)
 }
 
 // hexEscape reads a \x escape, whose x is at the reader's offset, into b.
@@ -618,20 +630,38 @@ func singleEscape(c byte, json5 bool) (byte, bool) {
 }
 
 // lowHalf is the character the surrogate hi and a \u escape of a low
-// surrogate after it make, read past that escape, or U+FFFD when none
-// follows.
-func (r *reader) lowHalf(hi rune) rune {
+// surrogate after it make, read past that escape, and false when none
+// follows. In JSON5 one or more line continuations may stand between the
+// two halves: the json5 package builds a string of UTF-16 code units, so it
+// reads the halves as their pair, and a refusal there would refuse a file it
+// reads. A hi of DC00 or above, a low half, pairs with nothing:
+// utf16.DecodeRune gives U+FFFD for it, and the offset goes back to at.
+func (r *reader) lowHalf(hi rune) (rune, bool) {
 	at := r.i
-	if hi < 0xdc00 && r.i+1 < len(r.data) && r.data[r.i] == '\\' && r.data[r.i+1] == 'u' {
+	r.pastContinuations()
+	if r.i+1 < len(r.data) && r.data[r.i] == '\\' && r.data[r.i+1] == 'u' {
 		r.i += 2
 		if lo, ok := r.hex(4); ok {
 			if ru := utf16.DecodeRune(hi, lo); ru != utf8.RuneError {
-				return ru
+				return ru, true
 			}
 		}
-		r.i = at
 	}
-	return utf8.RuneError
+	r.i = at
+	return 0, false
+}
+
+// pastContinuations reads past the JSON5 line continuations at the reader's
+// offset, each a backslash and a line end, which are no part of the string.
+func (r *reader) pastContinuations() {
+	for r.json5 && r.i+1 < len(r.data) && r.data[r.i] == '\\' {
+		r.i++
+		if !r.lineEnd() {
+			r.i--
+			return
+		}
+		r.lineContinuation(r.data[r.i])
+	}
 }
 
 // number reads a number and returns the text the file wrote: JSON's

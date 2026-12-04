@@ -31,7 +31,10 @@ func TestEveryLinkedModuleHasALicenceRow(t *testing.T) {
 		t.Fatalf("no cmd/errata-ext-* found three directories up: %v", err)
 	}
 	for _, dir := range dirs {
-		t.Run(strings.TrimPrefix(filepath.Base(dir), "errata-ext-"), func(t *testing.T) { checkLicenceRows(t, dir) })
+		t.Run(strings.TrimPrefix(filepath.Base(dir), "errata-ext-"), func(t *testing.T) {
+			t.Parallel() // each plugin is a go list a platform, 16 s in all one after another
+			checkLicenceRows(t, dir)
+		})
 	}
 }
 

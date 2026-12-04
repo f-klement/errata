@@ -47,7 +47,7 @@ func ansibleNotLiteral(string) func(*core.Entry) bool {
 func toxNotLiteral(string) func(*core.Entry) bool {
 	return func(e *core.Entry) bool {
 		if coverageSection(e.Section) {
-			return coverageChanges(e.Value)
+			return coverageEntryChanges(e)
 		}
 		return e.Computed || toxSubstitutes(e.Value)
 	}
@@ -203,7 +203,8 @@ func isToxFactorRune(r rune) bool {
 //   - mypy, in [mypy*] of setup.cfg, mypy.ini and .mypy.ini: its path
 //     options, expanded with expanduser and expandvars (mypyChanges);
 //   - coverage.py, in [coverage:*] of setup.cfg and in .coveragerc:
-//     substitute_variables (coverageChanges);
+//     substitute_variables (coverageChanges), and expanduser on its file
+//     options (coverageHome);
 //   - tox, in [tox:tox] and [testenv*] of setup.cfg: process_raw, factors
 //     and substitutions, as in tox.ini (toxChanges).
 //
@@ -216,7 +217,7 @@ func plainNotLiteral(file string) func(*core.Entry) bool {
 	case "mypy.ini", ".mypy.ini":
 		return func(e *core.Entry) bool { return mypySection(e.Section) && mypyChanges(e.Key, e.Value) }
 	case ".coveragerc":
-		return func(e *core.Entry) bool { return coverageChanges(e.Value) }
+		return coverageEntryChanges
 	}
 	return nil
 }
@@ -229,7 +230,7 @@ func setupCfgChanges(e *core.Entry) bool {
 	case mypySection(e.Section):
 		return mypyChanges(e.Key, v)
 	case coverageSection(e.Section):
-		return coverageChanges(v)
+		return coverageEntryChanges(e)
 	case toxSection(e.Section):
 		return toxChanges(v)
 	}
@@ -305,6 +306,42 @@ func coverageChanges(v []byte) bool {
 			return true
 		}
 		if v[i+1] == '{' && coverageBraces(v[i+2:]) {
+			return true
+		}
+	}
+	return false
+}
+
+// coverageEntryChanges reports whether coverage.py reads e otherwise than
+// written: substitute_variables changes its value (coverageChanges), or
+// expanduser does (coverageHome).
+func coverageEntryChanges(e *core.Entry) bool {
+	return coverageChanges(e.Value) || coverageHome(e.Section, e.Key, e.Value)
+}
+
+// coverageFiles are the options coverage.py reads as file paths, the
+// "file" options of CONFIG_FILE_OPTIONS (config.py:420-475 in 7.17.5),
+// which getfile runs through process_file_value, os.path.expanduser.
+var coverageFiles = map[string]bool{
+	"run:data_file": true, "run:debug_file": true, "html:directory": true,
+	"xml:output": true, "json:output": true, "lcov:output": true,
+}
+
+// coverageHome reports whether expanduser changes the value v of key in
+// section ([run] or [coverage:run]): a file option, or an entry of a
+// [paths] list (getlist's, split at line ends and commas), that starts
+// with ~. errata cannot know the home directory, so a ~ that names no user
+// counts as a change too.
+func coverageHome(section, key, v []byte) bool {
+	s := strings.TrimPrefix(string(section), "coverage:")
+	switch {
+	case coverageFiles[s+":"+strings.ToLower(string(key))]:
+		return bytes.HasPrefix(bytes.TrimSpace(v), []byte("~"))
+	case s != "paths":
+		return false
+	}
+	for _, entry := range bytes.FieldsFunc(v, func(r rune) bool { return r == ',' || r == '\n' }) {
+		if bytes.HasPrefix(bytes.TrimSpace(entry), []byte("~")) {
 			return true
 		}
 	}

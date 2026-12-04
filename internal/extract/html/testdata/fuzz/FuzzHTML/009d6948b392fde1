@@ -1,0 +1,3 @@
+go test fuzz v1
+string("<h1><t><h2/><frameset>")
+byte('\x01')

@@ -40,14 +40,13 @@ func TestAnExtractPastTheDeadlineIsAnErrorReply(t *testing.T) {
 	}
 }
 
-// The plugin's deadline is 20 s by default, below wire.ExtractTimeout,
+// The plugin's deadline is at least 10 s below wire.ExtractTimeout,
 // errata's wait for an extract reply, so a slow file is refused with the
-// plugin's message before errata kills the plugin. The 10 s between
-// them cover the plugin's start, the request's decoding and the reply.
-// internal/plugin's TestTheTimeoutsAreTheProtocols pins the host's side
-// at 30 s. Planted breaks: the default raised to 40 s; to 19 s.
-func TestTheDeadlineIsTwentySecondsBelowErratasTimeout(t *testing.T) {
-	if deadline != 20*time.Second || deadline >= wire.ExtractTimeout {
+// plugin's message before errata kills the plugin. The 10 s cover the
+// plugin's start, the request's decoding and the reply. Planted break:
+// the default raised to 21 s.
+func TestTheDeadlineIsBelowErratasTimeout(t *testing.T) {
+	if deadline > wire.ExtractTimeout-10*time.Second {
 		t.Fatalf("deadline %v, errata's extract timeout %v", deadline, wire.ExtractTimeout)
 	}
 }

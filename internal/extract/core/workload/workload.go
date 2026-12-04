@@ -5,15 +5,20 @@
 // ReplicaSet, Job, ReplicationController) and any custom resource built the
 // same way. It also holds what a manifest file is made of: which name
 // parses as JSON, and the objects of its documents and of the Lists among
-// them. Readers of Kubernetes manifests share it, since no reader
-// imports another. It reads a tree a reader parsed and opens no file.
+// them, how its bytes parse (Parse), and which of the values read from a
+// template file the template computes (MarkTemplated). Readers of
+// Kubernetes manifests share it, since no reader imports another. It reads
+// the bytes or the tree a reader hands it and opens no file.
 package workload
 
 import (
+	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
+	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
 )
 
@@ -97,18 +102,99 @@ func PodSpec(obj *core.Node) *core.Node {
 	return mapping(obj, specPath(obj)...)
 }
 
+// PodSpecs is every mapping of obj that may be its pod spec: PodSpec's, or,
+// when the file only computes obj's kind or apiVersion (computed), the
+// mapping at the place of each kind's pod spec, since the program that
+// loads the file may make obj any of those kinds. A reader that marks what
+// the kubelet changes in a pod spec marks each, so a path read through obj
+// finds no such value literal at whichever place the kind turns out to put
+// it.
+func PodSpecs(obj *core.Node) []*core.Node {
+	if !computed(obj) {
+		if spec := PodSpec(obj); spec != nil {
+			return []*core.Node{spec}
+		}
+		return nil
+	}
+	var out []*core.Node
+	for _, p := range specPaths {
+		if m := mapping(obj, p...); m != nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// specPaths are the keys from an object to its pod spec, by its kind: a
+// Pod's, a PodTemplate's, a CronJob's, and any other kind's.
+var specPaths = [...][]string{
+	{"spec"},
+	{"template", "spec"},
+	{"spec", "jobTemplate", "spec", "template", "spec"},
+	{"spec", "template", "spec"},
+}
+
 // specPath is the keys from obj to its pod spec, by its kind and group.
 func specPath(obj *core.Node) []string {
 	kind, group := text(obj, "kind"), apiGroup(text(obj, "apiVersion"))
 	switch {
 	case kind == "Pod" && group == "":
-		return []string{"spec"}
+		return specPaths[0]
 	case kind == "PodTemplate" && group == "":
-		return []string{"template", "spec"}
+		return specPaths[1]
 	case kind == "CronJob" && group == "batch":
-		return []string{"spec", "jobTemplate", "spec", "template", "spec"}
+		return specPaths[2]
 	}
-	return []string{"spec", "template", "spec"}
+	return specPaths[3]
+}
+
+// computed reports whether the file only computes the kind or the
+// apiVersion of obj, which choose where its pod spec is: either is under a
+// tag errata does not know, or obj is, which may write either. The text
+// such a field holds is the tag's, not the kind the program that loads the
+// file writes there.
+func computed(obj *core.Node) bool {
+	return kindComputed(obj) || notLiteral(obj.Member("apiVersion"))
+}
+
+// kindComputed reports whether the file only computes obj's kind.
+func kindComputed(obj *core.Node) bool {
+	return obj.NotLiteral || notLiteral(obj.Member("kind"))
+}
+
+// notLiteral reports whether n is a node the file only computes.
+func notLiteral(n *core.Node) bool { return n != nil && n.NotLiteral }
+
+// Uncertain is a refusal of obj when the file only computes its kind or
+// apiVersion (computed) and a place of some kind's pod spec in it holds a
+// list of containers or of volumes: errata cannot tell which of them, if
+// any, is its pod's, so reading by the tag's text could pass over the
+// containers or volumes the object has, or read another kind's. nil for any
+// other obj.
+func Uncertain(obj *core.Node) error {
+	if !computed(obj) {
+		return nil
+	}
+	p := guessed(obj)
+	if p == nil {
+		return nil
+	}
+	return fmt.Errorf("the object at line %d holds containers or volumes at %s, but the file only computes its kind or apiVersion, which choose where Kubernetes reads a pod spec; errata cannot tell whether they are its pod's, so it refuses", obj.Line, strings.Join(p, "."))
+}
+
+// podKeys are the keys of a pod spec whose lists a reader selects from:
+// each group of containers, and the volumes.
+var podKeys = slices.Concat(groups[:], []string{"volumes"})
+
+// guessed is the first path of specPaths at which obj holds a mapping with
+// a list of containers of some group or of volumes, or nil for none.
+func guessed(obj *core.Node) []string {
+	for _, p := range specPaths {
+		if m := mapping(obj, p...); m != nil && slices.ContainsFunc(podKeys, func(k string) bool { return m.Field[k] != nil }) {
+			return p
+		}
+	}
+	return nil
 }
 
 // apiGroup is the group of an apiVersion, the part before its slash: ""
@@ -159,13 +245,15 @@ func mapping(n *core.Node, keys ...string) *core.Node {
 	return n
 }
 
-// text is the text of the scalar under key in the mapping n, or "".
+// text is the text of the scalar under key in the mapping n, or "". A
+// null is "", as the k8s kind's scalar reads it and the API server reads a
+// field left out, so an origin names no "null/" namespace.
 func text(n *core.Node, key string) string {
 	if n == nil || n.Shape != core.Mapping {
 		return ""
 	}
 	v := n.Field[key]
-	if v == nil || v.Shape != core.Scalar {
+	if v == nil || v.Shape != core.Scalar || v.Type == core.TypeNull {
 		return ""
 	}
 	return v.Text
@@ -181,6 +269,57 @@ func text(n *core.Node, key string) string {
 // writes, such as the escape \/.
 func JSON(file string) bool {
 	return path.Ext(core.Untemplated(file)) == ".json"
+}
+
+// Parse is the documents of data, the bytes of the manifest src reads,
+// with parsers, the ones the facade hands the reader: the one a JSON file
+// (JSON) holds, or every document of any other file, parsed as YAML,
+// starting the count of the nodes aliases add at what the files of a set
+// read before it spent. A file that does not parse is an error, so its
+// rule is unknown.
+func Parse(src core.Source, parsers core.Parsers, data []byte, spent *core.Spent) ([]*core.Node, error) {
+	if JSON(src.File) {
+		if err := src.CheckNodes(data, core.JSONFormat); err != nil {
+			return nil, err
+		}
+		doc, err := parsers.JSON(data)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", src.File, err)
+		}
+		return []*core.Node{doc}, nil
+	}
+	if err := src.CheckNodes(data, core.YAMLFormat); err != nil {
+		return nil, err
+	}
+	docs, expanded, err := parsers.YAML(data, spent.Expanded)
+	spent.Expanded = expanded
+	if err != nil {
+		return nil, spent.SharedAliases(fmt.Errorf("%s: %w", src.File, err))
+	}
+	return docs, nil
+}
+
+// MarkTemplated marks not literal each of vs, read from file, whose bytes
+// are data, that a template file computes: one holding its engine's tags,
+// or inside one of its blocks, such as {% if %}, which the rendered file
+// may not hold. Any other file's values are vs.
+func MarkTemplated(file string, data []byte, vs []check.Value) ([]check.Value, error) {
+	test := core.TemplateNotLiteral(file, nil)
+	if test == nil {
+		return vs, nil
+	}
+	blocks, err := core.TemplateBlocks(file, data, core.NewMeter(len(data)))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	for i, v := range vs {
+		in, err := blocks.Holds(v.At.Line)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
+		}
+		vs[i].NotLiteral = v.NotLiteral || in || test(&core.Entry{Value: []byte(v.Text)})
+	}
+	return vs, nil
 }
 
 // Objects is every object of docs, the documents a reader parsed from one
@@ -210,6 +349,75 @@ func objects(nodes []*core.Node, out []*core.Node) []*core.Node {
 	}
 	return out
 }
+
+// Hidden is a refusal of docs, the documents a reader parsed from one
+// manifest, when one of them, a List's items or one of its items is a node
+// the file only computes that is no object errata can read: under a tag
+// errata does not know and no mapping, such as --- !Include pods.yaml, or a
+// List's tagged items that are no sequence or hold no item. The program
+// that loads the file may make an object of it, so passing over it would
+// leave out values errata cannot vouch for; nil when docs hold none. A
+// tagged mapping is an object a reader reads, its fields marked.
+//
+// It refuses too an object that holds items and whose kind the file only
+// computes, such as kind: !Ref K: the program may make it a List, whose
+// items are objects, or another kind, whose items are no object, and errata
+// cannot tell which.
+func Hidden(docs []*core.Node) error {
+	if i := slices.IndexFunc(docs, opaque); i >= 0 {
+		return computedNode(docs[i])
+	}
+	for _, obj := range Objects(docs) {
+		if err := hiddenIn(obj); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// hiddenIn is Hidden's refusal of obj, an object of the file: one that
+// holds items under a kind the file only computes, or a List's items or
+// item that hiddenItem names; nil when obj is neither.
+func hiddenIn(obj *core.Node) error {
+	if obj.Field["items"] != nil && kindComputed(obj) {
+		return fmt.Errorf("the object at line %d holds items, but the file only computes its kind, so the program that loads the file may read it as a List whose items are objects; errata cannot tell, so it refuses", obj.Line)
+	}
+	if n := hiddenItem(obj); n != nil {
+		return computedNode(n)
+	}
+	return nil
+}
+
+// computedNode is Hidden's refusal of n, a node the file only computes that
+// is no object errata can read.
+func computedNode(n *core.Node) error {
+	what := "the value " + core.Quote(n.Text)
+	if n.Shape != core.Scalar {
+		what = n.Shape.String()
+	}
+	return fmt.Errorf("%s at line %d is a node the file only computes, which the program that loads the file may read as an object; errata cannot tell, so it refuses rather than leave it out", what, n.Line)
+}
+
+// hiddenItem is the items of obj, an object whose kind ends in List, when
+// the file only computes them and they are no sequence or hold no item, or
+// else the first of them that is opaque; nil for any other obj.
+func hiddenItem(obj *core.Node) *core.Node {
+	items := obj.Field["items"]
+	if items == nil || !strings.HasSuffix(text(obj, "kind"), "List") {
+		return nil
+	}
+	if items.NotLiteral && (items.Shape != core.Sequence || len(items.Items) == 0) {
+		return items
+	}
+	if i := slices.IndexFunc(items.Items, opaque); i >= 0 {
+		return items.Items[i]
+	}
+	return nil
+}
+
+// opaque reports whether n is a node the file only computes that is no
+// mapping, so no object errata can read.
+func opaque(n *core.Node) bool { return n.NotLiteral && n.Shape != core.Mapping }
 
 // isList reports whether n is a List as kubectl reads one: a mapping whose
 // kind ends in List and whose items are a sequence.

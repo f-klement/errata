@@ -1709,8 +1709,13 @@ func (s *valueSink) add(cond string, n *core.Node, line int, text string, expand
 // value other than the scalar's text. Psych keeps a quoted or block
 // scalar's text, and a !!str one's; it types a plain scalar by its text,
 // as it does one with any other tag, and a !!float or !!binary is never its
-// text: "Float(...)" of 3 is 3.0, and !!binary decodes.
+// text: "Float(...)" of 3 is 3.0, and !!binary decodes. A scalar the yaml
+// reader marks not literal, below a node under a tag such as !!set that
+// errata does not know, is not its text either.
 func (c *config) retyped(n *core.Node, text string) bool {
+	if n.NotLiteral {
+		return true
+	}
 	info := c.info[n]
 	switch info.tag {
 	case "":

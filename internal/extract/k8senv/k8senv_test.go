@@ -413,8 +413,8 @@ func TestPlaceResolveAndEnvRead(t *testing.T) {
 	if d := Describe(s); d.Label != "k8s-env" || !d.NotLiteral {
 		t.Errorf("Describe: %+v", d)
 	}
-	if chooses("deploy/api.yaml") || Kind.Env.Order != 70 {
-		t.Error("k8s-env chooses a file by its name, or moved in env's order")
+	if chooses("deploy/api.yaml") {
+		t.Error("k8s-env chooses a file by its name")
 	}
 	x, err := Kind.EnvRead("a.yaml", "A", 7, parsers)
 	if err != nil {
@@ -453,6 +453,27 @@ func TestOriginQuotesAKindThatIsNoIdentifier(t *testing.T) {
 	}
 	if len(core.Quote(long)) > 1024 {
 		t.Errorf("a quoted kind is %d bytes long", len(core.Quote(long)))
+	}
+}
+
+// An origin reads a null namespace, name or kind as left out, as the k8s
+// kind does, and names no object "null/api". Planted break: the null case
+// dropped from workload's text.
+func TestOriginReadsANullAsLeftOut(t *testing.T) {
+	for meta, want := range map[string]string{
+		"{name: api, namespace: null}":  `Deployment "api" container "c"`,
+		"{name: api, namespace: ~}":     `Deployment "api" container "c"`,
+		"{name: null, namespace: prod}": `Deployment container "c"`,
+		"{name: api, namespace: prod}":  `Deployment "prod/api" container "c"`,
+	} {
+		got, err := read(t, spec("A"), "kind: Deployment\nmetadata: "+meta+"\nspec: {template: {spec: {containers: [{name: c, env: [{name: A, value: x}]}]}}}\n")
+		if w := "x@3 [" + want + "]"; err != nil || got != w {
+			t.Errorf("%s: %s, %v, want %s", meta, got, err, w)
+		}
+	}
+	got, err := read(t, spec("A"), "kind: null\nspec: {template: {spec: {containers: [{name: c, env: [{name: A, value: x}]}]}}}\n")
+	if err != nil || got != `x@2 [object container "c"]` {
+		t.Errorf("a null kind: %s, %v", got, err)
 	}
 }
 

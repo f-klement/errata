@@ -1,6 +1,7 @@
 package gitindex
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -92,8 +93,9 @@ func TestIndexLookup(t *testing.T) {
 // fixture's file through another directory, one with an empty name and
 // one with a . name, each of which names a fixture's file in a form that
 // check.Witnessed or the cut does not see. Each is inside the repository,
-// so checkEntry passes it. One written to a real index is refused too.
-// Planted break: the Clean test made vacuous.
+// so checkEntry passes it. One written to a real index is refused too, and
+// so is a gitlink in any of these forms. Planted breaks: the Clean test made
+// vacuous; the gitlinks not held to it.
 func TestAnIndexRefusesANonCanonicalEntry(t *testing.T) {
 	for _, entry := range []string{
 		".errata/witness/a/b/../../../x",
@@ -104,6 +106,8 @@ func TestAnIndexRefusesANonCanonicalEntry(t *testing.T) {
 	} {
 		_, err := New([]Entry{{Path: ".errata/witness/a/y"}, {Path: entry}})
 		extracttest.WantError(t, err, "git's index lists "+clip.Quote(entry)+", a path with a . or .. name or an empty one, which git does not write; errata does not read such an index, since the path may name a file of a witness's fixture in a form that is not its own")
+		_, err = newIndex(nil, nil, []string{entry})
+		extracttest.WantError(t, err, "git's index lists "+clip.Quote(entry)+", a path with a . or .. name")
 	}
 	root := repo(t, map[string]string{".errata/witness/a/y": ""})
 	index := gitIndex(2, indexEntry{path: ".errata/witness/a/y"}, indexEntry{path: ".errata/./witness/a/y"})
@@ -364,18 +368,33 @@ func TestBelowRefusesAFileThatIsAlsoADirectory(t *testing.T) {
 }
 
 // Form finds an entry with its mode, and a directory where the index
-// lists paths below a name, in an index in git's order and in one out of
-// it, and nothing at a name that only starts a path, such as d for d-e.
-// Planted breaks: the directory's search taken without its slash, which
-// found d for d-e; the scan of an index out of order dropped.
+// lists paths below a name, or a submodule's gitlink at it or below it, in
+// an index in git's order and in one out of it, its files or its gitlinks,
+// and nothing at a name that only starts a path, such as d for d-e, or
+// below a gitlink. Planted breaks: the directory's search taken without
+// its slash, which found d for d-e; the scan of an index out of order
+// dropped; the gitlinks not searched, which found nothing at m/sub or at
+// t; the search below the gitlinks dropped, which found nothing at m; the
+// gitlinks' order not read, which searched gitlinks out of order as sorted
+// and missed m/sub.
 func TestIndexForm(t *testing.T) {
 	files := []string{"a", "b/c/x", "d-e", "z"}
+	links := []string{"m/sub", "t"}
 	reversed := slices.Clone(files)
 	slices.Reverse(reversed)
+	reversedLinks := []string{"t", "m/sub"}
+	var indexes []Index
+	for _, c := range []struct{ files, links []string }{{files, links}, {reversed, reversedLinks}, {files, reversedLinks}} {
+		ix, err := newIndex(memIndex(t, c.files...).entries, nil, c.links)
+		if err != nil {
+			t.Fatal(err)
+		}
+		indexes = append(indexes, ix)
+	}
 	// "zz/" sorts after every entry, so the search for what lies below it
 	// ends past the last one.
-	for _, ix := range []Index{memIndex(t, files...), memIndex(t, reversed...)} {
-		for p, want := range map[string]string{"a": "file", "b": "dir", "b/c": "dir", "b/c/x": "file", "d": "", "b/x": "", "q": "", "zz": ""} {
+	for _, ix := range indexes {
+		for p, want := range map[string]string{"a": "file", "b": "dir", "b/c": "dir", "b/c/x": "file", "d": "", "b/x": "", "q": "", "zz": "", "m": "dir", "m/sub": "dir", "t": "dir", "m/sub/x": "", "m/s": "", "t2": ""} {
 			e, ok := ix.Form(p)
 			got := ""
 			switch {
@@ -426,6 +445,81 @@ func TestLeftOut(t *testing.T) {
 				t.Errorf("%s: LeftOut(%s) is %q, %v, want %q", order, p, got, ok, want)
 			}
 		}
+	}
+}
+
+// LeftBelow finds the first path a sparse checkout leaves out below a
+// directory, a file git marks skip-worktree or a sparse index's directory,
+// in an index in git's order and in one out of it, and nothing below a
+// path left out itself, beside one, or at a name that only starts one.
+// Planted breaks: the search taken without its slash, which found b/y below
+// b/y and c/y below c; the scan of an index out of order dropped.
+func TestLeftBelow(t *testing.T) {
+	for _, order := range []string{"sorted", "reversed"} {
+		left := []string{"b/c/z", "b/y", "c-d/y", "d/"}
+		want := map[string]string{"b": "b/c/z", "b/c": "b/c/z", "d": "d/", "a": "", "b/y": "", "c": "", "d/e": "", ".": ""}
+		if order == "reversed" {
+			slices.Reverse(left)
+			want["b"] = "b/y"
+		}
+		ix := sparseIndex(t, []string{"a"}, left...)
+		for p, w := range want {
+			got, ok := ix.LeftBelow(p)
+			if got != w || ok != (w != "") {
+				t.Errorf("%s: LeftBelow(%s) is %q, %v, want %q", order, p, got, ok, w)
+			}
+		}
+	}
+}
+
+// LeftIn lists what a sparse checkout leaves out directly in a directory,
+// each name once: a file git marks skip-worktree as a file, and a name with
+// a path left out below it, or a sparse index's directory, as a directory;
+// not the directory's own entry, nor a name that only starts with the
+// directory's, in an index in git's order and in one out of it. Planted
+// breaks: the range taken without the directory's slash, which listed
+// c-d's y in c; every name taken as a file, which gave b as a file; the
+// names not kept once, which listed b twice; the directory's own entry
+// kept, which listed "" in d; the scan of an index out of order dropped.
+func TestLeftIn(t *testing.T) {
+	for _, order := range []string{"sorted", "reversed"} {
+		left := []string{"b/c/z", "b/y", "c-d/y", "c/x", "d/", "top"}
+		want := map[string]string{".": "b/ c-d/ c/ d/ top", "b": "c/ y", "b/c": "z", "c": "x", "d": "", "a": ""}
+		if order == "reversed" {
+			slices.Reverse(left)
+			want["."] = "top d/ c/ c-d/ b/"
+			want["b"] = "y c/"
+		}
+		ix := sparseIndex(t, []string{"a/x"}, left...)
+		for dir, w := range want {
+			var got []string
+			for _, e := range ix.LeftIn(dir) {
+				if e.Dir() {
+					got = append(got, e.Path+"/")
+				} else {
+					got = append(got, e.Path)
+				}
+			}
+			if fmt.Sprintf("%q", got) != fmt.Sprintf("%q", strings.Fields(w)) {
+				t.Errorf("%s: LeftIn(%s) is %q, want %q", order, dir, got, strings.Fields(w))
+			}
+		}
+	}
+}
+
+// Below and Within keep the gitlinks below the directory they cut at,
+// with its path cut, and no other. Planted break: either cut leaving the
+// gitlinks out.
+func TestBelowAndWithinKeepTheGitlinks(t *testing.T) {
+	ix := memIndex(t, ".errata/witness/w/a", "app/a")
+	ix.links = []string{".errata/witness/w/sub", "app/m/sub", "other"}
+	below, err := ix.Below(".errata/witness/w")
+	if err != nil || !slices.Equal(below.links, []string{"sub"}) {
+		t.Errorf("Below: %q, %v, want sub", below.links, err)
+	}
+	within, err := ix.Within("app")
+	if err != nil || !slices.Equal(within.links, []string{"m/sub"}) {
+		t.Errorf("Within: %q, %v, want m/sub", within.links, err)
 	}
 }
 
@@ -554,5 +648,37 @@ func TestWithinRefuses(t *testing.T) {
 				t.Errorf("%s: the refusal names %q, a file outside the root: %v", dir, outside, err)
 			}
 		}
+	}
+}
+
+// Submodule finds a submodule at the directory, above it or below it, and
+// the first at ".", but none beside it whose name only starts with the
+// directory's, in an index in git's order and in one out of it. Planted
+// breaks: the walk above dir dropped, which missed a dir inside a
+// submodule; the search below dir dropped, which missed app/c/sub at app;
+// "." searched as a path, which found nothing there.
+func TestSubmodule(t *testing.T) {
+	files := []string{"app/a", "app/b/c"}
+	for _, links := range [][]string{{"app/c/sub", "c2"}, {"c2", "app/c/sub"}} {
+		ix, err := newIndex(memIndex(t, files...).entries, nil, links)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct{ dir, want string }{
+			{"app/c/sub", "app/c/sub"},
+			{"app", "app/c/sub"},
+			{"app/c/sub/charts/x", "app/c/sub"},
+			{".", links[0]},
+			{"c2", "c2"},
+			{"c", ""},
+			{"app/b", ""},
+		} {
+			if got, ok := ix.Submodule(c.dir); got != c.want || ok != (c.want != "") {
+				t.Errorf("links %q: Submodule(%q) = %q, %v, want %q", links, c.dir, got, ok, c.want)
+			}
+		}
+	}
+	if got, ok := memIndex(t, files...).Submodule("."); ok {
+		t.Errorf("no links: Submodule(.) = %q", got)
 	}
 }

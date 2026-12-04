@@ -151,7 +151,8 @@ func names(key string) bool {
 // Reference is the image v names, a string or a mapping with a repository,
 // and ok false for anything else: a null, an empty string, a number, a
 // boolean, a sequence, or a mapping with no repository string. A string
-// Helm reads as other text (retyped) is not literal, nor is a {{.
+// Helm reads as other text (retyped) is not literal, nor is a {{ or a
+// string under a tag errata does not know.
 func Reference(v *core.Node) (check.Value, bool) {
 	ref, asks, ok := reference(v)
 	if !ok {
@@ -170,7 +171,7 @@ func reference(v *core.Node) (check.Value, []string, bool) {
 		if v.Type != core.TypeString || v.Text == "" {
 			return check.Value{}, nil, false
 		}
-		return check.Value{Text: v.Text, At: check.Location{Line: v.Line}, NotLiteral: templated(v.Text)}, asked(v), true
+		return check.Value{Text: v.Text, At: check.Location{Line: v.Line}, NotLiteral: v.NotLiteral || templated(v.Text)}, asked(v), true
 	case core.Mapping:
 		return joined(v)
 	case core.Sequence:
@@ -215,14 +216,15 @@ func joined(m *core.Node) (check.Value, []string, bool) {
 // Bitnami's drops the tag, so no one join is the rendering; a key the
 // shapes do not know, such as name, may be one the template joins too
 // (known); a part that is no string, such as the number 1e3, it prints in
-// Go's form, 1000; and it renders a {{. A string part Helm reads as other
-// text the loaders answer for (retyped).
+// Go's form, 1000; it renders a {{; and a part under a tag errata does not
+// know may be other text. A string part Helm reads as other text the
+// loaders answer for (retyped).
 func computed(m *core.Node, text string, parts []*core.Node) bool {
 	tag, digest := parts[2], parts[3]
 	if tag == nil || digest != nil || !known(m) || templated(text) {
 		return true
 	}
-	return slices.ContainsFunc(parts, func(p *core.Node) bool { return p != nil && p.Type != core.TypeString })
+	return slices.ContainsFunc(parts, func(p *core.Node) bool { return p != nil && (p.NotLiteral || p.Type != core.TypeString) })
 }
 
 // keys are the keys of an image mapping the shapes know: the parts the

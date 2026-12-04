@@ -175,6 +175,10 @@ func FuzzLua(f *testing.F) {
 		"a = \"x\\z\nPLANTED = 9 --\"\ntable.insert(a, 'b')\n")
 }
 
+func FuzzPowerShell(f *testing.F) {
+	fuzz(f, "powershell", "$a, $B = 'it''s', \"`t$x$(f)\"\n${b c} = @'\r\nx\r\n'@\n. ./c.ps1\nif ($a) { $A = 010 }\nf('a', 1kb) # c\n")
+}
+
 func FuzzJava(f *testing.F) {
 	fuzz(f, "java", "@A(x = 1)\npublic final class V {\n  public static final String S = \"a\";\n  int[] p = {1, 2};\n  static { S = \"\"\"\n  b\"\"\"; }\n  void f() { int x = 1; }\n}\n")
 }
@@ -184,6 +188,8 @@ func assignment(lang, name, value string) string {
 	switch lang {
 	case "php":
 		return "$" + name + " = " + value + ";"
+	case "powershell":
+		return "$" + name + " = " + value // a word without the $ names a command
 	case "javascript", "typescript":
 		return "const " + name + " = " + value
 	case "kotlin", "scala":
@@ -202,7 +208,7 @@ func TestValueLinesAreTheirStatements(t *testing.T) {
 	rows := literalRows(false)
 	rapid.Check(t, func(t *rapid.T) {
 		l := rapid.SampledFrom(rows).Draw(t, "language")
-		comment := map[string]string{"python": "#", "ruby": "#", "elixir": "#", "lua": "--"}[l.Name]
+		comment := map[string]string{"python": "#", "ruby": "#", "elixir": "#", "lua": "--", "powershell": "#"}[l.Name]
 		if comment == "" {
 			comment = "//"
 		}

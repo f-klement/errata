@@ -59,7 +59,12 @@ A scope says what a check needs in order to run. Each check declares exactly one
 **Live scope.** The check reads the running system and compares it to the files.
 
 **Applied scope.** The check asks what the running system would contain after an apply, and
-compares that to the files. It never applies anything.
+compares that to the files. It never applies anything. A rule of this scope is false, an erratum,
+when the running system says it would refuse the apply of an object the rule selects, for a reason
+every retry of the apply meets again. For Kubernetes that is the API server's own refusal of a
+change to an immutable field of a built-in kind. A refusal errata cannot vouch for, such as an
+admission webhook's denial or any other validation refusal, or a refusal of an object the rule does
+not select, makes the rule unknown.
 
 ## Systems
 
@@ -248,29 +253,43 @@ or Helm values write it: a registry, a repository, a tag and a digest, such as
 `ghcr.io/org/app:2.1@sha256:...`. errata reads one as docker does, so `nginx` is
 `docker.io/library/nginx:latest`. An agree rule with `compare: image` reads each value as one, and
 references agree when they name one repository and one tag, with one digest where both write one.
-The `image` extractor returns every reference the files of a rule name.
+The `image` extractor returns every reference the files of a rule name. A `live` entry with
+`pinned` compares the digest a pod's spec names, as its runtime confirms, with the one its
+manifest's reference pins.
 
 **Not literal.** A value a file only computes, such as `E_ALL` in php.ini, which PHP reads as a
 number, or `{posargs}` in tox.ini. Its text is what the file wrote, not what the file means, so a
 rule never compares it. A rule that lists the extractor in `skip_not_literal` leaves such values
-out; any other rule with one is unknown. The `ini` extractor marks them, `properties` a
-placeholder Spring Boot or Log4j fills in and a value in a template file, `tool_version` a version such as `lts/*` or `system`, which a version manager
-resolves, `package_version` a version the build computes, such as `dynamic = ["version"]` in
-pyproject.toml, `dependency` a range or a version the file takes from elsewhere, such as
-`workspace:*` in package.json, or a Go module version such as `v1`, which the go command reads as another version (the latest v1 release a query finds in a go.mod,
-`v1.0.0` in a go.work), `envfile` a value whose `${OTHER}` names a key the file does not set before it,
-`gitlab-ci` a variable that names another, such as `$CI_COMMIT_SHA`, or a number GitLab's YAML
-loader retypes, such as `3.10`, `shell` a value the shell computes and errata does not
-resolve, such as `$(git describe)` or `"$HOME/bin"`, `github-actions` a `${{ }}` expression
-other than a matrix variable, or a number YAML retypes, `jenkins` a value Groovy computes,
-such as `credentials('id')` or `"${BUILD_NUMBER}"`, `k8s-env` a value from a ConfigMap, a Secret
-or the pod, or one the kubelet expands, such as `$(HOST)`, `dockerfile` a value only the build knows,
-such as a build argument with no default or `$TARGETARCH`, `etc` a value OpenSSH expands, such as
-`%h/.ssh/keys`, `table` a cell of a template's line the engine writes or may leave out, `udev` a value udev substitutes in, such as `disk/%k`, `k8s` a command, an arg, an env value or a subPathExpr the kubelet expands, such as `$(PORT)`, `compose` a value that names a variable the project's `.env` files do not set, such as `${TAG:-latest}`, `literal` a value a program computes, such
-as `os.environ["PORT"]`, or a name the file changes after it assigns it, `code` the same and a Go
-value only the running program knows, such as `os.Getenv("PORT")` or a `var` the file assigns,
-`env` any of these
-that the reader of its file marks, and `image` a base image a build argument names, a chart's
+out; any other rule with one is unknown. The `yaml` extractor marks a scalar under a tag it does not
+know, such as `!Ref AmiId`, or below a mapping or a sequence under one, and so does every reader
+built on YAML but `gitlab-ci`, which refuses a local tag as GitLab does. The `ini` extractor marks
+them, `properties` a placeholder Spring Boot or Log4j fills in and a value in a template file,
+`tool_version` a version such as `lts/*` or `system`, which a version manager resolves,
+`package_version` a version the build computes, such as `dynamic = ["version"]` in pyproject.toml,
+`dependency` a range or a version the file takes from elsewhere, such as `workspace:*` in
+package.json, or a Go module version such as `v1`, which the go command reads as another version
+(the latest v1 release a query finds in a go.mod, `v1.0.0` in a go.work), `envfile` a value whose
+`${OTHER}` names a key the file does not set before it, `gitlab-ci` a variable that names another,
+such as `$CI_COMMIT_SHA`, or a number GitLab's YAML loader retypes, such as `3.10`, `shell` a value
+the shell computes and errata does not resolve, such as `$(git describe)` or `"$HOME/bin"`,
+`github-actions` a `${{ }}` expression other than a matrix variable, or a number YAML retypes,
+`jenkins` a value Groovy computes, such as `credentials('id')` or `"${BUILD_NUMBER}"`, `k8s-env` a
+value from a ConfigMap, a Secret or the pod, or one the kubelet expands, such as `$(HOST)`,
+`dockerfile` a value only the build knows, such as a build argument with no default or
+`$TARGETARCH`, `kustomize` a Helm chart version that is a range, such as `~1.2.0`, a plain scalar
+YAML 1.1 retypes, such as `yes`, or a value a patch may change, `etc` a value OpenSSH expands, such
+as `%h/.ssh/keys`, `table` a cell of a template's line the engine writes or may leave out, `udev` a
+value udev substitutes in, such as `disk/%k`, `k8s` a command, an arg, an env value or a subPathExpr
+the kubelet expands, such as `$(PORT)`, `compose` a value that names a variable the project's `.env`
+files do not set, such as `${TAG:-latest}`, `helm` a value Helm's YAML 1.1 reads as other text, such
+as `1.10`, a `{{` a chart's `tpl` may render, a value a template file computes, a value under a
+subchart's `global`, and a version that names no one release, such as `~17.3.0`, `gitops` a
+placeholder of an ApplicationSet that no list element fills, a template's `{{ }}` or a `${cluster}`
+Flux substitutes, `literal` a value a program computes, such as `os.environ["PORT"]`, or a name the
+file changes after it assigns it, `code` the same and a Go value only the running program knows,
+such as `os.Getenv("PORT")` or a `var` the file assigns, `maven` a value Maven takes from the
+machine, a profile or the command line, such as `${env.JAVA_HOME}` or `${revision}`, `env` any of
+these that the reader of its file marks, and `image` a base image a build argument names, a chart's
 image whose tag its template fills in, and any of these its reader marks.
 
 **Condition.** What must hold for a value to be the one a reader names, for a reader that returns
@@ -297,6 +316,13 @@ the files errata hands it). Specified in `docs/plugin-protocol.md`.
 offers every version it speaks in the describe request and the plugin chooses one; a plugin that
 speaks none of them makes every rule with an entry of its kind unknown. Every change to a request
 or a reply is a new version.
+
+**Search.** A place the tool a plugin's entry stands for looks for its configuration, which the
+entry's description declares in protocol 3: the names it tries in a start directory, and with
+`up` in each directory above it to the root, until a directory that holds one of its stop names.
+errata reads each searched path that exists and sends it in the extract request beside the
+entry's own files; the plugin reads none itself (ADR 0030). A search's patterns match names made
+from the entry's file, with a `*` and in any case, against what each directory holds.
 
 **Plugin host.** The part of errata that installs, verifies and runs plugins, and implements
 `check.Extractor` for a plugin's kind, so a rule reads a plugin's values as it reads a built in

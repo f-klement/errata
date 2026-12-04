@@ -2,12 +2,12 @@ package lexer
 
 import (
 	"bytes"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
 // spans are the bodies of the spans of kind k that l finds in src.
@@ -93,7 +93,7 @@ func spanList(t *testing.T, name, src string) []string {
 	}
 	var out []string
 	for s := range l.Spans([]byte(src)) {
-		if s.Kind == Text && s.BodyStart == s.BodyEnd {
+		if s.Kind == Text && s.BodyStart == s.BodyEnd && !s.RunsOff(len(src)) {
 			continue // the <? a PHP file starts with
 		}
 		item := [...]string{Comment: "comment", String: "string", Name: "name", Text: "text"}[s.Kind] + " " + src[s.BodyStart:s.BodyEnd]
@@ -238,7 +238,7 @@ func TestFor(t *testing.T) {
 // form with no opener or no kind, an opener that ends in a carriage return,
 // and a fenced form with no FenceMax or one past its bound (fenceBound),
 // whose walk would be quadratic on a run of its fence byte, a string form
-// with no closer that is no heredoc or block scalar, which would end at its
+// with no closer that is no heredoc, block scalar or lost form, which would end at its
 // line as a comment does, and a tag with no TagMax. Spans takes the
 // CR before a line comment's line feed off its body without checking that
 // the body is not empty, so an opener ending in a CR would give a body that
@@ -271,7 +271,7 @@ func problems(rows []Language) []string {
 			if f.Fence != "" && (f.FenceMax <= 0 || f.FenceMax > fenceBound(f)) {
 				out = append(out, l.Name+": fence "+f.Open+f.Fence+" with no FenceMax up to its bound")
 			}
-			if f.Kind == String && f.Close == "" && !f.Heredoc && !f.Indented {
+			if f.Kind == String && f.Close == "" && !f.Heredoc && !f.Indented && !f.Lost {
 				out = append(out, l.Name+": string "+f.Open+f.Inner+" with no closer")
 			}
 			if f.Tag != "" && f.TagMax <= 0 {
@@ -337,19 +337,14 @@ func TestProblemsAreFound(t *testing.T) {
 	}
 }
 
-// walkTime is the fastest of runs walks of data in the row named name.
-func walkTime(t *testing.T, name string, data []byte, runs int) time.Duration {
-	t.Helper()
+// walking is a walk of data in the row named name, its spans drained.
+func walking(name string, data []byte) func() {
 	l, _ := Named(name)
-	fastest := time.Duration(math.MaxInt64)
-	for range runs {
-		start := time.Now()
+	return func() {
 		for range l.Spans(data) {
 			// Drain the spans: the walk itself is what is timed.
 		}
-		fastest = min(fastest, time.Since(start))
 	}
-	return fastest
 }
 
 // A walk is linear in the file, on the two shapes that made it quadratic
@@ -358,7 +353,8 @@ func walkTime(t *testing.T, name string, data []byte, runs int) time.Duration {
 // body holds runs of quotes one short of its closer, which a closer of
 // unbounded length compared at each of their bytes; and SQL's dollar tags,
 // bounded at maxTag, on runs of tags one short of it. Four times the input
-// takes at most eight times as long, and a tenth of a second. Planted
+// takes at most eight times the CPU time, and a tenth of a second
+// (extracttest.WithinTime). Planted
 // breaks: Swift's FenceMax left out; C#'s left out. Each made the larger
 // input take sixteen times as long (8 KiB of # took 0.19 s, 32 KiB 3 s).
 func TestFencesAreLinear(t *testing.T) {
@@ -376,12 +372,9 @@ func TestFencesAreLinear(t *testing.T) {
 			return []byte(`"""` + q + "x" + q + `""` + strings.Repeat("y", n/2))
 		}, 128 << 10},
 	} {
-		quarter := walkTime(t, c.name, c.shape(c.n), 3)
-		whole := walkTime(t, c.name, c.shape(4*c.n), 3)
-		t.Logf("%s: %d bytes took %v, a quarter of them %v", c.name, 4*c.n, whole, quarter)
-		if limit := 8*quarter + 100*time.Millisecond; whole > limit {
-			t.Errorf("%s: %d bytes took %v, over %v, eight times the %v of a quarter of them and a tenth of a second", c.name, 4*c.n, whole, limit, quarter)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			extracttest.WithinTime(t, 0, walking(c.name, c.shape(4*c.n)), walking(c.name, c.shape(c.n)))
+		})
 	}
 }
 
@@ -397,5 +390,67 @@ func TestRowsAreCopies(t *testing.T) {
 	}
 	if got := spans(t, "go", "x // c", Comment); !slices.Equal(got, []string{" c"}) {
 		t.Errorf("after a change to a copy, go reads %q", got)
+	}
+}
+
+// Code is the code inside a string: each piece a body opens, without its
+// closer or a format spec, the pieces in a spec, and a heredoc's body,
+// unless its tag is in single quotes. A row read without its index finds
+// the same pieces. Planted breaks: the spec read as code; the pieces in a
+// spec dropped; a heredoc read past its body's lines; a quoted tag's body
+// read; {{ read as code; an escape read as an opener; a braced name read
+// as code.
+func TestCodeInStrings(t *testing.T) {
+	for _, c := range []struct{ lang, src, want string }{
+		{"ruby", `"a#{x += 1}b\#{y}#{z}"`, "x += 1|z"},
+		{"python", `f"{x:>{w}} {{y}} {z!r}"`, "x|w|z"},
+		// A PowerShell ${c} in a string is a braced name, not code.
+		{"powershell", "\"`$(a) $(b) ${c} ${d$(e)}\"", "b"},
+		{"ruby", "<<~E\n  #{x}\nE\n", "x"},
+		{"ruby", "<<~'E'\n  #{x}\nE\n", ""},
+		{"javascript", "`${a + `${b}`}`", "a + `${b}`"},
+		{"powershell", `"$(a`, "a"},
+		{"swift", `##"\#(a) \##(b)"## #"\#(c)"#`, "b|c"},
+		{"scala", `raw"\${a}" s"\\${b}" s"\$c"`, "a|b"},
+		{"scala", `s"$${a}" raw"$$$${b}" f"$$${c}"`, "c"},
+	} {
+		l, _ := Named(c.lang)
+		bare := l
+		bare.index = nil
+		for _, l := range []Language{l, bare} {
+			data := []byte(c.src)
+			var got []string
+			for s := range l.Spans(data) {
+				for _, p := range l.Code(data, s) {
+					got = append(got, string(data[p[0]:p[1]]))
+				}
+			}
+			if g := strings.Join(got, "|"); g != c.want {
+				t.Errorf("%s %q: got %q, want %q", c.lang, c.src, g, c.want)
+			}
+		}
+	}
+}
+
+// A string's body ends where the language ends it, whatever looks like
+// code in it: in Swift 6.0 a raw string's code opens only with its own
+// run of #s, so \#( in ##"..."## is text; in Scala 3.3 $$ is a dollar in
+// an interpolated string, so s"$${" is the text ${. Planted breaks: the
+// body walk opening \#( in every fence; $$ read as two dollars.
+func TestStringEndsPastTextThatLooksLikeCode(t *testing.T) {
+	for _, c := range []struct {
+		lang, src string
+		want      []string
+	}{
+		{"swift", `print(##"\#( "##); A += 1; print(##" )"##)`, []string{`\#( `, ` )`}},
+		{"swift", `let s = ###"\##("###; A += 1; let t = ###")"###`, []string{`\##(`, `)`}},
+		{"swift", `##"\##(f(")"))"## A`, []string{`\##(f(")"))`}},
+		{"scala", `println(s"$${"); A += 1; println(s"}")`, []string{`$${`, `}`}},
+		{"scala", `println(raw"$${"); A += 1; println(raw"}")`, []string{`$${`, `}`}},
+		{"scala", `s"$$${f("}")}" A`, []string{`$$${f("}")}`}},
+	} {
+		if got := spans(t, c.lang, c.src, String); !slices.Equal(got, c.want) {
+			t.Errorf("%s %q: got %q, want %q", c.lang, c.src, got, c.want)
+		}
 	}
 }

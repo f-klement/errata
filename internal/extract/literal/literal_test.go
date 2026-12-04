@@ -28,7 +28,7 @@ func TestBuildRefuses(t *testing.T) {
 		s    Spec
 		want string
 	}{
-		{Spec{OneFile: core.OneFile{File: "a.go"}, Path: "x"}, "literal: a.go: its name chooses no language errata reads literal data of; set language: to one of kotlin, javascript, typescript, php, groovy, scala, swift, python, ruby, elixir, lua"},
+		{Spec{OneFile: core.OneFile{File: "a.go"}, Path: "x"}, "literal: a.go: its name chooses no language errata reads literal data of; set language: to one of kotlin, javascript, typescript, php, groovy, scala, swift, python, ruby, elixir, powershell, lua"},
 		{Spec{OneFile: core.OneFile{File: "README"}, Path: "x"}, "literal: README: its name chooses no language"},
 		{Spec{OneFile: core.OneFile{File: "a.py"}, Path: "x", Language: "go"}, `literal: language "go" is not one errata reads literal data of`},
 		{Spec{OneFile: core.OneFile{File: "a.py"}, Path: "x", Language: "cobol"}, `literal: language "cobol" is not one`},
@@ -64,6 +64,27 @@ func TestExtract(t *testing.T) {
 	got := extracttest.Texts(extracttest.MustRun(t, Build, Spec{OneFile: core.OneFile{File: "config/settings.py"}, Path: "PORT"}, root))
 	if got != "8080@2" {
 		t.Errorf("got %s", got)
+	}
+}
+
+// A PowerShell file's name chooses its row: a .ps1 script, a .psm1 module
+// and a .psd1 data file, whose hashtable literal does not read. Planted
+// break: the row's extensions left out.
+func TestExtractPowerShell(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{
+		"a.ps1":  "$Port = 8080\n",
+		"b.psm1": "$Name = 'it''s'\n",
+		"c.psd1": "@{ ModuleVersion = '1.0' }\n",
+	})
+	for _, c := range []struct{ file, path, want string }{
+		{"a.ps1", "Port", "8080@1"},
+		{"b.psm1", "Name", "it's@1"},
+		{"c.psd1", "ModuleVersion", ""},
+	} {
+		got := extracttest.Texts(extracttest.MustRun(t, Build, Spec{OneFile: core.OneFile{File: c.file}, Path: c.path}, root))
+		if got != c.want {
+			t.Errorf("%s: got %s, want %s", c.file, got, c.want)
+		}
 	}
 }
 

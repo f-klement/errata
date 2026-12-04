@@ -31,17 +31,33 @@ type Spec struct {
 	Container string     `json:"container,omitempty"`
 	Port      string     `json:"port,omitempty"`
 	Volume    string     `json:"volume,omitempty"`
-	Path      string     `json:"path"`
+	Path      string     `json:"path,omitempty"`
 	MaxBytes  int64      `json:"max_bytes,omitempty"`
+	// Pinned, when set, names the manifests that pin the images of the
+	// pods Object selects, and the entry returns each container whose
+	// confirmed digest is not its pin's, in place of Path (ADR 0028).
+	Pinned *core.Where `json:"pinned,omitempty"`
 }
 
-// Place is s: a live entry reads no file of the repository, so all of it
+// Place is s with its pinned manifests as core.Where.Place writes them:
+// the rest of a live entry names no file of the repository, so all of it
 // decides what it reads.
-func Place(s Spec) Spec { return s }
+func Place(s Spec) Spec {
+	if s.Pinned != nil {
+		p := s.Pinned.Place()
+		s.Pinned = &p
+	}
+	return s
+}
 
-// Resolve is s with its max_bytes written out, for errata list.
+// Resolve is s with its max_bytes, and its pinned manifests', written out,
+// for errata list.
 func Resolve(s Spec) Spec {
 	s.MaxBytes = core.MaxBytes(s.MaxBytes)
+	if s.Pinned != nil {
+		p := s.Pinned.Resolved()
+		s.Pinned = &p
+	}
 	return s
 }
 
@@ -67,6 +83,13 @@ func Build(s Spec, p provider.Provider) (check.Extractor, error) {
 		return nil, fmt.Errorf("%s: no provider %s was loaded", Key, s.Provider)
 	case s.MaxBytes < 0:
 		return nil, fmt.Errorf("%s: max_bytes must not be negative", Key)
+	case s.Pinned != nil:
+		x, err := buildPinned(s)
+		if err != nil {
+			return nil, err
+		}
+		x.provider = p
+		return x, nil
 	}
 	x, err := k8s.Build(k8s.Spec{Where: core.Where{File: stream, MaxBytes: s.MaxBytes}, Object: s.Object, Container: s.Container, Port: s.Port, Volume: s.Volume, Path: s.Path}, extract.Parsers())
 	if err != nil {
@@ -102,15 +125,10 @@ func (x *extractor) ExtractWith(ctx context.Context, _ string, _ map[string][]ch
 	if why != "" {
 		return nil, fmt.Errorf("%s: %s", Key, why)
 	}
-	o := x.s.Object
-	objs, gap, err := r.ReadObjects(ctx, provider.Query{APIVersion: o.APIVersion, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name, MaxBytes: core.MaxBytes(x.s.MaxBytes)})
-	switch {
-	case gap != "":
-		return nil, &check.Unreached{Gap: gap}
-	case err != nil:
-		return nil, fmt.Errorf("%s: %s could not read the live objects: %w", Key, x.provider.Name(), err)
-	case len(objs) == 0:
-		return nil, fmt.Errorf("%s: %s holds no object of kind %q%s; a live check names objects the system should hold, so allow_empty does not apply", Key, x.provider.Name(), o.Kind, where(o))
+	rd := reads{r: r, name: x.provider.Name(), namespace: x.s.Object.Namespace, maxBytes: core.MaxBytes(x.s.MaxBytes)}
+	objs, err := rd.selected(ctx, x.s.Object)
+	if err != nil {
+		return nil, err
 	}
 	text, err := documents(objs)
 	if err != nil {

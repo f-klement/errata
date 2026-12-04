@@ -1,6 +1,7 @@
 package dependency
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,6 +18,8 @@ import (
 var parsers = Parsers{
 	JSON: json.Parse,
 	TOML: toml.Parse,
+	// Noted reads Chart.yaml and Chart.lock, noting the plain scalars.
+	Noted: yaml.ParseNoted,
 	YAML: func(data []byte, expanded int) ([]*core.Node, int, error) {
 		return yaml.ParseNoted(data, expanded, nil)
 	},
@@ -248,6 +251,12 @@ func TestDependencyReadsNpm(t *testing.T) {
 		{"yarn 1 unquoted", "lodash", "yarn.lock", "lodash@^4.17.0, lodash@^4.17.21:\r\n  version \"4.17.21\"\r\n", "4.17.21@yarn.lock:2 [yarn.lock (resolved)]"},
 		{"yarn berry", "lodash", "yarn.lock", "__metadata:\n  version: 8\n\n\"lodash@npm:^4.17.0, lodash@npm:^4.17.21\":\n  version: 4.17.21\n  resolution: \"lodash@npm:4.17.21\"\n\n\"lodash@workspace:packages/lodash\":\n  version: 0.0.0-use.local\n",
 			"4.17.21@yarn.lock:5 [yarn.lock (resolved)]"},
+		// Planted break: readYarnBerry leaving the node's mark out.
+		{"yarn berry, a version under a tag errata does not know", "lodash", "yarn.lock", "__metadata:\n  version: 8\n\n\"lodash@npm:^4.17.0\":\n  version: !Ref Version\n",
+			"Version!@yarn.lock:5 [yarn.lock (resolved)]"},
+		// A version below a mapping under a tag errata does not know.
+		{"yarn berry, an entry under a tag errata does not know", "lodash", "yarn.lock", "__metadata:\n  version: 8\n\n\"lodash@npm:^4.17.0\": !If\n  version: 4.17.21\n",
+			"4.17.21!@yarn.lock:5 [yarn.lock (resolved)]"},
 	})
 }
 
@@ -454,6 +463,286 @@ func TestDependencyReadsComposer(t *testing.T) {
 			"3.5.0@composer.lock:3 [composer.lock packages (resolved)]; v3.5.0@composer.lock:7 [composer.lock packages-dev (resolved)]"},
 		{"composer.lock, another package and one without a version", "x", "composer.lock", `{"packages": [{"name": "y", "version": "1.0.0"}, {"name": "x"}, {"name": "x", "version": "2.0.0"}]}`, "2.0.0@composer.lock:1 [composer.lock packages (resolved)]"},
 	})
+}
+
+// pom.xml gives the version of each dependency and managed dependency
+// named groupId:artifactId, expanded from the file's own properties and
+// fields, a range in brackets as a range; one that reads a parent's
+// property, a CI friendly version, or a profile's, and every version under
+// a profile, is not literal and as written, and so is a version a profile
+// may replace by declaring the same dependency in the same list, matched
+// by its key once expanded, an empty classifier dropped in dependencies,
+// and any of that list when either key does not expand. In dependencies
+// two declarations of one artifact, such as <classifier/> beside none,
+// are neither literal, since Maven keeps both and builds with the higher
+// version; another type is another artifact, and under
+// dependencyManagement the keys stay apart. Maven 3.9.11 agrees on the
+// cases it was run on: with the profile active it builds with 9.9, and
+// with 4.13.2 whichever groupId is ${jg}, with the higher version of f1,
+// f8 and the classifier ${e} that expands to nothing, ${dollar}{b} gives
+// ${b}, and it refuses <é:v>. Planted breaks: a
+// profile's version read as literal, an undefined property expanded to
+// nothing, a profile's dependency left out of the project's, the keys
+// compared as written, a key that does not expand passed over, on either
+// side, an empty classifier kept in dependencies or dropped under
+// dependencyManagement, the classifier compared as written, the grouping
+// of the file's dependencies left out, expanded text read again, a POM
+// property of basedir taken, the escape \${ expanded, the depth bound
+// lifted, and the prefix refusal kept to ASCII.
+func TestDependencyReadsPom(t *testing.T) {
+	pom := func(body string) string {
+		return "<project>\n<groupId>org.example</groupId><version>2.0</version>\n" + body + "</project>\n"
+	}
+	dep := func(g, a, v string) string {
+		return "<dependency><groupId>" + g + "</groupId><artifactId>" + a + "</artifactId><version>" + v + "</version></dependency>\n"
+	}
+	// profiled is a POM with the project's dependency on junit, groupId
+	// projectG, with projectExtra, and an active profile's on
+	// profileG:profileA, with profileExtra.
+	profiled := func(projectG, projectExtra, profileG, profileA, profileExtra string) string {
+		return pom("<properties><jg>junit</jg></properties>\n<dependencies>\n<dependency><groupId>" + projectG + "</groupId><artifactId>junit</artifactId><version>4.12</version>" + projectExtra + "</dependency>\n</dependencies>\n<profiles><profile><id>p</id><activation><activeByDefault>true</activeByDefault></activation><dependencies>\n<dependency><groupId>" + profileG + "</groupId><artifactId>" + profileA + "</artifactId><version>4.13.2</version>" + profileExtra + "</dependency>\n</dependencies></profile></profiles>\n")
+	}
+	junit := func(v, rest string) string {
+		return "<dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>" + v + "</version>" + rest + "</dependency>\n"
+	}
+	g := "com.google.guava:guava"
+	run(t, []readCase{
+		{"a version", g, "pom.xml", pom("<dependencies>\n" + dep("com.google.guava", "guava", "33.0-jre") + "</dependencies>\n"),
+			"33.0-jre@pom.xml:4 [pom.xml dependencies (resolved)]"},
+		{"a property and a range", g, "pom.xml", pom("<properties><g>com.google.guava</g><v>33.0</v><hi>34</hi></properties>\n<dependencyManagement><dependencies>\n" + dep("${g}", "guava", "[${v},${hi})") + "</dependencies></dependencyManagement>\n"),
+			"[33.0,34)@pom.xml:5 [pom.xml dependencyManagement (range)]"},
+		{"the project's own", "org.example:lib", "pom.xml", pom("<dependencies>\n" + dep("${project.groupId}", "lib", "${project.version}") + "</dependencies>\n"),
+			"2.0@pom.xml:4 [pom.xml dependencies (resolved)]"},
+		{"a parent's property", g, "pom.xml", pom("<dependencies>\n" + dep("com.google.guava", "guava", "${guava.version}") + "</dependencies>\n"),
+			"${guava.version}!@pom.xml:4 [pom.xml dependencies (resolved)]"},
+		{"CI friendly", "org.example:lib", "pom.xml", pom("<properties><revision>1</revision></properties>\n<dependencies>\n" + dep("org.example", "lib", "${revision}") + "</dependencies>\n"),
+			"${revision}!@pom.xml:5 [pom.xml dependencies (resolved)]"},
+		{"a profile", g, "pom.xml", pom("<properties><v>1</v></properties>\n<dependencies>\n" + dep("com.google.guava", "guava", "${v}") + "</dependencies>\n<profiles><profile><id>p</id><properties><v>2</v></properties>\n<dependencies>\n" + dep("com.google.guava", "guava", "3") + "</dependencies></profile></profiles>\n"),
+			"${v}!@pom.xml:5 [pom.xml dependencies (resolved)]; 3!@pom.xml:9 [pom.xml profile p dependencies (resolved)]"},
+		{"a profile declares it too", g, "pom.xml", pom("<dependencies>\n" + dep("com.google.guava", "guava", "1.0") + "</dependencies>\n<profiles><profile><id>p</id><dependencies>\n" + dep("com.google.guava", "guava", "9.9") + "</dependencies></profile></profiles>\n"),
+			"1.0!@pom.xml:4 [pom.xml dependencies (resolved)]; 9.9!@pom.xml:7 [pom.xml profile p dependencies (resolved)]"},
+		{"a profile manages it, in another list", g, "pom.xml", pom("<dependencies>\n" + dep("com.google.guava", "guava", "1.0") + "</dependencies>\n<profiles><profile><id>p</id><dependencyManagement><dependencies>\n" + dep("com.google.guava", "guava", "9.9") + "</dependencies></dependencyManagement></profile></profiles>\n"),
+			"1.0@pom.xml:4 [pom.xml dependencies (resolved)]; 9.9!@pom.xml:7 [pom.xml profile p dependencyManagement (resolved)]"},
+		{"written once, not read again", g, "pom.xml", pom("<properties><dollar>$</dollar><b>33.0</b></properties>\n<dependencies>\n" + dep("com.google.guava", "guava", "${dollar}{b}") + "</dependencies>\n"),
+			"${b}@pom.xml:5 [pom.xml dependencies (resolved)]"},
+		{"basedir", g, "pom.xml", pom("<properties><basedir>7</basedir></properties>\n<dependencies>\n" + dep("com.google.guava", "guava", "${basedir}") + "</dependencies>\n"),
+			"${basedir}!@pom.xml:5 [pom.xml dependencies (resolved)]"},
+		{"escaped", g, "pom.xml", pom("<properties><v>1</v></properties>\n<dependencies>\n" + dep("com.google.guava", "guava", `\${v}`) + "</dependencies>\n"),
+			`\${v}!@pom.xml:5 [pom.xml dependencies (resolved)]`},
+		{"itself", g, "pom.xml", pom("<properties><v>${v}</v></properties>\n<dependencies>\n" + dep("com.google.guava", "guava", "${v}") + "</dependencies>\n"),
+			"${v}!@pom.xml:5 [pom.xml dependencies (resolved)]"},
+		{"101 deep", g, "pom.xml", pom("<properties>" + chain(101) + "</properties>\n<dependencies>\n" + dep("com.google.guava", "guava", "${p0}") + "</dependencies>\n"),
+			"${p0}!@pom.xml:5 [pom.xml dependencies (resolved)]"},
+		{"100 deep", g, "pom.xml", pom("<properties>" + chain(100) + "</properties>\n<dependencies>\n" + dep("com.google.guava", "guava", "${p0}") + "</dependencies>\n"),
+			"1.0@pom.xml:5 [pom.xml dependencies (resolved)]"},
+		{"a profile's key, once expanded", "junit:junit", "pom.xml", profiled("junit", "", "${jg}", "junit", ""),
+			"4.12!@pom.xml:5 [pom.xml dependencies (resolved)]; 4.13.2!@pom.xml:8 [pom.xml profile p dependencies (resolved)]"},
+		{"the project's key, once expanded", "junit:junit", "pom.xml", profiled("${jg}", "", "junit", "junit", ""),
+			"4.12!@pom.xml:5 [pom.xml dependencies (resolved)]; 4.13.2!@pom.xml:8 [pom.xml profile p dependencies (resolved)]"},
+		{"a profile's key not known", "junit:junit", "pom.xml", profiled("junit", "", "junit", "junit", "<type>${env.T}</type>"),
+			"4.12!@pom.xml:5 [pom.xml dependencies (resolved)]; 4.13.2!@pom.xml:8 [pom.xml profile p dependencies (resolved)]"},
+		{"the project's key not known", "junit:junit", "pom.xml", profiled("junit", "<type>${env.T}</type>", "junit", "other", ""),
+			"4.12!@pom.xml:5 [pom.xml dependencies (resolved)]"},
+		{"an empty classifier, the project's", "junit:junit", "pom.xml", profiled("junit", "<classifier/>", "junit", "junit", ""),
+			"4.12!@pom.xml:5 [pom.xml dependencies (resolved)]; 4.13.2!@pom.xml:8 [pom.xml profile p dependencies (resolved)]"},
+		{"an empty classifier, the profile's", "junit:junit", "pom.xml", profiled("junit", "", "junit", "junit", "<classifier/>"),
+			"4.12!@pom.xml:5 [pom.xml dependencies (resolved)]; 4.13.2!@pom.xml:8 [pom.xml profile p dependencies (resolved)]"},
+		{"an empty classifier, managed", "junit:junit", "pom.xml", pom("<dependencyManagement><dependencies>\n" + dep("junit", "junit", "4.12") + "</dependencies></dependencyManagement>\n<profiles><profile><id>p</id><dependencyManagement><dependencies>\n<dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><classifier/></dependency>\n</dependencies></dependencyManagement></profile></profiles>\n"),
+			"4.12@pom.xml:4 [pom.xml dependencyManagement (resolved)]; 4.13.2!@pom.xml:7 [pom.xml profile p dependencyManagement (resolved)]"},
+		{"a classifier that expands to nothing", "junit:junit", "pom.xml", pom("<properties><e></e></properties>\n<dependencies>\n" + junit("4.12", "<classifier>${e}</classifier>") + "</dependencies>\n<profiles><profile><id>p</id><dependencies>\n" + junit("4.13.2", "") + "</dependencies></profile></profiles>\n"),
+			"4.12!@pom.xml:5 [pom.xml dependencies (resolved)]; 4.13.2!@pom.xml:8 [pom.xml profile p dependencies (resolved)]"},
+		{"f1: plain, then <classifier/>", "junit:junit", "pom.xml", pom("<dependencies>\n" + junit("4.13.2", "") + junit("4.12", "<classifier/>") + "</dependencies>\n"),
+			"4.13.2!@pom.xml:4 [pom.xml dependencies (resolved)]; 4.12!@pom.xml:5 [pom.xml dependencies (resolved)]"},
+		{"f8: <classifier/>, then plain", "junit:junit", "pom.xml", pom("<dependencies>\n" + junit("4.12", "<classifier/>") + junit("4.13.2", "") + "</dependencies>\n"),
+			"4.12!@pom.xml:4 [pom.xml dependencies (resolved)]; 4.13.2!@pom.xml:5 [pom.xml dependencies (resolved)]"},
+		{"a classifier that expands to nothing, beside none", "junit:junit", "pom.xml", pom("<properties><e></e></properties>\n<dependencies>\n" + junit("4.13.2", "") + junit("4.12", "<classifier>${e}</classifier>") + "</dependencies>\n"),
+			"4.13.2!@pom.xml:5 [pom.xml dependencies (resolved)]; 4.12!@pom.xml:6 [pom.xml dependencies (resolved)]"},
+		{"a classifier not known", "junit:junit", "pom.xml", pom("<dependencies>\n" + junit("4.13.2", "") + junit("4.12", "<classifier>${env.C}</classifier>") + "</dependencies>\n"),
+			"4.13.2!@pom.xml:4 [pom.xml dependencies (resolved)]; 4.12!@pom.xml:5 [pom.xml dependencies (resolved)]"},
+		{"two keys not known", "junit:junit", "pom.xml", pom("<dependencies>\n" + junit("4.13.2", "<type>${env.T}</type>") + junit("4.12", "<classifier>${env.C}</classifier>") + "</dependencies>\n"),
+			"4.13.2!@pom.xml:4 [pom.xml dependencies (resolved)]; 4.12!@pom.xml:5 [pom.xml dependencies (resolved)]"},
+		{"another type", "junit:junit", "pom.xml", pom("<dependencies>\n" + junit("4.13.2", "") + junit("4.12", "<type>test-jar</type>") + "</dependencies>\n"),
+			"4.13.2@pom.xml:4 [pom.xml dependencies (resolved)]; 4.12@pom.xml:5 [pom.xml dependencies (resolved)]"},
+		{"<classifier/> beside none, managed", "junit:junit", "pom.xml", pom("<dependencyManagement><dependencies>\n" + junit("4.13.2", "") + junit("4.12", "<classifier/>") + "</dependencies></dependencyManagement>\n"),
+			"4.13.2@pom.xml:4 [pom.xml dependencyManagement (resolved)]; 4.12@pom.xml:5 [pom.xml dependencyManagement (resolved)]"},
+		{"no version", g, "pom.xml", pom("<dependencies>\n<dependency><groupId>com.google.guava</groupId><artifactId>guava</artifactId></dependency>\n" + dep("com.google.guava", "failureaccess", "1") + "</dependencies>\n"), ""},
+	})
+	for name, c := range map[string]struct{ body, want string }{
+		"unknown groupId":        {pom("<dependencies>\n" + dep("${env.G}", "guava", "1") + "</dependencies>\n"), "pom.xml: line 4: the groupId of the dependency, \"${env.G}\", is not known before Maven runs"},
+		"prefixed":               {pom("<m:version xmlns:m='urn:x'/>"), "pom.xml: line 3: an element with a namespace prefix"},
+		"prefixed, not in ASCII": {"<project xmlns:é='urn:x'>\n<properties><é:v>6.6.6</é:v></properties>\n</project>\n", "pom.xml: line 2: an element with a namespace prefix"},
+		"not a POM":              {"<pom/>", "pom.xml: line 1: the root element is <pom>"},
+		"no XML":                 {"<project>", "pom.xml: the file ends before <project>"},
+	} {
+		if got := refusal(t, map[string]string{"pom.xml": c.body}, of(g, "pom.xml")); !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
+// A pom.xml's dependency stands beside its parents' in the effective POM,
+// and Maven merges one of a parent's into it only when their keys agree as
+// written; then the child's version is used. When a parent declares the
+// artifact under another key, such as with <classifier/>, Maven 3.9.11
+// keeps both and builds with the higher version (probes f4 to f7 and r2
+// to r9 of the review and fix round 4), so the child's is not literal.
+// The reader finds the parent as Maven does: at relativePath, ../pom.xml
+// when it is left out, the pom.xml of a directory, \ read as /, with the
+// coordinates the parent element names and packaging pom, up the chain.
+// It reads the parents only for a literal version, and refuses where
+// Maven reads the parent from a repository, a cycle, a chain deeper than
+// maxParents and a parent past max_bytes. Planted breaks: the parents not
+// read; a parent's declaration of the same key as written counted; a
+// parent's profiles left out; a parent's ${...} field taken as known;
+// each refusal dropped; the directory's pom.xml, \ and the default
+// relativePath each left out; a parent's groupId and version not taken
+// from its own parent element; the cache of parents dropped; the bytes
+// not counted; the depth bound one deeper; and the parents read for a
+// version that is not literal anyway, or for a managed one.
+func TestDependencyReadsPomParents(t *testing.T) {
+	junit := func(v, rest string) string {
+		return "<dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>" + v + "</version>" + rest + "</dependency>\n"
+	}
+	deps := func(d string) string { return "<dependencies>\n" + d + "</dependencies>\n" }
+	// pom is a POM of g:artifact:1, packaging pom, with parentEl and rest.
+	pom := func(artifact, parentEl, rest string) string {
+		return "<project>\n" + parentEl + "<groupId>g</groupId><artifactId>" + artifact + "</artifactId><version>1</version><packaging>pom</packaging>\n" + rest + "</project>\n"
+	}
+	parentEl := func(artifact, version, rest string) string {
+		return "<parent><groupId>g</groupId><artifactId>" + artifact + "</artifactId><version>" + version + "</version>" + rest + "</parent>\n"
+	}
+	child := func(parent, d string) string {
+		return "<project>\n" + parent + "<artifactId>c</artifactId>\n" + deps(d) + "</project>\n"
+	}
+	plain := child(parentEl("parent", "1", ""), junit("4.12", ""))
+	classified := pom("parent", "", deps(junit("4.13.2", "<classifier/>")))
+	const at = " [pom.xml dependencies (resolved)]"
+	for _, c := range []struct {
+		what  string
+		files map[string]string
+		want  string
+	}{
+		{"f4: the child's <classifier/>", map[string]string{"pom.xml": pom("parent", "", deps(junit("4.13.2", ""))), "c/pom.xml": child(parentEl("parent", "1", ""), junit("4.12", "<classifier/>"))}, "4.12!@c/pom.xml:5" + at},
+		{"f6: the parent's <classifier/>", map[string]string{"pom.xml": classified, "c/pom.xml": plain}, "4.12!@c/pom.xml:5" + at},
+		{"one key as written", map[string]string{"pom.xml": pom("parent", "", deps(junit("4.13.2", ""))), "c/pom.xml": plain}, "4.12@c/pom.xml:5" + at},
+		{"another type", map[string]string{"pom.xml": pom("parent", "", deps(junit("4.13.2", "<type>test-jar</type>"))), "c/pom.xml": plain}, "4.12@c/pom.xml:5" + at},
+		{"a parent's profile", map[string]string{"pom.xml": pom("parent", "", "<profiles><profile><id>p</id>"+deps(junit("4.13.2", "<classifier/>"))+"</profile></profiles>\n"), "c/pom.xml": plain}, "4.12!@c/pom.xml:5" + at},
+		{"a parent's groupId an expression", map[string]string{"pom.xml": pom("parent", "", deps("<dependency><groupId>${jg}</groupId><artifactId>junit</artifactId><version>4.13.2</version></dependency>\n")), "c/pom.xml": plain}, "4.12!@c/pom.xml:5" + at},
+		{"a parent's artifactId an expression", map[string]string{"pom.xml": pom("parent", "", deps("<dependency><groupId>x</groupId><artifactId>${a}</artifactId><version>1</version></dependency>\n")), "c/pom.xml": plain}, "4.12!@c/pom.xml:5" + at},
+		{"a parent's classifier an expression", map[string]string{"pom.xml": pom("parent", "", deps(junit("4.13.2", "<classifier>${c}</classifier>"))), "c/pom.xml": plain}, "4.12!@c/pom.xml:5" + at},
+		{"a parent's type an expression", map[string]string{"pom.xml": pom("parent", "", deps(junit("4.13.2", "<type>${t}</type>"))), "c/pom.xml": plain}, "4.12!@c/pom.xml:5" + at},
+		{"the child's classifier an expression", map[string]string{"pom.xml": pom("parent", "", deps(junit("4.13.2", ""))), "c/pom.xml": child(parentEl("parent", "1", ""), junit("4.12", "<classifier>${c}</classifier>"))}, "4.12!@c/pom.xml:5" + at},
+		{"a parent's other artifact, its groupId an expression", map[string]string{"pom.xml": pom("parent", "", deps("<dependency><groupId>${g}</groupId><artifactId>other</artifactId><version>1</version></dependency>\n")), "c/pom.xml": plain}, "4.12@c/pom.xml:5" + at},
+		{"a directory", map[string]string{"par/pom.xml": classified, "c/pom.xml": child(parentEl("parent", "1", "<relativePath>../par</relativePath>"), junit("4.12", ""))}, "4.12!@c/pom.xml:5" + at},
+		{"backslashes", map[string]string{"par/pom.xml": classified, "c/pom.xml": child(parentEl("parent", "1", `<relativePath>..\par\pom.xml</relativePath>`), junit("4.12", ""))}, "4.12!@c/pom.xml:5" + at},
+		{"a grandparent, the parent's coordinates its parent element's", map[string]string{
+			"pom.xml":       pom("gp", "", deps(junit("4.13.2", "<classifier/>"))),
+			"mid/pom.xml":   "<project>\n" + parentEl("gp", "1", "") + "<artifactId>parent</artifactId><packaging>pom</packaging>\n" + deps(junit("4.10", "")) + "</project>\n",
+			"mid/c/pom.xml": plain,
+		}, "4.12!@mid/c/pom.xml:5" + at},
+		{"a managed version, the parent not read", map[string]string{"c/pom.xml": "<project>\n" + parentEl("parent", "1", "") + "<artifactId>c</artifactId>\n<dependencyManagement>" + deps(junit("4.12", "")) + "</dependencyManagement>\n</project>\n"}, "4.12@c/pom.xml:5 [pom.xml dependencyManagement (resolved)]"},
+		{"a version errata does not vouch for", map[string]string{"c/pom.xml": child(parentEl("parent", "1", ""), junit("${v}", ""))}, "${v}!@c/pom.xml:5" + at},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			file := "c/pom.xml"
+			if _, ok := c.files[file]; !ok {
+				file = "mid/c/pom.xml"
+			}
+			if got := values(t, c.files, of("junit:junit", file)); got != c.want {
+				t.Errorf("got  %s\nwant %s", got, c.want)
+			}
+		})
+	}
+	nested := func(n int) map[string]string {
+		files := map[string]string{"c/pom.xml": child(parentEl("p1", "1", "<relativePath>../p1</relativePath>"), junit("4.12", ""))}
+		for i := 1; i <= n; i++ {
+			up := ""
+			if i < n {
+				up = parentEl(fmt.Sprintf("p%d", i+1), "1", fmt.Sprintf("<relativePath>../p%d</relativePath>", i+1))
+			}
+			files[fmt.Sprintf("p%d/pom.xml", i)] = pom(fmt.Sprintf("p%d", i), up, "")
+		}
+		return files
+	}
+	if got := values(t, nested(maxParents), of("junit:junit", "c/pom.xml")); got != "4.12@c/pom.xml:5"+at {
+		t.Errorf("maxParents deep: %s", got)
+	}
+	const why = "c/pom.xml: line 5: Maven may build this dependency with a version a parent declares, and "
+	for _, c := range []struct {
+		what  string
+		files map[string]string
+		want  string
+	}{
+		{"an empty relativePath", map[string]string{"pom.xml": classified, "c/pom.xml": child(parentEl("parent", "1", "<relativePath/>"), junit("4.12", ""))}, why + "the parent g:parent:1 of c/pom.xml has an empty relativePath"},
+		{"a version range", map[string]string{"pom.xml": classified, "c/pom.xml": child(parentEl("parent", "[1,2)", ""), junit("4.12", ""))}, why + "the parent g:parent:[1,2) of c/pom.xml names a version range"},
+		{"another parent", map[string]string{"pom.xml": pom("other", "", ""), "c/pom.xml": plain}, why + "the parent element of c/pom.xml names g:parent:1, and pom.xml is g:other:1"},
+		{"another version", map[string]string{"pom.xml": strings.Replace(classified, "<version>1</version>", "<version>2</version>", 1), "c/pom.xml": plain}, why + "the parent element of c/pom.xml names g:parent:1, and pom.xml is g:parent:2"},
+		{"packaging jar", map[string]string{"pom.xml": strings.Replace(classified, "<packaging>pom</packaging>", "", 1), "c/pom.xml": plain}, why + "the parent pom.xml of c/pom.xml has packaging jar"},
+		{"not in the repository", map[string]string{"c/pom.xml": plain}, why + "the parent g:parent:1 of c/pom.xml, at ../pom.xml: is not in the repository"},
+		{"outside the repository", map[string]string{"c/pom.xml": child(parentEl("parent", "1", "<relativePath>../../x</relativePath>"), junit("4.12", ""))}, why + "the parent g:parent:1 of c/pom.xml, at ../../x: outside the repository"},
+		{"a parent that does not read", map[string]string{"pom.xml": "<project>", "c/pom.xml": plain}, why + "the parent g:parent:1 of c/pom.xml, at ../pom.xml: pom.xml does not read"},
+		{"a cycle", map[string]string{
+			"a/pom.xml": pom("parent", parentEl("b", "1", "<relativePath>../b</relativePath>"), ""),
+			"b/pom.xml": pom("b", parentEl("parent", "1", "<relativePath>../a</relativePath>"), ""),
+			"c/pom.xml": child(parentEl("parent", "1", "<relativePath>../a</relativePath>"), junit("4.12", "")),
+		}, why + "the parents of c/pom.xml come back to a/pom.xml"},
+		{"a cycle back to the child", map[string]string{
+			"b/pom.xml": pom("b", parentEl("c", "1", "<relativePath>../c</relativePath>"), ""),
+			"c/pom.xml": "<project>\n" + parentEl("b", "1", "<relativePath>../b</relativePath>") + "<artifactId>c</artifactId><packaging>pom</packaging>\n" + deps(junit("4.12", "")) + "</project>\n",
+		}, why + "the parents of c/pom.xml come back to c/pom.xml"},
+		{"too deep", nested(maxParents + 1), why + "the parents of c/pom.xml go more than 32 deep"},
+	} {
+		if got := refusal(t, c.files, of("junit:junit", "c/pom.xml")); !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s: %s", c.what, got)
+		}
+	}
+	// Two children of one parent read it once: max_bytes holds the three
+	// files once, and one byte less refuses.
+	files := map[string]string{"pom.xml": classified, "a/pom.xml": plain, "b/pom.xml": plain}
+	limit := int64(len(classified) + 2*len(plain))
+	if got := values(t, files, Spec{Name: "junit:junit", Files: []string{"a/pom.xml", "b/pom.xml"}, MaxBytes: limit}); got != "4.12!@a/pom.xml:5"+at+"; 4.12!@b/pom.xml:5"+at {
+		t.Errorf("a parent of two: %s", got)
+	}
+	if got := refusal(t, files, Spec{Name: "junit:junit", Files: []string{"a/pom.xml", "b/pom.xml"}, MaxBytes: limit - 1}); !strings.Contains(got, "max_bytes") {
+		t.Errorf("past max_bytes: %s", got)
+	}
+	// So do two children that name it by its directory.
+	byDir := child(parentEl("parent", "1", "<relativePath>../par</relativePath>"), junit("4.12", ""))
+	files = map[string]string{"par/pom.xml": classified, "a/pom.xml": byDir, "b/pom.xml": byDir}
+	limit = int64(len(classified) + 2*len(byDir))
+	if got := refusal(t, files, Spec{Name: "junit:junit", Files: []string{"a/pom.xml", "b/pom.xml"}, MaxBytes: limit - 1}); !strings.Contains(got, "max_bytes") {
+		t.Errorf("by its directory, past max_bytes: %s", got)
+	}
+	if got := values(t, files, Spec{Name: "junit:junit", Files: []string{"a/pom.xml", "b/pom.xml"}, MaxBytes: limit}); got != "4.12!@a/pom.xml:5"+at+"; 4.12!@b/pom.xml:5"+at {
+		t.Errorf("a parent of two by its directory: %s", got)
+	}
+	// A parent the rule lists too spends its bytes once, read first as a
+	// parent or first as a listed file.
+	files = map[string]string{"pom.xml": classified, "a/pom.xml": plain}
+	limit = int64(len(classified) + len(plain))
+	for _, order := range [][]string{{"a/pom.xml", "pom.xml"}, {"pom.xml", "a/pom.xml"}} {
+		if got := refusal(t, files, Spec{Name: "junit:junit", Files: order, MaxBytes: limit - 1}); !strings.Contains(got, "max_bytes") {
+			t.Errorf("%v, past max_bytes: %s", order, got)
+		}
+		if got := values(t, files, Spec{Name: "junit:junit", Files: order, MaxBytes: limit}); !strings.Contains(got, "4.12!@a/pom.xml:5"+at) || !strings.Contains(got, "4.13.2@pom.xml:4") {
+			t.Errorf("%v, a parent listed too: %s", order, got)
+		}
+	}
+	// FromData has no tree to read a parent from.
+	if _, err := fromData("pom.xml", "junit:junit", plain); err == nil || !strings.Contains(err.Error(), "is not in the repository") {
+		t.Errorf("FromData: %v", err)
+	}
+}
+
+// chain is the properties p0 to p<n-1>, each the next's value, and
+// p<n-1> 1.0: ${p0} reads n expressions deep.
+func chain(n int) string {
+	var b strings.Builder
+	for i := range n - 1 {
+		fmt.Fprintf(&b, "<p%d>${p%d}</p%d>", i, i+1, i)
+	}
+	fmt.Fprintf(&b, "<p%d>1.0</p%d>", n-1, n-1)
+	return b.String()
 }
 
 // One extractor reads a manifest and its lockfile, a glob's files in git's

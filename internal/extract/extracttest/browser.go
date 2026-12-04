@@ -33,6 +33,9 @@ type BrowserRead struct {
 	// tree moves before a block (htmlparse.Scanner.XNetMovesText): such a
 	// read is not compared.
 	XNetMoved bool
+	// Framed is, of the tree, whether a frameset took the page: a browser
+	// draws nothing of the body, so a reader's refusal loses nothing.
+	Framed bool
 	// Rebuilt is, of a reader's read where the reader can tell, whether it
 	// followed an adoption agency's rebuild, so that a property test can
 	// say how often its documents meet one.
@@ -89,10 +92,25 @@ func BrowserReads(src string, lineTag func(string) bool, dropSelfLinks bool) Bro
 	}
 	walk(doc, false)
 	out.RebuiltIn = rebuiltIn(src, doc)
+	out.Framed = framed(doc)
 	slices.Sort(out.Pres)
 	slices.Sort(out.Headings)
 	slices.Sort(out.Rows)
 	return out
+}
+
+// framed reports whether a frameset took the page in doc: its html
+// element, among the doctype and comments, holds an HTML frameset where
+// the body was.
+func framed(doc *xhtml.Node) bool {
+	for c := range doc.ChildNodes() {
+		for f := range c.ChildNodes() {
+			if f.Type == xhtml.ElementNode && f.Namespace == "" && f.Data == "frameset" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // textOf is the text below n, a space at each tag of a line element when
@@ -642,6 +660,16 @@ var BrowserShapes = []string{
 	"<table><td><select><dd>a<option>b</dd>c</table>",
 	"<table><td><select><li>a<optgroup>b</li>c</table>",
 	"<h1><optgroup>a<optgroup>b</optgroup>c</optgroup>d</h1>",
+	// An HTML image start tag is an img, which is void, so the second h1
+	// ends the first; svg's own image stays open, so </image> closes it
+	// and the title in it, and x is the text's (verify pass 3, finding 2).
+	"<h1><image><h1>x</h1>",
+	"<h1><svg><text><image><title></image>x</text></svg></h1>",
+	// "In template" reads an image "in body" too, as a void img, so
+	// </image> closes svg's image and the foreignObject, the style is
+	// svg's and not raw, and the h1 follows the template (verify pass 4,
+	// finding 1).
+	"<template><svg><image><foreignObject><image></image><style></template><h1>x</h1></style>",
 }
 
 // FramesetShapes are pages with a frameset or a frame, which BrowserShapes
@@ -665,6 +693,7 @@ var FramesetShapes = []string{
 	"<input type=a type=hidden><frameset><pre>a", // the tokenizer keeps the first type
 	"<input><frameset><pre>a",
 	"</br><frameset><pre>a",
+	"<image><frameset><pre>a", // an image is an img, which clears the flag: clearsFlag names both
 	"<div><svg> </svg><frameset><pre>a",
 	"<svg>x</svg><frameset><pre>a",
 	"<svg><frameset></svg><pre>a",
@@ -674,6 +703,27 @@ var FramesetShapes = []string{
 	"<div>&Tab;&NewLine;<frameset><pre>a",
 	"<svg><![CDATA[&#32;]]></svg><frameset><pre>a",
 	"<template><frameset><svg></frameset><style>a</template><pre>z</pre>", // the svg stays open, so its style is no raw text (the planted break: a frameset opened in the content)
+	// A heading inside a heading, while the flag holds, refused only once
+	// the flag clears or the file ends: the frameset takes the first two
+	// and their headings with them (train 16's fuzz find, the first).
+	"<h1><t><h2/><frameset>",
+	"<h1><div><h2><frameset><pre>a",
+	"<h1><t><h2/>",
+	"<h1><t><h2><pre>a<frameset>",
+	// The adoption agency's refusal, of a start tag or an end tag, is held
+	// the same way, blank text after it too (FuzzHTML's find in the fix
+	// round, the first).
+	"<A><h1><A><frAmeset>",
+	"<b><h1></b><frameset><pre>a",
+	"<b><h1></b> <frameset>",
+	// A held refusal stands once an svg or a math opens: the browser's
+	// </t> stops at the h2 errata never opened, so the svg stays open,
+	// the frameset is the svg's and the pre is drawn (verify pass 2's
+	// find, the first). A self closing svg opens nothing.
+	"<h1><t><h2><svg></t><frameset><pre>a</pre>",
+	"<h1><t><h2><math></t><frameset><pre>a</pre>",
+	"<h1><t><h2/><svg></t><frameset><pre>a</pre>",
+	"<h1><t><h2><svg/><frameset><pre>a</pre>",
 }
 
 // BrowserRefusals are the shapes of BrowserShapes a reader refuses, each
@@ -693,6 +743,11 @@ var BrowserRefusals = map[string]string{
 	"<h1>a<div><b></div>c<h2>d":                              "a heading opens inside a heading",
 	"<!DOCTYPE html><h1><p><code><table><td>8</table>\n<h2>": "a heading opens inside a heading",
 	"<h1>a\n<div><b>x</div>\n<h2>b</h2>\n<p>c</p>":           "a heading opens inside a heading",
+	"<h1><t><h2/>":                                "a heading opens inside a heading", // held to the end, where no frameset came
+	"<h1><t><h2><pre>a<frameset>":                 "a heading opens inside a heading", // held to the pre, which clears the flag
+	"<h1><t><h2><svg></t><frameset><pre>a</pre>":  "a heading opens inside a heading", // held to the svg
+	"<h1><t><h2><math></t><frameset><pre>a</pre>": "a heading opens inside a heading",
+	"<h1><t><h2/><svg></t><frameset><pre>a</pre>": "a heading opens inside a heading",
 }
 
 // BrowserComparable reports whether a reader's text of src can be compared
@@ -701,7 +756,7 @@ var BrowserRefusals = map[string]string{
 // matches an end tag in foreign content to its element by Unicode case
 // folding, where the standard folds ASCII alone (XNetFoldsName).
 // Its caption mode leaves th out of the tags that end a caption, which
-// the HTML standard lists (x/net v0.62.0, inCaptionIM), so with a caption
+// the HTML standard lists (x/net v0.63.0, inCaptionIM), so with a caption
 // the oracle is not the standard, and it drops a template opened in an svg's or a
 // math's integration point and everything after it (XNetDropsTemplate),
 // where it is not either, and it clears the stack back to a table context
@@ -714,7 +769,7 @@ func BrowserComparable(src string) bool {
 		!XNetClearsToForeign(src)
 }
 
-// XNetClearsToForeign reports whether x/net v0.62.0's tree of src puts an
+// XNetClearsToForeign reports whether x/net v0.63.0's tree of src puts an
 // HTML element in a foreign element named html, table, tbody, thead,
 // tfoot, tr or template. Where the standard clears the stack back to a
 // table context it pops to such an HTML element; x/net stops at an
@@ -754,7 +809,7 @@ func htmlInForeignContext(n *xhtml.Node) bool {
 }
 
 // XNetFoldsName reports whether a tag name in src holds a byte of 0x80 or
-// above, where x/net v0.62.0 is not the standard. It matches an end tag
+// above, where x/net v0.63.0 is not the standard. It matches an end tag
 // in foreign content to an element with strings.EqualFold (parse.go,
 // parseForeignContent), which folds Unicode: </test> closes <te\u017ft>,
 // and </te\x85t> closes <te\x80t>, both U+FFFD to it. The standard folds
@@ -789,7 +844,7 @@ func XNetFoldsName(src string) bool {
 	}
 }
 
-// XNetDropsTemplate reports whether x/net v0.62.0's tree builder makes no
+// XNetDropsTemplate reports whether x/net v0.63.0's tree builder makes no
 // element of a template start tag in src, as it does for one opened in an
 // svg's or a math's integration point, dropping all that follows, where
 // the HTML standard keeps them: the tree of src up to the tag holds no

@@ -15,7 +15,7 @@ import (
 // sh is a Spec that runs script in a shell with errata's environment, so
 // the shell finds the programs the script names.
 func sh(script string) Spec {
-	return Spec{Argv: []string{"sh", "-c", script}, Dir: ".", Env: os.Environ(), Timeout: 5 * time.Second}
+	return Spec{Argv: []string{"sh", "-c", script}, Dir: ".", Env: os.Environ(), Timeout: time.Minute}
 }
 
 // Stdin is what the program reads: cat prints it back whole without a
@@ -33,23 +33,23 @@ func TestRunGivesTheProgramItsStdin(t *testing.T) {
 
 // A program that echoes its stdin past the bound is stopped at the byte
 // after it, with its process group: the sleep its shell starts after cat
-// would hold the run for 4 s. Planted breaks: bounded never calling stop,
+// would hold the run for 30 s. Planted breaks: bounded never calling stop,
 // which ran the sleep out; the bound counted with >=, which stopped cat at
 // exactly the bound.
 func TestRunStopsAProgramThatEchoesStdinPastTheBound(t *testing.T) {
 	in := bytes.Repeat([]byte("x"), 70000)
-	s := sh("cat; sleep 4 & wait")
-	s.Stdin, s.Bound, s.Timeout = in, 1000, 6*time.Second
+	s := sh("cat; sleep 30 & wait")
+	s.Stdin, s.Bound, s.Timeout = in, 1000, time.Minute
 	start := time.Now()
 	e := Run(context.Background(), s)
 	if e.OverBound != "stdout" || len(e.Stdout) != 1000 || e.TimedOut {
 		t.Fatalf("over %q, %d bytes held, timed out %v", e.OverBound, len(e.Stdout), e.TimedOut)
 	}
-	if took := time.Since(start); took > 3*time.Second {
+	if took := time.Since(start); took > 15*time.Second {
 		t.Fatalf("the program ran %s past its bound", took)
 	}
 
-	s = Spec{Argv: []string{"cat"}, Dir: ".", Stdin: in[:1000], Bound: 1000, Timeout: 5 * time.Second}
+	s = Spec{Argv: []string{"cat"}, Dir: ".", Stdin: in[:1000], Bound: 1000, Timeout: time.Minute}
 	if e := Run(context.Background(), s); e.Err != nil || e.OverBound != "" || len(e.Stdout) != 1000 {
 		t.Fatalf("exactly the bound: %v, over %q, %d bytes", e.Err, e.OverBound, len(e.Stdout))
 	}
@@ -130,14 +130,14 @@ func TestBoundedZeroHoldsEverything(t *testing.T) {
 // from an exit; a timeout of 0 is none. Planted break: the timeout's
 // context dropped, which ran the sleep out.
 func TestRunTimeout(t *testing.T) {
-	s := sh("sleep 3")
+	s := sh("sleep 30")
 	s.Timeout = 50 * time.Millisecond
 	start := time.Now()
 	e := Run(context.Background(), s)
 	if !e.TimedOut || e.Cancelled || e.Err == nil {
 		t.Fatalf("%+v, want timed out", e)
 	}
-	if took := time.Since(start); took > 2*time.Second {
+	if took := time.Since(start); took > 15*time.Second {
 		t.Fatalf("a 50ms timeout took %s to return", took)
 	}
 	s = sh("sleep 0.05; exit 3")
@@ -149,7 +149,7 @@ func TestRunTimeout(t *testing.T) {
 
 // A run whose caller cancels its context is cancelled, not timed out:
 // with no timeout, with a timeout that has not passed, and with a context
-// cancelled before the program starts. Each sleep would run 3 s, so a
+// cancelled before the program starts. Each sleep would run 30 s, so a
 // cancel that does not stop the program fails on the time it took.
 // Planted breaks: Cancelled never set; TimedOut set whenever the timeout's
 // context ended, which the caller's cancel ends too, as before #212.
@@ -160,7 +160,7 @@ func TestRunCancelled(t *testing.T) {
 		after   time.Duration
 	}{
 		{"no timeout", 0, 100 * time.Millisecond},
-		{"a timeout not reached", 5 * time.Second, 100 * time.Millisecond},
+		{"a timeout not reached", time.Minute, 100 * time.Millisecond},
 		{"cancelled before the start", 0, 0},
 	} {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -169,7 +169,7 @@ func TestRunCancelled(t *testing.T) {
 		} else {
 			time.AfterFunc(tc.after, cancel)
 		}
-		s := sh("sleep 3")
+		s := sh("sleep 30")
 		s.Timeout = tc.timeout
 		start := time.Now()
 		e := Run(ctx, s)
@@ -177,7 +177,7 @@ func TestRunCancelled(t *testing.T) {
 		if !e.Cancelled || e.TimedOut || e.Err == nil {
 			t.Fatalf("%s: %+v, want cancelled", tc.name, e)
 		}
-		if took := time.Since(start); took > 2*time.Second {
+		if took := time.Since(start); took > 15*time.Second {
 			t.Fatalf("%s: a cancelled run took %s to return", tc.name, took)
 		}
 	}
@@ -211,7 +211,7 @@ func TestRunEnvIsTheWholeEnvironment(t *testing.T) {
 		{[]string{}, nil},
 		{[]string{"ADDED=yes", "OTHER=too"}, []string{"ADDED=yes", "OTHER=too"}},
 	} {
-		e := Run(context.Background(), Spec{Argv: []string{"env"}, Dir: ".", Env: tc.env, Timeout: 5 * time.Second})
+		e := Run(context.Background(), Spec{Argv: []string{"env"}, Dir: ".", Env: tc.env, Timeout: time.Minute})
 		got := strings.Fields(string(e.Stdout))
 		slices.Sort(got)
 		if e.Err != nil || !slices.Equal(got, tc.want) {

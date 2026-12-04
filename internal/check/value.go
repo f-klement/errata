@@ -262,6 +262,20 @@ type Unreached struct {
 
 func (e *Unreached) Error() string { return e.Gap }
 
+// Refused is the error of an extractor whose live system refuses what the
+// repository would have it do, such as an apply the API server refuses on
+// a dry run, for a reason every retry meets again: Why is the system's
+// word, naming the refused objects the extractor reads, as the provider
+// gave it. The rule is then false, an erratum with Why as its message,
+// whatever the others returned, since the claim is about what the system
+// would hold there and the system will not hold it. An extractor returns
+// it only of objects it reads: a refusal of others says nothing of them.
+type Refused struct {
+	Why string
+}
+
+func (e *Refused) Error() string { return e.Why }
+
 // Extractor gets values from one place in the repository. An empty list is
 // not an error: the rule decides whether finding nothing is unknown. An error
 // means the extractor could not read its source, and the rule is unknown.

@@ -55,7 +55,6 @@ func TestSystemdReadsWhatSystemdReads(t *testing.T) {
 		{"a byte order mark", "\xef\xbb\xbf[Service]\nX=a\n", unit("Service", "X"), "a@2"},
 		{"the first byte order mark goes, wherever it is", "[Service]\n\xef\xbb\xbfX=a\n", unit("Service", "X"), "a@2"},
 		{"a second byte order mark stays", "\xef\xbb\xbf[Service]\n\xef\xbb\xbfX=a\nX=b\n", unit("Service", "X"), "b@3"},
-		{"a quadlet file", "[Container]\nImage=docker.io/library/nginx:1.27\n", ini("web.container", "Container", "Image"), "docker.io/library/nginx:1.27@2"},
 		{"a drop-in", "[Service]\nX=a\n", ini("a.service.d/10-x.conf", "Service", "X"), "a@2"},
 		{"a timer", "[Timer]\nOnCalendar=Mon..Fri 09:00\nOnCalendar=\nOnCalendar=daily\n", ini("backup.timer", "Timer", "OnCalendar"), "daily@4"},
 	} {

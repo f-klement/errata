@@ -37,15 +37,17 @@ type fieldValue struct {
 }
 
 // result is what the build request made of an entry: the spec with every
-// default written out and the description, or the plugin's refusal of the
-// spec, which is a config error, or why the plugin could not build it,
-// which makes the rule unknown.
+// default written out, the description and the searches of the tool the
+// entry stands for, or the plugin's refusal of the spec, which is a config
+// error, or why the plugin could not build it, which makes the rule
+// unknown.
 type result struct {
-	done    bool
-	fields  []fieldValue
-	desc    check.Description
-	refused error
-	failed  error
+	done     bool
+	fields   []fieldValue
+	desc     check.Description
+	searches []wire.Search
+	refused  error
+	failed   error
 }
 
 // MarshalJSON writes s as errata list prints it: errata's keys, then the

@@ -1,0 +1,39 @@
+// A proto2 schema: groups, defaults of each scalar type, extensions and an
+// extend, and reserved names as strings.
+syntax = "proto2";
+
+package legacy;
+
+import "google/protobuf/descriptor.proto";
+
+extend google.protobuf.FieldOptions {
+  optional string label = 50000;
+}
+
+message Search {
+  required string query = 1 [default = "a\tb\x41\101é"];
+  optional int32 page = 2 [default = -0x10];
+  optional uint64 big = 3 [default = 18446744073709551615];
+  optional double ratio = 4 [default = -1.5e3];
+  optional float limit = 5 [default = inf];
+  optional bool exact = 6 [default = true];
+  optional bytes token = 7 [default = "\xff"];
+  optional Mode mode = 8 [default = FAST];
+  optional sfixed32 low = 9 [default = -2147483648, (label) = "low"];
+  repeated group Result = 10 {
+    required string url = 11;
+    optional string title = 12;
+  }
+  extensions 100 to 199, 500 to max;
+  reserved 13 to 15;
+  reserved "gone";
+
+  enum Mode {
+    SLOW = 1;
+    FAST = 2;
+  }
+}
+
+extend Search {
+  optional string note = 100;
+}

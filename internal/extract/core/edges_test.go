@@ -64,16 +64,22 @@ func TestPathUnicodeEscapeEdges(t *testing.T) {
 }
 
 // looksBack is true only for a pattern that reads the text before a
-// position, which is when the search needs its second, anchored form, and
+// position, which is when the search needs its second, anchored form,
 // atStart only for one that holds \A, whose search before the first match
-// cannot start at the start of a line.
+// cannot start at the start of a line, and once only for one whose every
+// match starts at \A: one with a branch without \A or a repeat that may
+// match nothing, as (\A)?, can start a match past 0. A pattern that does
+// not parse is searched as one that looks back and can match anywhere.
 func TestLooksBack(t *testing.T) {
-	for pattern, want := range map[string][2]bool{
-		`v(\d)`: {false, false}, `(?s)a(.)`: {false, false}, `^v(\d)`: {true, false}, `\bv(\d)`: {true, false},
-		`\Bv(\d)`: {true, false}, `(?-m)^v(\d)`: {true, true}, `v(?:\A|w)(\d)`: {true, true},
+	for pattern, want := range map[string][3]bool{
+		`v(\d)`: {false, false, false}, `(?s)a(.)`: {false, false, false}, `^v(\d)`: {true, false, false}, `\bv(\d)`: {true, false, false},
+		`\Bv(\d)`: {true, false, false}, `(?-m)^v(\d)`: {true, true, true}, `v(?:\A|w)(\d)`: {true, true, false},
+		`\A()`: {true, true, true}, `(?-m)(\A)`: {true, true, true}, `((?:\Aa|\b\Ab))`: {true, true, true},
+		`(?:\A|^---)()`: {true, true, false}, `(?:\A)*(x)`: {true, true, false}, `(?s)\A(.*)\z`: {true, true, true},
+		`(\A)?(x)`: {true, true, false}, `(`: {true, true, false},
 	} {
-		if back, atStart := looksBack(pattern); back != want[0] || atStart != want[1] {
-			t.Errorf("looksBack(%s) = %v, %v, want %v", pattern, back, atStart, want)
+		if back, atStart, once := looksBack(pattern); back != want[0] || atStart != want[1] || once != want[2] {
+			t.Errorf("looksBack(%s) = %v, %v, %v, want %v", pattern, back, atStart, once, want)
 		}
 	}
 }

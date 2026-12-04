@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/f-klement/errata/internal/check"
 )
@@ -16,6 +17,14 @@ import (
 type Embedded struct {
 	Format string `json:"format"`
 	Path   string `json:"path"`
+}
+
+// EmbedsYAML reports whether steps read a YAML document, where a scalar
+// under a tag errata does not know, such as !Ref, is not literal: a kind
+// whose own file holds only literal values describes such steps as maybe
+// not literal.
+func EmbedsYAML(steps []Embedded) bool {
+	return slices.ContainsFunc(steps, func(e Embedded) bool { return e.Format == "yaml" })
 }
 
 // MaxEmbedded is how many steps embedded takes at most: a document in a
@@ -254,7 +263,7 @@ func (r *reading) step(st embedStep, nodes []*Node, at []lineMap) ([]*Node, []li
 		if n.Shape != Scalar || n.Type != TypeString || n.Form != FormText {
 			return nil, nil, fmt.Errorf("%s: %s: the value at line %d is %s, not a string that holds a %s document", r.File, r.chain, line, describe(n), st.format)
 		}
-		docs, err := r.parse(st, n.Text, line)
+		docs, err := r.docsIn(st, n, line)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -271,6 +280,36 @@ func (r *reading) step(st embedStep, nodes []*Node, at []lineMap) ([]*Node, []li
 		}
 	}
 	return next, nextAt, nil
+}
+
+// docsIn parses the documents the string n, at line, holds in st's format,
+// each scalar of them not literal when the file only computes n.
+func (r *reading) docsIn(st embedStep, n *Node, line int) ([]*Node, error) {
+	docs, err := r.parse(st, n.Text, line)
+	if err == nil && n.NotLiteral {
+		MarkComputed(docs...)
+	}
+	return docs, err
+}
+
+// MarkComputed marks every node of docs not literal: they are documents
+// the file only computes, such as the template CloudFormation's !Sub fills
+// in, or a document chosen by a kind the file only computes, so no value in
+// them is the file's. A caller marks only documents it parsed for this read
+// alone, so the marks change no other read; an alias's node is marked once.
+func MarkComputed(docs ...*Node) {
+	seen := map[*Node]bool{}
+	stack := slices.Clone(docs)
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		n.NotLiteral = true
+		stack = append(append(stack, n.Vals...), n.Items...)
+	}
 }
 
 // parse reads text, the string at line, as a document in st's format,

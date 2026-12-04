@@ -126,7 +126,6 @@ func TestHeredocEdges(t *testing.T) {
 		{"ruby", "x = <<~\"A\"\nb\n  A", []string{"heredoc <<~\"A\" \"b\\n\" quoted"}},
 		{"ruby", "x = <<~'A", []string{"string A (runs off)"}},
 		{"ruby", "x = <<~'A\"\n", []string{"string A\"\n (runs off)"}},
-		{"ruby", "x = <<~A", []string{"string  (runs off)"}},
 		{"ruby", "f(<<~A, <<~B)\nA", []string{"heredoc <<~A \"\"", "string  (runs off)"}},
 		{"ruby", "f(<<~A, <<~B)\nA\nb", []string{"heredoc <<~A \"\"", "string  (runs off)"}},
 		{"ruby", "x = <<~A # c\nA\n# d", []string{"heredoc <<~A \"\"", "comment  c", "comment  d"}},

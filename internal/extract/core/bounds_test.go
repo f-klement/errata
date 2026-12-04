@@ -171,8 +171,11 @@ func TestMessagesQuoteAShortPartOfTheConfiguration(t *testing.T) {
 // The values an extractor returns hold no more bytes in all than its
 // max_bytes, so no file returns more text than its limit, however its
 // aliases repeat a value or its decoding lengthens one. The planted breaks:
-// one alias of a 1000 byte value more than the limit allows, and a JSON
-// string of 2000 bytes of invalid UTF-8, which decodes to 6000.
+// one alias of a 1000 byte value more than the limit allows, and a YAML
+// string of 1500 \L escapes, 3000 bytes, which decodes to 4500. JSON has
+// no such string: every escape is longer than what it decodes to, and a
+// byte that is not UTF-8, which encoding/json lengthens to U+FFFD, is
+// refused.
 func TestValuesHoldNoMoreThanMaxBytes(t *testing.T) {
 	value := strings.Repeat("v", 1000)
 	file := func(aliases int) string {
@@ -185,7 +188,7 @@ func TestValuesHoldNoMoreThanMaxBytes(t *testing.T) {
 	}
 	_, err := run(t, extract.Of(yaml.Kind, yaml.Spec{File: "five.yaml", Path: "refs[*]", MaxBytes: 4000}), root)
 	extracttest.WantError(t, err, "five.yaml: the values the path selects hold more than 4000 bytes in all, the extractor's max_bytes; aliases can repeat a value and decoding can lengthen one, so narrow the path, or set max_bytes: higher")
-	root = extracttest.Repo(t, map[string]string{"ff.json": `{"a": "` + strings.Repeat("\xff", 2000) + `"}`})
-	_, err = run(t, extract.Of(json.Kind, json.Spec{File: "ff.json", Path: "a", MaxBytes: 4000}), root)
-	extracttest.WantError(t, err, "ff.json: the values the path selects hold more than 4000 bytes in all, the extractor's max_bytes; aliases can repeat a value and decoding can lengthen one")
+	root = extracttest.Repo(t, map[string]string{"ls.yaml": `a: "` + strings.Repeat(`\L`, 1500) + `"`})
+	_, err = run(t, extract.Of(yaml.Kind, yaml.Spec{File: "ls.yaml", Path: "a", MaxBytes: 4000}), root)
+	extracttest.WantError(t, err, "ls.yaml: the values the path selects hold more than 4000 bytes in all, the extractor's max_bytes; aliases can repeat a value and decoding can lengthen one")
 }

@@ -1,10 +1,8 @@
 package ini
 
 import (
-	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/extracttest"
@@ -254,8 +252,9 @@ func TestNetworkFiles(t *testing.T) {
 
 // The words of UnsetEnvironment= are kept in maps, so a unit of n values
 // and n words reads in time linear in n: four times the words and values
-// take at most ten times as long, the fastest of three reads each,
-// where a check of each value against each word takes sixteen. Planted
+// take at most eight times the CPU time, and a tenth of a second
+// (extracttest.WithinTime), where a check of each value against each word
+// takes sixteen. Planted
 // breaks: the nested loop of round 1; the lookup of round 2 back inside
 // the loop over the values, which hashes the last value for each.
 func TestUnsetEnvironmentIsLinear(t *testing.T) {
@@ -270,26 +269,20 @@ func TestUnsetEnvironmentIsLinear(t *testing.T) {
 			"\nUnsetEnvironment=PORT=b1 PORT=b2 PORT=b3 PORT=b4 PORT=b5 PORT=b6 PORT=b7 PORT=b8 PORT=b9\n"
 	}
 	root := extracttest.Tracked(t, map[string]string{"s.service": body(8000), "l.service": body(32000), "sl.service": long(8000), "ll.service": long(32000)})
-	fastest := func(file string) time.Duration {
+	read := func(file string) func() {
 		x, err := BuildSystemd(sd(file, "Service", "Environment", "PORT"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		best := time.Duration(1 << 62)
-		for range 3 {
-			runtime.GC()
-			start := time.Now()
+		return func() {
 			if _, err := x.Extract(t.Context(), root); err != nil {
 				t.Fatal(err)
 			}
-			best = min(best, time.Since(start))
 		}
-		return best
 	}
 	for _, pair := range [][2]string{{"s.service", "l.service"}, {"sl.service", "ll.service"}} {
-		small, large := fastest(pair[0]), fastest(pair[1])
-		if large > 10*small {
-			t.Errorf("%s read in %v, %s, four times its size, in %v: more than linear", pair[0], small, pair[1], large)
-		}
+		t.Run(pair[1], func(t *testing.T) {
+			extracttest.WithinTime(t, 0, read(pair[1]), read(pair[0]))
+		})
 	}
 }

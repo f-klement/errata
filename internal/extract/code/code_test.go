@@ -351,6 +351,8 @@ func TestOtherLanguages(t *testing.T) {
 		{"Version.java", "package a;\npublic final class Version {\n  public static final String VERSION = \"4.2\";\n}\n", "Version.VERSION", "4.2@3"},
 		{"lib/app/version.rb", "module App\n  VERSION = '0.5.0'.freeze\nend\n", "App.VERSION", "0.5.0@2"},
 		{"lib/app/version.rb", "module App\n  VERSION = '0.5.0'\nend\n", "App.VERSION", "0.5.0@2"},
+		{"build.ps1", "$Version = '1.4.0'\nclass C { static [int] $Port = 1 }\n", "Version", "1.4.0@1"},
+		{"build.ps1", "$Version = '1.4.0'\nclass C { static [int] $Port = 1 }\n", "C.Port", "none"},
 		{"a.py", "X = [\n", "X", "error: a.py: line 1: a bracket opens here and never closes, so the literal reader lost its place and cannot tell values from code after it (docs/reference.md#literal)"},
 	})
 }
@@ -446,10 +448,11 @@ func TestBuildRefuses(t *testing.T) {
 		{Spec{OneFile: core.OneFile{File: "a.go"}, Name: "a b"}, `code: name "a b" is not a name`},
 		{Spec{OneFile: core.OneFile{File: "a.go"}, Name: "a."}, `code: name "a." is not a name`},
 		{Spec{OneFile: core.OneFile{File: "a.go"}, Name: "a.b"}, `code: name "a.b" has a dot, and a Go file's top level names have none`},
-		{Spec{OneFile: core.OneFile{File: "a.c"}, Name: "X"}, "code: a.c: its name chooses no language errata reads code of; set language: to one of go, java, kotlin, javascript, typescript, php, groovy, scala, swift, python, ruby, elixir, lua"},
+		{Spec{OneFile: core.OneFile{File: "a.c"}, Name: "X"}, "code: a.c: its name chooses no language errata reads code of; set language: to one of go, java, kotlin, javascript, typescript, php, groovy, scala, swift, python, ruby, elixir, powershell, lua"},
 		{Spec{OneFile: core.OneFile{File: "a.py"}, Name: "X", Language: "c"}, `code: language "c" is not one errata reads code of`},
 		{Spec{OneFile: core.OneFile{File: "a.py"}, Name: "X", Language: "cobol"}, `code: language "cobol" is not one`},
 		{Spec{OneFile: core.OneFile{File: "a.py"}, Const: "X"}, "code: python declares no constant, so const: names nothing; write name: X"},
+		{Spec{OneFile: core.OneFile{File: "a.ps1"}, Const: "X"}, "code: powershell declares no constant, so const: names nothing; write name: X"},
 		{Spec{OneFile: core.OneFile{File: "/a.py"}, Name: "X"}, "code: "},
 	} {
 		_, err := Build(c.s)

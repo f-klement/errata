@@ -3,7 +3,6 @@ package ini
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/extracttest"
@@ -153,12 +152,10 @@ func TestPHPDeepReferenceCopiesItsTextOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now()
-	got, err := e.(core.EntryExtractor).FromData([]byte(body))
-	if took := time.Since(start); took > extracttest.OtherBound {
-		t.Errorf("took %v, over %v", took, extracttest.OtherBound)
-	}
-	if err != nil || len(got) != 1 {
-		t.Errorf("%d values, %v", len(got), err)
-	}
+	extracttest.WithinTime(t, extracttest.OtherBound, func() {
+		got, err := e.(core.EntryExtractor).FromData([]byte(body))
+		if err != nil || len(got) != 1 {
+			t.Errorf("%d values, %v", len(got), err)
+		}
+	}, nil)
 }

@@ -12,7 +12,8 @@ import (
 )
 
 // A reader that marks a template's values (core.TemplateNotLiteral) also
-// reads through the block scan (core.TemplateRead or core.TemplateBlocks),
+// reads through the block scan (core.TemplateRead or core.TemplateBlocks,
+// or workload.MarkTemplated, which asks both for a Kubernetes manifest),
 // so a value inside one of the engine's blocks is marked in every such
 // reader, not only in those that remembered to (#119's review found three
 // that had not). The test reads each reader's source, and holds itself to
@@ -43,22 +44,22 @@ func TestTemplateReadersScanBlocks(t *testing.T) {
 			}
 			ast.Inspect(parsed, func(n ast.Node) bool {
 				if sel, ok := n.(*ast.SelectorExpr); ok {
-					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "core" {
-						calls[sel.Sel.Name] = true
+					if x, ok := sel.X.(*ast.Ident); ok && (x.Name == "core" || x.Name == "workload") {
+						calls[x.Name+"."+sel.Sel.Name] = true
 					}
 				}
 				return true
 			})
 		}
-		if !calls["TemplateNotLiteral"] {
+		if !calls["core.TemplateNotLiteral"] {
 			continue
 		}
 		marking = append(marking, d.Name())
-		if !calls["TemplateRead"] && !calls["TemplateBlocks"] {
+		if !calls["core.TemplateRead"] && !calls["core.TemplateBlocks"] && !calls["workload.MarkTemplated"] {
 			t.Errorf("%s marks a template's values with core.TemplateNotLiteral and reads through neither core.TemplateRead nor core.TemplateBlocks, so a value inside a template block is literal there", d.Name())
 		}
 	}
-	for _, want := range []string{"dockerfile", "envfile", "ini", "jenkins", "properties", "shell"} {
+	for _, want := range []string{"dockerfile", "envfile", "helm", "ini", "jenkins", "properties", "shell"} {
 		if !slices.Contains(marking, want) {
 			t.Errorf("%s no longer calls core.TemplateNotLiteral, or the test no longer reads it; found %v", want, marking)
 		}

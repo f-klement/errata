@@ -20,7 +20,9 @@ github.com/emicklei/go-restful/v3 net/http
 github.com/emicklei/go-restful/v3 os
 github.com/emicklei/go-restful/v3/log os
 github.com/f-klement/errata/cmd/errata-ext-kubernetes os
+github.com/f-klement/errata/internal/ext/kubernetes net/http
 github.com/f-klement/errata/internal/ext/kubernetes os
+github.com/f-klement/errata/internal/ext/kubernetes text/template/parse
 github.com/f-klement/errata/internal/ext/kubernetes/cluster net
 github.com/f-klement/errata/internal/ext/kubernetes/cluster net/http
 github.com/go-errors/errors os
@@ -267,12 +269,6 @@ sigs.k8s.io/kustomize/kyaml/fn/runtime/runtimeutil os
 sigs.k8s.io/kustomize/kyaml/kio os
 sigs.k8s.io/kustomize/kyaml/kio path/filepath
 sigs.k8s.io/kustomize/kyaml/openapi os
-sigs.k8s.io/kustomize/kyaml/openapi path/filepath
-sigs.k8s.io/kustomize/kyaml/openapi/kubernetesapi/v1_21_2 io/ioutil
-sigs.k8s.io/kustomize/kyaml/openapi/kubernetesapi/v1_21_2 os
-sigs.k8s.io/kustomize/kyaml/openapi/kubernetesapi/v1_21_2 path/filepath
-sigs.k8s.io/kustomize/kyaml/openapi/kustomizationapi os
-sigs.k8s.io/kustomize/kyaml/openapi/kustomizationapi path/filepath
 sigs.k8s.io/kustomize/kyaml/runfn os
 sigs.k8s.io/kustomize/kyaml/runfn os/user
 sigs.k8s.io/kustomize/kyaml/runfn path/filepath

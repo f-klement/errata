@@ -12,9 +12,7 @@ import (
 )
 
 // yamlParse is the parser the facade hands Build.
-var yamlParse Parser = func(data []byte, expanded int) ([]*core.Node, int, error) {
-	return yaml.ParseNoted(data, expanded, nil)
-}
+var yamlParse Parser = yaml.ParseNoted
 
 // show writes each value as text@file:line, key=... before it, ! after a
 // value not literal, and its origin after it.

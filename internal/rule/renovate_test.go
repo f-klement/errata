@@ -16,6 +16,8 @@ import (
 
 	"cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/common/types/ref"
+
+	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
 // renovateMatches is renovateMatchesCompiling as renovate_match's binding
@@ -262,10 +264,13 @@ func TestProgramSize(t *testing.T) {
 // timeout and leaves the evaluation running, so this times the
 // evaluation itself. A bound that no longer refuses fails fast: the
 // first pattern of each shape is refused on its own first, and the
-// evaluation runs under a timeout of a second, which the 135 refusals,
-// a few ms, end well inside. The race detector and make test's coverage
-// stretch what is timed, so under the race detector each shape's first
-// pattern is refused on its own and the evaluations are not run.
+// evaluation runs under a timeout of 5 s. The 135 refusals, a few ms, must
+// take less than a second of the test process's CPU time, the fastest of
+// up to three evaluations (fastestOfThree). On wall time, beside 200 busy
+// loops at -cpu 1, the large program's evaluation ran past a timeout of a
+// second. The race detector and make test's coverage stretch what is
+// timed, so under the race detector each shape's first pattern is refused
+// on its own and the evaluations are not run.
 func TestRenovateMatchRefusesSlowRegexesInsideTheTimeout(t *testing.T) {
 	calls := make([]string, 135)
 	for i := range calls {
@@ -294,19 +299,22 @@ func TestRenovateMatchRefusesSlowRegexesInsideTheTimeout(t *testing.T) {
 			continue
 		}
 		for _, expr := range []string{"v.exists(p, renovate_match('b', p))", strings.Join(calls, " || ")} {
-			a, err := compile(expr, []string{"v"}, limits{cost: CostLimit, timeout: time.Second, grace: stopGrace})
+			a, err := compile(expr, []string{"v"}, limits{cost: CostLimit, timeout: 5 * time.Second, grace: stopGrace})
 			if err != nil {
 				t.Fatal(err)
 			}
-			start := time.Now()
-			_, err = a.Eval(context.Background(), asExtracted(map[string][]string{"v": patterns}, nil, nil))
-			took := time.Since(start)
-			t.Logf("%s, %.20s: 135 calls took %s", c.name, expr, took)
-			if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), c.many) {
-				t.Errorf("%s, %.20s: error %v, want one containing %q and %q", c.name, expr, err, c.many, c.want)
-			}
+			took := fastestOfThree(time.Second-1, func() (time.Duration, error) {
+				start := extracttest.CPUTime()
+				_, err := a.Eval(context.Background(), asExtracted(map[string][]string{"v": patterns}, nil, nil))
+				return extracttest.CPUTime() - start, err
+			}, func(err error) {
+				if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), c.many) {
+					t.Errorf("%s, %.20s: error %v, want one containing %q and %q", c.name, expr, err, c.many, c.want)
+				}
+			})
+			t.Logf("%s, %.20s: 135 calls took %s of CPU", c.name, expr, took)
 			if took >= time.Second {
-				t.Errorf("%s, %.20s: 135 refused calls took %s, not inside a second", c.name, expr, took)
+				t.Errorf("%s, %.20s: 135 refused calls took %s of CPU, not inside a second", c.name, expr, took)
 			}
 		}
 	}
@@ -734,7 +742,11 @@ func TestRenovateMatchReadsAnArgumentAtTheBound(t *testing.T) {
 // run, and 60 cost about 1168000 and are stopped, which they were not when
 // compiling was free. The two bound renovateCompileWeight to roughly 16 to
 // 23. 60 calls of one glob compile it once (patternCache) and run.
-// TestRenovateCallCost holds a regex to its own compile cost.
+// TestRenovateCallCost holds a regex to its own compile cost. The calls run
+// in a synctest bubble (evalInABubble): on wall time, EvalTimeout's 5 s
+// ended the 60 distinct globs before the cost limit did in seat-checks on a
+// loaded runner node, and beside 200 busy loops it ended the 40 too.
+// Planted break: compiling free.
 func TestRenovateMatchChargesCompilingAGlob(t *testing.T) {
 	inOneStep := func(n int, distinct bool) string {
 		calls := make([]string, n)
@@ -767,7 +779,7 @@ func TestRenovateMatchChargesCompilingAGlob(t *testing.T) {
 		{"60 calls of distinct globs", 60, true, "the evaluation exceeded the cost limit of 1000000"},
 		{"60 calls of one glob", 60, false, ""},
 	} {
-		got, err := eval(t, inOneStep(c.calls, c.distinct), values(c.calls, c.distinct)...)
+		got, err := evalInABubble(t, inOneStep(c.calls, c.distinct), values(c.calls, c.distinct)...)
 		switch {
 		case c.want == "" && (err != nil || got):
 			t.Errorf("%s: %v, %v; want false", c.name, got, err)

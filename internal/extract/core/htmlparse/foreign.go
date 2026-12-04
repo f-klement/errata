@@ -2,7 +2,6 @@ package htmlparse
 
 import (
 	"bytes"
-	"fmt"
 	"strings"
 
 	"github.com/f-klement/errata/internal/extract/core"
@@ -15,7 +14,7 @@ import (
 // name, "svg title", so that no HTML rule takes it for the HTML element of
 // its name; the integration points end a scope and are special, as in the
 // standard. The scanner follows golang.org/x/net/html's tree builder
-// (inForeignContent, parseForeignContent in parse.go, v0.62.0).
+// (inForeignContent, parseForeignContent in parse.go, v0.63.0).
 
 // foreignKey is the nest's name for an element of namespace ns, "svg" or
 // "math", and name: the two with a space between. An HTML element's name
@@ -195,7 +194,7 @@ func (n *nest) openForeign(key string, opens, hidden bool) string {
 	switch {
 	case !opens:
 	case len(n.stack) >= core.MaxDepth:
-		return fmt.Sprintf("nested more than %d levels deep, the limit; %s", core.MaxDepth, core.OtherWay)
+		return tooDeep
 	default:
 		if i := n.pushElement(key); hidden {
 			n.veil(i) // a switch's child it does not render

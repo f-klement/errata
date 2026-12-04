@@ -107,10 +107,18 @@ internal/check                     85        85      5
 internal/cli                       85        85      5
 internal/config                    85        85      5
 internal/engine                    85        85      5
+# ext/autotools: new with the Autotools plugin (#65), held to the floor every reader has.
+internal/ext/autotools             85        85      5
 # ext/cfn: new with the CloudFormation plugin (#311), held to the floor every reader has.
 internal/ext/cfn                   85        85      5
 # ext/cron: new with the crontab plugin (#47), held to the floor every reader has.
 internal/ext/cron                  85        85      5
+# ext/jsonl: new with the JSON Lines plugin (#304), held to the same floor.
+internal/ext/jsonl                 85        85      5
+# ext/maven: new with the Maven plugin (#63), held to the floor every reader has.
+internal/ext/maven                 85        85      5
+# ext/msbuild: new with the MSBuild plugin (#64), held to the floor every reader has.
+internal/ext/msbuild               85        85      5
 # ext/csv: new with the CSV plugin (#51), held to the floor every reader has.
 internal/ext/csv                   85        85      5
 # ext/hcl: new with the HCL plugin (#39), held to the same floor.
@@ -122,6 +130,15 @@ internal/ext/dotenv                85        85      5
 internal/ext/kubernetes            85        85      5
 # ext/kubernetes/cluster: new with the plugin's read (#17), held to the same floor.
 internal/ext/kubernetes/cluster    85        85      5
+# ext/python-tool: new with the Python tool configuration plugin (#69), held to
+# the same floor.
+internal/ext/python-tool           85        85      5
+# ext/proto: new with the Protocol Buffers plugin (#49), held to the same floor.
+internal/ext/proto                 85        85      5
+# ext/gemspec: new with the gemspec plugin (#322), held to the same floor.
+internal/ext/gemspec               85        85      5
+# ext/editorconfig: new with the EditorConfig plugin (#71), held to the same floor.
+internal/ext/editorconfig          85        85      5
 # The facade: 100%, efficacy 100%, 22 of 22 covered since tool_version (#46) on
 # 2026-10-23. It read 65.00% before, 7 of its 20 mutants after the first func
 # literal of the kinds table, with a floor of 64, until the comparisons that say
@@ -144,6 +161,9 @@ internal/extract/compose           85        85      5
 internal/extract/core              85        85      5      mutant 26.3 measuring 182 measured 3010608824
 internal/extract/core/clip         85        85      5      from internal/extract/core
 internal/extract/core/gitindex     85        85      5      from internal/extract/core
+# gitopsres: new in v0.6.0 (#92), the fields of Argo CD and Flux resources,
+# which the gitops and dependency readers share.
+internal/extract/core/gitopsres    85        85      5
 # htmlparse: new in v0.2.5 (#86), the HTML parse the html, text and markdown
 # readers share.
 internal/extract/core/htmlparse    85        85      5
@@ -162,6 +182,9 @@ internal/extract/core/litparse     85        85      5      from internal/extrac
 # markup: new in v0.2.5 (#30), what the markup readers share.
 internal/extract/core/markup       85        85      5
 internal/extract/core/mdparse      85        85      5      from internal/extract/text
+# xmlparse: new with the Maven plugin (#63), the XML parse the xml reader,
+# the dependency reader and the maven plugin share, moved out of xml.
+internal/extract/core/xmlparse     85        85      5      from internal/extract/xml
 # workload: new in v0.6.0 (#91), the walk from a Kubernetes object to its
 # containers, which the Kubernetes readers share.
 internal/extract/core/workload     85        85      5
@@ -172,6 +195,8 @@ internal/extract/core/yaml11       85        85      5
 internal/extract/dependency        85        85      5
 # dockerfile: new in v0.6.0 (#53), held to the floor every reader has.
 internal/extract/dockerfile        85        85      5
+# kustomize: new in v0.6.0 (#56), held to the floor every reader has.
+internal/extract/kustomize         85        85      5
 # env: 100%, efficacy 100%, on 2026-10-25.
 internal/extract/env               85        85      5
 # image: new in v0.6.0 (#93), held to the floor every reader has.
@@ -190,6 +215,10 @@ internal/extract/filestat          85        85      5
 internal/extract/githubactions     85        85      5
 # gitlabci: 90.00%, 38 of 380, efficacy 92.69%, on 2026-10-25.
 internal/extract/gitlabci          85        85      5
+# gitops: new in v0.6.0 (#92), held to the floor every reader has.
+internal/extract/gitops            85        85      5
+# helm: new in v0.6.0 (#55), held to the floor every reader has.
+internal/extract/helm              85        85      5
 # html: new in v0.2.5 (#86), held to the floor every reader has.
 internal/extract/html              85        85      5
 # ini: 94.46%, 83 of its 1498 not covered, efficacy 86.64% (189 lived, 18

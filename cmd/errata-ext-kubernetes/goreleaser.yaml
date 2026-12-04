@@ -1,8 +1,9 @@
 # The release of errata-ext-kubernetes, on a tag errata-ext-kubernetes/v<version> (ADR 0021, What a plugin
 # release publishes; ci/README.md, Plugin releases). ci/release.sh runs it in a clone of the
-# mirror at the tag, with ERRATA_EXT_VERSION set to the tag's version without the v, and
-# --skip=validate, since GoReleaser reads no semver in such a tag: {{ .Version }} would be the
-# whole tag, so every template here reads the variable instead. The asset names are the ones
+# mirror at the tag, with ERRATA_EXT_VERSION set to the tag's version without the v, to build and
+# checksum the assets, and makes the release itself: GoReleaser v2.20.3 refuses a version that
+# holds the tag's /, so it cannot release on such a tag, and its release is disabled below.
+# Every template here reads the variable, not {{ .Version }}. The asset names are the ones
 # internal/plugin/install fetches (TestReleaseConfigNamesWhatInstallFetches holds them together).
 # `make plugin-release-dry PLUGIN=kubernetes` builds them locally and uploads nothing.
 version: 2
@@ -37,13 +38,8 @@ checksum:
     - glob: ./build/errata-ext-kubernetes_NOTICES.txt
       name_template: errata-ext-kubernetes_NOTICES.txt
 
+# ci/release.sh makes the release, never latest, and GoReleaser publishes nothing. Without this
+# section GoReleaser would take the repository from the clone's remote and fail on a file://
+# mirror (TestReleaseConfigNamesWhatInstallFetches requires it).
 release:
-  github:
-    owner: f-klement
-    name: errata
-  name_template: "errata-ext-kubernetes {{ .Env.ERRATA_EXT_VERSION }}"
-  # errata's own release stays the latest, so the releases page and releases/latest name it.
-  make_latest: false
-  extra_files:
-    - glob: ./build/errata-ext-kubernetes_NOTICES.txt
-      name_template: errata-ext-kubernetes_NOTICES.txt
+  disable: true

@@ -191,14 +191,32 @@ func TestWhiteSpace(t *testing.T) {
 }
 
 // Strings decode as encoding/json decodes them for the json reader: a
-// surrogate pair is one character, half of one and a byte that is not
-// UTF-8 are U+FFFD. Planted break: the low half read as a character of its
-// own.
+// surrogate pair is one character. Half of one, and a byte that is not
+// UTF-8, which encoding/json reads as U+FFFD and Python and Node do not,
+// are refused at their line, as the json reader refuses them, in either
+// dialect and in a key as in a value. Planted breaks: the low half read as
+// a character of its own, U+FFFD written for half a pair, U+FFFD written
+// for a byte that is not UTF-8, in a string and after a JSON5 backslash,
+// and a U+FFFD the file writes refused as such a byte.
 func TestStringsDecodeAsJSON(t *testing.T) {
-	root := extracttest.Repo(t, map[string]string{"f": `{"a": "\ud83d\ude00", "b": "\ud83dx", "c": "\ud83d\u0041", "d": "\u00e9\/", "e": "` + "\xff" + `"}`})
-	for path, want := range map[string]string{"a": "\U0001f600@1", "b": "\ufffdx@1", "c": "\ufffdA@1", "d": "\u00e9/@1", "e": "\ufffd@1"} {
+	root := extracttest.Repo(t, map[string]string{"f": `{"a": "\ud83d\ude00", "d": "\u00e9\/", "g": "` + "\ufffd" + `"}`})
+	for path, want := range map[string]string{"a": "\U0001f600@1", "d": "\u00e9/@1", "g": "\ufffd@1"} {
 		if got := extracttest.Texts(mustRun(t, Spec{File: "f", Path: path}, root)); got != want {
 			t.Errorf("%s: got %q, want %q", path, got, want)
+		}
+	}
+	for _, c := range []struct{ dialect, body, want string }{
+		{JSONC, "{\"a\": 1,\n\"b\": \"\\ud83dx\"}", "line 2: " + core.LoneHalf},
+		{JSONC, `{"c": "\ud83d\u0041"}`, "line 1: " + core.LoneHalf},
+		{JSONC, `{"e": "x` + "\xff" + `y"}`, "line 1: " + core.NotUTF8},
+		{JSONC, "// \xff\n{\"\\udc00\": 1}", "line 2: " + core.LoneHalf},
+		{JSON5, `{e: 'x` + "\xe2\x80" + `'}`, "line 1: " + core.NotUTF8},
+		{JSON5, "{e: 'x\\" + "\xff" + "'}", "line 1: " + core.NotUTF8},
+		{JSON5, `['\ud800']`, "line 1: " + core.LoneHalf},
+	} {
+		_, err := parse([]byte(c.body), c.dialect == JSON5)
+		if err == nil || err.Error() != c.want {
+			t.Errorf("%s %q: error %v, want %q", c.dialect, c.body, err, c.want)
 		}
 	}
 }
@@ -313,18 +331,23 @@ func TestAValueAtTheEndOfTheFile(t *testing.T) {
 // The bytes at the edge of each class the reader tests: the first and the
 // last digit, hex letter and escape digit, LS and PS against the characters
 // beside them, a line continuation over CRLF and a lone CR, a byte of 0x80
-// in a string, and a high surrogate the file ends after. Each row is a
-// planted break of one bound, a < read as <= or a range cut by one.
+// in a string, refused, a high surrogate the file ends after, and in JSON5 a
+// pair split by line continuations, which the json5 package reads as the
+// pair, against one split by U+2027 or by text. Each row is a planted break
+// of one bound, a < read as <= or a range cut by one.
 func TestTheEdgesOfEachClass(t *testing.T) {
 	for _, c := range []struct{ dialect, body, want string }{
 		{JSONC, "9", "9"}, {JSONC, "10", "10"}, {JSONC, "19", "19"}, {JSONC, "/**/1", "1"},
 		{JSON5, "NaN", "NaN"}, {JSON5, "9", "9"},
 		{JSONC, `"\uaAfF"`, "\uaaff"}, {JSONC, `"\u00C9\u00e9"`, "\u00c9\u00e9"}, {JSONC, `"\u0A0f"`, "\u0a0f"},
-		{JSONC, "\"\x80\"", "\ufffd"}, {JSONC, "\"\x7f\"", "\x7f"},
+		{JSONC, "\"\x7f\"", "\x7f"},
 		{JSON5, "// c\u2028 1", "1"}, {JSON5, "// c\u2029 1", "1"}, {JSON5, "[1 // c\u2027 ]\n]", ""},
 		{JSON5, "'a\\\u2028b'", "ab"}, {JSON5, "'a\\\u2029b'", "ab"}, {JSON5, "'a\\\r\nb'", "ab"}, {JSON5, "'a\\\rb'", "ab"},
 		{JSON5, "'a\\\nb'", "ab"}, {JSON5, "'a\\\u2027b'", "a\u2027b"}, {JSON5, "1 // c\xe2\x80", "1"},
 		{JSON5, `'\x4F\xa0'`, "O\u00a0"},
+		{JSON5, "'\\ud83d\\\n\\ude00'", "\U0001F600"}, {JSON5, "'\\ud83d\\\r\n\\ude00'", "\U0001F600"},
+		{JSON5, "'\\ud83d\\\r\\ude00'", "\U0001F600"}, {JSON5, "'\\ud83d\\\u2028\\ude00'", "\U0001F600"},
+		{JSON5, "'\\ud83d\\\u2029\\ude00'", "\U0001F600"}, {JSON5, "'\\ud83d\\\n\\\r\n\\ude00'", "\U0001F600"},
 	} {
 		tree, err := parse([]byte(c.body), c.dialect == JSON5)
 		if err != nil {
@@ -345,7 +368,13 @@ func TestTheEdgesOfEachClass(t *testing.T) {
 		{JSONC, `"\u00G0"`, `line 1: \u takes four hex digits`},
 		{JSONC, "\"\\u00\x600\"", `line 1: \u takes four hex digits`},
 		{JSONC, `"\u00@0"`, `line 1: \u takes four hex digits`},
-		{JSONC, `"\ud83d\`, "line 1: the string that opens here is not closed"},
+		{JSONC, `"\ud83d\`, "line 1: " + core.LoneHalf},
+		{JSON5, `'\ud83d\`, "line 1: " + core.LoneHalf},
+		{JSONC, "\"\\ud83d\\\n\\ude00\"", "line 1: " + core.LoneHalf},
+		{JSON5, "'\\ud83d\\\nx'", "line 1: " + core.LoneHalf},
+		{JSON5, "'\\ud83d\\\u2027\\ude00'", "line 1: " + core.LoneHalf},
+		{JSON5, `'\ud83d\\\ude00'`, "line 1: " + core.LoneHalf},
+		{JSONC, "\"\x80\"", "line 1: " + core.NotUTF8},
 		{JSON5, `'\00'`, `line 1: \0 is not followed by a digit`},
 		{JSON5, `'\09'`, `line 1: \0 is not followed by a digit`},
 		{JSON5, `'\9'`, `line 1: \9 is no escape of JSON5`},

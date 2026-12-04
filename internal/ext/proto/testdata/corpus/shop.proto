@@ -1,0 +1,55 @@
+// A proto3 schema: a package, file options, a message with nested types,
+// a map, a oneof and reservations, an enum with aliases, and a service.
+syntax = "proto3";
+
+package shop.v1;
+
+option go_package = "example.com/shop/v1;shopv1";
+option java_multiple_files = true;
+option java_package = "com.example." "shop";
+option optimize_for = CODE_SIZE;
+
+message Order {
+  reserved 2, 9 to 11, 40 to max;
+  reserved "legacy", 'old_total';
+
+  string id = 1;
+  repeated Item items = 3 [deprecated = true, json_name = "lines"];
+  map<string, int64> counts = 0x4;
+  oneof payment {
+    string card = 05;
+    string iban = 6;
+  }
+  optional int32 priority = 7;
+  Status status = 8 [json_name = "state"];
+
+  message Item {
+    int32 qty = 1;
+    sint64 price = 536870911;
+    enum Kind {
+      KIND_UNSPECIFIED = 0;
+      KIND_DIGITAL = -1;
+    }
+  }
+}
+
+enum Status {
+  option allow_alias = true;
+  reserved 7, 20 to 30;
+  reserved "GONE";
+  STATUS_UNSPECIFIED = 0;
+  ACTIVE = 1;
+  LIVE = 1 [deprecated = true];
+  CLOSED = -0x10;
+  ARCHIVED = 017;
+  MAXED = 2147483647;
+  MINNED = -2147483648;
+}
+
+service Orders {
+  option deprecated = false;
+  rpc Get (Order) returns (Order);
+  rpc Watch (stream Order) returns (stream Order) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}

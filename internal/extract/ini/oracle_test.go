@@ -29,8 +29,10 @@ import (
 //
 // ERRATA_TOOL_PYTHON is a Python with ansible-core and tox installed. The
 // corpora of this commit came from Python 3.13.5, ansible-core 2.21.5,
-// tox 4.67.0 and PHP 8.4.23. The properties reader's corpus is in its own
-// package.
+// tox 4.67.0 and PHP 8.4.23; php.json was written again with PHP 8.4.28,
+// which read every file as 8.4.23 had. Each oracle runs with HOME=/home/user
+// (extracttest.OracleEnv), so a value of ${HOME} names no real home. The
+// properties reader's corpus is in its own package.
 
 const (
 	pythonCorpus  = "testdata/oracle/plain-configparser.json"

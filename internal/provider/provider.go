@@ -80,7 +80,10 @@ type Source struct {
 // Object is one object a render produced. File is the path of the Source
 // file it came from, a chart's template or a kustomization's resource, and
 // a value read from it is at that file's line 0, since a rendered line is
-// not a line of the file. Doc is the object as YAML decodes it.
+// not a line of the file. Doc is the object as YAML decodes it. NotLiteral
+// marks an object the provider cannot vouch for, such as one a template
+// wrote a random value or the time into: every value read from it is not
+// literal (check.Value.NotLiteral).
 type Object struct {
 	File       string
 	APIVersion string
@@ -88,6 +91,7 @@ type Object struct {
 	Namespace  string
 	Name       string
 	Doc        map[string]any
+	NotLiteral bool
 }
 
 // Check holds the objects a render returned to src, as errata holds a
@@ -103,7 +107,10 @@ func (src Source) Check(objs []Object) error {
 // never does: an apply that is not a dry run is a defect of the provider
 // (ADR 0023). gap is set instead when the live system cannot be reached at
 // all, such as no cluster configured or no permission, which skips the
-// check that asked rather than making it unknown.
+// check that asked rather than making it unknown. err is a *Refused when
+// the live system says it would refuse the apply of some of the objects,
+// such as a change to a field it holds immutable, which makes false the checks that select one of those objects
+// (ADR 0027).
 type Predictor interface {
 	Predict(ctx context.Context, p Prediction) (objs []Object, gap string, err error)
 }
@@ -128,6 +135,52 @@ type Prediction struct {
 // render's.
 func (p Prediction) Check(objs []Object) error {
 	return checkObjects("predicted", "predict", p.Files, objs)
+}
+
+// Refused is a predict's error when the live system says it would refuse
+// the apply of Objects, each for a reason every apply of it meets again
+// (ADR 0027). Source names who says so, such as "plugin kubernetes".
+type Refused struct {
+	Source  string
+	Objects []Refusal
+}
+
+// Refusal is one object the live system would refuse to apply: the object
+// as the predict was sent it, with no Doc, Index its place in its file,
+// from 1, and Message the system's own words.
+type Refusal struct {
+	Object
+	Index   int
+	Message string
+}
+
+// Error names each refused object, one a line, with the system's message.
+func (r *Refused) Error() string {
+	return r.Source + " says the live system would refuse the apply:\n" + lines(r.Objects)
+}
+
+// lines are refusals, one a line: the file, the object's place there, its
+// kind and name, and the system's message, as it wrote it.
+func lines(refusals []Refusal) string {
+	out := make([]string, len(refusals))
+	for i, o := range refusals {
+		out[i] = fmt.Sprintf("%s: object %d, %s %s: %s", o.File, o.Index, o.Kind, o.Name, o.Message)
+	}
+	return strings.Join(out, "\n")
+}
+
+// CheckRefused holds r to p as Check holds the objects a predict returned:
+// each refused object came from one of p's files, at a place from 1, and
+// names its kind and name.
+func (p Prediction) CheckRefused(r *Refused) error {
+	objs := make([]Object, len(r.Objects))
+	for i, o := range r.Objects {
+		if o.Index < 1 {
+			return fmt.Errorf("refused object %d (%s %s) is at place %d of its file, and a place counts from 1", i+1, o.Kind, o.Name, o.Index)
+		}
+		objs[i] = o.Object
+	}
+	return checkObjects("refused", "predict", p.Files, objs)
 }
 
 // checkObjects holds objs, which the operation op returned, to files, the

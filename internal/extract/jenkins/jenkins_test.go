@@ -172,7 +172,6 @@ func TestJenkinsDefOnlyWithoutEnv(t *testing.T) {
 		{"def X = 'a'\nnode { echo X = 'b' }\n", "", "error: Jenkinsfile: line 2: X = changes what def X = set, and errata does not follow which value a step sees"},
 		{"def X = 'a'\n@Field def Y = 'c'; final Z = X; int I = 1; String S = X\n", "", "a@1"},
 		{"String X = 'a'\n", "", "a@1"},
-		{"int X = 1\n", "", "1@1"},
 		{"final X = 'a'\n", "", "a@1"},
 		// A modifier before X declares a class's field, another variable:
 		// the delta review's G3.

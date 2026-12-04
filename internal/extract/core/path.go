@@ -1022,10 +1022,47 @@ func (l literal) equals(n *Node) bool {
 
 // notLiteralError is a filter's refusal to compare a value the file only
 // computes: its text is not the value, so neither == nor its absence may be
-// read from it.
+// read from it. A query that steps from such a node refuses it too, a
+// mapping or a sequence included, since whether the step finds a node there
+// is not the file's.
 type notLiteralError struct{ n *Node }
 
+// computedStepError is a step's refusal to select nothing from n, a node the
+// file only computes: the loader may give it the key, the index or the
+// members the file does not write.
+type computedStepError struct{ n *Node }
+
+func (e computedStepError) Error() string {
+	what := "the value " + Quote(e.n.Text)
+	if e.n.Shape != Scalar {
+		what = e.n.Shape.String()
+	}
+	return fmt.Sprintf("the path selects nothing in %s at line %d, a node the file only computes, so that it holds nothing there is not the file's; select a value outside it", what, e.n.Line)
+}
+
+// missed refuses the step sel from n when n is a node the file only computes
+// and the step selects nothing there: a key or an index n lacks, or [*] or a
+// filter over a node with no members. No values and no refusal would be a
+// value errata cannot vouch for, which a rule over allow_empty or a negated
+// query would read as the file's.
+func missed(sel selector, n *Node) error {
+	if !n.NotLiteral {
+		return nil
+	}
+	if sel.kind == selName || sel.kind == selIndex {
+		if sel.child(n) != nil {
+			return nil
+		}
+	} else if len(n.Vals)+len(n.Items) > 0 {
+		return nil
+	}
+	return computedStepError{n}
+}
+
 func (e notLiteralError) Error() string {
+	if e.n.Shape != Scalar {
+		return fmt.Sprintf("a filter tests a key in %s at line %d, a node the file only computes, whose keys and members are not the file's; filter on another key", e.n.Shape, e.n.Line)
+	}
 	return fmt.Sprintf("a filter compares %s at line %d, a value the file only computes, which a filter does not compare as text; select the value itself, or filter on another key", Quote(e.n.Text), e.n.Line)
 }
 
@@ -1063,7 +1100,10 @@ func (m *meter) holdsTerm(c term, n *Node) (bool, error) {
 		}
 		return found != c.not, nil
 	}
-	cur := follow(n, c.current)
+	cur, err := follow(n, c.current)
+	if err != nil {
+		return false, err
+	}
 	if cur != nil && cur.NotLiteral {
 		return false, notLiteralError{cur}
 	}
@@ -1071,14 +1111,18 @@ func (m *meter) holdsTerm(c term, n *Node) (bool, error) {
 }
 
 // follow is the node the steps, each a key or an index, select from n, or
-// nil.
-func follow(n *Node, steps []selector) *Node {
+// nil. A step that selects nothing in a node the file only computes
+// refuses (missed).
+func follow(n *Node, steps []selector) (*Node, error) {
 	for _, step := range steps {
+		if err := missed(step, n); err != nil {
+			return nil, err
+		}
 		if n = step.child(n); n == nil {
-			return nil
+			return nil, nil
 		}
 	}
-	return n
+	return n, nil
 }
 
 // exists reports whether sels select a node from n, and stops at the first
@@ -1087,7 +1131,10 @@ func follow(n *Node, steps []selector) *Node {
 // that step has not yet taken, so the frames are at most the steps. Each
 // step it takes from a node charges StepBytes and the bytes of its key
 // before it is taken, and a filter charges its cost for each member before
-// testing them, as in Eval.
+// testing them, as in Eval. A step from a node the file only computes is
+// refused, as a comparison refuses such a node (stepInto): which keys and
+// members it holds is not the file's. A node it finds that the file only
+// computes is found, since its key is the file's.
 func (m *meter) exists(n *Node, sels []selector) (bool, error) {
 	var stack []frame
 	cur, step := n, 0
@@ -1123,11 +1170,15 @@ func (m *meter) descend(cur *Node, step int, sels []selector, stack *[]frame) (*
 // stepInto takes the step sel, at step in a query, from cur, after charging
 // for it. A key or an index returns the node it selects and the next step;
 // [*] and a filter push a frame of cur's members onto stack and return
-// nil. Every kind is named and none has a default, so the exhaustive linter
+// nil. A step from a node the file only computes refuses (notLiteralError).
+// Every kind is named and none has a default, so the exhaustive linter
 // refuses a kind added without its case here.
 func (m *meter) stepInto(sel *selector, cur *Node, step int, stack *[]frame) (*Node, int, error) {
 	if err := m.charge(StepBytes + int64(len(sel.name))); err != nil {
 		return nil, step, err
+	}
+	if cur.NotLiteral {
+		return nil, step, notLiteralError{cur}
 	}
 	switch sel.kind {
 	case selName, selIndex:
@@ -1219,11 +1270,15 @@ func (p Path) eval(m *meter, roots []*Node) ([]*Node, error) {
 	return cur, nil
 }
 
-// apply appends to out what sel selects from n. A filter charges its cost
-// for each member of n before it tests them. Every kind is named and none
+// apply appends to out what sel selects from n, refusing a step that
+// selects nothing in a node the file only computes (missed). A filter
+// charges its cost for each member of n before it tests them. Every kind is named and none
 // has a default, so the exhaustive linter refuses a kind added without its
 // case here.
 func (m *meter) apply(sel selector, n *Node, out []*Node) ([]*Node, error) {
+	if err := missed(sel, n); err != nil {
+		return nil, err
+	}
 	switch sel.kind {
 	case selWild:
 		out = append(out, n.Vals...)

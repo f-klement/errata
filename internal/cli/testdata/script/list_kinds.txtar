@@ -236,7 +236,10 @@ checks:
       pod:      {k8s-env: {file: deploy/api.yaml, variable: PORT, container: api}}
       manifest: {k8s: {file: deploy/api.yaml, object: {kind: Deployment, name: api}, container: api, path: image}}
       web:      {compose: {file: compose.yaml, overrides: [compose.prod.yaml], service: web, key: image, profiles: [debug]}}
-    assert: int(replicas[0]) <= int(nodes[0]) && size(sshd) + size(mounts) + size(prose) + size(note) + size(pom) + size(port) + size(cfg) + size(pkg) + size(dep) + size(marker) + size(hosts) + size(setting) + size(version) + size(ts) + size(five) + size(unit) + size(sudo) + size(udev) + size(pod) + size(image) + size(manifest) + size(web) > 0
+      gitops:   {gitops: {files: ["apps/*.yaml"], object: {kind: Application, name: web}, field: revision}}
+      chart:    {helm: {file: charts/api/Chart.yaml, values: [deploy/values-prod.yaml], path: image.tag}}
+      overlay:  {kustomize: {file: deploy/prod, read: images, name: api, field: newTag}}
+    assert: int(replicas[0]) <= int(nodes[0]) && size(gitops) + size(sshd) + size(mounts) + size(prose) + size(note) + size(pom) + size(port) + size(cfg) + size(pkg) + size(dep) + size(marker) + size(hosts) + size(setting) + size(version) + size(ts) + size(five) + size(unit) + size(sudo) + size(udev) + size(pod) + size(image) + size(manifest) + size(web) + size(chart) + size(overlay) > 0
 -- assert.json --
 {
   "version": 1,
@@ -259,6 +262,17 @@ checks:
             "path": "server.port"
           }
         },
+        "chart": {
+          "helm": {
+            "file": "charts/api/Chart.yaml",
+            "max_bytes": 33554432,
+            "from": "values",
+            "values": [
+              "deploy/values-prod.yaml"
+            ],
+            "path": "image.tag"
+          }
+        },
         "dep": {
           "dependency": {
             "name": "lodash",
@@ -275,6 +289,19 @@ checks:
             "file": "renovate.json5",
             "max_bytes": 33554432,
             "path": "extends[0]"
+          }
+        },
+        "gitops": {
+          "gitops": {
+            "files": [
+              "apps/*.yaml"
+            ],
+            "max_bytes": 33554432,
+            "object": {
+              "kind": "Application",
+              "name": "web"
+            },
+            "field": "revision"
           }
         },
         "hosts": {
@@ -340,6 +367,15 @@ checks:
             "max_bytes": 33554432,
             "pattern": "port (\\d+)",
             "language": "go"
+          }
+        },
+        "overlay": {
+          "kustomize": {
+            "file": "deploy/prod",
+            "max_bytes": 33554432,
+            "read": "images",
+            "name": "api",
+            "field": "newTag"
           }
         },
         "pkg": {
@@ -460,7 +496,7 @@ checks:
         }
       },
       "relation": {
-        "assert": "int(replicas[0]) <= int(nodes[0]) && size(sshd) + size(mounts) + size(prose) + size(note) + size(pom) + size(port) + size(cfg) + size(pkg) + size(dep) + size(marker) + size(hosts) + size(setting) + size(version) + size(ts) + size(five) + size(unit) + size(sudo) + size(udev) + size(pod) + size(image) + size(manifest) + size(web) > 0"
+        "assert": "int(replicas[0]) <= int(nodes[0]) && size(gitops) + size(sshd) + size(mounts) + size(prose) + size(note) + size(pom) + size(port) + size(cfg) + size(pkg) + size(dep) + size(marker) + size(hosts) + size(setting) + size(version) + size(ts) + size(five) + size(unit) + size(sudo) + size(udev) + size(pod) + size(image) + size(manifest) + size(web) + size(chart) + size(overlay) > 0"
       },
       "normalize": [],
       "allow_empty": [],

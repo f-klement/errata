@@ -37,53 +37,48 @@ func (e extractor) Extract(ctx context.Context, root string) ([]check.Value, err
 // FromShared returns the values in data, the bytes of the file, with the
 // budgets the files of a set read before it have spent.
 func (e extractor) FromShared(data []byte, spent *core.Spent) ([]check.Value, error) {
-	docs, err := e.parse(data, spent)
+	docs, err := workload.Parse(e.Source, e.parsers, data, spent)
 	if err != nil {
 		return nil, err
+	}
+	if err := workload.Hidden(docs); err != nil {
+		return nil, fmt.Errorf("%s: %w", e.File, err)
 	}
 	objs := e.selected(markExpanded(docs))
 	if len(objs) == 0 && !e.inSet {
 		return nil, fmt.Errorf("%s: no object is %s", e.File, e.spec.Object)
 	}
-	var roots []*core.Node
-	for _, obj := range objs {
-		r, err := e.roots(obj)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", e.File, err)
-		}
-		roots = append(roots, r...)
+	roots, computed, err := e.rootsOf(objs)
+	if err != nil {
+		return nil, err
 	}
 	vs, err := e.EmbeddedValues(e.path, core.Embedding{}, core.Reading{Last: core.LastLine(data)}, spent, roots...)
 	if err != nil {
 		return nil, spent.SharedAliases(err)
 	}
-	return e.markTemplated(data, vs)
+	for i := range vs {
+		vs[i].NotLiteral = vs[i].NotLiteral || computed
+	}
+	return workload.MarkTemplated(e.File, data, vs)
 }
 
-// parse is the documents of data: the one a JSON file (workload.JSON)
-// holds, or every document of any other file, parsed as YAML, starting the
-// count of the nodes aliases add at what the files before spent. A file
-// that does not parse is an error, so its rule is unknown.
-func (e extractor) parse(data []byte, spent *core.Spent) ([]*core.Node, error) {
-	if workload.JSON(e.File) {
-		if err := e.CheckNodes(data, core.JSONFormat); err != nil {
-			return nil, err
-		}
-		doc, err := e.parsers.JSON(data)
+// rootsOf are the roots of each of objs in turn, and whether one was
+// chosen through a field the file only computes, such as a kind or a
+// container's name under a tag errata does not know: errata may then be
+// reading another object than the tool that fills the tag in, so every
+// value read is not literal.
+func (e extractor) rootsOf(objs []*core.Node) ([]*core.Node, bool, error) {
+	var roots []*core.Node
+	computed := false
+	for _, obj := range objs {
+		r, chosen, err := e.roots(obj)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", e.File, err)
+			return nil, false, fmt.Errorf("%s: %w", e.File, err)
 		}
-		return []*core.Node{doc}, nil
+		roots = append(roots, r...)
+		computed = computed || chosen || e.spec.Object.computed(obj)
 	}
-	if err := e.CheckNodes(data, core.YAMLFormat); err != nil {
-		return nil, err
-	}
-	docs, expanded, err := e.parsers.YAML(data, spent.Expanded)
-	spent.Expanded = expanded
-	if err != nil {
-		return nil, spent.SharedAliases(fmt.Errorf("%s: %w", e.File, err))
-	}
-	return docs, nil
+	return roots, computed, nil
 }
 
 // selected is every object of objs the spec's Object matches, in the
@@ -98,14 +93,63 @@ func (e extractor) selected(objs []*core.Node) []*core.Node {
 	return out
 }
 
-// matches reports whether obj is an object o selects.
+// matches reports whether obj is an object o selects, or may be one: a
+// field o chooses it by that the file only computes may hold what o names
+// once the program that loads the file fills its tag in, so obj is read,
+// its values not literal (computed), rather than passed over.
 func (o Object) matches(obj *core.Node) bool {
-	meta := obj.Field["metadata"]
-	return scalar(obj, "kind") == o.Kind &&
-		(o.APIVersion == "" || scalar(obj, "apiVersion") == o.APIVersion) &&
-		(o.Name == "" || scalar(meta, "name") == o.Name) &&
-		(o.Namespace == "" || namespace(meta) == o.Namespace)
+	return !slices.ContainsFunc(o.fields(obj), func(c choice) bool { return !c.computed && c.text != c.want })
 }
+
+// computed reports whether a field o chose obj by is not literal: its kind,
+// or the apiVersion, name or namespace o names.
+func (o Object) computed(obj *core.Node) bool {
+	return slices.ContainsFunc(o.fields(obj), func(c choice) bool { return c.computed })
+}
+
+// choice is a field an Object chooses an object by: the text the object
+// holds there, the text the Object names, and whether the file only
+// computes the field.
+type choice struct {
+	text, want string
+	computed   bool
+}
+
+// fields is each field o chooses obj by: its kind, and the apiVersion, name
+// and namespace o names. A field is computed when the node that holds it
+// is, such as metadata: !Ref m, since the tag may write it.
+func (o Object) fields(obj *core.Node) []choice {
+	meta := field(obj, "metadata")
+	inMeta := notLiteral(obj) || notLiteral(meta)
+	cs := []choice{chosenBy(obj, "kind", o.Kind, notLiteral(obj))}
+	if o.APIVersion != "" {
+		cs = append(cs, chosenBy(obj, "apiVersion", o.APIVersion, notLiteral(obj)))
+	}
+	if o.Name != "" {
+		cs = append(cs, chosenBy(meta, "name", o.Name, inMeta))
+	}
+	if o.Namespace != "" {
+		c := chosenBy(meta, "namespace", o.Namespace, inMeta)
+		c.text = namespace(meta)
+		cs = append(cs, c)
+	}
+	return cs
+}
+
+// chosenBy is the field key of n as o wants it to be want, computed when
+// the file only computes it or within, its holder, is.
+func chosenBy(n *core.Node, key, want string, within bool) choice {
+	return choice{text: scalar(n, key), want: want, computed: within || notLiteral(field(n, key))}
+}
+
+// namedComputed reports whether the name of one of items, each chosen by
+// it, is not literal.
+func namedComputed(items []*core.Node) bool {
+	return slices.ContainsFunc(items, func(n *core.Node) bool { return notLiteral(field(n, "name")) })
+}
+
+// notLiteral reports whether n is a node the file only computes.
+func notLiteral(n *core.Node) bool { return n != nil && n.NotLiteral }
 
 // namespace is the namespace of an object whose metadata is meta: the one
 // it writes, or default.
@@ -114,6 +158,19 @@ func namespace(meta *core.Node) string {
 		return ns
 	}
 	return "default"
+}
+
+// Selects reports whether o selects the object of apiVersion, kind,
+// namespace and name, as it selects one in a file, where an object that
+// names no namespace is in default.
+func (o Object) Selects(apiVersion, kind, namespace, name string) bool {
+	if namespace == "" {
+		namespace = "default"
+	}
+	return kind == o.Kind &&
+		(o.APIVersion == "" || apiVersion == o.APIVersion) &&
+		(o.Name == "" || name == o.Name) &&
+		(o.Namespace == "" || namespace == o.Namespace)
 }
 
 // String is the selector as a message names it: its kind, and each other
@@ -131,16 +188,51 @@ func (o Object) String() string {
 
 // roots are the nodes of obj the path is read in: obj itself, the container
 // the spec names, its port or its mount of the volume, or the pod's
-// volume. A container, port or volume obj does not hold is an error,
-// naming what it holds, since the object the rule meant is there.
-func (e extractor) roots(obj *core.Node) ([]*core.Node, error) {
+// volume, and whether one was chosen by a name that is not literal
+// (namedComputed). A container, port or volume obj does not hold is an
+// error, naming what it holds, since the object the rule meant is there.
+// So is a pod spec that obj's computed kind or apiVersion leaves in doubt
+// (workload.Uncertain).
+func (e extractor) roots(obj *core.Node) ([]*core.Node, bool, error) {
 	if e.spec.Container == "" && e.spec.Volume == "" {
-		return []*core.Node{obj}, nil
+		return []*core.Node{obj}, false, nil
+	}
+	if err := workload.Uncertain(obj); err != nil {
+		return nil, false, err
 	}
 	at := fmt.Sprintf("the object %s at line %d", e.spec.Object, obj.Line)
 	if e.spec.Container == "" {
-		return named(workload.PodSpec(obj), "volumes", e.spec.Volume, at, "volume")
+		got, err := named(workload.PodSpec(obj), "volumes", e.spec.Volume, at, "volume")
+		return got, namedComputed(got), err
 	}
+	return e.inContainers(obj, at)
+}
+
+// inContainers are roots' nodes when the spec names a container: the
+// containers of obj of that name, or the port or the volume mount the spec
+// names in them, and whether one was chosen by a name that is not literal.
+// at names obj, for the messages.
+func (e extractor) inContainers(obj *core.Node, at string) ([]*core.Node, bool, error) {
+	found, err := e.containers(obj, at)
+	if err != nil {
+		return nil, false, err
+	}
+	at = fmt.Sprintf("the container %s of %s", core.Quote(e.spec.Container), at)
+	var got []*core.Node
+	switch {
+	case e.spec.Port != "":
+		got, err = many(found, "ports", e.spec.Port, at, "port")
+	case e.spec.Volume != "":
+		got, err = many(found, "volumeMounts", e.spec.Volume, at, "volume mount")
+	default:
+		return found, namedComputed(found), nil
+	}
+	return got, namedComputed(found) || namedComputed(got), err
+}
+
+// containers are the containers of obj the spec names, or an error that
+// names those obj holds. at names obj, for the message.
+func (e extractor) containers(obj *core.Node, at string) ([]*core.Node, error) {
 	var found []*core.Node
 	var names []string
 	for _, c := range workload.Of(obj) {
@@ -151,13 +243,6 @@ func (e extractor) roots(obj *core.Node) ([]*core.Node, error) {
 	}
 	if len(found) == 0 {
 		return nil, fmt.Errorf("%s has no container %s; its containers are %s", at, core.Quote(e.spec.Container), quoted(names))
-	}
-	at = fmt.Sprintf("the container %s of %s", core.Quote(e.spec.Container), at)
-	switch {
-	case e.spec.Port != "":
-		return many(found, "ports", e.spec.Port, at, "port")
-	case e.spec.Volume != "":
-		return many(found, "volumeMounts", e.spec.Volume, at, "volume mount")
 	}
 	return found, nil
 }
@@ -225,10 +310,12 @@ func field(n *core.Node, key string) *core.Node {
 	return n.Field[key]
 }
 
-// scalar is the text of the scalar under key in the mapping n, or "".
+// scalar is the text of the scalar under key in the mapping n, or "" for
+// none or a null, which Kubernetes reads as a field left out:
+// namespace: ~ is no namespace, not the namespace "~".
 func scalar(n *core.Node, key string) string {
 	v := field(n, key)
-	if v == nil || v.Shape != core.Scalar {
+	if v == nil || v.Shape != core.Scalar || v.Type == core.TypeNull {
 		return ""
 	}
 	return v.Text
@@ -238,7 +325,10 @@ func scalar(n *core.Node, key string) string {
 // among them, with each scalar of their containers that the kubelet changes
 // when it expands it (workload.Expands) marked not literal. Every object is
 // marked, not only those a spec selects, so a path read through a List's
-// items sees the marks its items' containers hold.
+// items sees the marks its items' containers hold. An object whose kind or
+// apiVersion the file only computes is marked at the place of every kind's
+// pod spec (workload.PodSpecs), since a selector that does not choose by
+// that field reads it as it stands, and the tag's text places no pod spec.
 //
 // The marks go on copies. The yaml reader hands an anchor and each of its
 // aliases one node, so a mark on that node would also mark a use of it
@@ -252,17 +342,21 @@ func scalar(n *core.Node, key string) string {
 func markExpanded(docs []*core.Node) []*core.Node {
 	objs := workload.Objects(docs)
 	for _, obj := range objs {
-		spec := workload.PodSpec(obj)
-		if spec == nil {
-			continue
-		}
-		for g := workload.Regular; g <= workload.Ephemeral; g++ {
-			if l := replaceItems(spec.Field[g.Key()], markedContainer); l != nil {
-				spec.Set(g.Key(), l)
-			}
+		for _, spec := range workload.PodSpecs(obj) {
+			markSpec(spec)
 		}
 	}
 	return objs
+}
+
+// markSpec replaces each container of the pod spec spec that holds a
+// scalar the kubelet expands by its marked copy (markedContainer).
+func markSpec(spec *core.Node) {
+	for g := workload.Regular; g <= workload.Ephemeral; g++ {
+		if l := replaceItems(spec.Field[g.Key()], markedContainer); l != nil {
+			spec.Set(g.Key(), l)
+		}
+	}
 }
 
 // expandedItems are the keys of a container's lists whose every item the
@@ -367,27 +461,4 @@ func copyMapping(n *core.Node) *core.Node {
 	m.Field = maps.Clone(n.Field)
 	m.Vals = slices.Clone(n.Vals)
 	return &m
-}
-
-// markTemplated marks not literal each of vs that a template file computes:
-// one holding its engine's tags, or inside one of its blocks, such as
-// {% if %}, which the rendered file may not hold. Any other file's values
-// are vs.
-func (e extractor) markTemplated(data []byte, vs []check.Value) ([]check.Value, error) {
-	test := core.TemplateNotLiteral(e.File, nil)
-	if test == nil {
-		return vs, nil
-	}
-	blocks, err := core.TemplateBlocks(e.File, data, core.NewMeter(len(data)))
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", e.File, err)
-	}
-	for i, v := range vs {
-		in, err := blocks.Holds(v.At.Line)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", e.File, err)
-		}
-		vs[i].NotLiteral = v.NotLiteral || in || test(&core.Entry{Value: []byte(v.Text)})
-	}
-	return vs, nil
 }

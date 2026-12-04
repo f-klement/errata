@@ -35,7 +35,8 @@ type setting struct {
 // plugin replies with a file for each source that rendered objects, under
 // that source's path, holding them as YAML documents; Render reads each
 // document as one object from that file, and holds them to src
-// (provider.Source.Check).
+// (provider.Source.Check). An object the plugin marks with
+// wire.NotLiteralAnnotation is not literal, and the mark is removed.
 func (v *Provider) Render(ctx context.Context, src provider.Source) ([]provider.Object, error) {
 	spec := renderSpec{Dir: src.Dir, Settings: settingsOf(src.Settings)}
 	if src.Applied {
@@ -72,7 +73,9 @@ type predictSpec struct {
 // the objects an apply would send. The plugin replies, as to a render, with
 // a file for each file an object came from, holding the objects the live
 // system would store as YAML documents, or with a gap, which Predict
-// returns; it holds the objects to p (provider.Prediction.Check).
+// returns, or with a refusal, which it returns as a *provider.Refused; it
+// holds the objects, and the refused ones, to p (provider.Prediction.Check
+// and CheckRefused).
 func (v *Provider) Predict(ctx context.Context, p provider.Prediction) ([]provider.Object, string, error) {
 	raw, err := json.Marshal(predictSpec{Settings: settingsOf(p.Settings), Render: settingsOf(p.Render)})
 	if err != nil {
@@ -80,7 +83,7 @@ func (v *Provider) Predict(ctx context.Context, p provider.Prediction) ([]provid
 	}
 	out, gap, err := v.PredictFiles(ctx, raw, wireFiles(p.Files), p.MaxBytes)
 	if err != nil || gap != "" {
-		return nil, gap, err
+		return nil, gap, v.heldRefusal(p, err)
 	}
 	objs, err := v.objectsOf("predicted", out)
 	if err != nil {
@@ -90,6 +93,21 @@ func (v *Provider) Predict(ctx context.Context, p provider.Prediction) ([]provid
 		return nil, "", fmt.Errorf("plugin %s: %w", v.p.exe.label, err)
 	}
 	return objs, "", nil
+}
+
+// heldRefusal is err, a predict's, but a refusal whose objects break p's
+// rules (provider.Prediction.CheckRefused) is an error that says so: a
+// refusal makes a rule false, so errata takes one only of the objects it
+// sent.
+func (v *Provider) heldRefusal(p provider.Prediction, err error) error {
+	var r *provider.Refused
+	if !errors.As(err, &r) {
+		return err
+	}
+	if bad := p.CheckRefused(r); bad != nil {
+		return fmt.Errorf("plugin %s: %w", v.p.exe.label, bad)
+	}
+	return r
 }
 
 // settingsOf is ss as a spec writes them.
@@ -150,8 +168,26 @@ func objects(f wire.File) ([]provider.Object, error) {
 			Namespace:  text(meta["namespace"]),
 			Name:       text(meta["name"]),
 			Doc:        doc,
+			NotLiteral: notLiteral(meta),
 		})
 	}
+}
+
+// notLiteral reports whether meta, an object's metadata, marks it not
+// literal with wire.NotLiteralAnnotation, and removes the annotation, and
+// the annotations when it was their only one, so a rule reads the object
+// as the render wrote it.
+func notLiteral(meta map[string]any) bool {
+	notes, _ := meta["annotations"].(map[string]any)
+	mark, ok := notes[wire.NotLiteralAnnotation]
+	if !ok {
+		return false
+	}
+	delete(notes, wire.NotLiteralAnnotation)
+	if len(notes) == 0 {
+		delete(meta, "annotations")
+	}
+	return mark == "true"
 }
 
 // text is v when it is a string, and empty otherwise.

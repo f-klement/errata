@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -30,12 +32,14 @@ type Operation func(ctx context.Context, req wire.ProviderRequest) wire.Provider
 // Main runs the plugin: it reads one request from stdin, writes the reply
 // to stdout, and returns the process's exit status. A request it cannot
 // answer is reported on stderr with status 2. online are the operations
-// that reach a cluster.
+// that reach a cluster. A render whose heap passes heapLimit is answered
+// with an error at once, and the process's exit, which the caller makes
+// with the status Main returns, ends the render.
 func Main(stdin io.Reader, stdout, stderr io.Writer, online Online) int {
 	request, err := io.ReadAll(stdin)
 	if err == nil {
 		var reply []byte
-		if reply, err = Respond(context.Background(), request, online); err == nil {
+		if reply, err = respondBounded(request, online, heapLimit(request)); err == nil {
 			_, err = stdout.Write(reply)
 		}
 	}
@@ -44,6 +48,97 @@ func Main(stdin io.Reader, stdout, stderr io.Writer, online Online) int {
 		return 2
 	}
 	return 0
+}
+
+// The bound on a render's heap: heapBase bytes beyond the heap at the
+// start, and heapFactor times the request's max_bytes. Helm writes a
+// template's output into a buffer of its own and Kustomize builds its
+// objects in memory, so neither can be stopped at the byte past max_bytes;
+// the heap is the bound that holds while they run. heapPoll is how often
+// it is read.
+const (
+	heapBase   = 64 << 20
+	heapFactor = 8
+	heapPoll   = 5 * time.Millisecond
+)
+
+// heapLimit is the bound on the heap of a render of request, from the
+// heap now (heapBound).
+func heapLimit(request []byte) uint64 {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return heapBound(m.HeapAlloc, request)
+}
+
+// heapBound is the bound on the heap of a render of request when the heap
+// stands at heap: heap, plus heapBase, plus heapFactor times the
+// request's max_bytes, 0 for a request that holds none or a negative one.
+func heapBound(heap uint64, request []byte) uint64 {
+	var head struct {
+		MaxBytes int64 `json:"max_bytes"`
+	}
+	_ = json.Unmarshal(request, &head)
+	return heap + heapBase + heapFactor*uint64(max(head.MaxBytes, 0))
+}
+
+// respondBounded is respondWithin for a render, and Respond for any other
+// request. The bound is on what Helm and Kustomize hold in memory; a read
+// or a predict holds what the cluster sends, which max_bytes bounds as it
+// arrives, so the render's bound would refuse a large answer it can give.
+func respondBounded(request []byte, online Online, limit uint64) ([]byte, error) {
+	if !bounded(request) {
+		return Respond(context.Background(), request, online)
+	}
+	return respondWithin(request, online, limit)
+}
+
+// bounded reports whether request is held to the heap bound: a render, or
+// a request whose op cannot be read, which Respond refuses.
+func bounded(request []byte) bool {
+	var head struct {
+		Op string `json:"op"`
+	}
+	return json.Unmarshal(request, &head) != nil || head.Op == wire.OpRender
+}
+
+// respondWithin is Respond, or a reply with an error once the process's
+// heap passes limit. Respond runs on a goroutine of its own, which is left
+// running then: only the process's exit stops Helm or Kustomize.
+func respondWithin(request []byte, online Online, limit uint64) ([]byte, error) {
+	reply, _, err := respondWatched(request, online, limit)
+	return reply, err
+}
+
+// respondWatched is respondWithin, with a channel closed once Respond has
+// returned, so a test waits for a render it left running before the next
+// test renders.
+func respondWatched(request []byte, online Online, limit uint64) ([]byte, <-chan struct{}, error) {
+	type result struct {
+		reply []byte
+		err   error
+	}
+	done := make(chan result, 1)
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		reply, err := Respond(context.Background(), request, online)
+		done <- result{reply, err}
+	}()
+	tick := time.NewTicker(heapPoll)
+	defer tick.Stop()
+	var m runtime.MemStats
+	for {
+		select {
+		case r := <-done:
+			return r.reply, finished, r.err
+		case <-tick.C:
+			if runtime.ReadMemStats(&m); m.HeapAlloc > limit {
+				msg := fmt.Sprintf("the render's heap passed %d bytes, the bound of %d MiB and %d times max_bytes; raise max_bytes to render this source", limit, heapBase>>20, heapFactor)
+				reply, err := json.Marshal(wire.ProviderReply{Error: &msg})
+				return reply, finished, err
+			}
+		}
+	}
 }
 
 // Respond reads one request and returns the reply to write. The plugin

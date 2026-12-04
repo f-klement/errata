@@ -1,5 +1,7 @@
 package lexer
 
+import "strings"
+
 // The forms several rows share.
 var (
 	slashLine   = Form{Kind: Comment, Open: "//"}
@@ -84,7 +86,8 @@ var table = []Language{
 	{Name: "scala", Family: "c", Extensions: []string{".scala", ".sc", ".sbt"}, Syntax: &scala,
 		// The s, f and raw prefixes make a string interpolate: its ${...} is
 		// code. A string with another prefix, a custom interpolator, is read
-		// as a plain string, whose ${ is text.
+		// as a plain string here, and its ${ as code the reader does not
+		// read (Syntax.Processed).
 		Forms: append([]Form{slashLine, nestedBlock, dtripleGreedy, dquoteLine, char}, interpolators()...)},
 	{Name: "rust", Family: "c", Extensions: []string{".rs"},
 		Forms: []Form{slashLine, nestedBlock, dquote, char,
@@ -143,6 +146,8 @@ var table = []Language{
 		Forms: []Form{hashLine, dquoteLine, squoteLine}},
 	{Name: "hcl", Family: "hash", Extensions: []string{".tf", ".tfvars", ".hcl"},
 		Forms: []Form{hashLine, slashLine, slashBlock, dquoteLine}},
+	{Name: "powershell", Family: "hash", Extensions: []string{".ps1", ".psm1", ".psd1"}, Escape: '`', Syntax: &powershell,
+		Forms: powershellForms()},
 
 	// SQL and Lua.
 	// Standard SQL, with PostgreSQL's E'...' and dollar quoting and the
@@ -243,7 +248,11 @@ func withCode(f Form, code ...string) Form {
 }
 
 // interpolators are Scala's interpolated strings, s"...", f"...", raw"..."
-// and their triple quoted forms, whose ${...} and $name are code.
+// and their triple quoted forms, whose ${...} and $name are code. A \
+// escapes no $ there (Scala 3.3, which compiles raw"\${x}" to a backslash
+// and x), $$ is a dollar, and raw decodes no escape. An f string formats
+// its text, where %% is a percent and %n a line end, which the literal
+// reader does not decode, so each is computed.
 func interpolators() []Form {
 	var out []Form
 	for _, p := range []string{"s", "f", "raw"} {
@@ -251,7 +260,11 @@ func interpolators() []Form {
 		triple.Open = p + `"""`
 		line := dquoteLine
 		line.Open = p + `"`
-		out = append(out, interp(triple, "$"), interp(line, "$"))
+		for _, f := range []Form{triple, line} {
+			f = interp(f, "$")
+			f.BareCode, f.Raw, f.Literal, f.Computed = true, p == "raw", "$$", p == "f"
+			out = append(out, f)
+		}
 	}
 	return out
 }
@@ -262,7 +275,8 @@ func fstrings() []Form {
 	var out []Form
 	for _, p := range []string{"f", "F", "rf", "rF", "Rf", "RF", "fr", "fR", "Fr", "FR"} {
 		for _, q := range []string{`"""`, "'''", `"`, "'"} {
-			out = append(out, Form{Kind: String, Open: p + q, Close: q, Escape: '\\', Interp: "{", Spec: ":!", Line: len(q) == 1})
+			out = append(out, Form{Kind: String, Open: p + q, Close: q, Escape: '\\', Interp: "{", Spec: ":!", Line: len(q) == 1,
+				Raw: strings.ContainsAny(p, "rR")})
 		}
 	}
 	return out
@@ -313,6 +327,145 @@ func sigils() []Form {
 		out = append(out,
 			Form{Kind: String, Open: "~", Tag: lower, TagMax: 1, Inner: d[0], Close: d[1], Escape: '\\', Interp: "#{"},
 			Form{Kind: String, Open: "~", Tag: upper[:26], TagMax: 8, Inner: d[0], Close: d[1]})
+	}
+	return out
+}
+
+// PowerShell's forms, as its tokenizer reads them (tokenizer.cs and
+// CharTraits.cs in PowerShell/PowerShell). pwsh starts a token by parser
+// state, which a byte test cannot know: a } or a ) may end a statement or
+// a $(...) inside a command's word, and a $ or a . may stand inside one.
+//
+// So a # or <# opens a comment only at the start of a line, or after a
+// space, a tab, a lone CR or a ;, none of them taken by a backtick, and
+// only where the innermost bracket open in code is not a [. Inside [...]
+// pwsh reads a type literal's assembly name byte for byte, so in
+// [string, <#c] the <# is the name's. A comment inside an index, as in
+// $a[0 #c, is refused too; one inside (...), {...}, @(...) or $(...),
+// even within a [...], as in [Parameter(Mandatory, #c, is read. Anywhere
+// else, glued to a member's mark as in $o.<#c#>M, to a } or a ) as in
+// if (1) {}.<# or a$(1)#c, or after an escaped blank as in a` #c, it may
+// be a comment or a word's, so the lexer refuses the file there.
+//
+// Past a , inside a [...], up to its ], every opener refuses the file, a
+// quote's as a comment's: pwsh reads a'b in [string, a'b] as an assembly
+// name, and a lexer that took the quote would read code pwsh runs as a
+// string's body. An index such as $a[0, 'b'] is refused with it.
+//
+// A here string's @' or @" opens one only at a line's start, or after a
+// blank, a lone CR, a ;, a (, a {, a , or a &, none taken by a backtick
+// (psHereStarts). Glued to a
+// word, as in a@', pwsh reads the word a@ and a string, so the lexer
+// refuses the file there, and after a = too, since Write-Output a=@' is
+// such a word though $y=@' opens a here string.
+//
+// A block comment does not nest. A string's quote is the ASCII one or one
+// of the typographic quotes PowerShell reads as it (IsSingleQuote,
+// IsDoubleQuote), and doubling a quote writes one. A typographic quote
+// inside a body, which PowerShell would read as a closer the lexer does
+// not model, refuses the file. Inside a double quoted string, ${ opens a
+// braced name with no code in it (Braced), as at the top level: pwsh
+// 7.7.0 reads "${a"b}" as the variable a"b.
+//
+// After a word whose value is --%, PowerShell reads the rest of the line as
+// it stands, and it builds the value without the word's backticks and
+// empty strings (psDropped), so --`% and --""% stop parsing too. A dash, or
+// a backtick and a dash, with a % after it past those refuses the file;
+// that refuses -% and a-`% as well.
+func powershellForms() []Form {
+	out := []Form{
+		// A lone CR ends a line comment as a LF does (tokenizer.cs,
+		// ScanLineComment).
+		{Kind: Comment, Open: "#", After: psStarts, AfterEscape: '`', Stop: "\r", NotIn: '[', RawList: true},
+		{Kind: Comment, Open: "<#", Close: "#>", After: psStarts, AfterEscape: '`', NotIn: '[', RawList: true},
+		{Kind: Comment, Open: "#", Lost: true},
+		{Kind: Comment, Open: "<#", Lost: true},
+		// A braced variable's name, ${a b}, ends at } and takes escapes.
+		{Kind: Name, Open: "${", Close: "}", Escape: '`', RawList: true},
+	}
+	var lost []Form
+	for _, q := range append([]string{"'"}, psSingles...) {
+		out = append(out,
+			Form{Kind: String, Open: q, Close: "'", Doubled: true, Refuse: psSingles, RawList: true},
+			Form{Kind: String, Open: "@" + q, Close: "'@", Header: true, CloseFirst: true, Refuse: suffixed(psSingles, "@"),
+				After: psHereStarts, AfterEscape: '`', RawList: true})
+		lost = append(lost, Form{Kind: String, Open: "@" + q, Lost: true})
+	}
+	// PowerShell reads $$ as a variable before a {, so $${ in a double
+	// quoted string opens no braced name (Unread).
+	for _, q := range append([]string{`"`}, psDoubles...) {
+		out = append(out,
+			Form{Kind: String, Open: q, Close: `"`, Escape: '`', Doubled: true, Interp: "$", Code: psCode, Braced: "${",
+				Refuse: psDoubles, Unread: []string{"$${"}, RawList: true},
+			Form{Kind: String, Open: "@" + q, Close: `"@`, Header: true, CloseFirst: true, Escape: '`', Interp: "$", Code: psCode,
+				Braced: "${", Refuse: suffixed(psDoubles, "@"), Unread: []string{"$${"}, After: psHereStarts, AfterEscape: '`', RawList: true})
+		lost = append(lost, Form{Kind: String, Open: "@" + q, Lost: true})
+	}
+	// Each lost here string follows its form, which compile tries first.
+	out = append(out, lost...)
+	for _, d := range psDashes {
+		out = append(out,
+			Form{Kind: Text, Open: d, Lost: true, Ends: "%", Dropped: psDropped()},
+			Form{Kind: Text, Open: "`" + d, Lost: true, Ends: "%", Dropped: psDropped()})
+	}
+	// PowerShell adds a quoted part's text to a word, so --'%' stops
+	// parsing too. A word that is not itself a string starts with no quote,
+	// and a backtick makes a quote plain, so in a word whose value is --%
+	// the first string opens straight after a dash. The lexer does not join
+	// a word's parts, so a string of any kind there makes the span run off.
+	quotes := append(append([]string{"'", `"`}, psSingles...), psDoubles...)
+	for _, d := range psDashes {
+		for _, q := range quotes {
+			out = append(out, Form{Kind: Text, Open: d + q, Lost: true}, Form{Kind: Text, Open: d + "@" + q, Lost: true})
+		}
+	}
+	return out
+}
+
+// psDropped are what PowerShell drops from a word as it builds its value
+// (ScanGenericToken): a backtick, and an empty string written with any
+// pair of quotes of one kind.
+func psDropped() []string {
+	out := []string{"`"}
+	for _, kind := range [][]string{append([]string{"'"}, psSingles...), append([]string{`"`}, psDoubles...)} {
+		for _, a := range kind {
+			for _, b := range kind {
+				out = append(out, a+b)
+			}
+		}
+	}
+	return out
+}
+
+// psStarts are the bytes after which a PowerShell comment opens, besides
+// a line's start: a blank, a lone CR, which ends a line, and the ; that
+// ends a statement. CharTraits.ForceStartNewToken holds more, & ( ) , { |
+// } among them, but after those a # may still be a word's, as in a$(1)#c,
+// where the ) closes code inside the word.
+const psStarts = " \t\r;"
+
+// psHereStarts are the bytes after which a PowerShell here string opens,
+// besides a line's start, each seen opening one after a word in command
+// mode under pwsh 7.7.0: the blanks, a lone CR, and ; ( { , & of
+// ForceStartNewToken. After a | pwsh fails to parse either reading, and )
+// and } may close code inside a word, as a$(1)@' does.
+const psHereStarts = " \t\v\f\r;({,&"
+
+// psSingles and psDoubles are the typographic quotes PowerShell reads as '
+// and as "; psDashes the dashes it reads as - (IsDash); psCode the opener
+// of code in a string that expands, $(...). A ${...} there is a name.
+var (
+	psSingles = []string{"\u2018", "\u2019", "\u201a", "\u201b"}
+	psDoubles = []string{"\u201c", "\u201d", "\u201e"}
+	psDashes  = []string{"-", "\u2013", "\u2014", "\u2015"}
+	psCode    = []string{"$("}
+)
+
+// suffixed is each of words with suffix after it.
+func suffixed(words []string, suffix string) []string {
+	out := make([]string, len(words))
+	for i, w := range words {
+		out[i] = w + suffix
 	}
 	return out
 }

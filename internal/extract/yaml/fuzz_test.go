@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -81,6 +82,10 @@ func FuzzYAML(f *testing.F) {
 	f.Add([]byte("-\u0085-\u0085"))
 	f.Add([]byte("x\u2028---\u2028y"))
 	f.Add([]byte(extracttest.UTF16LE("- - x\n- {a: ~, b: [1, '2']}\n")))
+	f.Add([]byte("a: !Ref AmiId\nb: !!str 1\nc: ! 2\nd: &k !ENV x\ne: *k\nf: {<<: {g: !secret s}}\n"))
+	f.Add([]byte("%TAG !e! tag:example.com,2000:\n---\na: !e!foo y\nb: !<!Ref> z\nc: !!python/str w\n"))
+	f.Add([]byte("a: !If [c, x, {y: 1}]\nb: !!seq [s]\n!Ref k: {v: 1}\n!!binary aGk=: d\nc: !!set {e: ~}\n"))
+	f.Add([]byte("x: &x {a: 1}\ny: !Join [*x]\nz: !Foo {<<: *x}\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		docs, err := Parse(data)
 		derr := decodeYAML(data)
@@ -476,25 +481,23 @@ func TestExcusedYAMLTagNamesTheScalar(t *testing.T) {
 // The excuse costs time linear in the file, as yaml.v3's decode does: a
 // mapping of 20000 keys that a merge shadows, which yaml.v3 never decodes,
 // once took the repeat check 12.8 s, 14.8 s here. Slowest of three on a
-// loaded machine 0.14 s, 1.08 s under -race at a load of 12 on four CPUs;
-// bound 1 s, seven times that. -race slows it past make test's time, so
-// make slow runs it, and TestExcusedYAMLShadowedMapping excuses the same
-// shape at 2000 keys in make test.
+// loaded machine 0.14 s; bound 1 s of CPU time at the fastest of three
+// (extracttest.WithinTime). -race slows it past make test's time, so make
+// slow runs it, and TestExcusedYAMLShadowedMapping excuses the same shape
+// at 2000 keys in make test.
 func TestExcusedYAMLIsLinear(t *testing.T) {
 	slowOnly(t)
-	if took := excuseShadowed(t, 20000); took > excuseBound {
-		t.Errorf("took %v, over %v", took, excuseBound)
-	}
+	extracttest.WithinTime(t, time.Second, excuseShadowed(t, 20000), nil)
 }
 
 // The shape of TestExcusedYAMLIsLinear at 2000 keys, without its bound.
 func TestExcusedYAMLShadowedMapping(t *testing.T) {
-	excuseShadowed(t, 2000)
+	excuseShadowed(t, 2000)()
 }
 
-// excuseShadowed excuses the refusal of a mapping of n keys that a merge
-// shadows, and returns how long the excuse took.
-func excuseShadowed(t *testing.T, n int) time.Duration {
+// excuseShadowed is the excuse of the refusal of a mapping of n keys that
+// a merge shadows, which fails t unless it excuses it.
+func excuseShadowed(t *testing.T, n int) func() {
 	t.Helper()
 	data := []byte("x: {a: 1, <<: {a: {" + strings.TrimSuffix(strings.ReplaceAll(extracttest.KeyLines(n, ": "), "\n", ", "), ", ") + ", k0: 2}}}\n")
 	if err := decodeYAML(data); err != nil {
@@ -504,17 +507,12 @@ func excuseShadowed(t *testing.T, n int) time.Duration {
 	if err == nil {
 		t.Fatal("the walk reads it")
 	}
-	start := time.Now()
-	excused := excusedYAML(data, err)
-	took := time.Since(start)
-	if !excused {
-		t.Errorf("%v is not excused", err)
+	return func() {
+		if !excusedYAML(data, err) {
+			t.Errorf("%v is not excused", err)
+		}
 	}
-	return took
 }
-
-// excuseBound bounds TestExcusedYAMLIsLinear, which runs without -race.
-const excuseBound = time.Second
 
 // The excuse for a merged key of another key's text holds only for that
 // refusal. In a mapping a merge key names, the walk does not make it, and
@@ -801,22 +799,87 @@ func resolved(n *yaml.Node) *yaml.Node {
 type yamlText struct {
 	shape core.Shape
 	text  string
-	keys  map[string]*yamlText
-	items []*yamlText
+	// computed is whether the scalar carries a tag outside YAML's core
+	// schema and !!timestamp, or sits below a mapping, a sequence or a key
+	// that carries one (but a !!binary key), which the walk marks not
+	// literal.
+	computed bool
+	keys     map[string]*yamlText
+	items    []*yamlText
 }
 
 func (v *yamlText) UnmarshalYAML(n *yaml.Node) error {
+	var err error
 	switch n.Kind {
 	case yaml.MappingNode:
 		v.shape = core.Mapping
-		return n.Decode(&v.keys)
+		if err = n.Decode(&v.keys); err == nil {
+			v.markTaggedKeys(n)
+		}
 	case yaml.SequenceNode:
 		v.shape = core.Sequence
-		return n.Decode(&v.items)
+		err = n.Decode(&v.items)
 	default:
 		v.text = n.Value
-		return nil
 	}
+	if outsideSchema(n) {
+		v.markAll()
+	}
+	return err
+}
+
+// markTaggedKeys marks all of each value of v, decoded from the mapping n,
+// whose key carries a tag outside the schema, but a !!binary key, which
+// decodes.
+func (v *yamlText) markTaggedKeys(n *yaml.Node) {
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k := resolved(n.Content[i])
+		var name string
+		if !outsideSchema(k) || k.ShortTag() == "!!binary" || k.Decode(&name) != nil {
+			continue
+		}
+		if val := v.keys[name]; val != nil {
+			val.markAll()
+		}
+	}
+}
+
+// markAll marks v and every value below it computed.
+func (v *yamlText) markAll() {
+	v.computed = true
+	for _, c := range v.items {
+		if c != nil {
+			c.markAll()
+		}
+	}
+	for _, c := range v.keys {
+		if c != nil {
+			c.markAll()
+		}
+	}
+}
+
+// outsideSchema reports whether the file wrote on n a tag that is not
+// coreSchema's.
+func outsideSchema(n *yaml.Node) bool {
+	return n.Style&yaml.TaggedStyle != 0 && n.Tag != "!" && !coreSchema(n.ShortTag())
+}
+
+// coreSchema reports whether tag, shortened, is one of YAML's core schema,
+// !!map and !!seq among them, or a !!timestamp.
+func coreSchema(tag string) bool {
+	switch tag {
+	case "!!str", "!!int", "!!float", "!!bool", "!!null", "!!timestamp", "!!map", "!!seq":
+		return true
+	}
+	return false
+}
+
+// hasAlias reports whether n or a node below it is an alias. The walk marks
+// an anchor's scalars where an alias below a tagged node names it, and so
+// every use of them, which a decode does not show.
+func hasAlias(n *yaml.Node) bool {
+	return n.Kind == yaml.AliasNode || slices.ContainsFunc(n.Content, hasAlias)
 }
 
 // mergeIntoAnyKeys reports whether a mapping under n with a merge key has a
@@ -849,7 +912,9 @@ func isNullText(s string) bool {
 // decode, or returns "" when they agree. A merge decides which keys it
 // adds by the keys as yaml.v3 decodes them into any. Into a map of string
 // keys that is as yamlText decodes them, but a merge into a map of any keys
-// is not, so a file with one is not compared.
+// is not, so a file with one is not compared. In a file with an alias,
+// the walk may mark more scalars not literal than their place shows
+// (hasAlias), never fewer.
 func compareYAML(data []byte, docs []*core.Node) string {
 	yamlDocs := yamlDocs(data)
 	for _, d := range yamlDocs {
@@ -857,6 +922,7 @@ func compareYAML(data []byte, docs []*core.Node) string {
 			return ""
 		}
 	}
+	exact := !slices.ContainsFunc(yamlDocs, hasAlias)
 	var want []*yamlText
 	for _, d := range yamlDocs {
 		if len(d.Content) == 0 || isEmptyDoc(d.Content[0]) {
@@ -872,14 +938,14 @@ func compareYAML(data []byte, docs []*core.Node) string {
 		return fmt.Sprintf("%d documents, yaml.v3 %d", len(docs), len(want))
 	}
 	for i := range want {
-		if diff := compareYAMLNode("$", docs[i], want[i]); diff != "" {
+		if diff := compareYAMLNode("$", docs[i], want[i], exact); diff != "" {
 			return diff
 		}
 	}
 	return ""
 }
 
-func compareYAMLNode(at string, n *core.Node, v *yamlText) string {
+func compareYAMLNode(at string, n *core.Node, v *yamlText, exact bool) string {
 	switch {
 	case v == nil:
 		if n.Shape != core.Scalar || !isNullText(n.Text) {
@@ -890,11 +956,13 @@ func compareYAMLNode(at string, n *core.Node, v *yamlText) string {
 		return fmt.Sprintf("%s: shape %d, yaml.v3 %d", at, n.Shape, v.shape)
 	case n.Shape == core.Scalar && n.Text != v.text:
 		return fmt.Sprintf("%s: %q, yaml.v3 %q", at, n.Text, v.text)
+	case n.Shape == core.Scalar && n.NotLiteral != v.computed && (exact || v.computed):
+		return fmt.Sprintf("%s: %q not literal %t, and its tags say %t", at, n.Text, n.NotLiteral, v.computed)
 	case n.Shape == core.Sequence && len(n.Items) != len(v.items):
 		return fmt.Sprintf("%s: %d items, yaml.v3 %d", at, len(n.Items), len(v.items))
 	}
 	for i, item := range n.Items {
-		if diff := compareYAMLNode(fmt.Sprintf("%s[%d]", at, i), item, v.items[i]); diff != "" {
+		if diff := compareYAMLNode(fmt.Sprintf("%s[%d]", at, i), item, v.items[i], exact); diff != "" {
 			return diff
 		}
 	}
@@ -912,7 +980,7 @@ func compareYAMLNode(at string, n *core.Node, v *yamlText) string {
 			return fmt.Sprintf("%s: key %q, which yaml.v3 does not have", at, k)
 		}
 		matched++
-		if diff := compareYAMLNode(at+"["+strconv.Quote(k)+"]", n.Field[k], want); diff != "" {
+		if diff := compareYAMLNode(at+"["+strconv.Quote(k)+"]", n.Field[k], want, exact); diff != "" {
 			return diff
 		}
 	}

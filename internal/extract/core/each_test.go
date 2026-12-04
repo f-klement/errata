@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
@@ -87,19 +88,21 @@ func TestEachHoldsValuesToMaxBytes(t *testing.T) {
 
 // The matches of every pattern together are held to MaxValues. Planted
 // break: the count of each pattern's matches alone, which Search holds.
-// The Each has an hour, not the extractor's 10 s: the two searches find
-// 200002 matches between them, and on a loaded 2 GiB runner pod they once
-// ran out of the 10 s, which is not what this test is about.
+// The two searches find 200002 matches between them, and on loaded runner
+// pods they ran out of the extractor's 10 s, which is not what this test is
+// about. So the Each runs in a synctest bubble, under its own limit: the
+// bubble's clock moves only while every goroutine in it waits, and a search
+// never waits, so no load brings the deadline nearer.
 func TestEachHoldsMatchesToMaxValues(t *testing.T) {
-	half := MaxValues/2 + 1
-	e := newEach("regex", "(", ")", time.Hour)
-	add(t, &e, `a`, `a`)
-	e = e.In(sourceOf("f"))
-	_, err := e.FromData([]byte(strings.Repeat("a", half)))
-	extracttest.WantError(t, err, "selects more than 100000 values")
-	if vs, err := e.FromData([]byte(strings.Repeat("a", half-1))); err != nil || len(vs) != MaxValues {
-		t.Fatalf("%d values, %v; want %d", len(vs), err, MaxValues)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		half := MaxValues/2 + 1
+		e := mustEach(t, "f", 0, "(", ")", `a`, `a`)
+		_, err := e.FromData([]byte(strings.Repeat("a", half)))
+		extracttest.WantError(t, err, "selects more than 100000 values")
+		if vs, err := e.FromData([]byte(strings.Repeat("a", half-1))); err != nil || len(vs) != MaxValues {
+			t.Fatalf("%d values, %v; want %d", len(vs), err, MaxValues)
+		}
+	})
 }
 
 // Every search shares one time limit, from when the Each was made: the

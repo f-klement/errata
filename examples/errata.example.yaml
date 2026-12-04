@@ -66,7 +66,13 @@ required:
   - larder-owns-its-devices
   - larder-device-links
   - larder-images-one-release
+  - larder-overlay-pins-the-release
+  - larder-prod-logs-as-the-env-file
   - larder-web-probe-and-cache
+  - podinfo-one-chart-version
+  - podinfo-one-source-and-namespace
+  - larder-chart-ships-its-app-version
+  - larder-chart-cache-is-the-locked-redis
   - restore-reads-the-backup-dir
   - app-env-sets-every-value
   - every-route-is-documented
@@ -1024,6 +1030,64 @@ checks:
       worker: {k8s: {files: ['deploy/*.yaml'], object: {apiVersion: apps/v1, kind: Deployment, namespace: default, name: worker}, container: worker, path: image}}
     assert: size(web) == 1 && size(worker) == 1 && web[0].split(':')[1] == worker[0].split(':')[1]
 
+  # Claim: Argo CD and Flux install the same podinfo chart version. gitops reads the
+  # Application's targetRevision and the HelmRelease's version, each object picked by its kind in
+  # its API group, its namespace and its name, and runs neither tool.
+  # See docs/reference.md#gitops.
+  - id: podinfo-one-chart-version
+    reason: >
+      The two clusters serve one API, and a chart a release behind on one of them answers in the
+      old format.
+    scope: repo
+    extract:
+      argo: {gitops: {file: deploy/gitops/podinfo.yaml, object: {kind: Application, namespace: argocd, name: podinfo}, field: version}}
+      flux: {gitops: {files: ['deploy/gitops/*.yaml'], object: {kind: HelmRelease, namespace: flux-system, name: podinfo}, field: version}}
+    agree: [argo, flux]
+
+  # Claim: both tools take podinfo from one chart repository and put it in one namespace.
+  # files: reads every manifest, and a file with no HelmRepository adds nothing.
+  # See docs/reference.md#gitops.
+  - id: podinfo-one-source-and-namespace
+    reason: >
+      A second repository can serve a chart of the same name and version with other contents, and
+      a second namespace splits the Service the other apps call.
+    scope: repo
+    extract:
+      argo_repo: {gitops: {file: deploy/gitops/podinfo.yaml, object: {kind: Application, name: podinfo}, field: source}}
+      flux_repo: {gitops: {files: ['deploy/gitops/*.yaml'], object: {kind: HelmRepository, namespace: flux-system, name: podinfo}, field: source}}
+      argo_ns: {gitops: {file: deploy/gitops/podinfo.yaml, object: {kind: Application, namespace: argocd}, field: namespace}}
+      flux_ns: {gitops: {files: ['deploy/gitops/*.yaml'], object: {kind: HelmRelease}, field: namespace}}
+    assert: argo_repo == flux_repo && argo_ns == flux_ns
+
+  # Claim: the prod overlay and its base build the web image at the tag the manifest runs.
+  # kustomize returns the newTag the build gives the image: for the overlay its own, which it
+  # applies after the base's.
+  # See docs/reference.md#kustomize.
+  - id: larder-overlay-pins-the-release
+    reason: >
+      An overlay that pins another tag than its base ships a web front end of another release to
+      prod than the one staging tested.
+    scope: repo
+    extract:
+      tags: {kustomize: {file: deploy/kustomize/prod, read: images, name: registry.example.com/larder/web, field: newTag}}
+      base: {kustomize: {file: deploy/kustomize/base/kustomization.yaml, read: images, name: registry.example.com/larder/web, field: newTag}}
+      web: {k8s: {file: deploy/manifests.yaml, object: {kind: Deployment, name: web}, container: web, path: image}}
+    assert: size(tags) == 1 && size(base) == 1 && tags[0] == web[0].split(':')[1] && base[0] == tags[0]
+
+  # Claim: prod's web ConfigMap logs at the level the shared env file sets, and caches for five
+  # minutes. A generator's key comes from its literals or from its env files, each at its line.
+  # See docs/reference.md#kustomize.
+  - id: larder-prod-logs-as-the-env-file
+    reason: >
+      A debug level in prod writes request bodies to the log, and a cache of another lifetime
+      serves stale stock counts.
+    scope: repo
+    extract:
+      level: {kustomize: {file: deploy/kustomize/prod, read: configMapGenerator, name: larder-web, key: LOG_LEVEL}}
+      ttl: {kustomize: {file: deploy/kustomize/prod/kustomization.yaml, read: configMapGenerator, name: larder-web, key: CACHE_TTL}}
+      env: {envfile: {file: deploy/app.env, name: LOG_LEVEL}}
+    assert: level == env && ttl == ['300']
+
   # Claim: the web container's readiness probe asks the port it serves on, and its page cache sits
   # on the memory volume the pod gives it. port: picks the container's port by its name, and
   # volume: the pod's volume, or with container: the container's mount of it.
@@ -1040,6 +1104,34 @@ checks:
       mount: {k8s: {files: ['deploy/*.yaml'], object: {apiVersion: apps/v1, kind: Deployment, namespace: default, name: web}, container: web, volume: cache, path: mountPath}}
       medium: {k8s: {file: deploy/manifests.yaml, object: {kind: Deployment, name: web}, volume: cache, path: emptyDir.medium}}
     assert: port == probe && protocol == ['TCP'] && mount == ['/var/cache/larder'] && medium == ['Memory']
+
+  # Claim: the chart's production values run the image of the release its Chart.yaml names. helm
+  # merges values-prod.yaml over the chart's values.yaml as helm install -f does, so the tag is
+  # the one production deploys, at the line of the file that sets it.
+  # See docs/reference.md#helm.
+  - id: larder-chart-ships-its-app-version
+    reason: >
+      The chart's appVersion is what helm list and the dashboards report. A release that deploys
+      another tag reports a version nobody runs.
+    scope: repo
+    extract:
+      tag: {helm: {file: deploy/chart/Chart.yaml, values: [deploy/chart/values-prod.yaml], path: image.tag}}
+      app: {helm: {file: deploy/chart/Chart.yaml, from: chart, path: appVersion}}
+    assert: size(tag) == 1 && tag == app
+
+  # Claim: production points the cache at the Redis the chart's lock installs, and that Redis is
+  # one release. from: lock reads the version helm dependency update chose.
+  # See docs/reference.md#helm.
+  - id: larder-chart-cache-is-the-locked-redis
+    reason: >
+      The web front end finds its cache by the Redis service's name; a host that names no service
+      leaves every page uncached, and a lock that records no release installs what the day brings.
+    scope: repo
+    extract:
+      locked: {helm: {file: deploy/chart/Chart.yaml, from: lock, path: "dependencies[?@.name == 'redis'].version", max_bytes: 65536}}
+      host: {helm: {file: deploy/chart/Chart.yaml, values: [deploy/chart/values-prod.yaml], path: cache.host, max_bytes: 65536}}
+      redis: {helm: {file: deploy/chart/Chart.yaml, path: redis.fullnameOverride}}
+    assert: locked == ['19.6.4'] && host == [redis[0] + '-master']
 
   # Claim: the restore command in the admin guide reads from the directory the backup script
   # writes to. The script lets an operator point it elsewhere through a variable, a value

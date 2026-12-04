@@ -2,12 +2,11 @@ package code
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
 // checkGo fails t unless reading data as a Go file either is refused, or
@@ -47,12 +46,10 @@ func FuzzGo(f *testing.F) {
 	})
 }
 
-// goTime is the fastest of runs reads of the name in src, a Go file.
-func goTime(t *testing.T, src, name string, runs int) time.Duration {
+// goRead is a read of the name in src, a Go file.
+func goRead(t *testing.T, src, name string) func() {
 	t.Helper()
-	fastest := time.Duration(math.MaxInt64)
-	for range runs {
-		start := time.Now()
+	return func() {
 		g, err := readGo("f.go", []byte(src), core.DefaultMaxBytes)
 		if err != nil {
 			t.Fatal(err)
@@ -60,15 +57,14 @@ func goTime(t *testing.T, src, name string, runs int) time.Duration {
 		if _, _, _, err := g.value(name); err != nil {
 			t.Fatal(err)
 		}
-		fastest = min(fastest, time.Since(start))
 	}
-	return fastest
 }
 
 // A Go read is linear in the file (ADR 0003): m constants each built from
 // the two before it, which the evaluation reads once each; m vars the
 // program assigns m times; and an iota block of m specs. Four times the
-// input takes at most eight times as long, and a tenth of a second. It is
+// input takes at most eight times the CPU time, and a tenth of a second
+// (extracttest.WithinTime). It is
 // slow under make test's race and coverage, so make slow runs it.
 func TestGoReadsAreLinear(t *testing.T) {
 	slowOnly(t)
@@ -98,12 +94,9 @@ func TestGoReadsAreLinear(t *testing.T) {
 		}, func(int) string { return "Z" }},
 	} {
 		const m = 5000
-		quarter := goTime(t, c.shape(m), c.ask(m), 3)
-		whole := goTime(t, c.shape(4*m), c.ask(4*m), 3)
-		t.Logf("%s: %d took %v, a quarter of them %v", c.name, 4*m, whole, quarter)
-		if limit := 8*quarter + 100*time.Millisecond; whole > limit {
-			t.Errorf("%s: %d took %v, over %v, eight times the %v of a quarter and a tenth of a second", c.name, 4*m, whole, limit, quarter)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			extracttest.WithinTime(t, 0, goRead(t, c.shape(4*m), c.ask(4*m)), goRead(t, c.shape(m), c.ask(m)))
+		})
 	}
 }
 
@@ -214,22 +207,15 @@ func convertedRationals(m int) string {
 	return src[:strings.LastIndex(src, "const Z = ")] + "const Z = " + balanced(terms, "+") + "\n"
 }
 
-// readOrRefuse is the time the fastest of three reads of Z in src takes,
-// and the read's error, if any.
-func readOrRefuse(t *testing.T, src string) (time.Duration, error) {
+// readZ reads Z in src and gives the read's error, if any.
+func readZ(t *testing.T, src string) error {
 	t.Helper()
-	fastest := time.Duration(math.MaxInt64)
-	var last error
-	for range 3 {
-		start := time.Now()
-		g, err := readGo("f.go", []byte(src), core.DefaultMaxBytes)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _, _, last = g.value("Z")
-		fastest = min(fastest, time.Since(start))
+	g, err := readGo("f.go", []byte(src), core.DefaultMaxBytes)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return fastest, last
+	_, _, _, err = g.value("Z")
+	return err
 }
 
 // The shapes that made the evaluation quadratic before it had a budget
@@ -237,7 +223,8 @@ func readOrRefuse(t *testing.T, src string) (time.Duration, error) {
 // every spec repeats an expression of m leaves, with iota in it; one string
 // compared with itself m/16 times; and a big rational, and one near
 // go/constant's cap, summed again and again. Each read at four times the
-// size takes at most eight times as long, and a tenth of a second, whether
+// size takes at most eight times the CPU time, and a tenth of a second
+// (extracttest.WithinTime), whether
 // it reads or the budget refuses it. It is slow (some 45 s under make
 // test's race and coverage), so make slow runs it; TestGoWorkBudget checks
 // the budget itself on every run.
@@ -253,12 +240,10 @@ func TestGoWorkIsLinear(t *testing.T) {
 		{"a rational near the cap summed", biggerRationals},
 	} {
 		for _, m := range []int{250, 1000} {
-			quarter, _ := readOrRefuse(t, c.shape(m))
-			whole, err := readOrRefuse(t, c.shape(4*m))
-			t.Logf("%s: %d bytes took %v (%v), a quarter of them %v", c.name, len(c.shape(4*m)), whole, err, quarter)
-			if limit := 8*quarter + 100*time.Millisecond; whole > limit {
-				t.Errorf("%s at %d: took %v, over %v, eight times the %v of a quarter and a tenth of a second", c.name, 4*m, whole, limit, quarter)
-			}
+			quarter, whole := c.shape(m), c.shape(4*m)
+			t.Run(fmt.Sprintf("%s at %d", c.name, 4*m), func(t *testing.T) {
+				extracttest.WithinTime(t, 0, func() { _ = readZ(t, whole) }, func() { _ = readZ(t, quarter) })
+			})
 		}
 	}
 }
@@ -275,7 +260,7 @@ func TestGoWorkBudget(t *testing.T) {
 	// from the file's bytes would read it.
 	padded := "// " + strings.Repeat("x", 2<<20) + "\n" + sharedSpecs(1000, true)
 	for _, src := range []string{sharedSpecs(1000, true), comparedStrings(64000), bigRationals(1000), biggerRationals(1000), convertedRationals(4000), padded} {
-		if _, err := readOrRefuse(t, src); err == nil || !strings.Contains(err.Error(), "units of work, the limit for a file of") {
+		if err := readZ(t, src); err == nil || !strings.Contains(err.Error(), "units of work, the limit for a file of") {
 			t.Errorf("a file of %d bytes past the budget: %v", len(src), err)
 		}
 	}

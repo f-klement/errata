@@ -43,9 +43,10 @@ func (s *Scanner) templateTag(selfClosing bool) bool {
 // content, which opens its element in the content's nest. An svg or a
 // math opens foreign content, unless it is self closing. A frameset or a
 // frame opens nothing, as the template cleared the frameset-ok flag
-// (frameset.go).
+// (frameset.go). "In template" reads the tag "in body", so an image opens
+// a void img there too (nestName).
 func (s *Scanner) templateStart(selfClosing bool) {
-	name, opens := s.name, true
+	name, opens := nestName(s.name), true
 	if name == "frameset" || name == "frame" {
 		return
 	}

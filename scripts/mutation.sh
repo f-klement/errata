@@ -590,6 +590,22 @@ floors_for() {
 TIMEOUT_CAP=5
 TIMEOUT_MIN=2
 
+# A run under ci/run-on-node.sh on a node GitLab CI jobs share gives way to them, and its yielder
+# keeps the seconds yielded so far in the pod's /tmp/yielded (yield_to_ci_jobs, ci/ci-jobs.sh),
+# updated at each of its looks, 10 s apart. A mutant starved by a yield times out, and a timed out
+# mutant counts as killed, so up to TIMEOUT_MIN of them would hide survivors in a run that passed.
+# A package whose passes ran while the run yielded and that has a timed out mutant is therefore
+# INCONCLUSIVE, named with the rerun that settles it (judge_pass). MUTATION_YIELDED names the
+# file, for the tests; with none, as in CI's own jobs and on a node that never yields, nothing
+# yielded. The default is ci/ci-jobs.sh's CI_YIELDED_FILE, and ci/tests/mutation.sh holds it so.
+YIELDED_FILE=${MUTATION_YIELDED:-/tmp/yielded}
+# yielded_s: the seconds the run has yielded so far, 0 when it never did.
+yielded_s() {
+    _y=$(cat "$YIELDED_FILE" 2>/dev/null) || _y=0
+    case $_y in ""|*[!0-9]*) _y=0 ;; esac
+    echo "$_y"
+}
+
 # over_cap: the pass's timeouts are over both TIMEOUT_CAP and TIMEOUT_MIN.
 over_cap() {
     [ "$timedout" -gt "$TIMEOUT_MIN" ] && [ $((timedout * 100)) -gt $((ran * TIMEOUT_CAP)) ]
@@ -890,14 +906,22 @@ memory_note() {
     fi
 }
 
-# memory_sample <file>: the file holds the highest memory.current and anon seen, in bytes.
+# memory_sample <file>: the file holds the highest memory.current and anon seen, in bytes. Packages
+# run at once sample into one file, so each write goes through a temporary file of its own beside
+# it: with one shared `.new`, one sampler's mv could take the other's half-written file, or find
+# it gone.
 memory_sample() {
     memory_readable || return 0
     c=$(cat "$CGROUP/memory.current" 2>/dev/null) || return 0
     a=$(sed -n 's/^anon //p' "$CGROUP/memory.stat" 2>/dev/null) || return 0
     old="0 0"
     [ ! -s "$1" ] || old=$(cat "$1")
-    echo "$old ${c:-0} ${a:-0}" | awk '{ print ($3 > $1 ? $3 : $1), ($4 > $2 ? $4 : $2) }' >"$1.new" && mv "$1.new" "$1"
+    _new=$(mktemp "$1.XXXXXX") || return 0
+    if echo "$old ${c:-0} ${a:-0}" | awk '{ print ($3 > $1 ? $3 : $1), ($4 > $2 ? $4 : $2) }' >"$_new"; then
+        mv "$_new" "$1"
+    else
+        rm -f "$_new"
+    fi
 }
 
 # memory_start <file>: sample now and then each second, in the background, into the file.
@@ -1327,6 +1351,9 @@ judge_pass() {
     elif [ "${2:-}" != no-cap ] && over_cap; then
         verdict="FAILED, $timedout of $ran mutants timed out, over $TIMEOUT_CAP% and over $TIMEOUT_MIN$again"
         rc=1
+    elif [ "${2:-}" != no-cap ] && [ "$timedout" -gt 0 ] && [ "$(yielded_s)" -gt "${yielded_from:-0}" ]; then
+        verdict="FAILED, INCONCLUSIVE: $timedout of $ran mutants timed out while the run yielded $(($(yielded_s) - ${yielded_from:-0})) s to GitLab CI jobs, and a mutant starved by a yield times out and counts as killed; run it again where no GitLab CI job takes the CPU, on the node the runner's verdict names: make mutation MUTATION_SCOPE=$1${diff_base:+ MUTATION_DIFF=$diff_base}"
+        rc=1
     elif [ -n "${reach_bad:-}" ]; then
         verdict="FAILED, testreach could not read the limits for $reach_bad mutants, so they ran under gremlins' limit, more than the planned one"
         rc=1
@@ -1389,6 +1416,7 @@ unleash() {
         echo "$p: passed. No mutants on its changed lines, by the dry run; no pass ran." >>"$pw/summary"
         return 0
     fi
+    yielded_from=$(yielded_s)
     measure_start=$(date +%s%N)
     measure_pass "$p"
     measure_mutant "$p"

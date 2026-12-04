@@ -15,13 +15,14 @@ from and wherever they are kept.
 ## What a plugin release publishes
 
 A plugin is built and released from this repository, on tags of its own (ADR 0020), by the release
-pipeline that builds errata: GoReleaser, run on a tag from the public source at that tag, uploading
-to the GitHub releases of `f-klement/errata` through the REST API.
+pipeline that builds errata: GoReleaser, run on a tag from the public source at that tag, builds
+the assets, and the release script uploads them to the GitHub releases of `f-klement/errata`
+through the REST API.
 
 - The tag is `errata-ext-<name>/v<version>`, such as `errata-ext-csv/v0.1.0` (owner, 2026-11-19),
   as kustomize tags `kustomize/v5.4.1` in a repository that releases several programs. errata's
   own releases keep `vX.Y.Z`, so a plugin's tag never reads as a release of errata. A plugin's
-  release is never marked as the repository's latest release (GoReleaser's `make_latest: false`),
+  release is never marked as the repository's latest release (`make_latest: "false"`),
   so the releases page and `releases/latest` keep pointing at errata.
 - Each platform's asset is the executable itself, not an archive (owner, 2026-11-19):
   `errata-ext-<name>_<os>_<arch>`, with `.exe` on Windows, for the six platforms errata ships for.
@@ -35,11 +36,22 @@ versioning: `errata-ext-csv/v0.1.0` fails its check (`failed to parse tag ... as
 tag prefix is a feature of GoReleaser Pro alone. So plugins stay on errata's release pipeline, and
 its release script cuts the prefix off the tag and passes the bare version, `0.1.0`, to GoReleaser
 in an environment variable (owner, 2026-11-19). GoReleaser runs with `--skip=validate`, which lets
-it past the tag; the ldflags that set the plugin's version and the release's name read the
-variable, not `.Version`, which would be the whole tag. The validation skipped also checks that the
-tree is clean, which holds anyway, since the release builds in a fresh clone of the mirror at the
-tag. The release is still made on the whole tag, `GORELEASER_CURRENT_TAG` as errata's script sets
-it today. Describe's `version` is that bare version, without the `v`.
+it past the tag; the ldflags that set the plugin's version read the variable, not `.Version`, which
+would be the whole tag. The release's name comes from the script (below). The validation skipped
+also checks that the tree is clean, which holds anyway, since the release builds in a fresh clone of
+the mirror at the tag. Describe's `version` is that bare version, without the `v`.
+
+Up to v2.20.2 GoReleaser made the release itself, on the whole tag given as
+`GORELEASER_CURRENT_TAG`. v2.20.3 checks the version, the tag without its `v`, against
+`[0-9A-Za-z._+-]` with no way to skip it, and it makes its release on the tag it versions from, so
+it can release no tag holding a `/` (`errata-ext-cron/v0.1.0` failed so, 2026-11-30). Since then the
+script gives GoReleaser `v<version>` as its tag and skips its publishing, and makes the release on
+the whole tag itself, in GoReleaser's order: a draft, the assets the checksums file names and that
+file, then the draft published, never latest (owner, 2026-11-30). Each plugin's configuration
+disables GoReleaser's release. Pinning plugin releases to v2.20.2, which would have kept GoReleaser
+as the publisher, was the alternative, and the owner turned it down: it holds the release job on a
+version with a published advisory (GHSA-qx28-5g8c-9fw6), and holds Renovate back from GoReleaser's
+later fixes.
 
 Shipping an executable rather than an archive lets one sha256 mean one thing everywhere: the line in
 the checksums file, the lock's pin, the file in the cache and the file in a vendored directory are
@@ -411,5 +423,6 @@ The plugin host gains an HTTP client: errata's core imports no `net/http` today,
 build ticket for the first plugin adds the tag form to the release pipeline's tag rules, which
 accept `vX.Y.Z` and `vX.Y.Z-rc.N` alone today, the step in the release script that cuts the prefix
 off, and a GoReleaser configuration per plugin with the `binary` archive format, `make_latest:
-false`, and its version from the variable. A signature added later goes beside the checksums
-file, and errata's own release gains the same one in the same change.
+false` (its release disabled since 2026-11-30), and its version from the variable. A signature added
+later goes beside the checksums file, and errata's own release gains the same one in the same
+change.

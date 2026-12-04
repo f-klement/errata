@@ -106,6 +106,22 @@ type Form struct {
 	// at the start of a line is always one. A shell # starts a comment only
 	// at a word's start.
 	After string
+	// AfterEscape, when set, is an escape that takes the byte of After or
+	// the line end before Open, so Open does not open after it, even where
+	// the escape is itself escaped: PowerShell reads a` #c, a`;#c, and a`
+	// with #c on the next line, as one word.
+	AfterEscape byte
+	// NotIn, when set, is a bracket inside which the form does not open
+	// where it is the innermost bracket open in code, so a Lost form with
+	// the same opener takes the byte: PowerShell reads a # inside [...] as
+	// part of an assembly name in [string, <#c], as a comment in $a[0 #c].
+	NotIn byte
+	// RawList makes the span run off where the form opens inside a [...]
+	// past a , that stands with no other bracket open inside the [, or in
+	// a bracket nested there, up to the ] that closes it: PowerShell reads
+	// an assembly name there, as a'b in [string, a'b], byte for byte up to
+	// a blank, a , a = or the ], so a quote or a # there opens nothing.
+	RawList bool
 	// LineStart opens the form only after blanks alone on its line, and
 	// closes it only there, as Ruby's =begin and =end.
 	LineStart bool
@@ -130,6 +146,12 @@ type Form struct {
 	// and its closer does not close the body. An opener of one { that is
 	// written twice, as Python's {{, is the brace itself.
 	Code []string
+	// Braced, when set, opens a braced variable name inside the body, as
+	// PowerShell's ${ in "${a'b}": the name holds no code and ends at the
+	// first } no Escape takes, so a quote or a comment's opener inside it
+	// opens nothing and a " in it does not close the string. A line end
+	// inside the name, or none closing it, makes the span run off.
+	Braced string
 	// Spec are the bytes that end the code inside a replacement field and
 	// start its format spec, where they stand with no other bracket open
 	// and no = after them, as Python's : and ! do in f"{n:#x}".
@@ -144,6 +166,11 @@ type Form struct {
 	// : of Ruby's symbol :/.
 	Words []string
 	Glued string
+	// Ends, when set, opens the form only where Ends follows Open, past any
+	// run of Dropped: PowerShell drops each backtick and empty string from
+	// a word, so --`% and -''-% stop parsing as --% does.
+	Ends    string
+	Dropped []string
 	// Calls are words that may be a method's name, after which Open starts
 	// a value only with a blank before it and none after it, as Ruby reads
 	// p /x/ as a call with a regex and p / 2 as a division.
@@ -178,6 +205,33 @@ type Form struct {
 	// further than the node the scalar is the value of; a document marker at
 	// column 0 ends it. A comment on the opener's line is part of the span.
 	Indented bool
+	// Lost makes the span run off the end of the file where Open opens:
+	// the language reads what follows by rules the lexer does not know, as
+	// PowerShell passes the rest of the line after --% on as it stands, so
+	// a reader refuses the file.
+	Lost bool
+	// Header makes Open end its line: only blanks may follow it there, and
+	// the body starts on the next line. Anything else after it makes the
+	// span run off, as PowerShell refuses text after a here string's @'.
+	Header bool
+	// CloseFirst closes the form only with its closer first on a line, no
+	// blank before it, as PowerShell's '@ ends a here string; the body
+	// leaves out the line end before the closer.
+	CloseFirst bool
+	// Refuse are what the language may read as a closer, or as half of a
+	// doubled one, inside the body, which the lexer does not: one there
+	// makes the span run off, as PowerShell's ’ closes a '...' string. In
+	// a CloseFirst form, one counts only first on a line.
+	Refuse []string
+	// Unread are what makes the span run off wherever it stands in the
+	// body, first on a line or not, even in a CloseFirst form: PowerShell
+	// reads $$ before a { as a variable, so "$${a" holds no braced name
+	// where the lexer would open one and hide the string's closer.
+	Unread []string
+	// Literal is a run the body reads as its first byte alone, which opens
+	// no code and closes nothing, as $$ in Scala's s"$${x}", whose text is
+	// ${x}. The literal reader decodes it so too.
+	Literal string
 
 	// The fields below say how the literal reader reads a string of the
 	// form's body; the lexer does not read them.
@@ -185,6 +239,13 @@ type Form struct {
 	// Interp opens code inside the body, such as #{ or ${, which makes the
 	// string computed. A $ opens code only before a letter, _ or {.
 	Interp string
+	// BareCode makes an opener of code open code after the escape too, as
+	// Scala reads raw"\${x}" as a backslash and code.
+	BareCode bool
+	// Raw decodes no escape in the body: the escape only keeps a closer
+	// from closing, as in Python's rf"\"" and Scala's raw"\"", whose body
+	// is a backslash and a quote.
+	Raw bool
 	// QuoteEscapes makes the escape stand only before itself and before
 	// the closer's first byte, as in a single quoted string of Ruby or PHP;
 	// any other escape is the escape byte itself. Without it, a form with
@@ -231,7 +292,8 @@ type Language struct {
 	Files      []string
 	Forms      []Form
 	// Escape, when set, makes the byte after it plain outside any form, so
-	// it opens nothing: the shell's \#.
+	// it opens nothing: the shell's \#. A form whose opener starts with the
+	// escape itself, as PowerShell's `- before a %, opens there first.
 	Escape byte
 	// Begin, when set, is what the file's code starts after: the text
 	// before it is a span of kind Text, as a PHP template's HTML before
@@ -251,6 +313,9 @@ type Language struct {
 // Swift's #""" before #".
 type compiled struct {
 	first [256][]indexed
+	// track is whether a form of the row has a NotIn or is RawList, so
+	// the walks keep the brackets open in code.
+	track bool
 }
 
 // indexed is a form and its index in its row's Forms.
@@ -265,6 +330,7 @@ func compile(forms []Form) *compiled {
 		f := &forms[i]
 		c.first[f.Open[0]] = append(c.first[f.Open[0]], indexed{f, i})
 		f.inFence, f.inTag = set(f.Fence), set(f.Tag)
+		c.track = c.track || f.NotIn != 0 || f.RawList
 		if f.Code == nil {
 			f.Code = codeOf(f.Interp)
 		}
@@ -350,6 +416,7 @@ type spanWalk struct {
 	data  []byte
 	blank bool
 	hd    heredocs
+	br    brackets
 }
 
 // step reads the file at i, yielding the span that opens there, and returns
@@ -360,18 +427,27 @@ func (w *spanWalk) step(i int, yield func(Span) bool) (int, bool) {
 		w.hd.open, w.blank = false, false
 		return w.hd.resume, true
 	}
-	b := w.data[i]
-	if w.l.Escape != 0 && b == w.l.Escape {
-		w.blank = false
-		return i + 2, true
-	}
 	s, ok := w.open(i)
 	if !ok {
-		w.blank = stillBlank(w.blank, b)
-		return i + 1, true
+		return w.plain(i), true
 	}
 	w.blank = w.data[s.End-1] == '\n' // a span is never empty
 	return s.End, yield(s) && (s.Closed || s.End != len(w.data))
+}
+
+// plain reads the byte at i, where no span opens, and returns where the
+// walk goes on: past the byte after it for the row's escape, else past it.
+func (w *spanWalk) plain(i int) int {
+	b := w.data[i]
+	if w.l.Escape != 0 && b == w.l.Escape {
+		w.blank = false
+		return i + 2
+	}
+	w.blank = stillBlank(w.blank, b)
+	if w.c.track {
+		w.br.see(b)
+	}
+	return i + 1
 }
 
 // open is the span of the first of the row's forms that opens at i, with a
@@ -380,7 +456,7 @@ func (w *spanWalk) step(i int, yield func(Span) bool) (int, bool) {
 // span runs off the end of the file from its start.
 func (w *spanWalk) open(i int) (Span, bool) {
 	for _, f := range w.c.first[w.data[i]] {
-		s, ok := f.at(w.data, i, w.blank, w.c, 0)
+		s, ok := f.at(w.data, i, w.blank, &w.br, w.c, 0)
 		if !ok {
 			continue
 		}
@@ -398,10 +474,11 @@ func (w *spanWalk) open(i int) (Span, bool) {
 }
 
 // at is the span of f opening at i in data, if it opens there; blank is
-// whether only blanks stand before i on its line. c is f's row, whose forms
-// the code inside f's body is lexed with, level deep in such code.
-func (f *Form) at(data []byte, i int, blank bool, c *compiled, level int) (Span, bool) {
-	if !f.opens(data, i, blank) {
+// whether only blanks stand before i on its line, and br the brackets open
+// in the code around i. c is f's row, whose forms the code inside f's body
+// is lexed with, level deep in such code.
+func (f *Form) at(data []byte, i int, blank bool, br *brackets, c *compiled, level int) (Span, bool) {
+	if !f.opens(data, i, blank, br) {
 		return Span{}, false
 	}
 	j := i + len(f.Open)
@@ -409,11 +486,11 @@ func (f *Form) at(data []byte, i int, blank bool, c *compiled, level int) (Span,
 	if !ok {
 		return Span{}, false
 	}
-	if runsOff {
-		// A fence past its bound: the lexer cannot know where the
-		// string ends, so the span runs off the end and the file's
-		// rule is unknown (Span.RunsOff), never read on as code.
-		return Span{Kind: f.Kind, Start: i, BodyStart: len(data), BodyEnd: len(data), End: len(data)}, true
+	if runsOff || f.unread(br) {
+		// A fence past its bound, or what the lexer does not read: it
+		// cannot know where the span ends, so it runs off the end and the
+		// file's rule is unknown (Span.RunsOff), never read on as code.
+		return runOff(f.Kind, i, len(data)), true
 	}
 	fence := data[j : j+n]
 	if f.Tag != "" { // a form with a tag has no fence, so n is 0
@@ -424,24 +501,163 @@ func (f *Form) at(data []byte, i int, blank bool, c *compiled, level int) (Span,
 	if f.Heredoc {
 		return f.tag(data, i, j)
 	}
-	if !bytes.HasPrefix(data[j+n:], []byte(f.Inner)) {
+	return f.opened(data, i, j+n, fence, c, level)
+}
+
+// unread reports whether the lexer does not read f where it opens inside
+// br: a Lost form anywhere, a RawList form inside a list.
+func (f *Form) unread(br *brackets) bool {
+	return f.Lost || f.RawList && br.lists > 0
+}
+
+// opened is the span of f that opens at i, whose opener and fence end at
+// k: its Inner, then for a Header form the line end, then its body.
+func (f *Form) opened(data []byte, i, k int, fence []byte, c *compiled, level int) (Span, bool) {
+	if !bytes.HasPrefix(data[k:], []byte(f.Inner)) {
 		return Span{}, false
 	}
-	return f.body(data, Span{Kind: f.Kind, Start: i, BodyStart: j + n + len(f.Inner)}, fence, c, level)
+	start := k + len(f.Inner)
+	if f.Header {
+		var ok bool
+		if start, ok = headerEnd(data, start); !ok {
+			return runOff(f.Kind, i, len(data)), true
+		}
+	}
+	return f.body(data, Span{Kind: f.Kind, Start: i, BodyStart: start}, fence, c, level)
+}
+
+// runOff is the span of kind k from i that runs off the end of a file of
+// size bytes.
+func runOff(k Kind, i, size int) Span {
+	return Span{Kind: k, Start: i, BodyStart: size, BodyEnd: size, End: size}
+}
+
+// headerEnd is the start of the line after the one a Header form's opener
+// ends at k in data: past blanks and a line end, a LF, a CR or a CRLF.
+// False when anything else stands there, or the file ends.
+func headerEnd(data []byte, k int) (int, bool) {
+	for k < len(data) && bytes.IndexByte([]byte(" \t\v\f"), data[k]) >= 0 {
+		k++
+	}
+	if k == len(data) || data[k] != '\n' && data[k] != '\r' {
+		return k, false
+	}
+	if bytes.HasPrefix(data[k:], []byte("\r\n")) {
+		return k + 2, true
+	}
+	return k + 1, true
 }
 
 // opens reports whether f's opener stands at i in data where it may open:
-// at a line's start when f needs one, after a byte of After, and where a
-// value starts when f has a Before.
-func (f *Form) opens(data []byte, i int, blank bool) bool {
+// at a line's start when f needs one, after a byte of After, where a value
+// starts when f has a Before, and outside its NotIn, given br, the brackets
+// open in the code around i.
+func (f *Form) opens(data []byte, i int, blank bool, br *brackets) bool {
 	return bytes.HasPrefix(data[i:], []byte(f.Open)) && (!f.LineStart || blank) && f.after(data, i) &&
-		(f.Before == "" || f.valueStarts(data, i))
+		f.ends(data, i) && (f.Before == "" || f.valueStarts(data, i)) && f.outside(br)
+}
+
+// outside reports whether br, the brackets open in code, leave f free to
+// open: f has no NotIn, or NotIn is not the innermost of them.
+func (f *Form) outside(br *brackets) bool {
+	return f.NotIn == 0 || br.innermost() != f.NotIn
+}
+
+// ends reports whether f's Ends follows its opener at i in data, past any
+// run of its Dropped; true for a form with no Ends.
+func (f *Form) ends(data []byte, i int) bool {
+	if f.Ends == "" {
+		return true
+	}
+	k := i + len(f.Open)
+	for !bytes.HasPrefix(data[k:], []byte(f.Ends)) {
+		n := prefixed(data[k:], f.Dropped)
+		if n == 0 {
+			return false
+		}
+		k += n
+	}
+	return true
+}
+
+// prefixed is the length of the first of words that data starts with, 0
+// for none.
+func prefixed(data []byte, words []string) int {
+	for _, w := range words {
+		if bytes.HasPrefix(data, []byte(w)) {
+			return len(w)
+		}
+	}
+	return 0
+}
+
+// brackets are the brackets open in code at a byte of a walk, innermost
+// last, which a row with a NotIn or a RawList form keeps (compiled.track).
+// A [ past a , that stands with none other open inside it is held as the
+// , itself, a list, and lists counts them. A closer closes only the
+// bracket of its kind open innermost: any other is the code's mistake, and
+// keeping the bracket open makes the forms that test it refuse, never open.
+type brackets struct {
+	open  []byte
+	lists int
+}
+
+// see notes b, a byte of code outside any span.
+func (br *brackets) see(b byte) {
+	n := len(br.open)
+	switch b {
+	case '(', '[', '{':
+		br.open = append(br.open, b)
+	case ',':
+		if n > 0 && br.open[n-1] == '[' {
+			br.open[n-1] = ','
+			br.lists++
+		}
+	case ')', ']', '}':
+		if n > 0 && closes(br.open[n-1], b) {
+			if br.open[n-1] == ',' {
+				br.lists--
+			}
+			br.open = br.open[:n-1]
+		}
+	}
+}
+
+// innermost is the bracket open innermost, [ for a list; 0 for none.
+func (br *brackets) innermost() byte {
+	if len(br.open) == 0 {
+		return 0
+	}
+	if b := br.open[len(br.open)-1]; b != ',' {
+		return b
+	}
+	return '['
+}
+
+// closes reports whether b closes open, a bracket of brackets.open.
+func closes(open, b byte) bool {
+	switch open {
+	case '(':
+		return b == ')'
+	case '{':
+		return b == '}'
+	}
+	return b == ']'
 }
 
 // after reports whether the byte before i in data may stand before f's
-// opener: f has no After, i starts the file or a line, or After holds it.
+// opener: f has no After, or i starts the file, or it starts a line or
+// After holds the byte before it, and no AfterEscape stands before that
+// byte. An escape before a CRLF takes only the CR, so the LF still starts a
+// line.
 func (f *Form) after(data []byte, i int) bool {
-	return f.After == "" || i == 0 || data[i-1] == '\n' || strings.IndexByte(f.After, data[i-1]) >= 0
+	if f.After == "" || i == 0 {
+		return true
+	}
+	if data[i-1] != '\n' && strings.IndexByte(f.After, data[i-1]) < 0 {
+		return false
+	}
+	return f.AfterEscape == 0 || i < 2 || data[i-2] != f.AfterEscape
 }
 
 // fence is the length of the fence that starts at j in data; false when it
@@ -529,25 +745,26 @@ func (f *Form) lineEnd(data []byte, s Span) Span {
 }
 
 // closed is s read up to the closer that ends it, f's Close, then fence
-// and Outer. Code inside the body is walked as c's code, level+1 deep.
-// A span that meets no closer runs to the end of the file, Closed only
-// when f is ToEnd.
+// and Outer. Code inside the body is walked as c's code, level+1 deep,
+// where one of the openers of code s opens stands (fenced). A span that
+// meets no closer runs to the end of the file, Closed only when f is
+// ToEnd.
 func (f *Form) closed(data []byte, s Span, fence []byte, c *compiled, level int) (Span, bool) {
-	w := bodyWalk{f: f, data: data, closer: slices.Concat([]byte(f.Close), fence, []byte(f.Outer)), depth: 1}
+	f = f.fenced(data, s)
+	w := bodyWalk{f: f, data: data, closer: slices.Concat([]byte(f.Close), fence, []byte(f.Outer)), depth: 1, first: f.Header, eol: s.BodyStart}
 	for k := s.BodyStart; k < len(data); {
-		if f.braces(data, k) {
-			k += 2 // {{ is a brace
+		if n := f.text(data, k); n > 0 {
+			k += n // {{ is a brace, Scala's $$ a dollar
 			continue
 		}
-		if at, open, ok := f.code(data, k); ok {
-			end, closed := c.walk(data, at, open, level+1, f.Spec)
+		if end, closed, ok := f.inside(data, k, c, level); ok {
 			if !closed {
-				// Code the walk cannot close: the lexer lost its place,
-				// so the span runs off and the file's rule is unknown.
+				// Code or a name the walk cannot close: the lexer lost its
+				// place, so the span runs off and the file's rule is unknown.
 				s.BodyEnd, s.End = len(data), len(data)
 				return s, true
 			}
-			k = end
+			k, w.first = end, false
 			continue
 		}
 		next, done := w.step(&s, k)
@@ -562,14 +779,19 @@ func (f *Form) closed(data []byte, s Span, fence []byte, c *compiled, level int)
 
 // bodyWalk is what closed knows of a body as it reads it: the closer, how
 // many levels deep the body nests, whether only blanks stand before the
-// byte on its line, and whether it is inside a regular expression's [...].
+// byte on its line, whether the byte starts its line and where the line end
+// before it starts, and whether it is inside a regular expression's [...].
 type bodyWalk struct {
 	f      *Form
 	data   []byte
 	closer []byte
 	depth  int
 	blank  bool
+	first  bool
 	class  bool
+	// eol is where the last line end the walk read starts, which a
+	// CloseFirst body ends before.
+	eol int
 }
 
 // step reads the byte at k of the body and returns where the walk goes on;
@@ -581,7 +803,14 @@ func (w *bodyWalk) step(s *Span, k int) (int, bool) {
 		return k, true
 	}
 	if f.Escape != 0 && b == f.Escape {
+		w.first = false
 		return k + f.escaped(w.data, k), false
+	}
+	if w.refused(k) {
+		// What the language may read as a closer here: the lexer cannot
+		// know where the span ends.
+		s.BodyEnd, s.End = len(w.data), len(w.data)
+		return k, true
 	}
 	if next, ok := w.bracket(k); ok {
 		return next, false
@@ -590,7 +819,39 @@ func (w *bodyWalk) step(s *Span, k int) (int, bool) {
 		return w.close(s, k)
 	}
 	w.blank = stillBlank(w.blank, b)
+	w.lineEnd(k, b)
 	return k + 1, false
+}
+
+// lineEnd notes b, the byte at k, which no escape takes: a LF, a CR or a
+// CRLF ends a line, the next byte starts one, and eol is where that line
+// end starts.
+func (w *bodyWalk) lineEnd(k int, b byte) {
+	crlf := b == '\n' && w.first && w.data[k-1] == '\r' // a body starts past its opener, so k > 0
+	if (b == '\n' || b == '\r') && !crlf {
+		w.eol = k
+	}
+	w.first = b == '\n' || b == '\r'
+}
+
+// refused reports whether one of f's Unread stands at k, or one of its
+// Refuse where it counts: anywhere, or first on its line in a CloseFirst
+// form.
+func (w *bodyWalk) refused(k int) bool {
+	for _, r := range w.f.Unread {
+		if bytes.HasPrefix(w.data[k:], []byte(r)) {
+			return true
+		}
+	}
+	if w.f.CloseFirst && !w.first {
+		return false
+	}
+	for _, r := range w.f.Refuse {
+		if bytes.HasPrefix(w.data[k:], []byte(r)) {
+			return true
+		}
+	}
+	return false
 }
 
 // escaped is how many bytes the escape at k in data takes: two, or one in
@@ -627,7 +888,8 @@ func (w *bodyWalk) bracket(k int) (int, bool) {
 // line's start for a LineStart form, and followed by one of f's Then.
 func (w *bodyWalk) closes(k int) bool {
 	f := w.f
-	return !w.class && bytes.HasPrefix(w.data[k:], w.closer) && (!f.LineStart || w.blank) && f.then(w.data, k+len(w.closer))
+	return !w.class && bytes.HasPrefix(w.data[k:], w.closer) && (!f.LineStart || w.blank) && (!f.CloseFirst || w.first) &&
+		f.then(w.data, k+len(w.closer))
 }
 
 // close reads the closer at k: a doubled closer is part of the body, a
@@ -642,6 +904,9 @@ func (w *bodyWalk) close(s *Span, k int) (int, bool) {
 	if w.depth--; w.depth == 0 {
 		end := w.greedy(k + n)
 		s.BodyEnd, s.End, s.Closed = end-n, end, true
+		if w.f.CloseFirst {
+			s.BodyEnd = w.eol
+		}
 		return end, true
 	}
 	w.blank = false
@@ -675,6 +940,50 @@ func stillBlank(blank bool, b byte) bool {
 // code, past which the span runs off and the file's rule is unknown. The
 // walk is linear at any depth; the bound keeps its stack small.
 const maxNest = 256
+
+// inside reads what opens at k in data, a body of f's, level deep in c's
+// code: a braced name or a piece of code. It returns where the walk goes
+// on past it and whether it closed; ok reports whether one opens at k.
+func (f *Form) inside(data []byte, k int, c *compiled, level int) (end int, closed, ok bool) {
+	if end, closed, ok := f.name(data, k); ok {
+		return end, closed, true
+	}
+	at, open, ok := f.code(data, k)
+	if !ok {
+		return 0, false, false
+	}
+	end, closed = c.walk(data, at, open, level+1, f.Spec)
+	return end, closed, true
+}
+
+// name reads the braced name of f's that opens at k in data, if one does:
+// where it ends and whether it closed, as nameEnd says.
+func (f *Form) name(data []byte, k int) (end int, closed, ok bool) {
+	if f.Braced == "" || !bytes.HasPrefix(data[k:], []byte(f.Braced)) {
+		return 0, false, false
+	}
+	end, closed = f.nameEnd(data, k+len(f.Braced))
+	return end, closed, true
+}
+
+// nameEnd is where a braced name whose bytes start at j in data ends, past
+// the first } that f's Escape does not take; the end of data, false, when
+// a line end, even an escaped one, or the end of the file comes first.
+func (f *Form) nameEnd(data []byte, j int) (int, bool) {
+	for ; j < len(data); j++ {
+		escaped := data[j] == f.Escape && j+1 < len(data)
+		if escaped {
+			j++
+		}
+		switch {
+		case data[j] == '\n' || data[j] == '\r':
+			return len(data), false
+		case data[j] == '}' && !escaped:
+			return j + 1, true
+		}
+	}
+	return len(data), false
+}
 
 // code reports whether one of f's Code openers starts at k in data, and if
 // it does, where the code inside it starts and the bracket it opened.
@@ -710,6 +1019,125 @@ func (f *Form) codeCloses(data []byte, from, to int, c *compiled) bool {
 	return true
 }
 
+// Code is the code inside s, a string span of l's that data holds: where
+// each piece the body opens starts and ends in data, the bracket that
+// closes it and a format spec left out, as $x += 1 of Ruby's "#{$x += 1}"
+// or x of Python's f"{x:>4}", whose pieces in a spec, as w of f"{x:{w}}",
+// it holds too. A heredoc whose tag is in single quotes holds none. A
+// piece the walk cannot close runs to the end of the body.
+func (l Language) Code(data []byte, s Span) [][2]int {
+	c := l.index
+	if c == nil {
+		l.Forms = slices.Clone(l.Forms) // compile fills in each form's Code
+		c = compile(l.Forms)
+	}
+	f := l.Forms[s.Form]
+	f.Code = f.spanCode(data, s)
+	from, to := f.codeBody(s)
+	var out [][2]int
+	for k := from; k < to; {
+		out, k = c.codeAt(out, &f, data[:to], k)
+	}
+	return out
+}
+
+// spanCode is the openers of code in s, a span of f's in data: for a form
+// whose code opens with \ and its fence, as Swift's ##"\##(x)"##, the
+// opener with the fence s wrote; \#( there is text.
+func (f *Form) spanCode(data []byte, s Span) []string {
+	if f.Interp != `\#` {
+		return f.Code
+	}
+	j := s.Start + len(f.Open)
+	return []string{`\` + string(data[s.Start:j+f.fenceRun(data, j)]) + "("}
+}
+
+// fenced is f with the openers of code s, a span of f's in data, opens:
+// f itself, or for a form whose code opens with \ and its fence a copy
+// that opens it only with the fence s wrote, so that \#( in Swift's
+// ##"..."## is text the walk passes over.
+func (f *Form) fenced(data []byte, s Span) *Form {
+	if f.Interp != `\#` {
+		return f
+	}
+	g := *f
+	g.Code = f.spanCode(data, s)
+	return &g
+}
+
+// text is how many bytes at k in data, a body of f's, are text that
+// looks like an opener of code: {{ in a form whose code opens with a lone
+// {, where it is the brace, or f's Literal; 0 for none.
+func (f *Form) text(data []byte, k int) int {
+	switch {
+	case f.braces(data, k):
+		return 2
+	case f.Literal != "" && bytes.HasPrefix(data[k:], []byte(f.Literal)):
+		return len(f.Literal)
+	}
+	return 0
+}
+
+// codeBody is where the body of s, a string of f's, starts and ends; an
+// empty body for one that holds no code, a heredoc whose tag is in single
+// quotes.
+func (f *Form) codeBody(s Span) (from, to int) {
+	switch {
+	case f.Kind != String || f.Heredoc && s.Here.Quote == '\'':
+		return 0, 0
+	case f.Heredoc:
+		return s.Here.Start, s.Here.End
+	}
+	return s.BodyStart, s.BodyEnd
+}
+
+// codeAt is out with the piece of code that opens at k in data, a body of
+// f's, if one does, and where the body's reading goes on.
+func (c *compiled) codeAt(out [][2]int, f *Form, data []byte, k int) ([][2]int, int) {
+	at, open, ok := f.code(data, k)
+	n := f.text(data, k)
+	end, _, named := f.name(data, k)
+	switch {
+	case n > 0:
+		return out, k + n
+	case named:
+		return out, end // a braced name holds no code
+	case ok:
+		return c.piece(out, data, at, open, 1, f.Spec)
+	case f.Escape != 0 && data[k] == f.Escape:
+		return out, k + f.skip(data, k)
+	}
+	return out, k + 1
+}
+
+// skip is how many bytes the escape at k in data, a body of f's, takes in
+// the walk for code: one before an opener of code in a BareCode form, else
+// as escaped says.
+func (f *Form) skip(data []byte, k int) int {
+	if _, _, ok := f.code(data, k+1); ok && f.BareCode {
+		return 1
+	}
+	return f.escaped(data, k)
+}
+
+// piece is out with the code that starts at k, level deep, after open,
+// and the pieces in its format spec, and where the code's closer ends; the
+// end of data when the walk cannot close it.
+func (c *compiled) piece(out [][2]int, data []byte, k int, open byte, level int, spec string) ([][2]int, int) {
+	end, code, ok := c.walkTo(data, k, open, level, spec)
+	if !ok {
+		return append(out, [2]int{k, len(data)}), len(data)
+	}
+	out = append(out, [2]int{k, code})
+	for j := code + 1; j < end-1; j++ {
+		if data[j] == '{' {
+			out, j = c.piece(out, data[:end-1], j+1, '{', level+1, spec)
+			j--
+		}
+	}
+	return out, end
+}
+
 // then reports whether the closer that ends at k may close: f has no Then,
 // or one of Then follows it.
 func (f *Form) then(data []byte, k int) bool {
@@ -741,38 +1169,50 @@ func (f *Form) braceCode() bool { return len(f.Code) == 1 && f.Code[0] == "{" }
 // place. Every bracket counts, so a byte of spec found with none open but
 // open's starts a format spec, which spec reads: Python's f"{n:#x}".
 func (c *compiled) walk(data []byte, k int, open byte, level int, spec string) (int, bool) {
+	end, _, ok := c.walkTo(data, k, open, level, spec)
+	return end, ok
+}
+
+// walkTo is walk that also returns where the code itself ends: at the
+// bracket that closes it, or at the format spec.
+func (c *compiled) walkTo(data []byte, k int, open byte, level int, spec string) (end, code int, ok bool) {
 	if level > maxNest {
-		return 0, false
+		return 0, 0, false
 	}
 	shut := byte(')')
 	if open == '{' {
 		shut = '}'
 	}
-	return c.walkCode(data, k, shut, level, spec)
+	return c.walkCode(data, k, open, shut, level, spec)
 }
 
-// walkCode is walk past its bound and its opener: shut is the bracket that
-// closes the code.
-func (c *compiled) walkCode(data []byte, k int, shut byte, level int, spec string) (int, bool) {
+// walkCode is walkTo past its bound and its opener: open is the bracket
+// that opened the code and shut the one that closes it.
+func (c *compiled) walkCode(data []byte, k int, open, shut byte, level int, spec string) (end, code int, ok bool) {
 	depth := 1 // the brackets of every kind open, open's included
+	br := brackets{open: []byte{open}}
 	for k < len(data) {
 		b := data[k]
 		if depth == 1 && specStarts(data, k, spec) {
-			return c.spec(data, k+1, level, spec)
+			end, ok := c.spec(data, k+1, level, spec)
+			return end, k, ok
 		}
-		if end, ok, lexed := c.lexed(data, k, level); lexed {
+		if end, ok, lexed := c.lexed(data, k, level, &br); lexed {
 			if !ok {
-				return 0, false
+				return 0, 0, false
 			}
 			k = end
 			continue
 		}
 		if depth = nest(b, depth); depth == 0 {
-			return k + 1, b == shut
+			return k + 1, k, b == shut
+		}
+		if c.track {
+			br.see(b)
 		}
 		k++
 	}
-	return 0, false
+	return 0, 0, false
 }
 
 // specStarts reports whether a byte of spec at k in data starts a format
@@ -782,11 +1222,11 @@ func specStarts(data []byte, k int, spec string) bool {
 }
 
 // lexed reports whether a comment or string of the row opens at k in data,
-// level deep in code, and where it ends; false for one that runs off, ends
-// unclosed at its line or is a heredoc.
-func (c *compiled) lexed(data []byte, k, level int) (end int, ok, lexed bool) {
+// level deep in code inside br, and where it ends; false for one that runs
+// off, ends unclosed at its line or is a heredoc.
+func (c *compiled) lexed(data []byte, k, level int, br *brackets) (end int, ok, lexed bool) {
 	for _, f := range c.first[data[k]] {
-		if s, opens := f.at(data, k, false, c, level); opens {
+		if s, opens := f.at(data, k, false, br, c, level); opens {
 			return s.End, s.Closed && !f.Heredoc, true
 		}
 	}

@@ -1,6 +1,6 @@
 // Command fake is the plugin the plugin host's tests build and run. It
-// speaks protocol 1 through package wire, and protocol 2 under the names
-// that describe a provider (describe2), and misbehaves on purpose: its
+// speaks protocol 1 through package wire, and protocol 2 or 3 under the
+// names describe2 lists, and misbehaves on purpose: its
 // executable's name chooses how it describes itself, and an entry's or a
 // provider request's mode how it builds, extracts, renders, reads and
 // predicts. Its kind reads lines that hold the entry's word.
@@ -77,7 +77,7 @@ func describe(name string) {
 	}
 	switch name {
 	case "newer":
-		reply(map[string]any{"protocols": []int{3, 4}, "name": name, "version": version})
+		reply(map[string]any{"protocols": []int{4, 5}, "name": name, "version": version})
 		return
 	case "liar":
 		name = "other"
@@ -157,6 +157,8 @@ func builtOf(s spec, rule string) wire.Built {
 		d.Shape, d.Fields = wire.ShapeRecord, []string{"word"}
 	case "badshape":
 		d.Shape = "tree"
+	case "search":
+		d.Searches = []wire.Search{searchOf(s)}
 	case "reorder":
 		return wire.Built{Spec: json.RawMessage(`{"loud": false, "tags": [{"key": "z", "value": "1"}, {"key": "a", "value": "2"}], "mode": "reorder", "word": "w"}`), Description: &d}
 	case "dupspec":
@@ -166,6 +168,33 @@ func builtOf(s spec, rule string) wire.Built {
 	}
 	raw, _ := json.Marshal(s) // writes loud out, false by default
 	return wire.Built{Spec: raw, Description: &d}
+}
+
+// searchOf is the search an entry of mode search declares: its names, []
+// when it has none, the directory its tag dir names, a walk upward when its
+// tag up is set, the stop names its tag stop lists and the patterns its
+// tag patterns lists, each joined by commas, and fold when its tag fold is
+// set. An extract of mode search with no file replies no_value.
+func searchOf(s spec) wire.Search {
+	search := wire.Search{Names: s.Names}
+	if search.Names == nil {
+		search.Names = []string{}
+	}
+	for _, t := range s.Tags {
+		switch t.Key {
+		case "dir":
+			search.Dir = &t.Value
+		case "up":
+			search.Up = true
+		case "stop":
+			search.Stop = strings.Split(t.Value, ",")
+		case "patterns":
+			search.Patterns = strings.Split(t.Value, ",")
+		case "fold":
+			search.Fold = true
+		}
+	}
+	return search
 }
 
 func extract(name string, in []byte) {
@@ -178,7 +207,10 @@ func extract(name string, in []byte) {
 	if err := wire.DecodeSpec(req.Spec, &s); err != nil {
 		fail(err)
 	}
-	first := req.Files[0].Path
+	first := ""
+	if len(req.Files) > 0 {
+		first = req.Files[0].Path
+	}
 	switch s.Mode {
 	case "env":
 		reply(wire.ExtractReply{Values: texts(first, os.Environ())})
@@ -186,12 +218,17 @@ func extract(name string, in []byte) {
 		entries, _ := os.ReadDir(".")
 		wd, _ := os.Getwd()
 		reply(wire.ExtractReply{Values: texts(first, []string{strconv.Itoa(len(entries)), wd})})
-	case "files":
+	case "files", "search":
 		var paths []string
 		for _, f := range req.Files {
 			paths = append(paths, f.Path+"="+string(f.Data))
 		}
-		reply(wire.ExtractReply{Values: texts(first, paths)})
+		if len(paths) == 0 {
+			msg := "no file found; the tool looks in the home directory next"
+			reply(wire.ExtractReply{NoValue: &msg})
+		} else {
+			reply(wire.ExtractReply{Values: texts(first, paths)})
+		}
 	case "maxbytes":
 		reply(wire.ExtractReply{Values: texts(first, []string{strconv.FormatInt(req.MaxBytes, 10)})})
 	case "sleep":
@@ -297,10 +334,11 @@ var fields = []wire.Field{
 	{Name: "names", Type: wire.TypeStrings},
 }
 
-// describe2 is the protocol 2 reply of the names that speak it: kube, a
-// provider of render, read and predict whose read and predict need
+// describe2 is the protocol 2 or 3 reply of the names that speak it: kube,
+// a provider of render, read and predict whose read and predict need
 // FAKE_KUBE and FAKE_ABSENT; renderer, of render alone; both, of extract
-// and read; and badops, which names an operation the protocol lacks.
+// and read; badops, which names an operation the protocol lacks; and
+// searcher, an extractor plugin of protocol 3.
 func describe2(name string) (wire.DescribeReply, bool) {
 	d := wire.DescribeReply{Protocol: wire.Protocol2, Name: name, Version: version}
 	switch name {
@@ -312,6 +350,8 @@ func describe2(name string) (wire.DescribeReply, bool) {
 		d.Operations, d.Where, d.Fields = []string{wire.OpExtract, wire.OpRead}, wire.WhereFiles, fields
 	case "badops":
 		d.Operations = []string{"apply"}
+	case "searcher":
+		d.Protocol, d.Operations, d.Where, d.Fields = wire.Protocol3, []string{wire.OpExtract}, wire.WhereFiles, fields
 	default:
 		return d, false
 	}
@@ -368,6 +408,8 @@ func provide(in []byte) {
 		reply(wire.ProviderReply{Error: &msg})
 	case "gap":
 		reply(wire.ProviderReply{Gap: &msg})
+	case "refused", "refusedelsewhere", "refusedat0":
+		reply(wire.ProviderReply{Refused: refusals(s.Mode)})
 	case "badpath":
 		reply(wire.ProviderReply{Files: []wire.File{{Path: "a/../b", Data: []byte("x")}}})
 	case "dup":
@@ -506,4 +548,19 @@ func predicted(req wire.ProviderRequest) {
 		out[i] = f
 	}
 	reply(wire.ProviderReply{Files: out})
+}
+
+// refusals are the refused objects of a predict reply in mode: two objects
+// of m/a.yaml, one of z.yaml, which errata did not send, or one at place 0.
+func refusals(mode string) []wire.Refusal {
+	cm := wire.Refusal{File: "m/a.yaml", Index: 1, APIVersion: "v1", Kind: "ConfigMap", Namespace: "prod", Name: "a", Message: `ConfigMap "a" is invalid: data: Invalid value: "x"`}
+	switch mode {
+	case "refusedelsewhere":
+		cm.File = "z.yaml"
+	case "refusedat0":
+		cm.Index = 0
+	}
+	second := cm
+	second.Index, second.Name, second.Message = 2, "b", `admission webhook "deny.example.com" denied the request: no`
+	return []wire.Refusal{cm, second}
 }

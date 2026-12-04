@@ -525,18 +525,58 @@ MUTATION_REDUNDANT ?=
 # (ci/mutation-scope.sh, "The gate's scope"). Without a gate's scope every target in
 # MUTATION_SCOPE runs for FUZZTIME. scripts/fuzz-input.sh prints the input of a target that fails,
 # base64 encoded, since the tree go writes it to is thrown away in a runner's pod and in CI.
+#
+# FUZZ_BUDGET, seconds, bounds every target of the scope together, both passes of the gate
+# counted (FUZZ_COUNT_SCOPE, which fuzz-first and fuzz-rest pass down). Each target then fuzzes
+# for the lesser of its own time and its share, the budget over the targets that run less
+# FUZZ_OVERHEAD, what a target costs beside -fuzztime (its build and start: 703 s for 48 targets
+# at 10 s in CI's test job of 2026-12-04). A share under FUZZ_FLOOR replays the target's seeds
+# alone (go test -run on the Fuzz function), which still catches a seed that fails. Without a
+# budget each target keeps its time, however many run: on 2026-12-04 a train's push put 97 targets
+# in scope, and both CI's test job (25 minutes) and the gate's fuzz part (the runner's 3300 s)
+# ran out of time in fuzz. Only a command-line value counts, as for MUTATION_SCOPE.
+ifneq ($(origin FUZZ_BUDGET),command line)
+override FUZZ_BUDGET :=
+endif
+ifneq ($(origin FUZZ_COUNT_SCOPE),command line)
+override FUZZ_COUNT_SCOPE = $(MUTATION_SCOPE)
+endif
+FUZZ_OVERHEAD ?= 5
+FUZZ_FLOOR    ?= 3
+# fuzz_pkg <target>: its package directory, internal/x for ./internal/x:FuzzX. fuzz_in <target>
+# <scope>: non-empty when the scope is all or names the target's package.
+fuzz_pkg = $(patsubst ./%,%,$(firstword $(subst :, ,$(1))))
+fuzz_in = $(or $(filter all,$(2)),$(filter $(call fuzz_pkg,$(1)),$(2)))
+# FUZZ_RUN_COUNT: the targets of FUZZ_COUNT_SCOPE that run at all, near or far, which the
+# budget is shared among.
+FUZZ_RUN_COUNT = $(words $(foreach t,$(FUZZ_TARGETS),$(if $(and $(call fuzz_in,$(t),$(FUZZ_COUNT_SCOPE)),$(or $(filter $(call fuzz_pkg,$(t)),$(SCOPE_FUZZ_NEAR)),$(call fuzz_in,$(t),$(SCOPE_FUZZ_FAR)))),$(t))))
 fuzz:
 	@[ -n "$(strip $(FUZZ_TARGETS))" ] || { echo "make fuzz: REFUSED: FUZZ_TARGETS is empty, so no fuzz target would run" >&2; exit 2; }
-	@ran=0; near=0; skip=0; for t in $(FUZZ_TARGETS); do \
+	@case "$(FUZZ_BUDGET)$(FUZZ_OVERHEAD)$(FUZZ_FLOOR)" in *[!0-9]*) echo "make fuzz: REFUSED: FUZZ_BUDGET, FUZZ_OVERHEAD and FUZZ_FLOOR are whole seconds, not '$(FUZZ_BUDGET)', '$(FUZZ_OVERHEAD)', '$(FUZZ_FLOOR)'" >&2; exit 2 ;; esac
+	@ran=0; near=0; skip=0; seeds=0; share=; n=$(FUZZ_RUN_COUNT); \
+	if [ -n "$(FUZZ_BUDGET)" ] && [ "$$n" -gt 0 ]; then share=$$(($(FUZZ_BUDGET) / n - $(FUZZ_OVERHEAD))); fi; \
+	for t in $(FUZZ_TARGETS); do \
 		pkg=$${t%%:*}; name=$${t##*:}; \
 		case " $(MUTATION_SCOPE) " in *" all "*|*" $${pkg#./} "*) ;; *) continue ;; esac; \
 		case " $(FUZZ_SKIP) " in *" $${pkg#./} "*) continue ;; esac; \
 		case " $(SCOPE_FUZZ_NEAR) " in *" $${pkg#./} "*) ft=$(FUZZTIME_NEAR); near=$$((near + 1)) ;; \
 		*) case " $(SCOPE_FUZZ_FAR) " in *" all "*|*" $${pkg#./} "*) ft=$(SCOPE_FUZZTIME_FAR) ;; *) skip=$$((skip + 1)); continue ;; esac ;; esac; \
-		echo "fuzz $$name for $$ft"; ran=$$((ran + 1)); \
+		ran=$$((ran + 1)); \
+		if [ -n "$$share" ] && [ "$$share" -lt $(FUZZ_FLOOR) ]; then \
+			echo "fuzz $$name: its seeds alone, since its share of the budget, $$share s, is under $(FUZZ_FLOOR) s"; seeds=$$((seeds + 1)); \
+			sh scripts/fuzz-input.sh run $$pkg $$name $(GO) test -run "^$$name$$" $(FUZZ_FLAGS) $$pkg || exit 1; \
+			continue; \
+		fi; \
+		if [ -n "$$share" ]; then \
+			case "$$ft" in *s) s=$${ft%s}; u=1 ;; *m) s=$${ft%m}; u=60 ;; *) s=; u=1 ;; esac; \
+			case "$$s" in ''|*[!0-9]*) s= ;; *) s=$$((s * u)) ;; esac; \
+			if [ -z "$$s" ] || [ "$$s" -gt "$$share" ]; then ft=$${share}s; fi; \
+		fi; \
+		echo "fuzz $$name for $$ft"; \
 		sh scripts/fuzz-input.sh run $$pkg $$name $(GO) test -run '^$$' -fuzz "^$$name$$" -fuzztime $$ft -fuzzminimizetime $(FUZZMINIMIZETIME) $(FUZZ_FLAGS) $$pkg || exit 1; \
 	done; echo "fuzz: $$ran targets in scope ($(MUTATION_SCOPE))"; \
-	echo "==> reach fuzz: $$near targets of changed packages for $(FUZZTIME_NEAR), $$((ran - near)) for $(SCOPE_FUZZTIME_FAR), $$skip that cannot reach the change not run"
+	echo "==> reach fuzz: $$near targets of changed packages for $(FUZZTIME_NEAR), $$((ran - near)) for $(SCOPE_FUZZTIME_FAR), $$skip that cannot reach the change not run"; \
+	[ -z "$$share" ] || echo "==> reach fuzz budget: $(FUZZ_BUDGET) s over $$n targets, at most $$share s each, $$seeds of them their seeds alone"
 
 # The gate's two fuzz passes (#279). FUZZ_FIRST, package directories, is what fuzz-first fuzzes
 # before test, and fuzz-rest fuzzes the rest of MUTATION_SCOPE at the end, so each target runs
@@ -552,10 +592,12 @@ ifeq ($(origin FUZZ_SKIP),environment)
 override FUZZ_SKIP :=
 endif
 FUZZ_FIRST_SCOPE := $(call canon_dirs,$(filter-out all none,$(FUZZ_FIRST)))
+# With a budget both passes share it, so each counts the targets of the whole scope.
+FUZZ_PASS_BUDGET = $(if $(FUZZ_BUDGET), FUZZ_COUNT_SCOPE="$(MUTATION_SCOPE)")
 fuzz-first:
-	$(MAKE) --no-print-directory fuzz MUTATION_SCOPE="$(or $(FUZZ_FIRST_SCOPE),none)" FUZZ_SKIP=
+	$(MAKE) --no-print-directory fuzz MUTATION_SCOPE="$(or $(FUZZ_FIRST_SCOPE),none)" FUZZ_SKIP=$(FUZZ_PASS_BUDGET)
 fuzz-rest:
-	$(MAKE) --no-print-directory fuzz FUZZ_SKIP="$(FUZZ_FIRST_SCOPE)"
+	$(MAKE) --no-print-directory fuzz FUZZ_SKIP="$(FUZZ_FIRST_SCOPE)"$(FUZZ_PASS_BUDGET)
 
 # scripts/mutation.sh runs gremlins from a copy of the tracked tree, one pass per package of
 # MUTATION_SCOPE, each held to its own floors; it says why.
@@ -581,7 +623,8 @@ public-dry: build
 
 # The publish and autopatch scripts, against local repositories only. Gremlins too: one test
 # runs it on a module of its own, to show what a diff run mutates. jq reads renovate.json,
-# and cosign checks the signatures in the tests of scripts/fetch-tool.sh.
+# and cosign checks the signatures in the tests of scripts/fetch-tool.sh. ci/tests/release.sh runs
+# the pinned GoReleaser once on a plugin's tag.
 # CI_TEST_SELECT=changed, which only CI's ci-test job passes, runs only the files of ci/tests a
 # path changed since the pipeline's base can affect (ci/README.md, Choosing the suites). Only a
 # command-line value counts, as for CI_TEST: an exported one would make a seat's gate skip
@@ -595,9 +638,9 @@ endif
 # The planner, ci/autopatch, is a module of its own, which make cover does not reach: its tests
 # write a profile of their own, and scripts/crap holds every function of it below CRAP 10 with
 # no baseline, as CODING_STANDARDS.md asks of every function.
-ci-test:$(BIN)/gremlins $(BIN)/jq $(BIN)/cosign
+ci-test:$(BIN)/gremlins $(BIN)/jq $(BIN)/cosign $(BIN)/goreleaser
 	cd ci/autopatch && prof=$$(mktemp) && $(GO) vet ./... && $(GO) test -count=1 -coverprofile="$$prof" ./... && cd "$(CURDIR)" && $(GO) run ./scripts/crap -root ci/autopatch "$$prof"; s=$$?; rm -f "$$prof"; exit $$s
-	$(if $(GATE_BASE),CI_TEST_BASE=$(GATE_BASE) )GREMLINS=$(BIN)/gremlins JQ=$(BIN)/jq COSIGN=$(BIN)/cosign ci/test-ci.sh$(if $(CI_TEST_SELECT), --changed)
+	$(if $(GATE_BASE),CI_TEST_BASE=$(GATE_BASE) )GREMLINS=$(BIN)/gremlins JQ=$(BIN)/jq COSIGN=$(BIN)/cosign GORELEASER=$(BIN)/goreleaser ci/test-ci.sh$(if $(CI_TEST_SELECT), --changed)
 
 # The release image, built by ko with .goreleaser.yaml's base image and user
 # into a tarball, pushed nowhere, and its config checked against what the
@@ -649,7 +692,8 @@ release-dry: $(BIN)/goreleaser
 # A plugin's release assets for every platform, as a tag errata-ext-<PLUGIN>/v<version>
 # publishes them, into ./dist: dist/errata-ext-<PLUGIN>_checksums.txt names each asset, and
 # dist/artifacts.json maps each name to its file (ci/README.md, Plugin releases). No token, no
-# upload. The version stands in for the one ci/release.sh cuts from the tag.
+# upload. The version stands in for the one ci/release.sh cuts from the tag. Its GoReleaser
+# reads errata's last tag, not a plugin's, so it does not show what GoReleaser makes of one.
 plugin-release-dry: $(BIN)/goreleaser
 	@test -n "$(PLUGIN)" || { echo "usage: make plugin-release-dry PLUGIN=<name>, for cmd/errata-ext-<name>" >&2; exit 2; }
 	ERRATA_EXT_VERSION=0.0.0-snapshot $(BIN)/goreleaser check --config cmd/errata-ext-$(PLUGIN)/goreleaser.yaml

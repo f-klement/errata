@@ -50,13 +50,15 @@ func readOf(t *testing.T, spec string, maxBytes int64) wire.ProviderReply {
 	return Read(t.Context(), wire.ProviderRequest{Protocol: 2, Op: wire.OpRead, Spec: json.RawMessage(spec), Files: []wire.File{}, MaxBytes: maxBytes})
 }
 
-// paths are the reply's files' paths, or its error or gap.
+// paths are the reply's files' paths, or its error, gap or refusal.
 func paths(r wire.ProviderReply) []string {
 	switch {
 	case r.Error != nil:
 		return []string{"error: " + *r.Error}
 	case r.Gap != nil:
 		return []string{"gap: " + *r.Gap}
+	case r.Refused != nil:
+		return []string{"refused: " + (&Refused{Objects: r.Refused}).Error()}
 	}
 	var out []string
 	for _, f := range r.Files {

@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -292,8 +294,13 @@ var describes = []string{
 	`{"yaml": {"file": "a.yaml", "path": "a"}}`,
 	`{"yaml": {"file": "a.yaml", "path": "a[*]", "as": "map"}}`,
 	`{"json": {"files": ["*.json"], "path": "a"}}`,
+	`{"json": {"file": "a.json", "path": "a", "embedded": [{"format": "yaml", "path": "b"}]}}`,
+	`{"toml": {"file": "a.toml", "path": "a", "embedded": [{"format": "json", "path": "b"}]}}`,
 	`{"jsonc": {"file": "tsconfig.json", "path": "a"}}`,
+	`{"jsonc": {"file": "tsconfig.json", "path": "a", "embedded": [{"format": "yaml", "path": "b"}]}}`,
 	`{"json5": {"file": "renovate.json5", "path": "a[*]", "as": "map"}}`,
+	`{"json5": {"file": "renovate.json5", "path": "a", "embedded": [{"format": "yaml", "path": "b"}]}}`,
+	`{"toml": {"file": "a.toml", "path": "a", "embedded": [{"format": "yaml", "path": "b"}]}}`,
 	`{"toml": {"file": "a.toml", "path": "a[*]", "as": "record", "fields": {"n": "n"}}}`,
 	`{"regex": {"file": "a", "pattern": "(x)"}}`,
 	`{"regex": {"file": "a", "pattern": "((?{b}))"}}`,
@@ -345,6 +352,12 @@ var describes = []string{
 	`{"dockerfile": {"file": "Dockerfile", "instruction": "FROM", "stage": "build"}}`,
 	`{"dockerfile": {"file": "Dockerfile.j2", "instruction": "ENV", "key": "A"}}`,
 	`{"compose": {"file": "compose.yaml", "service": "web", "key": "image"}}`,
+	`{"gitops": {"file": "app.yaml", "object": {"kind": "Application", "name": "web"}, "field": "revision"}}`,
+	`{"gitops": {"files": ["clusters/**/*.yaml"], "object": {"kind": "HelmRelease"}, "field": "version"}}`,
+	`{"helm": {"file": "c/Chart.yaml", "values": ["c/v.yaml.tmpl"], "path": "image.tag"}}`,
+	`{"helm": {"file": "c/Chart.yaml", "from": "lock", "path": "dependencies[*].version"}}`,
+	`{"kustomize": {"file": "k/kustomization.yaml", "read": "images", "name": "nginx", "field": "newTag"}}`,
+	`{"kustomize": {"file": "k", "read": "configMapGenerator", "name": "app", "key": "PORT"}}`,
 	`{"env": {"name": "A", "files": [".env"]}}`,
 	`{"image": {"files": ["Dockerfile", "d/*.yaml"], "readers": {"d/*.yaml": "k8s"}}}`,
 	`{"exists": {"file": "a"}}`,
@@ -357,28 +370,48 @@ var describes = []string{
 // whose own tests show it marking such values. A core.EntryExtractor shows
 // it in its NotLiteral, so the test reads that instead and none is listed.
 var mayNotLiteral = map[string]bool{
-	`{"tool_version": {"tool": "node"}}`:                                                   true,
-	`{"package_version": {}}`:                                                              true,
-	`{"dependency": {"name": "x", "files": ["go.mod"]}}`:                                   true,
-	`{"gitlab-ci": {"file": ".gitlab-ci.yml", "job": "j", "key": "image"}}`:                true,
-	`{"github-actions": {"file": "ci.yml", "job": "j", "key": "runs-on"}}`:                 true,
-	`{"env": {"name": "A", "files": [".env"]}}`:                                            true,
-	`{"image": {"files": ["Dockerfile", "d/*.yaml"], "readers": {"d/*.yaml": "k8s"}}}`:     true,
-	`{"systemd": {"file": "api.service", "section": "Service", "key": "ExecStart"}}`:       true,
-	`{"k8s-env": {"file": "deploy.yaml", "variable": "A", "container": "web"}}`:            true,
-	`{"literal": {"file": "settings.py", "path": "DEBUG"}}`:                                true,
-	`{"code": {"file": "server.go", "const": "DefaultPort"}}`:                              true,
-	`{"code": {"file": "__init__.py", "name": "__version__"}}`:                             true,
-	`{"etc": {"file": "sshd_config", "key": "Port"}}`:                                      true,
-	`{"etc": {"file": "roles/x/templates/limits.conf.j2", "key": "nofile", "block": "*"}}`: true,
-	`{"sudoers": {"files": ["etc/sudoers.d/*"], "user": "%admin"}}`:                        true,
-	`{"table": {"file": "roles/x/templates/exports.j2", "column": "options"}}`:             true,
-	`{"udev": {"file": "99-x.rules", "key": "MODE", "tests": {"SUBSYSTEM": "usb"}}}`:       true,
-	`{"udev": {"files": ["etc/udev/rules.d/*.rules"], "key": "SYMLINK", "op": "+="}}`:      true,
+	// yaml marks a scalar under a tag it does not know, and so does an
+	// embedded step that reads YAML.
+	`{"yaml": {"file": "a.yaml", "path": "a"}}`:                                                         true,
+	`{"yaml": {"file": "a.yaml", "path": "a[*]", "as": "map"}}`:                                         true,
+	`{"json": {"file": "a.json", "path": "a", "embedded": [{"format": "yaml", "path": "b"}]}}`:          true,
+	`{"jsonc": {"file": "tsconfig.json", "path": "a", "embedded": [{"format": "yaml", "path": "b"}]}}`:  true,
+	`{"json5": {"file": "renovate.json5", "path": "a", "embedded": [{"format": "yaml", "path": "b"}]}}`: true,
+	`{"toml": {"file": "a.toml", "path": "a", "embedded": [{"format": "yaml", "path": "b"}]}}`:          true,
+	`{"tool_version": {"tool": "node"}}`:                                                                true,
+	`{"package_version": {}}`:                                                                           true,
+	`{"dependency": {"name": "x", "files": ["go.mod"]}}`:                                                true,
+	`{"gitlab-ci": {"file": ".gitlab-ci.yml", "job": "j", "key": "image"}}`:                             true,
+	`{"github-actions": {"file": "ci.yml", "job": "j", "key": "runs-on"}}`:                              true,
+	`{"env": {"name": "A", "files": [".env"]}}`:                                                         true,
+	`{"image": {"files": ["Dockerfile", "d/*.yaml"], "readers": {"d/*.yaml": "k8s"}}}`:                  true,
+	`{"systemd": {"file": "api.service", "section": "Service", "key": "ExecStart"}}`:                    true,
+	`{"k8s-env": {"file": "deploy.yaml", "variable": "A", "container": "web"}}`:                         true,
+	`{"literal": {"file": "settings.py", "path": "DEBUG"}}`:                                             true,
+	`{"code": {"file": "server.go", "const": "DefaultPort"}}`:                                           true,
+	`{"code": {"file": "__init__.py", "name": "__version__"}}`:                                          true,
+	`{"etc": {"file": "sshd_config", "key": "Port"}}`:                                                   true,
+	`{"etc": {"file": "roles/x/templates/limits.conf.j2", "key": "nofile", "block": "*"}}`:              true,
+	`{"sudoers": {"files": ["etc/sudoers.d/*"], "user": "%admin"}}`:                                     true,
+	`{"table": {"file": "roles/x/templates/exports.j2", "column": "options"}}`:                          true,
+	`{"udev": {"file": "99-x.rules", "key": "MODE", "tests": {"SUBSYSTEM": "usb"}}}`:                    true,
+	`{"udev": {"files": ["etc/udev/rules.d/*.rules"], "key": "SYMLINK", "op": "+="}}`:                   true,
 	// k8s marks a value the kubelet expands, or a template computes.
 	`{"k8s": {"file": "deploy.yaml", "object": {"kind": "Deployment", "name": "api"}, "container": "api", "path": "image"}}`: true,
 	`{"k8s": {"files": ["deploy/*.yaml"], "object": {"kind": "Service"}, "path": "spec.type"}}`:                              true,
 	`{"compose": {"file": "compose.yaml", "service": "web", "key": "image"}}`:                                                true,
+	// gitops marks a value a template computes, a placeholder no list
+	// element fills and a variable Flux substitutes.
+	`{"gitops": {"file": "app.yaml", "object": {"kind": "Application", "name": "web"}, "field": "revision"}}`: true,
+	`{"gitops": {"files": ["clusters/**/*.yaml"], "object": {"kind": "HelmRelease"}, "field": "version"}}`:    true,
+	// helm marks what Helm's YAML 1.1 reads otherwise, a template computes,
+	// a parent's global overrides, and a dependency's range.
+	`{"helm": {"file": "c/Chart.yaml", "values": ["c/v.yaml.tmpl"], "path": "image.tag"}}`:  true,
+	`{"helm": {"file": "c/Chart.yaml", "from": "lock", "path": "dependencies[*].version"}}`: true,
+	// kustomize marks a value a template computes or YAML retypes, and a
+	// helm range.
+	`{"kustomize": {"file": "k/kustomization.yaml", "read": "images", "name": "nginx", "field": "newTag"}}`: true,
+	`{"kustomize": {"file": "k", "read": "configMapGenerator", "name": "app", "key": "PORT"}}`:              true,
 }
 
 // builtNotLiteral is whether x, built from raw, may return a not literal
@@ -459,6 +492,66 @@ func TestDescribeTellsWhatBuildReturns(t *testing.T) {
 	}
 }
 
+// The list in docs/reference.md of the kinds skip_not_literal may name is
+// the one their descriptions give: it names every kind with a spec in
+// describes described as maybe not literal, and no other; a kind it says
+// always may is described so in every spec here, and one it gives a
+// condition has a spec here that is literal only. Planted breaks: a kind
+// left out of the list; a conditional kind listed as always.
+func TestSkipNotLiteralListIsTheDescriptions(t *testing.T) {
+	listed := skipNotLiteralList(t)
+	may, always := map[string]bool{}, map[string]bool{}
+	for _, raw := range describes {
+		s := decode(t, raw)
+		k := s.set[0].kind.Key
+		if _, seen := always[k]; !seen {
+			always[k] = true
+		}
+		d := s.Describe()
+		may[k] = may[k] || d.NotLiteral
+		always[k] = always[k] && d.NotLiteral
+	}
+	for k, m := range may {
+		if got, named := listed[k]; m != named || named && got != always[k] {
+			t.Errorf("%s: maybe not literal %t, always %t; the list names it %t, as always %t", k, m, always[k], named, got)
+		}
+	}
+	for k := range listed {
+		if _, ok := may[k]; !ok {
+			t.Errorf("%s: the list names it, and describes holds no spec of it", k)
+		}
+	}
+}
+
+// skipNotLiteralList is the kinds docs/reference.md's list of the kinds
+// skip_not_literal may name names, each with whether it says always.
+func skipNotLiteralList(t *testing.T) map[string]bool {
+	t.Helper()
+	ref, err := os.ReadFile("../../docs/reference.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, ok := strings.Cut(string(ref), "These are the kinds that can, each always\nor under its condition:\n\n")
+	if !ok {
+		t.Fatal("docs/reference.md has no list of the kinds skip_not_literal may name")
+	}
+	list, _, _ := strings.Cut(after, "\n\n")
+	listed := map[string]bool{}
+	for item := range strings.SplitSeq(strings.ReplaceAll(list, "\n  ", " "), "\n") {
+		head, cond, ok := strings.Cut(strings.TrimPrefix(item, "- "), ": ")
+		if !ok {
+			t.Fatalf("an item with no condition: %q", item)
+		}
+		for _, k := range backticked.FindAllStringSubmatch(head, -1) {
+			listed[k[1]] = cond == "always."
+		}
+	}
+	return listed
+}
+
+// backticked is a word in backticks.
+var backticked = regexp.MustCompile("`([^`]+)`")
+
 // Each kind's description carries the max_bytes its spec sets, the bound
 // the rule holds the extractor's values to; exists and size, which set
 // none, are held to the default. register sets it for every kind, and the
@@ -493,15 +586,17 @@ func TestDescribeCarriesMaxBytes(t *testing.T) {
 // kinds that find their files by their own logic are the exceptions,
 // gitlab-ci among them since it reads the files a pipeline includes, and
 // etc since it reads the files a configuration file includes, udev, which
-// reads rules.d directories in udev's order,
+// reads rules.d directories in udev's order, kustomize, which reads the
+// kustomization files of a tree,
 // systemd, which reads a unit's drop-ins, compose, which reads the
-// files a project includes and extends, env and image, which ask other
+// files a project includes and extends, helm, which reads a chart's
+// values files over its values.yaml, env and image, which ask other
 // readers, and so
 // are a spec of files:, which builds a core.FileSet of FileReaders, and a
 // regex that searches for another extractor's values, which reads once
 // those values are known. Planted break: text's FromShared removed.
 func TestEveryOneFileReaderIsAFileReader(t *testing.T) {
-	ownFiles := map[string]bool{"tool_version": true, "package_version": true, "dependency": true, "env": true, "image": true, "exists": true, "size": true, "gitlab-ci": true, "marker": true, "etc": true, "systemd": true, "sudoers": true, "udev": true, "compose": true}
+	ownFiles := map[string]bool{"tool_version": true, "package_version": true, "dependency": true, "env": true, "image": true, "exists": true, "size": true, "gitlab-ci": true, "marker": true, "etc": true, "systemd": true, "sudoers": true, "udev": true, "compose": true, "helm": true, "kustomize": true}
 	seen := map[string]bool{}
 	// describes holds json only as a file set.
 	for _, raw := range append(slices.Clone(describes), `{"json": {"file": "a.json", "path": "a"}}`) {
@@ -535,7 +630,7 @@ func TestDescribeShapes(t *testing.T) {
 		raw  string
 		want check.Description
 	}{
-		{`{"yaml": {"file": "a.yaml", "path": "a"}}`, check.Description{Label: "yaml"}},
+		{`{"yaml": {"file": "a.yaml", "path": "a"}}`, check.Description{Label: "yaml", NotLiteral: true}},
 		{`{"json": {"file": "a.json", "path": "a", "as": "map"}}`, check.Description{Label: "json", Shape: check.ShapeMap}},
 		{`{"toml": {"file": "a.toml", "path": "a", "as": "record", "fields": {"b": "x", "a": "y"}}}`, check.Description{Label: "toml", Shape: check.ShapeRecord, Fields: []string{"a", "b"}}},
 		{`{"regex": {"file": "a", "pattern": "(?P<b>x)(?P<a>y)", "as": "record"}}`, check.Description{Label: "regex", Shape: check.ShapeRecord, Fields: []string{"b", "a"}}},

@@ -80,15 +80,29 @@ func (n *nest) drawOf(name string) draw {
 
 // textDrawn reports whether a browser draws text right inside the top
 // element: none of the page's elements, or one whose text it draws. In
-// x/net's way it notes text that goes into a kept element, or into one
-// opened inside it (movedText).
+// x/net's way it notes drawn text that comes while a kept element is open
+// anywhere on the stack (movedText).
 func (n *nest) textDrawn() bool {
 	top := draw(0)
 	if len(n.drawn) > 0 {
 		top = n.drawn[len(n.drawn)-1]
 	}
-	n.movedText = n.movedText || n.xnet && top&kept != 0
-	return n.veiled == 0 && (len(n.drawn) == 0 || top&drawsText != 0)
+	drawn := n.veiled == 0 && (len(n.drawn) == 0 || top&drawsText != 0)
+	n.movedText = n.movedText || n.xnet && drawn && n.keptOpen()
+	return drawn
+}
+
+// keptOpen reports whether an element the adoption agency kept is open
+// anywhere on the stack. In x/net's tree a later agency can take it as the
+// common ancestor and move the block above it into it, before the text an
+// earlier agency moved (verify pass 3, finding 1).
+func (n *nest) keptOpen() bool {
+	for _, d := range n.drawn {
+		if d&kept != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // switchChild reports whether a child of an svg switch on top, the start

@@ -2,11 +2,10 @@ package properties
 
 import (
 	"bytes"
-	"runtime"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
 // A template's block scan keeps a few words whatever the file holds: an
@@ -19,25 +18,19 @@ func TestTemplateBlocksAtMaxBytesKeepNoListOfBlocks(t *testing.T) {
 	slowOnly(t)
 	line := []byte("<%{%><%}%>\n")
 	data := bytes.Repeat(line, core.DefaultMaxBytes/len(line))
-	read := func(file string) (uint64, time.Duration) {
+	read := func(file string) uint64 {
 		x, err := Build(Spec{File: file, Key: "a"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		var before, after runtime.MemStats
-		runtime.GC()
-		runtime.ReadMemStats(&before)
-		start := time.Now()
-		if _, err := x.(core.EntryExtractor).FromData(data); err != nil {
-			t.Fatalf("%s: %v", file, err)
-		}
-		took := time.Since(start)
-		runtime.ReadMemStats(&after)
-		return after.TotalAlloc - before.TotalAlloc, took
+		return extracttest.Allocated(func() {
+			if _, err := x.(core.EntryExtractor).FromData(data); err != nil {
+				t.Fatalf("%s: %v", file, err)
+			}
+		})
 	}
-	plain, plainTook := read("a.properties")
-	tpl, tplTook := read("a.properties.erb")
-	t.Logf("%d bytes: a.properties allocates %d bytes in %v, a.properties.erb %d bytes in %v", len(data), plain, plainTook, tpl, tplTook)
+	plain, tpl := read("a.properties"), read("a.properties.erb")
+	t.Logf("%d bytes: a.properties allocates %d bytes, a.properties.erb %d bytes", len(data), plain, tpl)
 	if tpl > plain+1<<20 {
 		t.Errorf("the template allocates %d bytes, the plain file %d: the scan keeps more than the block open", tpl, plain)
 	}

@@ -5,7 +5,7 @@
 // toml, regex, text, comment, literal, code, markdown, asciidoc, rst, html, marker, xml, ini and
 // systemd, properties, toolversion,
 // packageversion, dependency, envfile, gitlabci, shell, githubactions, jenkins, k8senv,
-// etc, sudoers, table, udev, k8s, dockerfile, compose, and filestat for exists and size), and the readers share
+// etc, sudoers, table, udev, k8s, dockerfile, compose, gitops, helm, kustomize, and filestat for exists and size), and the readers share
 // internal/extract/core; no reader imports another. The env
 // kind asks those that declare themselves env readers for one variable
 // across several files, and the image kind those that declare themselves
@@ -44,6 +44,8 @@ import (
 	"github.com/f-klement/errata/internal/extract/filestat"
 	"github.com/f-klement/errata/internal/extract/githubactions"
 	"github.com/f-klement/errata/internal/extract/gitlabci"
+	"github.com/f-klement/errata/internal/extract/gitops"
+	"github.com/f-klement/errata/internal/extract/helm"
 	"github.com/f-klement/errata/internal/extract/html"
 	"github.com/f-klement/errata/internal/extract/image"
 	"github.com/f-klement/errata/internal/extract/ini"
@@ -52,6 +54,7 @@ import (
 	"github.com/f-klement/errata/internal/extract/jsonc"
 	"github.com/f-klement/errata/internal/extract/k8s"
 	"github.com/f-klement/errata/internal/extract/k8senv"
+	"github.com/f-klement/errata/internal/extract/kustomize"
 	"github.com/f-klement/errata/internal/extract/literal"
 	"github.com/f-klement/errata/internal/extract/markdown"
 	"github.com/f-klement/errata/internal/extract/marker"
@@ -130,7 +133,15 @@ var kinds = registry(
 	register(dockerfile.Kind, dockerfile.Build),
 	// compose reads a Docker Compose project with compose-go and the yaml
 	// reader's parser, and is an env reader.
-	register(compose.Kind, with(compose.Build, parsers.YAML)),
+	register(compose.Kind, with(compose.Build, parsers.Noted)),
+	// gitops reads the Argo CD and Flux resources of manifests with the
+	// yaml and json readers' parsers.
+	register(gitops.Kind, with(gitops.Build, parsers)),
+	// helm reads a chart's values, merged in Helm's order, its Chart.yaml
+	// and its Chart.lock with the yaml reader's parser.
+	register(helm.Kind, with(helm.Build, parsers)),
+	// kustomize reads kustomization files with the yaml reader's parser.
+	register(kustomize.Kind, with(kustomize.Build, parsers)),
 	// env asks the kinds above that declare themselves env readers;
 	// envReaders is filled from kinds once kinds is, so env's Build reads it
 	// when it is called.

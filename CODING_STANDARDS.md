@@ -26,6 +26,29 @@ suite of such guards goes green on nothing.
 A refusal is tested for its refusal, not for any failure: assert the message (`REFUSED`, the named
 reason), so a crash for an unrelated reason does not pass as the guard working.
 
+## A test pins a value
+
+Never remove the only test that would catch a wrong value. A refusal is always acceptable and a
+wrong value never is, so a test that pins a real value or a real refusal stays even when it is
+slow: make it cheaper, never remove it.
+
+A test asserts a value or a refusal a reader can check by hand. A unit test of a parser does
+this as well as a run of the binary does. An expected value computed by the code under test, or
+by a copy of its logic, passes whatever the code does. A check that greps a script for its own
+lines fails only when the line is deleted, so it is a last resort, kept only where it is the
+sole guard.
+
+A test waits on events, not clocks. It waits for the line, the file or the process it needs, with
+a bound that only a broken run reaches, rather than sleeping and hoping the other side is done.
+A runner node may run three suites at once, and a lock held for 4 s, then 8 s, still ran out
+before a loaded suite reached the wait it was there to test. A cost check guards a real defect,
+such as a quadratic read, and measures CPU time with slack (`extracttest.WithinTime`), never a
+tight wall clock.
+
+A test leaves to the compiler what the compiler ensures (a type meets an interface, a field
+exists, a constant has its value), and to Renovate what a pin holds: a test that restates a
+pinned version fails on every bump and catches nothing.
+
 ## A fuzz oracle reads the line as the reader does
 
 A fuzz oracle that holds a reader's text to the line it came from compares it with the line as

@@ -78,7 +78,7 @@ func Describe(Spec) check.Description {
 // whether it is a plain scalar with no tag. It counts the nodes YAML
 // aliases add from expanded against core.MaxExpanded. The facade hands it
 // yaml.ParseNoted.
-type Parser func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool)) ([]*core.Node, int, error)
+type Parser func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), meaningful ...string) ([]*core.Node, int, error)
 
 // maxName is the longest job, step, variable or key that loads, in bytes.
 // A name is compared with the keys and the step names it is looked up

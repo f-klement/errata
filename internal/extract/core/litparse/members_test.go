@@ -1,13 +1,12 @@
 package litparse
 
 import (
-	"math"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
 // member is what ParseMembers reads under name, a dotted name, in src, a
@@ -212,8 +211,8 @@ func TestRubyFreeze(t *testing.T) {
 
 // A change is read once for each scope that sets its name, not once for
 // each class it is nested in (review 1, F6): m changes of X inside 999
-// classes that each set X take at most four times as long as inside one,
-// and a tenth of a second. 2.8 MB of such changes took 7.9 s nested 999
+// classes that each set X take at most eight times the CPU time of the
+// same changes inside one, and a tenth of a second (extracttest.WithinTime). 2.8 MB of such changes took 7.9 s nested 999
 // deep and 0.47 s one deep before. Planted break: tainted not stopping at
 // the first change that sets no key. It is slow under make test's race and
 // coverage, so make slow runs it; TestChangesInNestedClasses checks what a
@@ -229,23 +228,15 @@ func TestNestedChangesReadOnce(t *testing.T) {
 		return b.String() + strings.Repeat("}\n", depth)
 	}
 	l, _ := core.LanguageNamed("javascript")
-	timed := func(src string) time.Duration {
-		fastest := time.Duration(math.MaxInt64)
-		for range 3 {
-			start := time.Now()
+	read := func(src string) func() {
+		return func() {
 			if _, err := ParseMembers("f", l, []byte(src)); err != nil {
 				t.Fatal(err)
 			}
-			fastest = min(fastest, time.Since(start))
 		}
-		return fastest
 	}
 	const m = 20000
-	flat, deep := timed(nested(1, m)), timed(nested(core.MaxDepth-1, m))
-	t.Logf("%d changes: %v one class deep, %v 999 deep", m, flat, deep)
-	if limit := 4*flat + 100*time.Millisecond; deep > limit {
-		t.Errorf("%d changes 999 classes deep took %v, over %v", m, deep, limit)
-	}
+	extracttest.WithinTime(t, 0, read(nested(core.MaxDepth-1, m)), read(nested(1, m)))
 }
 
 // A change inside the innermost of nested classes that each set X changes

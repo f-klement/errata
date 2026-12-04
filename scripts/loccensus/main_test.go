@@ -406,23 +406,16 @@ func TestMeasure(t *testing.T) {
 	}
 }
 
-// make loc runs the command on the checkout, and it prints a total of every
-// file git tracks.
+// make loc runs the command on the checkout. What run prints is held by
+// TestRunPrintsTheCensusOfARepository, and the census of this checkout by
+// TestEveryTrackedFileIsCountedOnce.
 func TestMakeLocPrintsTheCensus(t *testing.T) {
-	realTree(t)
 	makefile, err := os.ReadFile(filepath.Join(root, "Makefile"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Contains(makefile, []byte("\nloc:\n\t$(GO) run ./scripts/loccensus .\n")) {
 		t.Error("the Makefile has no loc target that runs ./scripts/loccensus on the checkout")
-	}
-	var out, errs bytes.Buffer
-	if code := run([]string{root}, &out, &errs); code != 0 {
-		t.Fatalf("exit %d, stderr %q", code, errs.String())
-	}
-	if !strings.Contains(out.String(), "\nTOTAL ") || !strings.Contains(out.String(), "\nsource ") {
-		t.Errorf("no source row or total in:\n%s", out.String())
 	}
 }
 

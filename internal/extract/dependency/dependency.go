@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"path/filepath"
 	"slices"
@@ -194,23 +195,18 @@ func (x extractor) Extract(ctx context.Context, root string) ([]check.Value, err
 		return nil, err
 	}
 	out := []check.Value{}
-	left := x.limit // the bytes the files read may still hold
-	var held int64  // the bytes of the values so far
+	t := &repo{ctx: ctx, root: root, left: x.limit, limit: x.limit, poms: map[string]*pomFile{}, listed: map[string][]byte{}}
+	var held int64 // the bytes of the values so far
 	for _, n := range named {
-		r, err := x.readerOf(n.File)
+		if _, err := x.readerOf(n.File); err != nil {
+			return nil, err
+		}
+		data, limit, err := t.readListed(n.File)
 		if err != nil {
 			return nil, err
 		}
-		src := core.Source{File: n.File, Limit: left}
-		data, err := src.Read(ctx, root)
-		if errors.Is(err, core.ErrTooLarge) {
-			return nil, fmt.Errorf("dependency: %w; the files the extractor reads hold at most max_bytes, %d, in all", err, x.limit)
-		}
-		if err != nil {
-			return nil, err
-		}
-		left -= int64(len(data))
-		got, err := x.FromData(r, src, data)
+		src := core.Source{File: n.File, Limit: limit}
+		got, err := x.fromFile(src, data, x.globbed(n), t)
 		if err != nil {
 			return nil, err
 		}
@@ -244,10 +240,48 @@ func (x extractor) what() string {
 	return core.Quote(x.name)
 }
 
+// globbed reports whether only globs name n, no entry naming it outright.
+func (x extractor) globbed(n core.Named) bool {
+	for _, i := range n.By {
+		if !x.files.Entries[i].Glob {
+			return false
+		}
+	}
+	return true
+}
+
+// fromFile returns the values in data, the bytes of the file src names,
+// read by the first row of the table that matches its name and does not
+// decline it (errUnclaimed). A file every row declines is refused, as a
+// file no row reads is, but for a glob's match (glob) that a row declined
+// as Kubernetes objects of other kinds (errOtherObjects), which holds no
+// value. t is the tree a pom.xml reads its parents from.
+func (x extractor) fromFile(src core.Source, data []byte, glob bool, t *repo) ([]check.Value, error) {
+	objects := false
+	for _, r := range readersFor(core.FileParts(src.File)) {
+		got, err := x.fromTree(r, src, data, t)
+		if !errors.Is(err, errUnclaimed) {
+			return got, err
+		}
+		objects = objects || errors.Is(err, errOtherObjects)
+	}
+	if glob && objects {
+		return nil, nil
+	}
+	return nil, fmt.Errorf("dependency: errata does not know how %s names a package's version: it holds no Argo CD or Flux object; it reads %s", core.Quote(src.File), knownNames())
+}
+
 // FromData returns the values in data, the bytes of the file src names,
 // which r reads, in the order of their lines.
+// A pom.xml whose parent it needs is refused, since no tree is there to
+// read the parent from.
 func (x extractor) FromData(r *reader, src core.Source, data []byte) ([]check.Value, error) {
-	rd := reading{x: &x, r: r, src: src, want: r.fold(x.name)}
+	return x.fromTree(r, src, data, nil)
+}
+
+// fromTree is FromData with t, the tree a pom.xml reads its parents from.
+func (x extractor) fromTree(r *reader, src core.Source, data []byte, t *repo) ([]check.Value, error) {
+	rd := reading{x: &x, r: r, src: src, want: r.fold(x.name), repo: t}
 	if err := r.read(&rd, data); err != nil {
 		var n named
 		if errors.As(err, &n) {
@@ -268,6 +302,58 @@ type reading struct {
 	out []check.Value
 	// want is the package's name as the reader folds names, once a file.
 	want string
+	// repo is where a pom.xml reads its parents, nil for FromData.
+	repo *repo
+}
+
+// repo is the repository one Extract reads: the bytes its files may still
+// hold, which a pom.xml's parents spend too, each parent read so far and
+// the bytes of each file the rule lists, by their paths. A file read both
+// as a parent and as a listed file spends its bytes once.
+type repo struct {
+	ctx         context.Context
+	root        string
+	left, limit int64
+	poms        map[string]*pomFile
+	listed      map[string][]byte
+}
+
+// readListed is the file the rule lists, and the bytes it may hold, its
+// own counted in: the bytes the run read already when it read the file as
+// a parent, or else read and kept, so that a pom.xml that names it as its
+// parent later spends nothing again.
+func (t *repo) readListed(file string) ([]byte, int64, error) {
+	file = path.Clean(file)
+	if p, ok := t.poms[file]; ok {
+		return p.data, t.left + int64(len(p.data)), nil
+	}
+	limit := t.left
+	data, err := t.read(file)
+	if err == nil {
+		t.listed[file] = data
+	}
+	return data, limit, err
+}
+
+// read is the file under the root, its bytes spent from what the files
+// may hold in all, unless the run read it already as a listed file. With
+// no tree, as for FromData, no file is there.
+func (t *repo) read(file string) ([]byte, error) {
+	if t == nil {
+		return nil, fs.ErrNotExist
+	}
+	if data, ok := t.listed[file]; ok {
+		return data, nil
+	}
+	data, err := core.Source{File: file, Limit: t.left}.Read(t.ctx, t.root)
+	if errors.Is(err, core.ErrTooLarge) {
+		return nil, fmt.Errorf("dependency: %w; the files the extractor reads hold at most max_bytes, %d, in all", err, t.limit)
+	}
+	if err != nil {
+		return nil, err
+	}
+	t.left -= int64(len(data))
+	return data, nil
 }
 
 // found is one value a reader found: its text and line, the part of the
@@ -275,9 +361,11 @@ type reading struct {
 // its role, whether the file only computes it, and whether text is a line
 // of the file as written (core.LineText), which no version check applies
 // to, since TOML puts a tab between a key and its value as readily as a
-// space.
+// space. condition is what must hold for the value to apply, such as the
+// target framework a NuGet lock file resolves it for, "" for none.
 type found struct {
 	text, section, role   string
+	condition             string
 	line                  int
 	notLiteral, asWritten bool
 }
@@ -300,7 +388,7 @@ func (rd *reading) add(f found) error {
 	if f.role != "" {
 		origin += " (" + f.role + ")"
 	}
-	rd.out = append(rd.out, check.Value{Text: f.text, At: check.Location{File: rd.src.File, Line: f.line}, NotLiteral: f.notLiteral, Origin: origin})
+	rd.out = append(rd.out, check.Value{Text: f.text, At: check.Location{File: rd.src.File, Line: f.line}, NotLiteral: f.notLiteral, Origin: origin, Condition: f.condition})
 	return nil
 }
 

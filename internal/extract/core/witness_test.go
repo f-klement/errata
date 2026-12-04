@@ -502,3 +502,105 @@ func TestHeadTagsReadsTheRepositoryOfTheRoot(t *testing.T) {
 	_, err := HeadTags(t.Context(), filepath.Join(root, "none"), "")
 	extracttest.WantError(t, err, "open the repository root: no such file or directory")
 }
+
+// On a witness a directory git's index lists no path below, such as one
+// made on disk after the commit, is not there, as it is not in a clone:
+// a Stat or a resolution of it, or of an empty directory below it, reads
+// as not there, while a committed directory, the fixture's root and a
+// submodule's directory, which a clone holds empty, or one holding a
+// submodule, are there, and so is one holding a file on disk beside one a
+// sparse checkout leaves out (m). A directory whose committed files a sparse
+// checkout leaves out, the directory kept on disk, is held by a clone, so
+// it is refused as unknown, reached by its name or through a committed
+// link. Planted breaks: holdsBelow passing every directory, which gave
+// untracked as a directory; gitindex keeping no gitlink, which gave sub and n
+// as not there; holdsBelow not asking leftOutError, which gave lnsp as not
+// there; holdsBelow asking leftOutError before Form, which refused m.
+func TestAWitnessHoldsNoDirectoryTheIndexListsNothingBelow(t *testing.T) {
+	const w = ".errata/witness/w/"
+	root := extracttest.Repo(t, map[string]string{w + "e/x": "x", w + "sp/a": "a", w + "m/f": "f", w + "m/g": "g"})
+	fixture := filepath.Join(root, ".errata", "witness", "w")
+	git(t, root, "init", "-q")
+	if err := os.Symlink("sp", filepath.Join(fixture, "lnsp")); err != nil {
+		t.Fatal(err)
+	}
+	git(t, root, "add", "-A")
+	for _, link := range []string{w + "sub", w + "n/sub"} {
+		git(t, root, "update-index", "--add", "--cacheinfo", "160000,1111111111111111111111111111111111111111,"+link)
+	}
+	git(t, root, "update-index", "--skip-worktree", w+"sp/a", w+"m/g")
+	for _, left := range []string{"sp/a", "m/g"} {
+		if err := os.Remove(filepath.Join(fixture, left)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dir := range []string{"untracked/sub", "sub", "n/sub", "sp/untracked"} {
+		if err := os.MkdirAll(filepath.Join(fixture, dir), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	held, err := os.OpenRoot(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	ctx, err := OnFixture(check.OnWitness(t.Context(), root), fixture, held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"untracked", "untracked/sub"} {
+		_, statErr := (Source{File: dir}).Stat(ctx, fixture)
+		_, resolvedErr := (Source{File: dir}).Resolved(ctx, fixture)
+		for op, err := range map[string]error{"Stat": statErr, "Resolved": resolvedErr} {
+			if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "not in git's index below the fixture") {
+				t.Errorf("%s of %s, which the index lists nothing below: %v, want it read as not there", op, dir, err)
+			}
+		}
+	}
+	for _, dir := range []string{".", "e", "sub", "n", "n/sub", "m"} {
+		if info, err := (Source{File: dir}).Stat(ctx, fixture); err != nil || !info.IsDir() {
+			t.Errorf("Stat of %s, a directory a clone holds: %v, %v", dir, info, err)
+		}
+	}
+	for _, dir := range []string{"sp", "lnsp"} {
+		_, statErr := (Source{File: dir}).Stat(ctx, fixture)
+		_, resolvedErr := (Source{File: dir}).Resolved(ctx, fixture)
+		for op, err := range map[string]error{"Stat": statErr, "Resolved": resolvedErr} {
+			if errors.Is(err, fs.ErrNotExist) || err == nil || !strings.Contains(err.Error(), `a clone holds "sp" as a directory, and the sparse checkout leaves out "sp/a" below it`) {
+				t.Errorf("%s of %s, whose files a sparse checkout leaves out: %v, want it refused as unknown", op, dir, err)
+			}
+		}
+	}
+}
+
+// On a witness the walk lists git's index below the fixture, which lists
+// nothing a sparse checkout leaves out, so the walk is refused at a
+// directory the checkout leaves out, as a real run's is, rather than walk
+// past it. Planted break: Walk asking no index, which gave a/.pin alone.
+func TestAWitnessWalkRefusesWhatASparseCheckoutLeavesOut(t *testing.T) {
+	const w = ".errata/witness/w/"
+	root := extracttest.Repo(t, map[string]string{w + "a/.pin": "", w + "b/.pin": ""})
+	git(t, root, "init", "-q")
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-q", "-m", "files")
+	git(t, root, "sparse-checkout", "set", "--cone", w+"a")
+	fixture := filepath.Join(root, ".errata", "witness", "w")
+	held, err := os.OpenRoot(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	ctx, err := OnFixture(check.OnWitness(t.Context(), root), fixture, held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var walked []string
+	err = Walk(ctx, fixture, DefaultWalk, pins, func(dir string, _ []string) error {
+		walked = append(walked, dir)
+		return nil
+	})
+	extracttest.WantError(t, err, `walk: a clone holds "b" as a directory, and the sparse checkout leaves out "b/.pin" below it`)
+	if err == nil {
+		t.Errorf("the walk visited %v, want it refused", walked)
+	}
+}

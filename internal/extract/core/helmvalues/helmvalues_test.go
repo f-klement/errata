@@ -137,10 +137,12 @@ func TestWalkGlobalRegistry(t *testing.T) {
 // A part Helm's YAML 1.1 reads as no string, or as other text, is not
 // literal: a plain yes or On tag, a number tag or registry, 0b1 among them; and a
 // mapping with a key the shapes do not know is not either, since the
-// template may join it. A quoted "8.0", which YAML 1.2 keeps only quoted,
-// and a pullPolicy, pullSecrets or debug key stay literal. Planted breaks:
-// retyped reading the type alone; plainText always true; known always
-// true; the registry left out of the parts retyped reads. A file whose
+// template may join it. An image or a part under a tag errata does not
+// know is not literal either. A quoted "8.0", which YAML 1.2 keeps only
+// quoted, and a pullPolicy, pullSecrets or debug key stay literal. Planted
+// breaks: retyped reading the type alone; plainText always true; known
+// always true; the registry left out of the parts retyped reads; a
+// string's or a part's tag mark dropped. A file whose
 // other tags hold an LS, which libyaml takes as a line break, and open and
 // close a quote still gives the plain yes as not literal: loaded's one
 // sequence must not answer it from its neighbour's item (planted break:
@@ -154,6 +156,8 @@ func TestWalkWhatHelmReadsOtherwise(t *testing.T) {
 		{"image: {registry: on, repository: nginx, tag: \"1\"}\n", `!on/nginx:1@1 [image]`},
 		{"image: {repository: nginx, tag: \"8.0\"}\n", `nginx:8.0@1 [image]`},
 		{"image: yes\n", `!yes@1 [image]`},
+		{"image: !Ref app:1\n", `!app:1@1 [image]`},
+		{"image: {repository: !Ref r, tag: \"1\"}\n", `!r:1@1 [image]`},
 		{"image: {registry: ghcr.io, repository: org, name: app, tag: \"1\"}\n", `!ghcr.io/org:1@1 [image]`},
 		{"image: {repository: org/app, tag: \"1\", pullPolicy: Always, pullSecrets: [s], debug: false}\n", `org/app:1@1 [image]`},
 		{"a: {image: {repository: nginx, tag: \"1\\L- 2\", name: z}}\nb: {image: {repository: nginx, tag: yes}}\nc: {image: {repository: nginx, tag: \"- \\\"q\", name: z}}\nd: {image: {repository: nginx, tag: \"1\\\"\", name: z}}\n", "!nginx:1\u2028- 2@1 [a.image] !nginx:yes@2 [b.image] !nginx:- \"q@3 [c.image] !nginx:1\"@4 [d.image]"},

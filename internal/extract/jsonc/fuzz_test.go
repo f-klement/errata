@@ -13,8 +13,9 @@ import (
 
 // JSON is JSONC and JSONC is JSON5: each dialect reads the values
 // encoding/json decodes from a file it calls valid, refusing it only for a
-// repeated key or for nesting too deep, and JSON5 reads every file JSONC
-// reads into the same tree. Every node of a tree either reads starts at a
+// repeated key, for nesting too deep, or for a byte or an escape in a
+// string that readers read differently, which encoding/json reads as
+// U+FFFD, and JSON5 reads every file JSONC reads into the same tree. Every node of a tree either reads starts at a
 // line of the file, and the tree holds no more nodes than the node limit
 // counts.
 func FuzzJSONC(f *testing.F) {
@@ -22,13 +23,18 @@ func FuzzJSONC(f *testing.F) {
 	f.Add([]byte("// c\n{a: 'x', b: 0x1F, c: .5, d: +Infinity, \\u0061e: 1,}"))
 	f.Add([]byte(`{"a": 1, "a": 2}`))
 	f.Add([]byte(" 1 // end"))
+	f.Add([]byte("[\"\\ud800\", \"\xff\"]"))
+	f.Add([]byte("\"x\xffy\""))
+	f.Add([]byte(`["\udc00"]`))
+	f.Add([]byte(`{"\ud83d": 1}`))
+	f.Add([]byte(`{"\ud83d\ude00": "\uD83D\uDE00", "f": "\uFfFd` + "\uFFFD" + `"}`))
 	f.Add([]byte("['a\\\nb', \"\\x41\\0\", NaN]"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		c, errC := ParseJSONC(data)
 		five, err5 := ParseJSON5(data)
 		if json.Valid(data) {
 			for name, err := range map[string]error{"jsonc": errC, "json5": err5} {
-				if err != nil && !strings.Contains(err.Error(), "is repeated") && !strings.Contains(err.Error(), "levels deep") {
+				if err != nil && !mayRefuse(data, err) {
 					t.Fatalf("%s refused valid JSON: %v", name, err)
 				}
 			}
@@ -85,4 +91,10 @@ func sameTree(at string, a, b *core.Node) string {
 		}
 	}
 	return ""
+}
+
+// mayRefuse reports whether err is a refusal either dialect makes of data,
+// JSON that encoding/json calls valid.
+func mayRefuse(data []byte, err error) bool {
+	return strings.HasSuffix(err.Error(), "is repeated") || strings.HasSuffix(err.Error(), "levels deep") || coretest.RefusesCharacters(data, err)
 }

@@ -1,10 +1,17 @@
 package kubernetes
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"net/url"
 	"path"
+	"regexp"
+	"slices"
 	"strings"
 
+	"sigs.k8s.io/kustomize/api/builtins" //nolint:staticcheck // deprecated for API v1; v0.21.1 exports the builtin plugins' configs only here
 	"sigs.k8s.io/kustomize/api/krusty"
 	"sigs.k8s.io/kustomize/api/resource"
 	"sigs.k8s.io/kustomize/api/types"
@@ -20,8 +27,8 @@ var kustomizationNames = []string{"kustomization.yaml", "kustomization.yml", "Ku
 // kustomizationIn is the path of dir's kustomization file among in, or "".
 func kustomizationIn(in files, dir string) string {
 	for _, n := range kustomizationNames {
-		if in.has(dir + "/" + n) {
-			return dir + "/" + n
+		if p := path.Join(dir, n); in.has(p) {
+			return p
 		}
 	}
 	return ""
@@ -136,11 +143,7 @@ func kustomizeObject(r *resource.Resource, dir, top string, kept bool, in files)
 		}
 	}
 	m, err := r.Map()
-	if err != nil {
-		return object{}, err
-	}
-	doc, err := yaml.Marshal(m)
-	return object{source: src, doc: doc}, err
+	return object{source: src, doc: m}, err
 }
 
 // checkKustomizations refuses a kustomization at dir, or one it reaches,
@@ -148,7 +151,9 @@ func kustomizeObject(r *resource.Resource, dir, top string, kept bool, in files)
 // URL, a git address, a file errata was not sent or a path out of the
 // root. Kustomize would fetch a URL over HTTP and clone a git address with
 // git, and krusty offers no loader to stop either, so the render checks
-// every location before Kustomize sees it.
+// every location before Kustomize sees it: those the kustomization names,
+// and those the configs of its generators, transformers and validators
+// name, written inline or in a file (configLocations).
 func checkKustomizations(in files, dir string) error {
 	w := kustomizationWalk{in: in, seen: map[string]bool{}}
 	return w.walk(dir)
@@ -183,13 +188,25 @@ func (w kustomizationWalk) walk(dir string) error {
 			return err
 		}
 	}
+	for _, entry := range slices.Concat(k.Generators, k.Transformers, k.Validators) {
+		if err := w.plugin(file, dir, entry); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 // location checks loc, which the kustomization file at dir names: one of
 // the files sent, or a directory sent that holds a kustomization, which is
-// walked in turn.
+// walked in turn. A URL and a git address are refused as such before loc
+// is joined to dir, since the join would fold the // of a URL.
 func (w kustomizationWalk) location(file, dir, loc string) error {
+	switch {
+	case remote(loc):
+		return fmt.Errorf("%s names %q, a URL, which Kustomize would fetch; errata fetches nothing, so send the file and name it by its path", file, loc)
+	case gitAddress(loc):
+		return fmt.Errorf("%s names %q, which Kustomize reads as a git address and would clone, even when a directory of that name was sent; errata fetches nothing, so name a vendored base by a path that starts with ./", file, loc)
+	}
 	p := path.Join(dir, loc)
 	switch {
 	case w.in.has(p):
@@ -201,12 +218,135 @@ func (w kustomizationWalk) location(file, dir, loc string) error {
 	}
 }
 
+// plugin checks the configs of entry, one of the generators, transformers
+// or validators of the kustomization file at dir: a file sent, each file
+// of a directory sent, or the entry itself, which Kustomize reads as a
+// config written inline when it parses as YAML. Each location a config
+// names is relative to dir, as Kustomize loads it.
+func (w kustomizationWalk) plugin(file, dir, entry string) error {
+	cs, err := w.entryConfigs(file, dir, entry)
+	if err != nil {
+		return err
+	}
+	for _, c := range cs {
+		if err := w.configLocations(file, dir, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// entryConfigs are the configs entry holds, once the entry itself is
+// checked: a URL or a git address is refused, a directory is walked as a
+// location, and an entry that is no file sent and holds no config inline
+// is checked as a location, which refuses it.
+func (w kustomizationWalk) entryConfigs(file, dir, entry string) ([]map[string]any, error) {
+	if remote(entry) || gitAddress(entry) {
+		return nil, w.location(file, dir, entry)
+	}
+	p := path.Join(dir, entry)
+	if w.in.isDir(p) {
+		if err := w.location(file, dir, entry); err != nil {
+			return nil, err
+		}
+	}
+	var cs []map[string]any
+	for _, stream := range w.streams(p, entry) {
+		cs = append(cs, configs(stream)...)
+	}
+	if len(cs) == 0 && !w.in.has(p) && !w.in.isDir(p) {
+		return nil, w.location(file, dir, entry)
+	}
+	return cs, nil
+}
+
+// streams are the texts the entry at p may hold configs in: the file
+// sent, each file under the directory sent, or else the entry itself.
+func (w kustomizationWalk) streams(p, entry string) [][]byte {
+	if w.in.has(p) {
+		return [][]byte{w.in[p]}
+	}
+	if !w.in.isDir(p) {
+		return [][]byte{[]byte(entry)}
+	}
+	var out [][]byte
+	for _, f := range slices.Sorted(maps.Keys(w.in)) {
+		if _, ok := within(p, f); ok {
+			out = append(out, w.in[f])
+		}
+	}
+	return out
+}
+
+// configLocations checks each location the plugin config c names, as
+// the kustomization file at dir names it.
+func (w kustomizationWalk) configLocations(file, dir string, c map[string]any) error {
+	locs, err := configLocations(c)
+	if err != nil {
+		return fmt.Errorf("%s: %w", file, err)
+	}
+	for _, loc := range locs {
+		if loc == "" {
+			continue
+		}
+		if err := w.location(file, dir, loc); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// configs are the YAML documents of stream that are mappings, each as
+// YAML decodes it. A stream that does not parse holds none: Kustomize
+// then fails to read it too.
+func configs(stream []byte) []map[string]any {
+	var out []map[string]any
+	dec := kyaml.NewDecoder(bytes.NewReader(stream))
+	for {
+		var doc map[string]any
+		if err := dec.Decode(&doc); err != nil {
+			return out
+		}
+		if doc != nil {
+			out = append(out, doc)
+		}
+	}
+}
+
+// remote reports whether loc is a URL Kustomize would fetch: one holding
+// ://, or one whose scheme is http or https, which Kustomize's loader
+// fetches even with a single slash.
+func remote(loc string) bool {
+	if strings.Contains(loc, "://") {
+		return true
+	}
+	u, err := url.Parse(loc)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https")
+}
+
+// gitUser is the user Kustomize's git address may lead with, as in
+// git@github.com:org/repo.
+var gitUser = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9-]*@`)
+
+// gitAddress reports whether Kustomize reads loc as a git address before
+// it looks for a directory of that name: after a git:: it strips, one with
+// a user, or one on github.com, which it reads with no scheme. A scheme of
+// its own holds ://, which remote reports.
+func gitAddress(loc string) bool {
+	if len(loc) >= 5 && strings.EqualFold(loc[:5], "git::") {
+		loc = loc[5:]
+	}
+	lower := strings.ToLower(loc)
+	return gitUser.MatchString(loc) || strings.HasPrefix(lower, "github.com/") || strings.HasPrefix(lower, "github.com:")
+}
+
 // locations are the places k names that Kustomize opens: resources and
 // components, which may be directories, bases among the resources once
-// FixKustomization has moved them there; and the files of patches,
-// replacements, generators' file and env sources, CRDs, configurations,
-// the plugins' configs and the OpenAPI schema. A patch or a plugin config
-// written inline, which holds a newline, is no location.
+// FixKustomization has moved them there; and the files of patches, of
+// the older patchesJson6902 and patchesStrategicMerge, of replacements,
+// of generators' file and env sources, of CRDs and configurations, and
+// the OpenAPI schema. A patch written inline, which holds a newline, is no
+// location. The plugins' configs are walk's, through plugin.
 func locations(k *types.Kustomization) []string {
 	var out []string
 	add := func(locs ...string) {
@@ -220,11 +360,9 @@ func locations(k *types.Kustomization) []string {
 	add(k.Components...)
 	add(k.Crds...)
 	add(k.Configurations...)
-	add(k.Generators...)
-	add(k.Transformers...)
-	add(k.Validators...)
 	add(k.OpenAPI["path"])
-	for _, p := range k.Patches {
+	//nolint:staticcheck // deprecated, but FixKustomization leaves patchesJson6902 where it is, and Kustomize loads its paths
+	for _, p := range slices.Concat(k.Patches, k.PatchesJson6902) {
 		add(p.Path)
 	}
 	//nolint:staticcheck // deprecated, but Kustomize still applies patchesStrategicMerge, and FixKustomization leaves it, so its paths are locations too
@@ -257,4 +395,75 @@ func sources(g types.GeneratorArgs) []string {
 	}
 	out = append(out, g.EnvSources...)
 	return append(out, g.EnvSource)
+}
+
+// configLocations are the locations config, the config of one of
+// Kustomize's builtin plugins, names: what the plugin loads with the
+// kustomization's loader, by its kind (pluginLocations). A config of
+// HelmChartInflationGenerator is refused, as helmCharts is; one of any
+// other kind names none, since Kustomize runs no plugin but its builtins.
+func configLocations(config map[string]any) ([]string, error) {
+	kind, _ := config["kind"].(string)
+	if kind == "HelmChartInflationGenerator" {
+		return nil, fmt.Errorf("a %s config inflates a Helm chart, which Kustomize does with the helm program; render the chart as a chart instead", kind)
+	}
+	read, ok := pluginLocations[kind]
+	if !ok {
+		return nil, nil
+	}
+	raw, err := json.Marshal(config)
+	if err != nil {
+		return nil, err
+	}
+	return read(raw)
+}
+
+// pluginLocations reads, for each builtin plugin kind that loads a file,
+// the locations its config names: the fields its Config or Transform
+// passes to the loader in Kustomize v0.21.1's api/internal/builtins.
+// TestEveryFieldKustomizeFetchesIsRefused holds it to them.
+var pluginLocations = map[string]func([]byte) ([]string, error){
+	"ConfigMapGenerator": func(raw []byte) ([]string, error) {
+		var c builtins.ConfigMapGeneratorPlugin
+		err := yaml.Unmarshal(raw, &c)
+		return sources(c.GeneratorArgs), err
+	},
+	"SecretGenerator": func(raw []byte) ([]string, error) {
+		var c builtins.SecretGeneratorPlugin
+		err := yaml.Unmarshal(raw, &c)
+		return sources(c.GeneratorArgs), err
+	},
+	"PatchTransformer": func(raw []byte) ([]string, error) {
+		var c builtins.PatchTransformerPlugin
+		err := yaml.Unmarshal(raw, &c)
+		return []string{c.Path}, err
+	},
+	"PatchJson6902Transformer": func(raw []byte) ([]string, error) {
+		var c builtins.PatchJson6902TransformerPlugin
+		err := yaml.Unmarshal(raw, &c)
+		return []string{c.Path}, err
+	},
+	"PatchStrategicMergeTransformer": func(raw []byte) ([]string, error) {
+		var c builtins.PatchStrategicMergeTransformerPlugin
+		err := yaml.Unmarshal(raw, &c)
+		var out []string
+		for _, p := range c.Paths {
+			out = append(out, string(p))
+		}
+		return out, err
+	},
+	"ReplacementTransformer": func(raw []byte) ([]string, error) {
+		var c builtins.ReplacementTransformerPlugin
+		err := yaml.Unmarshal(raw, &c)
+		var out []string
+		for _, r := range c.ReplacementList {
+			out = append(out, r.Path)
+		}
+		return out, err
+	},
+	"ValueAddTransformer": func(raw []byte) ([]string, error) {
+		var c builtins.ValueAddTransformerPlugin
+		err := yaml.Unmarshal(raw, &c)
+		return []string{c.TargetFilePath}, err
+	},
 }

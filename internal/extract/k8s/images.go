@@ -36,8 +36,8 @@ func imageRead(file string, maxBytes int64, p core.Parsers) (check.Extractor, er
 // ephemeral container of each object's pod spec (workload.Of), with the
 // object and the container as its origin (workload.Origin): object by
 // object in the file's order, and in each in the order workload.Of walks
-// the containers. A container with no image, or a null one, gives no value, as
-// Kubernetes leaves it to a controller to fill in; one that is not a
+// the containers. A container with no image, a null one or the empty
+// string gives no value, as Kubernetes leaves it to a controller to fill in; one that is not a
 // string is refused, as the API server refuses it. A value a template file
 // computes is not literal. The image extractor builds it.
 func Images(file string, maxBytes int64, p core.Parsers) (check.Extractor, error) {
@@ -64,7 +64,7 @@ func (x images) Extract(ctx context.Context, root string) ([]check.Value, error)
 // FromShared returns the images in data, the bytes of the manifest. A file
 // whose workloads name none says so (check.NoValue).
 func (x images) FromShared(data []byte, spent *core.Spent) ([]check.Value, error) {
-	docs, err := x.parse(data, spent)
+	docs, err := workload.Parse(x.Source, x.parsers, data, spent)
 	if err != nil {
 		return nil, err
 	}
@@ -88,27 +88,36 @@ func (x images) FromShared(data []byte, spent *core.Spent) ([]check.Value, error
 	if len(out) == 0 {
 		return nil, &check.NoValue{Reason: x.File + ": no container of its workloads names an image"}
 	}
-	return x.markTemplated(data, out)
+	return workload.MarkTemplated(x.File, data, out)
 }
 
-// image is the image c names, ok false for none or a null, and an error
-// for a mapping, a sequence, a number or a boolean.
-func (x images) image(c workload.Container) (check.Value, bool, error) {
+// image is the image c names, ok false for none, a null or the empty
+// string, and an error for a mapping, a sequence, a number or a boolean.
+// Images and Pins both read it. An image under a tag errata does not know
+// is not literal, as the parse marks it; workload.MarkTemplated marks a template's.
+func (x extractor) image(c workload.Container) (check.Value, bool, error) {
 	n := c.Node.Field["image"]
-	what := ""
-	switch {
-	case n == nil || n.Shape == core.Scalar && n.Type == core.TypeNull:
+	if n == nil || n.Shape == core.Scalar && (n.Type == core.TypeNull || n.Text == "") {
 		return check.Value{}, false, nil
-	case n.Shape == core.Mapping:
-		what = "a mapping"
-	case n.Shape == core.Sequence:
-		what = "a sequence"
-	case n.Type == core.TypeNumber:
-		what = "a number"
-	case n.Type == core.TypeBool:
-		what = "a boolean"
-	default:
-		return check.Value{Text: n.Text, At: check.Location{File: x.File, Line: n.Line}}, true, nil
 	}
-	return check.Value{}, false, fmt.Errorf("%s: line %d: the image of container %s is %s, and the API server refuses the object: an image is a string, so quote it", x.File, n.Line, core.Quote(c.Name), what)
+	if what := notString(n); what != "" {
+		return check.Value{}, false, fmt.Errorf("%s: line %d: the image of container %s is %s, and the API server refuses the object: an image is a string, so quote it", x.File, n.Line, core.Quote(c.Name), what)
+	}
+	return check.Value{Text: n.Text, At: check.Location{File: x.File, Line: n.Line}, NotLiteral: n.NotLiteral}, true, nil
+}
+
+// notString names what n is when it is no string: a mapping, a sequence, a
+// number or a boolean. It is "" for a string.
+func notString(n *core.Node) string {
+	switch {
+	case n.Shape == core.Mapping:
+		return "a mapping"
+	case n.Shape == core.Sequence:
+		return "a sequence"
+	case n.Type == core.TypeNumber:
+		return "a number"
+	case n.Type == core.TypeBool:
+		return "a boolean"
+	}
+	return ""
 }

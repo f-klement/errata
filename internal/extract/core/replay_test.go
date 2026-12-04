@@ -67,13 +67,18 @@ var replays = []extracttest.Replay[string]{
 	// search with a seeker scanned the line for its bounds once for each
 	// match, off the clock, so 20164 dashes on one line of 256 KiB took
 	// 2.37 s, and 80659 on one of 1 MiB 37 s, past its own 10 s limit. It
-	// now scans each line once. On the build node: linear 0.024 s, 0.32 s
-	// under -race; quadratic 0.79 s at the fastest of three; bound 0.25 s.
-	// Under make cover's -race and coverage on a loaded node it took more
-	// than 1 s, so it runs in make slow, and a tenth of it in make test.
+	// now scans each line once. On the build node at 20164: linear 0.024 s,
+	// 0.32 s under -race; quadratic 0.79 s at the fastest of three. Under
+	// make cover's -race and coverage on a loaded node it took more than
+	// 1 s, so it runs in make slow, against its quarter, and a twentieth of
+	// it in make test. At twice that size the quadratic pass is four times
+	// as long, so its ratio to the quarter stays far from the pause of
+	// extracttest's bound on a fast node too. Planted break: a window that
+	// is never kept (windowOf).
 	{Name: "many matches on one long line", Spec: `([\x{2013}\x{2014}])`,
-		Body:   func() string { return strings.Repeat("abcdefghij\u2014", 20164) },
-		Values: 20164, Last: "\u2014", Bound: 250 * time.Millisecond, Full: true},
+		Body:   func() string { return strings.Repeat("abcdefghij\u2014", 40328) },
+		Values: 40328, Last: "\u2014", Full: true,
+		Quarter: func() string { return strings.Repeat("abcdefghij\u2014", 10082) }},
 	{Name: "many matches on one long line, a tenth", Spec: `([\x{2013}\x{2014}])`,
 		Body:   func() string { return strings.Repeat("abcdefghij\u2014", 2016) },
 		Values: 2016, Last: "\u2014"},
@@ -88,7 +93,7 @@ func TestReplayMeasuredInputs(t *testing.T) {
 	extracttest.RunReplays(t, searchIn, replays, false)
 }
 
-// The full cases, at the sizes their times were measured at.
+// The full cases, each against its quarter.
 func TestReplayMeasuredInputsAtFullSize(t *testing.T) {
 	slowOnly(t)
 	extracttest.RunReplays(t, searchIn, replays, true)

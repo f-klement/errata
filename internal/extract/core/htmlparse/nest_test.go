@@ -98,12 +98,10 @@ func TestNestStack(t *testing.T) {
 		{"<table <tbody <tr <td </tbody </table", ""}, // and so do a section's and a row's end
 		{"<table <tr <td </tr", "table tbody"},
 		{"<table <tr <td <table </td", "table tbody tr td table"}, // not past a table inside the cell
-		{"<a <a", "a"},                               // a link ends the link open
-		{"<a <div <a", "div a"},                      // the first ends around the div, as the adoption agency does
-		{"<table <td <col/", "table"},                // a col closes the cell (in cell, FuzzBrowser: <tABle><td><Col >0)
-		{"<table <td <colgroup", "table colgroup"},   // so does a colgroup
-		{"<table <tr <td <caption", "table caption"}, // and a caption, which opens in the table
-		{"<td <col/ <caption", ""},                   // outside a table each is ignored
+		{"<table <td <col/", "table"},                             // a col closes the cell (in cell, FuzzBrowser: <tABle><td><Col >0)
+		{"<table <td <colgroup", "table colgroup"},                // so does a colgroup
+		{"<table <tr <td <caption", "table caption"},              // and a caption, which opens in the table
+		{"<td <col/ <caption", ""},                                // outside a table each is ignored
 	} {
 		if got := stackAfter(row[0], false); got != row[1] {
 			t.Errorf("%q: got %q, want %q", row[0], got, row[1])

@@ -3,7 +3,6 @@ package rst
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
 )
@@ -38,40 +37,36 @@ func repeat(head, unit string) func(n int) string {
 	return func(n int) string { return head + strings.Repeat(unit, n/len(unit)) }
 }
 
-// Every shape costs time and memory in proportion to the file: four times
-// the bytes take at most six times the time, with a tenth of a second for
-// the timer, and allocate at most eight times the bytes, since a slice
+// Every shape costs time and memory in proportion to the file. Four times
+// the bytes take at most eight times the CPU time and a pause, as
+// extracttest.WithinTime holds a whole to its quarter at the fastest of
+// three reads, and allocate at most eight times the bytes, since a slice
 // that doubles may double once more in the larger file, where a quadratic
-// pass allocates sixteen times. A ratio, not a time, so it holds on any
-// node. Each shape is small, so the test runs on
-// every mutant. Planted breaks, each seen failing on its shape: the search
-// for an end started again at each start, which a finder keeps from
-// happening (emphasis), and a simple table's short line cut at each of
-// the table's columns (a wide simple table).
+// pass allocates sixteen times. CPU time and a ratio, so the bound holds
+// on a loaded node: on wall time, beside 200 busy loops at -cpu 1, three
+// to five shapes in each of three runs took more than six times their
+// quarter. Each shape is small, so the test runs on every mutant. Planted
+// breaks, each seen failing on its shape: the search for an end started
+// again at each start, which a finder keeps from happening (emphasis), and
+// a simple table's short line cut at each of the table's columns (a wide
+// simple table).
 func TestCostIsLinearInTheFile(t *testing.T) {
 	for _, c := range costShapes {
 		t.Run(c.name, func(t *testing.T) {
-			measure := func(size int) (time.Duration, uint64) {
-				body := c.shape(size)
-				var took time.Duration
-				alloc := extracttest.Allocated(func() {
-					start := time.Now()
+			read := func(body string) func() {
+				return func() {
 					if _, err := extracted(c.spec, body); err != nil {
 						t.Fatal(err)
 					}
-					took = time.Since(start)
-				})
-				return took, alloc
+				}
 			}
-			t1, a1 := measure(64 << 10)
-			t4, a4 := measure(256 << 10)
-			t.Logf("64 KiB: %v, %d bytes; 256 KiB: %v, %d bytes", t1, a1, t4, a4)
-			if limit := 6*t1 + 100*time.Millisecond*extracttest.RaceSlowdown; t4 > limit {
-				t.Errorf("four times the bytes took %v, over %v", t4, limit)
-			}
+			quarter, whole := c.shape(64<<10), c.shape(256<<10)
+			a1, a4 := extracttest.Allocated(read(quarter)), extracttest.Allocated(read(whole))
+			t.Logf("64 KiB: %d bytes; 256 KiB: %d bytes", a1, a4)
 			if a4 > 8*a1 {
 				t.Errorf("four times the bytes allocated %d, over eight times %d", a4, a1)
 			}
+			extracttest.WithinTime(t, 0, read(whole), read(quarter))
 		})
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"regexp"
 	"regexp/syntax"
+	"slices"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -32,6 +33,9 @@ type Search struct {
 	prefix   []byte
 	anchored func() *anchors
 	atStart  bool
+	// once is whether no match can start past the start of the text, so
+	// each stops after its first search (startsOnly).
+	once bool
 	// seek is the literals one of which every match holds, for a pattern
 	// with no prefix; nil when the pattern has a prefix or no such
 	// literals (seekerOf).
@@ -121,8 +125,8 @@ func compiled(kind, pattern string, re *regexp.Regexp) (Search, error) {
 // searchOf is the search of pattern, which re is with the m flag, with
 // the forms find searches with set up, and its groups not checked.
 func searchOf(pattern string, re *regexp.Regexp) (Search, error) {
-	e := Search{re: re}
-	back, atStart := looksBack(pattern)
+	back, atStart, once := looksBack(pattern)
+	e := Search{re: re, once: once}
 	if back {
 		var err error
 		if e.after, err = compileAfter(pattern); err != nil {
@@ -165,11 +169,11 @@ func anchor(pattern string, back bool) *anchors {
 // same op), which tells the
 // start of the text from the start of a line. A pattern without them
 // matches the same from a position whether or not the text before it is
-// there.
-func looksBack(pattern string) (back, atStart bool) {
+// there. once is whether the pattern startsOnly.
+func looksBack(pattern string) (back, atStart, once bool) {
 	parsed, err := syntax.Parse("(?m)"+pattern, syntax.Perl)
 	if err != nil {
-		return true, true
+		return true, true, false
 	}
 	var walk func(*syntax.Regexp)
 	walk = func(r *syntax.Regexp) {
@@ -185,7 +189,42 @@ func looksBack(pattern string) (back, atStart bool) {
 		}
 	}
 	walk(parsed)
-	return back, atStart
+	return back, atStart, startsOnly(parsed)
+}
+
+// startsOnly reports whether every match of r starts at the start of the
+// text, read from the parsed pattern: \A (or (?-m)^) itself; a sequence
+// one part of which starts there, since no part starts before the
+// sequence does; an alternation every branch of which does; and a group or
+// a repeat of at least one that does. Anything else, ^ with the m flag (a
+// line start), a branch without \A, as in (?:\A|^---), or a repeat that
+// may match nothing, as (?:\A)*, can start a match past 0. Such a pattern
+// matches at most once, and every search after its first finds nothing.
+func startsOnly(r *syntax.Regexp) bool {
+	switch r.Op {
+	case syntax.OpBeginText:
+		return true
+	case syntax.OpCapture, syntax.OpPlus:
+		return startsOnly(r.Sub[0])
+	case syntax.OpRepeat:
+		return r.Min > 0 && startsOnly(r.Sub[0])
+	case syntax.OpConcat:
+		return slices.ContainsFunc(r.Sub, startsOnly)
+	case syntax.OpAlternate:
+		return allStartOnly(r.Sub)
+	default:
+		return false
+	}
+}
+
+// allStartOnly reports whether every one of subs startsOnly.
+func allStartOnly(subs []*syntax.Regexp) bool {
+	for _, sub := range subs {
+		if !startsOnly(sub) {
+			return false
+		}
+	}
+	return true
 }
 
 // compileAfter compiles the pattern to search from a position past the
@@ -361,7 +400,11 @@ func (e Search) matches(data []byte, clock *clockedReader) ([]Match, error) {
 // newline ends the last line and starts no empty one, as fileLines counts
 // them, so the empty match at the end of a text that ends with a newline,
 // which ^$ and (.*) find, is on no line and is dropped, for regex values
-// and records alike. The text extractor's prose ends in no newline.
+// and records alike. The text extractor's prose ends in no newline. A
+// pattern that matches only at the start of the text (once) stops after
+// its first search, whatever it found: every search after it finds
+// nothing, and the one after a match at 0 reads the rest of the text to
+// show it.
 func (e Search) each(data []byte, clock *clockedReader, keep func(m []int) error) error {
 	accepted := 0
 	for pos, prevEnd := 0, -1; pos <= len(data); {
@@ -380,6 +423,9 @@ func (e Search) each(data []byte, clock *clockedReader, keep func(m []int) error
 			if err := keep(m); err != nil {
 				return err
 			}
+		}
+		if e.once {
+			break
 		}
 	}
 	return nil

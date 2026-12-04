@@ -2,7 +2,9 @@ package plugin
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -76,9 +78,11 @@ func TestRenderRefusesWhatIsNoObject(t *testing.T) {
 // Predict sends the prediction's settings, in their order, as the spec,
 // with its files, and reads each document of a reply file as an object
 // from that file; a gap comes back as the gap, and objects the prediction
-// did not send are refused; the settings of the render the files came
-// from go as render. Planted breaks: the settings left out of the spec;
-// the gap dropped; p.Check not called; the render's settings left out.
+// did not send are refused; a refusal comes back as a provider.Refused,
+// held to the prediction as its objects are; the settings of the render
+// the files came from go as render. Planted breaks: the settings left out
+// of the spec; the gap dropped; p.Check not called; the render's settings
+// left out; CheckRefused not called; its place check dropped.
 func TestPredictReadsEachDocumentAsAnObject(t *testing.T) {
 	v := kubeProvider(t)
 	p := provider.Prediction{
@@ -115,5 +119,46 @@ func TestPredictReadsEachDocumentAsAnObject(t *testing.T) {
 	p.Settings = []provider.Setting{{Key: "mode", Value: "elsewhere"}}
 	if _, _, err := v.Predict(t.Context(), p); err == nil || err.Error() != `plugin errata-ext-kube 0.1.0: predicted object 1 (A a) names the file "z.yaml", which the predict was not given` {
 		t.Errorf("an object from elsewhere: %v", err)
+	}
+	var refused *provider.Refused
+	p.Settings = []provider.Setting{{Key: "mode", Value: "refused"}}
+	if _, _, err := v.Predict(t.Context(), p); !errors.As(err, &refused) || len(refused.Objects) != 2 {
+		t.Errorf("a refusal: %v", err)
+	}
+	for mode, want := range map[string]string{
+		"refusedelsewhere": `plugin errata-ext-kube 0.1.0: refused object 1 (ConfigMap a) names the file "z.yaml", which the predict was not given`,
+		"refusedat0":       `plugin errata-ext-kube 0.1.0: refused object 1 (ConfigMap a) is at place 0 of its file, and a place counts from 1`,
+	} {
+		p.Settings = []provider.Setting{{Key: "mode", Value: mode}}
+		if _, _, err := v.Predict(t.Context(), p); errors.As(err, &refused) || err == nil || err.Error() != want {
+			t.Errorf("%s: %v, want %q", mode, err, want)
+		}
+	}
+}
+
+// An object the plugin marks with wire.NotLiteralAnnotation is not
+// literal, and the mark is gone from its document, with the annotations
+// when it was their only one; an object marked "false" or not at all is
+// literal. Planted breaks: objects leaving NotLiteral unset; notLiteral
+// keeping the annotation.
+func TestTheNotLiteralMarkBecomesTheObjectsOwn(t *testing.T) {
+	v := kubeProvider(t)
+	src := provider.Source{Dir: "c", Files: []provider.File{{Path: "c/a.yaml", Data: []byte(
+		"kind: A\nmetadata: {name: a, annotations: {errata/not-literal: \"true\"}}\n---\n" +
+			"kind: B\nmetadata: {name: b, annotations: {errata/not-literal: \"true\", keep: x}}\n---\n" +
+			"kind: C\nmetadata: {name: c, annotations: {errata/not-literal: \"false\"}}\n---\n" +
+			"kind: D\nmetadata: {name: d}\n")}}}
+	objs, err := v.Render(t.Context(), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, o := range objs[:4] {
+		meta, _ := json.Marshal(o.Doc["metadata"])
+		got = append(got, o.Name+" "+strconv.FormatBool(o.NotLiteral)+" "+string(meta))
+	}
+	want := []string{`a true {"name":"a"}`, `b true {"annotations":{"keep":"x"},"name":"b"}`, `c false {"name":"c"}`, `d false {"name":"d"}`}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("objects = %q, want %q", got, want)
 	}
 }

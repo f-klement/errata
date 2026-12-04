@@ -57,6 +57,7 @@ type Server struct {
 	status    int
 	failed    map[string]int
 	legacy    bool
+	refusal   map[string]any
 	requests  []string
 }
 
@@ -79,17 +80,40 @@ func (s *Server) Add(r Resource, obj map[string]any) {
 
 // Register adds the APIService of each of rs's groups and versions, as
 // kube-apiserver registers one for every group it serves: with no service
-// for "", one kube-apiserver serves itself, and naming the service
-// "<namespace>/<name>" otherwise, one an aggregated API server serves. The
-// server must serve APIServices.
+// for "", one of kube-apiserver's own groups, labelled
+// kube-aggregator.kubernetes.io/automanaged: onstart, and naming the
+// service "<namespace>/<name>" otherwise, one an aggregated API server
+// serves. The server must serve APIServices.
 func (s *Server) Register(service string, rs ...Resource) {
 	for _, r := range rs {
 		spec := map[string]any{"group": r.Group, "version": r.Version}
+		labels := map[string]any{"kube-aggregator.kubernetes.io/automanaged": "onstart"}
 		if ns, name, ok := strings.Cut(service, "/"); ok {
 			spec["service"] = map[string]any{"namespace": ns, "name": name}
+			labels = nil
 		}
-		s.Add(APIServices, map[string]any{"metadata": map[string]any{"name": r.Version + "." + r.Group}, "spec": spec})
+		s.registerAs(labels, spec, r)
 	}
+}
+
+// RegisterCustom adds the APIService of each of rs's groups and versions
+// as kube-apiserver registers one for a CustomResourceDefinition's group:
+// with no service, labelled kube-aggregator.kubernetes.io/automanaged:
+// "true". The server must serve APIServices.
+func (s *Server) RegisterCustom(rs ...Resource) {
+	for _, r := range rs {
+		s.registerAs(map[string]any{"kube-aggregator.kubernetes.io/automanaged": "true"}, map[string]any{"group": r.Group, "version": r.Version}, r)
+	}
+}
+
+// registerAs adds the APIService of r's group and version with labels, none
+// for nil, and spec.
+func (s *Server) registerAs(labels, spec map[string]any, r Resource) {
+	m := map[string]any{"name": r.Version + "." + r.Group}
+	if labels != nil {
+		m["labels"] = labels
+	}
+	s.Add(APIServices, map[string]any{"metadata": m, "spec": spec})
 }
 
 // Fail makes every request from now on answer status, with a Status
@@ -117,6 +141,16 @@ func (s *Server) LegacyDiscovery() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.legacy = true
+}
+
+// RefuseApplies makes every apply from now on answer st, a Status as JSON
+// decodes it, with the status code its code holds, as the API server
+// refuses an apply its validation or admission refuses, dry run or not.
+// Every other request is answered as before.
+func (s *Server) RefuseApplies(st map[string]any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refusal = st
 }
 
 // Requests are the requests the server got, each "<method> <path>?<query>".
@@ -159,6 +193,11 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, res Resource, ns,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.refusal != nil {
+		code, _ := s.refusal["code"].(int)
+		reply(w, code, s.refusal)
+		return
+	}
 	at := slices.IndexFunc(s.objects[res], func(o map[string]any) bool { return meta(o, "name") == name && meta(o, "namespace") == ns })
 	out := map[string]any{}
 	if at >= 0 {

@@ -62,9 +62,12 @@ func Read(ctx context.Context, req wire.ProviderRequest) wire.ProviderReply {
 // replyOf is the reply of a read that returned files and err.
 func replyOf(files []wire.File, err error) wire.ProviderReply {
 	var u *Unreached
+	var r *Refused
 	switch {
 	case errors.As(err, &u):
 		return wire.ProviderReply{Gap: &u.Why}
+	case errors.As(err, &r):
+		return wire.ProviderReply{Refused: r.Objects}
 	case err != nil:
 		msg := err.Error()
 		return wire.ProviderReply{Error: &msg}

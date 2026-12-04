@@ -80,13 +80,15 @@ func chooses(file string) bool { return slices.Contains(defaultNames, path.Base(
 // envRead is the env kind's reader of the variable name in file: Every's,
 // with the YAML parser the facade hands it.
 func envRead(file, name string, maxBytes int64, p core.Parsers) (check.Extractor, error) {
-	return Every(file, name, maxBytes, p.YAML)
+	return Every(file, name, maxBytes, p.Noted)
 }
 
 // Parser parses every YAML document of a file into core's tree, counting
 // the nodes YAML aliases add from expanded against core.MaxExpanded, and
-// returns the count it ends at. The facade hands it the yaml reader's.
-type Parser func(data []byte, expanded int) ([]*core.Node, int, error)
+// returns the count it ends at, calling note with each node and the tag the
+// file wrote on it, and marking nothing not literal under a tag of
+// meaningful. The facade hands it the yaml reader's ParseNoted.
+type Parser func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), meaningful ...string) ([]*core.Node, int, error)
 
 // maxName is the longest service, key, profile or variable that loads, in
 // bytes, as the CI readers' names.

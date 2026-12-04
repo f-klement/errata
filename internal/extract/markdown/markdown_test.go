@@ -144,26 +144,14 @@ func TestTableCellsByColumnAndKey(t *testing.T) {
 	want(t, "no table", got)
 }
 
-// Build refuses a spec that names no target or one errata does not read, a
-// field its target does not read, and one its target needs left out, by
-// what is wrong. Each case was seen passing Build before its check.
+// Build refuses what markup refuses (core/markup's TestBuildRefuses holds
+// each refusal) under the name markdown, and a max_bytes below 0.
 func TestBuildRefuses(t *testing.T) {
 	for _, c := range []struct {
 		spec Spec
 		want string
 	}{
 		{Spec{}, "markdown: target is required; write comment, section, code or table"},
-		{Spec{Selector: markup.Selector{Target: "heading"}}, `markdown: target "heading" is not one of comment, section, code and table`},
-		{Spec{Selector: markup.Selector{Target: "comment", Language: "sh"}}, "markdown: language is read only by target code, and this one is comment"},
-		{Spec{Selector: markup.Selector{Target: "code", Column: "a"}}, "markdown: column is read only by target table, and this one is code"},
-		{Spec{Selector: markup.Selector{Target: "section", Key: "a"}}, "markdown: key is read only by target table, and this one is section"},
-		{Spec{Selector: markup.Selector{Target: "code", Row: "a"}}, "markdown: row is read only by target table, and this one is code"},
-		{Spec{Selector: markup.Selector{Target: "section"}}, "markdown: target section needs section, the heading path"},
-		{Spec{Selector: markup.Selector{Target: "table"}}, "markdown: target table needs column"},
-		{Spec{Selector: markup.Selector{Target: "table", Column: "a", Key: "b"}}, "markdown: key and row go together"},
-		{Spec{Selector: markup.Selector{Target: "table", Column: "a", Row: "b"}}, "markdown: key and row go together"},
-		{Spec{Selector: markup.Selector{Target: "code", Section: "A >  > B"}}, `markdown: section "A >  > B" names an empty heading`},
-		{Spec{Selector: markup.Selector{Target: "code", Pattern: "x"}}, "markdown: pattern \"x\" has no capture group"},
 		{Spec{OneFile: core.OneFile{MaxBytes: -1}, Selector: markup.Selector{Target: "code"}}, "markdown: max_bytes is -1"},
 	} {
 		if c.spec.File == "" {

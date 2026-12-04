@@ -1,0 +1,8 @@
+apiVersion: v2
+name: larder
+version: 0.9.2
+appVersion: "1.4.0"
+dependencies:
+  - name: redis
+    version: ">= 19.6, < 20"
+    repository: https://charts.example.com/bitnami

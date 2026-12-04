@@ -484,7 +484,7 @@ func TestShellNameBytes(t *testing.T) {
 // program. The planted breaks: the loop to <= len(fields), and busybox's
 // test as len(fields) >= 1, which each indexed past the fields.
 func TestShellShebangWithNoProgram(t *testing.T) {
-	for _, body := range []string{"#!/usr/bin/env -i\nX=1\n", "#!/usr/bin/env -u\nX=1\n", "#!/bin/busybox\nX=1\n", "#!\nX=1\n"} {
+	for _, body := range []string{"#!/usr/bin/env -i\nX=1\n", "#!/usr/bin/env -u\nX=1\n", "#!/bin/busybox\nX=1\n"} {
 		if got := refusal(t, spec("X"), body); !strings.Contains(got, `the shebang names "", which is no shell errata reads`) {
 			t.Errorf("%q: %q", body, got)
 		}

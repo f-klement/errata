@@ -85,7 +85,7 @@ func TestEnvChoice(t *testing.T) {
 			t.Errorf("Chooses(%s) = %t", file, got)
 		}
 	}
-	x, err := envRead("compose.yaml", "PORT", 7, core.Parsers{YAML: yamlParse})
+	x, err := envRead("compose.yaml", "PORT", 7, core.Parsers{Noted: yamlParse})
 	if err != nil {
 		t.Fatal(err)
 	}

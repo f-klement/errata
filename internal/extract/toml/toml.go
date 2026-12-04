@@ -53,10 +53,11 @@ func Resolve(s Spec) Spec {
 }
 
 // Describe is what s's extractor returns: literal values, each flat, a
-// mapping or a record as its as key says.
+// mapping or a record as its as key says, but where an embedded step reads
+// YAML (core.EmbedsYAML).
 func Describe(s Spec) check.Description {
 	shape, fields := core.TreeShape(s.As, s.Fields)
-	return check.Description{Label: "toml", Shape: shape, Fields: fields}
+	return check.Description{Label: "toml", NotLiteral: core.EmbedsYAML(s.Embedded), Shape: shape, Fields: fields}
 }
 
 // Build checks s and returns its extractor, which reads the documents

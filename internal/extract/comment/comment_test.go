@@ -37,6 +37,7 @@ var planted = map[string]string{
 	"hcl":        "a = \"// port 1\"\n# port 2\n",
 	"sql":        "select '-- port 1';\n-- port 2\n",
 	"lua":        "s = [[-- port 1]]\n-- port 2\n",
+	"powershell": "$s = @'\nit's # port 1\n'@\n# port 2\n",
 	"php":        "<?php $s = <<<EOT\n// port 1\nEOT;\n# port 2\n",
 	"groovy":     "def s = $/// port 1/$\n// port 2\n",
 	"scala":      "val s = \"\"\"// port 1\"\"\"\n// port 2\n",
@@ -51,7 +52,7 @@ var fileOf = map[string]string{
 	"go": "a.go", "c": "a.c", "cpp": "a.cpp", "java": "A.java", "kotlin": "a.kt", "javascript": "a.js",
 	"typescript": "a.ts", "rust": "a.rs", "swift": "a.swift", "csharp": "a.cs", "css": "a.css",
 	"python": "a.py", "shell": "a.sh", "ruby": "a.rb", "perl": "a.pl", "yaml": "a.yaml", "toml": "a.toml",
-	"dockerfile": "Dockerfile", "makefile": "Makefile", "hcl": "a.tf", "sql": "a.sql", "lua": "a.lua",
+	"dockerfile": "Dockerfile", "makefile": "Makefile", "hcl": "a.tf", "sql": "a.sql", "lua": "a.lua", "powershell": "a.ps1",
 	"html": "a.html", "xml": "a.xml", "php": "a.php", "groovy": "build.gradle", "scala": "build.sbt", "elixir": "mix.exs",
 }
 
@@ -88,7 +89,8 @@ func family(t *testing.T, name string) {
 // Planted break: the strings of the C-like rows left out of the table.
 func TestCLikeStringHoldsNoComment(t *testing.T) { family(t, "c") }
 
-// The same for the hash family. Planted break: shell's # read anywhere.
+// The same for the hash family. Planted breaks: shell's # read anywhere;
+// PowerShell's here string left out.
 func TestHashStringHoldsNoComment(t *testing.T) { family(t, "hash") }
 
 // The same for SQL and Lua. Planted break: Lua's long string left out.
@@ -193,16 +195,20 @@ func TestPlaceAndResolveWriteTheLanguage(t *testing.T) {
 // would read as comment. Here JSX text, which the lexer reads as code,
 // holds /*, which opens a block comment that swallows the code after it,
 // and a quote
-// in a shell heredoc opens a string that hides the comment after it.
+// in a shell heredoc opens a string that hides the comment after it. A #
+// glued to a PowerShell word, which PowerShell reads as the word's or as a
+// comment by its mode, is refused at its line.
 // Planted break: comments not calling core.CheckSpan.
 func TestASpanThatRunsOffIsRefused(t *testing.T) {
 	root := extracttest.Repo(t, map[string]string{
-		"a.js": "const x = 1;\nconst a = <p>/* x</p>;\nconst port = 80;\n",
-		"b.sh": "cat <<EOF\nUsage: don't run\nEOF\n# port 8\n",
+		"a.js":  "const x = 1;\nconst a = <p>/* x</p>;\nconst port = 80;\n",
+		"b.sh":  "cat <<EOF\nUsage: don't run\nEOF\n# port 8\n",
+		"c.ps1": "<# port 7 #>\necho a#b\n# port 8\n",
 	})
 	for file, want := range map[string]string{
-		"a.js": "a.js: line 2: a comment opens here and runs to the end of the file, so the lexer lost its place",
-		"b.sh": "b.sh: line 2: a string opens here and runs to the end of the file, so the lexer lost its place",
+		"a.js":  "a.js: line 2: a comment opens here and runs to the end of the file, so the lexer lost its place",
+		"b.sh":  "b.sh: line 2: a string opens here and runs to the end of the file, so the lexer lost its place",
+		"c.ps1": "c.ps1: line 2: a comment opens here and runs to the end of the file, so the lexer lost its place",
 	} {
 		_, err := extracttest.Run(t, Build, spec(file, `port = (\d+)|port (\d+)`), root)
 		extracttest.WantError(t, err, want)

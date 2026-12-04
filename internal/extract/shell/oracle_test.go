@@ -27,7 +27,8 @@ import (
 //	ERRATA_BASH=bash ERRATA_DASH=dash go test ./internal/extract/shell -run TestRegenerateOracleCorpora
 //
 // The corpora of this commit came from GNU bash 5.2.37 and dash 0.5.12, on
-// Debian 13. A value errata marks not literal is not compared: errata does
+// Debian 13, each run with HOME=/home/user (extracttest.OracleEnv), so ~
+// names no real home. A value errata marks not literal is not compared: errata does
 // not claim to know it. mksh has no corpus, since none was installed; where
 // its reading was not seen to agree, the reader marks a value not literal.
 const (
@@ -103,9 +104,11 @@ func writeShellCorpus(t *testing.T, corpus string, inputs []string, shell string
 			n++
 		}
 		// The script is sourced, then each variable printed with a NUL
-		// after it, which no value holds.
-		cmd := exec.CommandContext(t.Context(), shell, "-c", `x=X; . "$1"; i=0; while [ $i -lt $2 ]; do eval "printf '%s\0' \"\$V$i\""; i=$((i+1)); done`, "sh", file, strconv.Itoa(n))
+		// after it, which no value holds. It is named from dir, so a
+		// refusal that names it is the same on every run.
+		cmd := exec.CommandContext(t.Context(), shell, "-c", `x=X; . "$1"; i=0; while [ $i -lt $2 ]; do eval "printf '%s\0' \"\$V$i\""; i=$((i+1)); done`, "sh", "./"+filepath.Base(file), strconv.Itoa(n))
 		cmd.Dir = dir
+		cmd.Env = extracttest.OracleEnv()
 		// A script may complain, as bash does of readonly V={a,b}, which
 		// it expands to two assignments of one readonly variable; the
 		// values it gave are still the oracle's.
@@ -227,5 +230,26 @@ func TestCompareShellSkipsWhatTheParserRefuses(t *testing.T) {
 	_, _, _, unparsed := compareShell(e, cases, "bash")
 	if unparsed != 1 || len(e.got) != 1 || !strings.Contains(e.got[0], `V0 is "a", the shell's "b"`) {
 		t.Errorf("%d not parsed, reported %q", unparsed, e.got)
+	}
+}
+
+// A shell writing the corpus runs as the neutral user in the neutral home,
+// whoever runs it, since the corpus is published: ~ and $HOME are recorded
+// as /home/user. A refusal names the script from its directory, so it holds
+// no temporary directory and a corpus written again is the same. The planted
+// breaks: writeShellCorpus with this process's environment, whose HOME the
+// test sets to another user's, and with the script's absolute path.
+func TestShellCorpusRecordsTheNeutralHome(t *testing.T) {
+	t.Setenv("HOME", "/home/someone")
+	corpus := filepath.Join(t.TempDir(), "c.json")
+	inputs := []string{"V0=~/a\nV1=$HOME\n", "V0='a\n"}
+	writeShellCorpus(t, corpus, inputs, "sh")
+	cases := extracttest.ReadCorpus(t, corpus, inputs)
+	want := [][]string{{"V0", extracttest.NeutralHome + "/a"}, {"V1", extracttest.NeutralHome}}
+	if fmt.Sprint(cases[0].Entries) != fmt.Sprint(want) {
+		t.Errorf("the corpus holds %v, want the entries %v", cases[0].Entries, want)
+	}
+	if r := cases[1].Refused; r == "" || strings.Contains(r, os.TempDir()) {
+		t.Errorf("the refusal is %q, want one that names no temporary directory", r)
 	}
 }

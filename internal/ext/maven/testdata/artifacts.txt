@@ -1,0 +1,50 @@
+# The cases of the grouping of declarations by artifact, which
+# internal/ext/maven/collection.go and internal/extract/dependency/maven.go
+# each hold a copy of, read by TestArtifactsShared in both packages so the
+# two copies keep one behaviour.
+#
+# A case is a block of lines, one declaration each: its artifactId, its
+# groupId:artifactId and its full key, ? for a key errata does not know,
+# then whether shared says another declaration of the block may name its
+# artifact. A key errata does not know leaves those after it unknown too.
+
+# one declaration
+junit junit:junit junit:junit:jar alone
+
+# one key twice
+junit junit:junit junit:junit:jar shared
+junit junit:junit junit:junit:jar shared
+
+# another type
+junit junit:junit junit:junit:jar alone
+junit junit:junit junit:junit:test-jar alone
+
+# a classifier or a type not known, beside one of its groupId:artifactId
+junit junit:junit junit:junit:jar shared
+junit junit:junit ? shared
+x x:lib x:lib:jar alone
+
+# a classifier not known, beside another groupId:artifactId
+junit junit:junit ? alone
+junit org.junit:junit org.junit:junit:jar alone
+
+# two classifiers not known
+junit junit:junit ? shared
+junit junit:junit ? shared
+
+# a groupId not known, beside one of its artifactId
+junit ? ? shared
+junit org.junit:junit org.junit:junit:jar shared
+x x:lib x:lib:jar alone
+
+# a groupId not known, beside another artifactId
+junit ? ? alone
+x x:lib x:lib:jar alone
+
+# an artifactId not known, beside any
+? ? ? shared
+x x:lib x:lib:jar shared
+junit junit:junit ? shared
+
+# an artifactId not known, alone
+? ? ? alone

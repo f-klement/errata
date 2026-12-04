@@ -102,7 +102,7 @@ func checkVariable(v string) error {
 type extractor struct {
 	core.Source
 	variable, container string
-	yaml                func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool)) ([]*core.Node, int, error)
+	yaml                func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), meaningful ...string) ([]*core.Node, int, error)
 	json                func([]byte) (*core.Node, error)
 	// valueLimit is the most values the extractor returns, 0 for
 	// core.MaxValues: a test lowers it to witness the bound with a small

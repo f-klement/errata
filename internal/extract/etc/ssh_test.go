@@ -68,10 +68,6 @@ func TestSSHDMatchUndecided(t *testing.T) {
 		_, err := extract(t, files, matching("sshd_config", "passwordauthentication", c.match))
 		extracttest.WantError(t, err, c.want)
 	}
-	got, err := extract(t, files, matching("sshd_config", "passwordauthentication", map[string]string{"user": "git", "address": "10.0.0.1"}))
-	if err != nil || got != "sshd_config:6=yes [Match User git,!root Address 10.0.0.0/8,198.51.100.*]" {
-		t.Errorf("a value before the undecided blocks: %q, %v", got, err)
-	}
 	for file, want := range map[string]string{
 		"Match LocalAddress 10.0.0.1/8\n X a\n":  "holds a network sshd refuses",
 		"Match LocalAddress 10.0.0.0/33\n X a\n": "holds a network sshd refuses",

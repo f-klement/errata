@@ -187,8 +187,9 @@ var costShapes = []costShape{
 		spec("j", "", "W"), "ci.yml: the matrix takes more than 1000000 steps to build"},
 }
 
-// read is the fastest of three reads of body for s, and what the first
-// gave. It stops after a read within limit, or one over ten times it,
+// read is the least CPU time of three reads of body for s, and what the
+// first gave. CPU time, which other processes on a loaded node do not add
+// to, as extracttest.WithinTime takes it. It stops after a read within limit, or one over ten times it,
 // which no rerun brings under: a planted break would read three times.
 func read(t *testing.T, s Spec, body string, limit time.Duration) (time.Duration, string) {
 	t.Helper()
@@ -200,9 +201,9 @@ func read(t *testing.T, s Spec, body string, limit time.Duration) (time.Duration
 	var best time.Duration
 	var got string
 	for i := range 3 {
-		start := time.Now()
+		start := extracttest.CPUTime()
 		vs, err := e.Extract(t.Context(), root)
-		took := time.Since(start)
+		took := extracttest.CPUTime() - start
 		if i == 0 {
 			got = values(vs)
 			if err != nil {
@@ -219,10 +220,11 @@ func read(t *testing.T, s Spec, body string, limit time.Duration) (time.Duration
 	return best, got
 }
 
-// Each shape reads in at most four times the time of the same bytes with
-// the costly part where the extractor does not look, and a tenth of a
-// second more for the timer. A ratio, not a time, so it holds on any
-// node. make slow runs it, since under -race it takes about 50 s. Each
+// Each shape reads in at most four times the CPU time of the same bytes
+// with the costly part where the extractor does not look, and a tenth of a
+// second more for the timer. A ratio of CPU time, not a wall clock, so it
+// holds on a loaded node. Four, not WithinTime's eight, since each planted
+// break below was seen failing at four. make slow runs it, since under -race it takes about 50 s. Each
 // shape is a few MiB, and all of them peaked at 379 MiB there.
 // Planted breaks, each seen failing on its shape: the matrix names
 // searched for each variable; a scalar comparison counted as one step;

@@ -31,6 +31,7 @@ var python = Syntax{
 	Escapes:     "\\'\"abfnrtv0xuU\n",
 	Selves:      []string{"self", "cls"},
 	Methods:     []string{"append", "extend", "insert", "remove", "pop", "popitem", "clear", "update", "setdefault", "sort", "reverse", "add", "discard"},
+	Exits:       []string{"exit", "quit", "raise", "assert", "sys.exit", "os._exit"},
 }
 
 var ruby = Syntax{
@@ -55,6 +56,7 @@ var ruby = Syntax{
 	Selves:  []string{"self"},
 	Frozen:  "freeze",
 	Methods: []string{"push", "pop", "shift", "unshift", "concat", "insert", "delete", "clear", "replace", "merge!", "update", "store", "sort!", "map!", "reverse!"},
+	Exits:   []string{"exit", "exit!", "abort", "return", "raise", "fail", "throw", "Kernel.exit", "Kernel.abort", "Process.exit"},
 }
 
 var javascript = Syntax{
@@ -74,6 +76,7 @@ var javascript = Syntax{
 	Escapes:   "\\'\"bfnrtv0xu{`$\n",
 	Selves:    []string{"this"},
 	Methods:   []string{"push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin", "set", "delete", "add", "clear"},
+	Exits:     []string{"return", "throw", "process.exit"},
 }
 
 // typescript is javascript with type annotations, the words of types, and
@@ -114,6 +117,7 @@ var php = Syntax{
 	Typed:      true,
 	Selves:     []string{"this", "self", "static"},
 	Methods:    []string{"append", "offsetSet", "offsetUnset", "exchangeArray"},
+	Exits:      []string{"return", "exit", "die", "throw"},
 }
 
 var groovy = Syntax{
@@ -135,6 +139,7 @@ var groovy = Syntax{
 	Annotations: true,
 	Selves:      []string{"this"},
 	Methods:     []string{"add", "addAll", "put", "putAll", "remove", "removeAll", "retainAll", "clear", "set", "sort", "push", "pop", "leftShift"},
+	Exits:       []string{"return", "throw", "System.exit"},
 }
 
 var kotlin = Syntax{
@@ -176,6 +181,7 @@ var scala = Syntax{
 	Annotations: true,
 	Selves:      []string{"this"},
 	Methods:     []string{"append", "prepend", "update", "clear", "remove", "insert", "addOne", "subtractOne", "put"},
+	Processed:   true,
 }
 
 var swift = Syntax{
@@ -235,6 +241,7 @@ var lua = Syntax{
 	Repeat: "repeat", Until: "until",
 	Return:  "return",
 	Escapes: "\\'\"abfnrtvxz{",
+	Exits:   []string{"return", "error", "os.exit"},
 }
 
 // java writes every value in a class: a field, whose type stands before its
@@ -258,4 +265,165 @@ var java = Syntax{
 	Selves:         []string{"this"},
 	ConstantBodies: []string{"interface"},
 	Methods:        []string{"add", "addAll", "put", "putAll", "putIfAbsent", "remove", "removeAll", "retainAll", "clear", "set", "sort", "replaceAll", "push", "pop", "offer", "poll", "append", "insert", "delete", "setLength", "compute", "merge"},
+}
+
+// powershell writes $name = value, a string in quotes or a here string.
+// Its words and names are the same in any case. The reader reads no
+// hashtable, array or [type], and no $true, $false or $null, whose text is
+// no value core compares: each of them is computed.
+var powershell = Syntax{
+	Keywords: []string{"begin", "break", "catch", "class", "clean", "configuration", "continue", "data", "do",
+		"dynamicparam", "else", "elseif", "end", "enum", "exit", "filter", "finally", "for", "foreach", "function",
+		"hidden", "if", "in", "param", "process", "return", "static", "switch", "throw", "trap", "try", "until",
+		"using", "while", "workflow"},
+	Rebind:   []string{"foreach", "for", "function", "filter", "param", "workflow", "configuration", "class", "enum"},
+	Sigil:    '$',
+	Folds:    true,
+	Commands: true,
+	Decimal:  true,
+	Dollars:  true,
+	RawLines: true,
+	Source:   ".",
+	Dashes:   true,
+	Scoped:   true,
+	// The automatic variables PowerShell sets or resets itself
+	// (about_Automatic_Variables), and $true, $false and $null, which no
+	// assignment changes.
+	Automatic: []string{"_", "args", "ConsoleFileName", "EnabledExperimentalFeatures", "Error", "Event", "EventArgs",
+		"EventSubscriber", "ExecutionContext", "false", "foreach", "HOME", "Host", "input", "IsCoreCLR", "IsLinux",
+		"IsMacOS", "IsWindows", "LASTEXITCODE", "Matches", "MyInvocation", "NestedPromptLevel", "null", "PID",
+		"PROFILE", "PSBoundParameters", "PSCmdlet", "PSCommandPath", "PSCulture", "PSDebugContext", "PSEdition",
+		"PSHOME", "PSItem", "PSScriptRoot", "PSSenderInfo", "PSStyle", "PSUICulture", "PSVersionTable", "PWD", "Sender",
+		"ShellId", "StackTrace", "switch", "this", "true"},
+	// The variable cmdlets and their aliases, Get-Variable among them,
+	// since (Get-Variable a).Value = 1 sets a; the PSVariable member of a
+	// session state, as $ExecutionContext.SessionState.PSVariable.Set('a',
+	// 1); Tee-Object, which -Variable sets a name with; the common
+	// parameters that name a variable, with their aliases; Invoke-Command's
+	// -NoNewScope, which runs a block held in a variable in the file's own
+	// scope; and the variable drive, which Set-Item, New-Item and the other
+	// item cmdlets set a variable through. A common parameter may be
+	// shortened to any prefix no other common parameter starts with
+	// (OutBuffer, ErrorAction, WarningAction, InformationAction,
+	// ProgressAction). A reference, [ref]$a or a PSReference, sets the
+	// name it wraps wherever it travels.
+	Setters: []string{"set-variable", "sv", "new-variable", "nv", "clear-variable", "clv", "remove-variable", "rv",
+		"get-variable", "gv", "psvariable", "tee-object", "tee", "-ov", "-ev", "-wv", "-iv", "-pv", "-outv*",
+		"-errorv*", "-warningv*", "-informationv*", "-pi*", "-nonewscope", "variable:", "ref", "psreference"},
+	// The alias cmdlets, their aliases and the alias and function drives;
+	// the drive cmdlets and a session state's Drive member, since a drive
+	// the file makes may serve the alias, the function or the variable
+	// provider under any name; a script block made from a string, by
+	// [scriptblock]::Create, NewScriptBlock, the parser's GetScriptBlock
+	// or a static Create reached through any value, as $sb::Create or
+	// {}::'Create' (a runspace's [powershell]::Create is a static Create
+	// too, so AddCommand needs no word of its own); and Invoke-Expression,
+	// which runs a string; and $PSDefaultParameterValues, the variable or
+	// its name, since a default it gives, as '*:OutVariable' = 'x', makes
+	// every later command a setter. Reflection, InvokeScript,
+	// InvokeProvider and GetCommand, which $ExecutionContext.InvokeCommand
+	// reaches, count through Invokes. Each may run anywhere the block or
+	// the string travels.
+	Definers: []string{"set-alias", "sal", "new-alias", "nal", "import-alias", "ipal", "alias:", "function:",
+		"new-psdrive", "ndr", "mount", ".drive", "scriptblock", "newscriptblock", "getscriptblock", "::create",
+		"invoke-expression", "iex", "$psdefaultparametervalues", "psdefaultparametervalues"},
+	// The item and content cmdlets the variable provider serves, with
+	// their aliases, and the cmdlets that move the location.
+	Items: []string{"set-item", "si", "new-item", "ni", "clear-item", "cli", "copy-item", "copy", "cp", "cpi",
+		"rename-item", "ren", "rni", "remove-item", "ri", "rm", "rmdir", "del", "erase", "rd", "move-item", "mi",
+		"mv", "move", "get-item", "gi", "get-childitem", "gci", "ls", "dir", "set-content", "add-content", "ac",
+		"clear-content", "clc"},
+	Locations: []string{"set-location", "sl", "cd", "chdir", "push-location", "pushd"},
+	// The item and content cmdlets that write an item the alias or the
+	// function provider serves; pwsh 7.7 serves neither Move-Item nor
+	// Add-Content there.
+	Writers: []string{"set-item", "si", "new-item", "ni", "copy-item", "copy", "cp", "cpi", "rename-item", "ren",
+		"rni", "set-content"},
+	// Get-Command, and ForEach-Object and .ForEach and .Where, which call
+	// the member a name gives; Select-Object and Group-Object, which hand
+	// back the property a name gives, through -Property, a calculated
+	// property's expression or a splat; Add-Member and Update-TypeData,
+	// which give a member a name, as an AliasProperty whose -Value names
+	// the member it reads; and -ExpandProperty, which does for any command
+	// that takes it.
+	Lookups: []string{"get-command", "gcm", "foreach-object", "%", "foreach", ".foreach", ".where", "select-object",
+		"select", "group-object", "group", "add-member", "update-typedata", "-exp*andproperty"},
+	Calls:   []string{"foreach-object", "%", "foreach", ".foreach"},
+	Invokes: "invoke",
+	// Each of Pure works on the value it is called on and the values
+	// given to it, and hands back a string, a number, a bool, an array,
+	// an enumerator, nothing or the value itself: the string members, the
+	// collection members that add, read or copy values, and ForEach and
+	// Where, whose names Calls holds and whose blocks the reader reads.
+	// Remove is not among them: a session state's PSVariable.Remove('x')
+	// removes a variable, and a file may reach PSVariable by a name it
+	// computes.
+	Pure: []string{"tostring", "trim", "trimstart", "trimend", "split", "replace", "contains", "startswith",
+		"endswith", "substring", "tolower", "toupper", "tolowerinvariant", "toupperinvariant", "indexof",
+		"lastindexof", "padleft", "padright", "join", "format", "add", "containskey", "equals", "clone",
+		"insert", "clear", "toarray", "getenumerator", "isnullorempty", "isnullorwhitespace", "foreach", "where"},
+	PureTypes: psPureTypes(),
+	Compilers: []string{"add-type"},
+	Loads:     []string{"-a*"}, // -AssemblyName, -AN: no other parameter of Add-Type starts with a
+	// A break or a continue outside a loop or a switch ends a dot sourced
+	// file, as exit does, and so does one in a function the file calls
+	// outside a loop. [Environment]::Exit ends the process.
+	Exits: []string{"exit", "return", "throw", "break", "continue", "environment]::exit", "system.environment]::exit"},
+	// A backtick escape is ` and the letter; any other byte after a
+	// backtick is itself (tokenizer.cs, Backtick). `e and `u{...} are left
+	// out, since Windows PowerShell 5.1 reads them as e and u.
+	Escapes: "0abfnrtv'\"`$#/\\",
+}
+
+// psPureTypes are PowerShell's PureTypes: the value types, the static
+// classes that compute on values, and StringComparison, an enum whose
+// members are constants, each with the static members that parse,
+// convert, compute or name a constant, and new. Array is not among them,
+// since its ConvertAll, Find and Sort take a delegate, which a method
+// group read with no call supplies; nor is Environment, whose FailFast
+// ends the process where Exits does not read it. Regex's Replace takes a
+// MatchEvaluator and string's Create a SpanAction, so neither is listed.
+func psPureTypes() map[string][]string {
+	numbers := []string{"new", "parse", "tryparse", "maxvalue", "minvalue"}
+	floats := []string{"new", "parse", "tryparse", "maxvalue", "minvalue", "nan", "positiveinfinity",
+		"negativeinfinity", "epsilon", "isnan", "isinfinity"}
+	regex := []string{"new", "escape", "unescape", "ismatch", "match", "matches", "split"}
+	types := map[string][]string{
+		"string": {"new", "empty", "join", "format", "concat", "compare", "compareordinal", "equals", "isnullorempty",
+			"isnullorwhitespace"},
+		"char": {"new", "parse", "tryparse", "maxvalue", "minvalue", "isdigit", "isletter", "isletterordigit",
+			"iswhitespace", "isupper", "islower", "ispunctuation", "toupper", "tolower", "convertfromutf32",
+			"converttoutf32"},
+		"bool":    {"new", "parse", "tryparse", "truestring", "falsestring"},
+		"boolean": {"new", "parse", "tryparse", "truestring", "falsestring"},
+		"math": {"abs", "ceiling", "floor", "round", "truncate", "max", "min", "pow", "sqrt", "log", "log10", "exp",
+			"sign", "clamp", "pi", "e"},
+		"convert": {"tobase64string", "frombase64string", "tohexstring", "fromhexstring", "toboolean", "tobyte",
+			"tochar", "todecimal", "todouble", "toint16", "toint32", "toint64", "tosingle", "tostring", "touint16",
+			"touint32", "touint64"},
+		"datetime": {"new", "now", "utcnow", "today", "parse", "parseexact", "tryparse", "tryparseexact", "minvalue",
+			"maxvalue", "unixepoch", "daysinmonth", "isleapyear", "specifykind", "fromfiletime", "fromfiletimeutc",
+			"compare"},
+		"timespan": {"new", "zero", "minvalue", "maxvalue", "fromdays", "fromhours", "fromminutes", "fromseconds",
+			"frommilliseconds", "fromticks", "parse", "parseexact", "tryparse", "tryparseexact"},
+		"guid":    {"new", "empty", "newguid", "parse", "tryparse"},
+		"version": {"new", "parse", "tryparse"},
+		"io.path": {"combine", "join", "directoryseparatorchar", "altdirectoryseparatorchar", "pathseparator",
+			"volumeseparatorchar", "getdirectoryname", "getextension", "getfilename", "getfilenamewithoutextension",
+			"getfullpath", "getpathroot", "getrandomfilename", "getrelativepath", "gettemppath", "hasextension",
+			"changeextension", "ispathrooted", "ispathfullyqualified", "getinvalidfilenamechars",
+			"getinvalidpathchars"},
+		"text.encoding": {"utf8", "ascii", "unicode", "utf32", "bigendianunicode", "latin1", "default", "getencoding"},
+		"stringcomparison": {"ordinal", "ordinalignorecase", "currentculture", "currentcultureignorecase",
+			"invariantculture", "invariantcultureignorecase"},
+		"regex":                         regex,
+		"text.regularexpressions.regex": regex,
+	}
+	for _, n := range []string{"byte", "int", "int16", "int32", "int64", "long", "uint16", "uint32", "uint64"} {
+		types[n] = numbers
+	}
+	for _, n := range []string{"double", "float", "single", "decimal"} {
+		types[n] = floats
+	}
+	return types
 }

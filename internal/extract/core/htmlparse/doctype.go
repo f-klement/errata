@@ -4,7 +4,7 @@ import "strings"
 
 // doctypeQuirks reports whether a page whose first doctype holds data, the
 // text after <!DOCTYPE, is in a browser's quirks mode, as
-// golang.org/x/net/html's parseDoctype reads it (doctype.go, v0.62.0, whose
+// golang.org/x/net/html's parseDoctype reads it (doctype.go, v0.63.0, whose
 // list quirkyIDs copies): a name other than html, a public identifier on
 // the legacy list, an HTML 4.01 frameset or transitional one with no system
 // identifier, IBM's XHTML system identifier, or anything after the
@@ -127,7 +127,7 @@ func quirkySystem(keys, ids []string) bool {
 }
 
 // quirkyIDs are the public identifiers that put a page in quirks mode,
-// copied from golang.org/x/net/html v0.62.0 (doctype.go).
+// copied from golang.org/x/net/html v0.63.0 (doctype.go).
 var quirkyIDs = []string{
 	"+//silmaril//dtd html pro v0r11 19970101//",
 	"-//advasoft ltd//dtd html 3.0 aswedit + extensions//",

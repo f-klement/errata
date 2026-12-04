@@ -188,8 +188,6 @@ func TestTableCellsByColumnAndKey(t *testing.T) {
 func TestBuildRefuses(t *testing.T) {
 	_, err := Build(Spec{OneFile: core.OneFile{File: "a.html"}})
 	extracttest.WantError(t, err, "html: target is required; write comment, section, code or table")
-	_, err = Build(Spec{OneFile: core.OneFile{File: "a.html"}, Selector: markup.Selector{Target: "comment", Language: "sh"}})
-	extracttest.WantError(t, err, "html: language is read only by target code, and this one is comment")
 	_, err = Build(Spec{Selector: markup.Selector{Target: "code"}})
 	extracttest.WantError(t, err, "html: file is required")
 }

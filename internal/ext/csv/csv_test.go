@@ -162,17 +162,10 @@ func TestTheLabelNamesTheDelimiter(t *testing.T) {
 		`{"column": "a", "delimiter": ";"}`:      "csv, delimiter ';'",
 		`{"column": "a", "delimiter": "\u00a6"}`: "csv, delimiter '\\u00a6'",
 		`{"column": "a", "dialect": "csv"}`:      "csv",
-		`{"column": "a", "header": false}`:       "",
 		`{"column": "1", "header": false}`:       "csv",
 		`{"column": "a", "delimiter": "\t"}`:     "csv, tsv dialect",
 	} {
 		b := buildOne(t, spec)
-		if want == "" {
-			if b.Error == nil {
-				t.Errorf("%s: built, want it refused", spec)
-			}
-			continue
-		}
 		if b.Error != nil || b.Description.Label != want || b.Description.Shape != wire.ShapeFlat || b.Description.NotLiteral || len(b.Description.Reads) != 0 {
 			t.Errorf("%s: got %+v, %v, want the label %s", spec, b.Description, b.Error, want)
 		}

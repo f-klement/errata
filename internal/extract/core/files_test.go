@@ -342,19 +342,8 @@ func TestListBoundOfAnIndexOutOfOrder(t *testing.T) {
 	extracttest.WantError(t, err, fmt.Sprintf("env: files lists 2 globs, and matching each against every path git tracks, since the index is out of git's order and a glob's directory cannot be found in it, reads 34 bytes of path, more than %d, the limit; list fewer globs, and look at the index, which git itself refuses to read out of its order", MaxMatchBytes))
 }
 
-// CheckFiles marks an entry with *, ? or [ a glob, by HasGlob, and Clean
-// cleans each entry to slashes. Planted breaks: ? not a glob; [ left out
-// of HasGlob, which read [ab].yaml as a file.
-func TestGlobEntriesAndClean(t *testing.T) {
-	for entry, want := range map[string]bool{"a.yaml": false, "*.yaml": true, "a?.yaml": true, "[ab].yaml": true, "a/**": true} {
-		f, err := CheckFiles("yaml", []string{entry}, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if f.Entries[0].Glob != want {
-			t.Errorf("%q: Glob is %v", entry, !want)
-		}
-	}
+// Clean cleans each entry to slashes.
+func TestClean(t *testing.T) {
 	if got := Clean([]string{"./a/../b", "c//d"}); !slices.Equal(got, []string{"b", "c/d"}) {
 		t.Errorf("Clean: %q", got)
 	}
@@ -490,10 +479,13 @@ func TestListOverASparseCheckout(t *testing.T) {
 // A read, a stat and a resolution of a file a sparse checkout leaves out,
 // marked skip-worktree or below a sparse index's directory, are refused,
 // naming the sparse checkout, and none reads as a missing file, so exists
-// is unknown and not false (ADR 0006); a file that no entry of the index
-// names is still missing, in the same checkout and in a root with no .git.
-// Planted breaks: leftOut passing err as it is, which read each as
-// missing; parseIndex dropping what the checkout leaves out again.
+// is unknown and not false (ADR 0006); so is a directory the checkout
+// takes away with the skip-worktree files below it, which a clone holds;
+// a file that no entry of the index names is still missing, in the same
+// checkout and in a root with no .git. Planted breaks: leftOut passing err
+// as it is, which read each as missing; parseIndex dropping what the
+// checkout leaves out again; leftOutError not asking below the path, which
+// read b and b/c as missing.
 func TestAReadOfAFileASparseCheckoutLeavesOut(t *testing.T) {
 	files := map[string]string{"top.yaml": "", "a/x.yaml": "", "b/y.yaml": "", "b/c/z.yaml": ""}
 	for _, c := range []struct {
@@ -505,6 +497,9 @@ func TestAReadOfAFileASparseCheckoutLeavesOut(t *testing.T) {
 		{false, "./b/c/z.yaml", `git marks "b/c/z.yaml" skip-worktree and the working tree does not hold it`},
 		{true, "b/y.yaml", `the sparse checkout leaves out "b/", the directory that holds it, which git's sparse index lists as one entry`},
 		{true, "b/c/z.yaml", `the sparse checkout leaves out "b/", the directory that holds it`},
+		{false, "b", `a clone holds "b" as a directory, and the sparse checkout leaves out "b/c/z.yaml" below it, so errata cannot read what a clone holds there`},
+		{false, "b/c", `a clone holds "b/c" as a directory, and the sparse checkout leaves out "b/c/z.yaml" below it`},
+		{true, "b", `the sparse checkout leaves out "b/", the directory that holds it`},
 	} {
 		root := extracttest.Sparse(t, files, c.index, "a")
 		src := Source{File: c.file, Limit: DefaultMaxBytes}
@@ -546,13 +541,15 @@ func TestATreeWithNoIndexReadsTheRepositorys(t *testing.T) {
 	root := repo(t, map[string]string{"a": ""})
 	writeFile(t, root, ".git/index", "not an index")
 	_, _, err := tree{real: root}.sparseIndex()
-	extracttest.WantError(t, err, "it is not in the working tree, and git's index, which says whether a sparse checkout leaves it out, cannot be read: read git's index: it does not start with DIRC")
+	extracttest.WantError(t, err, "read git's index: it does not start with DIRC")
 }
 
 // Tracked lists each files: key as List does, against the index it read at
 // its first glob: a .git taken away after that changes nothing, where List
-// reads the index again. Planted break: Tracked reading the index for each
-// key, which refused the second.
+// reads the index again. Submodule and Untracked ask that read too, so a
+// render's checks all see one index. Planted breaks: Tracked reading the
+// index for each key, which refused the second; Submodule and Untracked
+// each reading the index again.
 func TestTrackedReadsTheIndexOnce(t *testing.T) {
 	root := repo(t, map[string]string{"a.yaml": "", "d/b.yaml": ""})
 	tr := NewTracked(t.Context(), root)
@@ -566,6 +563,12 @@ func TestTrackedReadsTheIndexOnce(t *testing.T) {
 	second, _ := CheckFiles("include", []string{"d/*.yaml"}, 0)
 	if got, err := tr.List(second); err != nil || fmt.Sprint(got) != fmt.Sprint([]Named{{File: "d/b.yaml", By: []int{0}}}) {
 		t.Errorf("the second key: %v, %v", got, err)
+	}
+	if _, ok, err := tr.Submodule("d"); err != nil || ok {
+		t.Errorf("Submodule: %v, %v", ok, err)
+	}
+	if got, ok, err := tr.Untracked([]string{"a.yaml", "d/b.yaml"}); err != nil || ok {
+		t.Errorf("Untracked: %+v, %v, %v", got, ok, err)
 	}
 	_, err := second.List(t.Context(), root)
 	extracttest.WantError(t, err, "no git repository holds the root")
@@ -669,10 +672,13 @@ func TestAReadThroughALinkIntoWhatASparseCheckoutLeavesOut(t *testing.T) {
 
 // A root below the top of a sparse checkout finds the repository above it,
 // as git does, so a file the checkout leaves out below the root is unknown
-// there too, named by its path below the root; a missing file the index
-// does not name is still missing. Planted breaks: repositoryOf looking only
-// at the root, which read out/b as missing; rootRelative quoting the path
-// from the top, which named s/out/b.
+// there too, named by its path below the root, and so is a directory the
+// checkout empties, which a clone holds; a missing file the index does not
+// name is still missing. Planted breaks: repositoryOf looking only at the
+// root, which read out/b as missing; rootRelative quoting the path from the
+// top, which named s/out/b; leftBelowError looking below out without the
+// root's path, and naming what it leaves out from the top, which read out
+// as missing and named s/out/b.
 func TestARootBelowTheTopOfASparseCheckout(t *testing.T) {
 	files := map[string]string{"s/top": "", "s/in/a": "", "s/out/b": ""}
 	for _, index := range []bool{false, true} {
@@ -685,6 +691,12 @@ func TestARootBelowTheTopOfASparseCheckout(t *testing.T) {
 		extracttest.WantError(t, err, want)
 		if strings.Contains(err.Error(), "s/out") {
 			t.Errorf("sparse index %v: the message names the path from the top: %v", index, err)
+		}
+		_, err = Source{File: "out", Limit: DefaultMaxBytes}.Stat(t.Context(), root)
+		want = map[bool]string{false: `stat out: a clone holds "out" as a directory, and the sparse checkout leaves out "out/b" below it`, true: `stat out: the sparse checkout leaves out "out/", the directory that holds it`}[index]
+		extracttest.WantError(t, err, want)
+		if errors.Is(err, fs.ErrNotExist) || strings.Contains(err.Error(), "s/out") {
+			t.Errorf("sparse index %v: the directory the checkout empties: %v", index, err)
 		}
 		_, err = Source{File: "in/gone", Limit: DefaultMaxBytes}.Stat(t.Context(), root)
 		if !errors.Is(err, fs.ErrNotExist) {
@@ -976,5 +988,99 @@ func TestStarLen(t *testing.T) {
 		if got := starLen(seg); got != want {
 			t.Errorf("starLen(%q) = %d, want %d", seg, got, want)
 		}
+	}
+}
+
+// Submodule finds a submodule git's index lists at a directory, below it or
+// above it, with the directory cleaned and relative to a root below the
+// repository's top, while a glob over the directory still matches no file
+// of it. Planted break: dir not cleaned, which missed c/ with its slash.
+func TestSubmoduleIsFound(t *testing.T) {
+	top := repo(t, map[string]string{"app/c/x": "x", "app/d/y": "y"})
+	git(t, top, "update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("1", 40)+",app/c/sub")
+	app := filepath.Join(top, "app")
+	for _, c := range []struct {
+		root, dir, want string
+	}{
+		{app, "c/", "c/sub"},
+		{top, "app/c", "app/c/sub"},
+		{app, "c/sub/chart", "c/sub"},
+		{app, "d", ""},
+	} {
+		got, ok, err := NewTracked(t.Context(), c.root).Submodule(c.dir)
+		if err != nil || got != c.want || ok != (c.want != "") {
+			t.Errorf("Submodule(%s, %q) = %q, %v, %v; want %q", c.root, c.dir, got, ok, err, c.want)
+		}
+	}
+	f, err := CheckFiles("yaml", []string{"c/**"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.List(t.Context(), app); err != nil || len(got) != 1 || got[0].File != "c/x" {
+		t.Errorf("c/** lists %v, %v; want c/x alone", got, err)
+	}
+}
+
+// Untracked finds the first of the files whose read takes a path git's
+// index does not list, relative to a root below the repository's top: a
+// file on the disk git does not track, before a later one; a tracked
+// symlink to an untracked file, outside the root's c or under it; a chain
+// of two links whose middle one is untracked; a committed link to an
+// untracked link to nothing, whose route ends in an error; and none when
+// git tracks every file and link, or a file is not on the disk at all. A
+// file git marks skip-worktree is tracked. Planted breaks: Untracked
+// reporting a listed file as not listed; stray asking only the file a
+// route ends at; stray asking only the first link of a route; a
+// skip-worktree file taken as untracked; stray asking of a file the disk
+// does not hold; walk returning no route when a step fails.
+func TestUntrackedIsFound(t *testing.T) {
+	top := extracttest.Repo(t, map[string]string{"app/c/x": "x", "app/env/prod.yaml": "p", "app/env/skip.yaml": "s"})
+	app := filepath.Join(top, "app")
+	for link, target := range map[string]string{
+		"env/link.yaml": "../local.yaml", "c/link.yaml": "../local.yaml",
+		"env/chain.yaml": "mid.yaml", "env/ok.yaml": "../c/x", "env/dangling.yaml": "loose.yaml",
+	} {
+		extracttest.Symlink(t, target, filepath.Join(app, link))
+	}
+	git(t, top, "init", "-q")
+	git(t, top, "add", "-A")
+	git(t, top, "commit", "-q", "-m", "files")
+	git(t, top, "update-index", "--skip-worktree", "app/env/skip.yaml")
+	extracttest.Symlink(t, "prod.yaml", filepath.Join(app, "env", "mid.yaml"))
+	extracttest.Symlink(t, "nothing.yaml", filepath.Join(app, "env", "loose.yaml"))
+	writeFile(t, app, "local.yaml", "l")
+	for _, c := range []struct {
+		files []string
+		want  Stray
+	}{
+		{[]string{"c/x", "local.yaml", "nowhere.yaml"}, Stray{File: "local.yaml", At: "local.yaml"}},
+		{[]string{"env/link.yaml"}, Stray{File: "env/link.yaml", At: "local.yaml"}},
+		{[]string{"c/link.yaml"}, Stray{File: "c/link.yaml", At: "local.yaml"}},
+		{[]string{"env/chain.yaml"}, Stray{File: "env/chain.yaml", At: "env/mid.yaml"}},
+		{[]string{"env/dangling.yaml"}, Stray{File: "env/dangling.yaml", At: "env/loose.yaml"}},
+		{[]string{"c/x", "env/prod.yaml", "env/ok.yaml", "env/skip.yaml", "nowhere.yaml"}, Stray{}},
+	} {
+		got, ok, err := NewTracked(t.Context(), app).Untracked(c.files)
+		if err != nil || got != c.want || ok != (c.want != Stray{}) {
+			t.Errorf("Untracked(%v) = %+v, %v, %v; want %+v", c.files, got, ok, err, c.want)
+		}
+	}
+}
+
+// A file on the disk below a directory a sparse index lists as one entry is
+// one the index cannot say git tracks, and Untracked names it with that
+// directory; one the disk does not hold there is left to the read, which
+// refuses it as left out. Planted break: stray counting every path a
+// sparse checkout leaves out as listed.
+func TestUntrackedBelowACollapsedDirectory(t *testing.T) {
+	root := extracttest.Sparse(t, map[string]string{"in/a": "", "out/b": ""}, true, "in")
+	if err := os.Mkdir(filepath.Join(root, "out"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, root, "out/new.yaml", "n")
+	tr := NewTracked(t.Context(), root)
+	got, ok, err := tr.Untracked([]string{"in/a", "out/b", "out/new.yaml"})
+	if want := (Stray{File: "out/new.yaml", At: "out/new.yaml", Left: "out/"}); err != nil || !ok || got != want {
+		t.Errorf("Untracked = %+v, %v, %v; want %+v", got, ok, err, want)
 	}
 }

@@ -2,10 +2,14 @@ package workload
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
+	ejson "github.com/f-klement/errata/internal/extract/json"
 	"github.com/f-klement/errata/internal/extract/yaml"
 )
 
@@ -301,6 +305,158 @@ func TestOrigin(t *testing.T) {
 		}
 		if got := Origin(obj, cs[0]); got != want {
 			t.Errorf("%q:\ngot  %s\nwant %s", src, got, want)
+		}
+	}
+}
+
+// Hidden refuses a document, a List's items or a List's item under a tag
+// errata does not know that is no mapping, and a List's tagged items that
+// hold no item, naming the first such node; a tagged mapping, a List's
+// tagged items that hold a mapping, and a plain node that is no object
+// pass. So does an object of a computed kind with no items, while one that
+// holds items refuses, the kind under a tag or the whole object; its
+// apiVersion does not make it a List. Planted breaks: hiddenIn passing over
+// a computed kind; kindComputed leaving out the object's own mark;
+// opaque taking a tagged mapping; hiddenItem passing
+// over tagged items that hold no item, or that are no sequence, or an item
+// that is opaque; hidden passing over a document.
+func TestHiddenRefusesATaggedNodeThatIsNoObject(t *testing.T) {
+	for src, want := range map[string]string{
+		"kind: Pod\n--- !Include pods.yaml\n":               `the value "pods.yaml" at line 2 is a node the file only computes`,
+		"--- !Foo [a]\n":                                    "a sequence at line 1 is a node the file only computes",
+		"kind: List\nitems: !Include pods.yaml\n":           `the value "pods.yaml" at line 2`,
+		"kind: List\nitems: !Foo {a: 1}\n":                  "a mapping at line 2",
+		"kind: List\nitems: !Foo []\n":                      "a sequence at line 2",
+		"kind: PodList\nitems:\n- kind: Pod\n- !Inc p\n":    `the value "p" at line 4`,
+		"--- !Foo\nkind: Pod\n":                             "",
+		"kind: List\nitems: !Foo\n- kind: Pod\n":            "",
+		"- plain\n---\nkind: List\nitems: plain\n":          "",
+		"kind: Pod\nitems: !Foo x\n":                        "",
+		"kind: !Ref K\nitems: []\n":                         "the object at line 1 holds items, but the file only computes its kind",
+		"kind: !Ref PodList\nitems:\n- kind: Pod\n":         "the object at line 1 holds items",
+		"--- !Foo\nkind: List\nitems: []\n":                 "the object at line 1 holds items",
+		"kind: List\nitems:\n- {kind: !Ref K, items: []}\n": "the object at line 3 holds items",
+		"kind: !Ref K\nspec: {}\n":                          "",
+		"--- !Foo\nitems: []\n":                             "the object at line 1 holds items",
+		"apiVersion: !Ref v\nkind: Pod\nitems: []\n":        "",
+	} {
+		docs, err := yaml.Parse([]byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = Hidden(docs)
+		if want == "" && err != nil || want != "" && (err == nil || !strings.HasPrefix(err.Error(), want)) {
+			t.Errorf("%q: %v, want %q", src, err, want)
+		}
+	}
+}
+
+// An object whose kind or apiVersion the file only computes, under its own
+// tag or the object's, may have its pod spec at the place of any kind's, so
+// Uncertain refuses one that holds containers or volumes at any of them,
+// naming the first. A literal kind, and a computed kind with neither, pass.
+// Planted breaks: computed leaving out the apiVersion; kindComputed leaving
+// out the object's own mark; guessed taking every mapping on the way, or
+// leaving the volumes out.
+func TestComputedKindLeavesThePodSpecInDoubt(t *testing.T) {
+	for src, want := range map[string]string{
+		"apiVersion: !Ref v\nkind: CronJob\nspec: {template: {spec: {volumes: []}}}\n":                           "holds containers or volumes at spec.template.spec,",
+		"kind: !Ref K\nspec: {containers: []}\n":                                                                 "holds containers or volumes at spec,",
+		"kind: !Ref K\nspec: {template: {spec: {initContainers: []}}}\n":                                         "holds containers or volumes at spec.template.spec,",
+		"apiVersion: !Ref v\nkind: CronJob\nspec: {jobTemplate: {spec: {template: {spec: {containers: []}}}}}\n": "holds containers or volumes at spec.jobTemplate.spec.template.spec,",
+		"--- !Foo\nkind: Pod\ntemplate: {spec: {ephemeralContainers: []}}\nspec: {containers: []}\n":             "holds containers or volumes at spec,",
+		"--- !Foo\nspec: {containers: []}\n":                                                                     "the object at line 1 holds containers or volumes at spec,",
+		"kind: !Ref K\nspec: {template: {}}\n":                                                                   "",
+		"kind: Pod\nspec: {containers: []}\n":                                                                    "",
+	} {
+		err := Uncertain(parse(t, src))
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%q: %v, want %q", src, err, want)
+		}
+	}
+}
+
+// PodSpecs is PodSpec's one mapping for an object of a literal kind, and
+// none for a List. For an object whose kind or apiVersion the file only
+// computes it is the mapping at the place of every kind's pod spec that the
+// object holds, in specPaths' order, since the program that loads the file
+// may make it any of those kinds. Planted breaks: PodSpecs taking PodSpec's
+// one place whatever the kind (the k8s rows witness the same break).
+func TestPodSpecsOfAComputedKind(t *testing.T) {
+	cronJob := "spec: {jobTemplate: {spec: {template: {spec: {}}}}, template: {spec: {}}}\n"
+	for _, c := range []struct {
+		src  string
+		want []string
+	}{
+		{"kind: Pod\nspec: {template: {spec: {}}}\n", []string{"spec"}},
+		{"apiVersion: batch/v1\nkind: CronJob\n" + cronJob, []string{"spec.jobTemplate.spec.template.spec"}},
+		{"kind: List\nitems: []\nspec: {}\n", nil},
+		{"kind: !Ref K\nspec: {}\n", []string{"spec"}},
+		{"apiVersion: !Ref v\nkind: CronJob\n" + cronJob, []string{"spec", "spec.jobTemplate.spec.template.spec", "spec.template.spec"}},
+		{"--- !Foo\ntemplate: {spec: {}}\nspec: {template: {spec: {}}}\n", []string{"spec", "template.spec", "spec.template.spec"}},
+	} {
+		obj := parse(t, c.src)
+		var want []*core.Node
+		for _, p := range c.want {
+			want = append(want, mapping(obj, strings.Split(p, ".")...))
+		}
+		if got := PodSpecs(obj); !slices.Equal(got, want) || slices.Contains(want, nil) {
+			t.Errorf("%q: got %d mappings, want those at %q", c.src, len(got), c.want)
+		}
+	}
+}
+
+// Parse reads a name that ends in .json, a template suffix off, as JSON
+// and any other as YAML, holds either to the node limit, and names the
+// file in a parse error. Planted breaks: the JSON branch dropped, which
+// refuses JSON's escape \/, the node limit not checked in either branch,
+// the file left out of the error.
+func TestParse(t *testing.T) {
+	ps := core.Parsers{JSON: ejson.Parse, YAML: func(d []byte, n int) ([]*core.Node, int, error) { return yaml.ParseNoted(d, n, nil) }}
+	parsed := func(file, data string, limit int64) string {
+		docs, err := Parse(core.Source{File: file, Limit: limit}, ps, []byte(data), &core.Spent{})
+		if err != nil {
+			return err.Error()
+		}
+		return docs[0].Field["a"].Text
+	}
+	for _, c := range []struct {
+		file, data string
+		limit      int64
+		want       string
+	}{
+		{"a.json", `{"a": "b\/c"}`, 1 << 20, "b/c"},
+		{"a.json.j2", `{"a": "b\/c"}`, 1 << 20, "b/c"},
+		{"a.yaml", "a: b\n", 1 << 20, "b"},
+		{"a.yaml", "a: [", 1 << 20, "a.yaml: "},
+		{"a.json", `{"a": "b"`, 1 << 20, "a.json: "},
+		{"a.json", `{"a": [1,1,1,1,1,1,1,1,1,1]}`, 8, "a.json: the file can hold up to"},
+		{"a.yaml", "a: [1,1,1,1,1,1,1,1,1,1]\n", 8, "a.yaml: the file can hold up to"},
+	} {
+		if got := parsed(c.file, c.data, c.limit); !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s %q: got %q, want %q", c.file, c.data, got, c.want)
+		}
+	}
+}
+
+// MarkTemplated marks a value of a template file that holds the engine's
+// tags or stands inside one of its blocks, and leaves the others and every
+// value of any other file as they are. Planted breaks: the blocks not
+// asked, the tags not asked, a mark the value had dropped.
+func TestMarkTemplated(t *testing.T) {
+	data := []byte("a: '{{ x }}'\n{% if c %}\nb: y\n{% endif %}\nc: z\nd: w\n")
+	vs := func() []check.Value {
+		return []check.Value{{Text: "{{ x }}", At: check.Location{Line: 1}}, {Text: "y", At: check.Location{Line: 3}},
+			{Text: "z", At: check.Location{Line: 5}}, {Text: "w", At: check.Location{Line: 6}, NotLiteral: true}}
+	}
+	for file, want := range map[string]string{"a.yaml.j2": "true true false true", "a.yaml": "false false false true"} {
+		got, err := MarkTemplated(file, data, vs())
+		var marks []string
+		for _, v := range got {
+			marks = append(marks, strconv.FormatBool(v.NotLiteral))
+		}
+		if err != nil || strings.Join(marks, " ") != want {
+			t.Errorf("%s: got %v, %v; want %s", file, marks, err, want)
 		}
 	}
 }

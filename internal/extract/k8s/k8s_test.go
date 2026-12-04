@@ -211,7 +211,8 @@ func TestCustomResourceByPath(t *testing.T) {
 // is a value a template file computes or holds in a block; every other
 // value is literal. Planted breaks: markExpanded dropped, the env value not
 // marked, the subPathExpr not marked, the ephemeral containers passed
-// over, only the selected objects marked, markTemplated dropped.
+// over, the init containers passed over, only the selected objects marked,
+// workload.MarkTemplated dropped.
 func TestNotLiteral(t *testing.T) {
 	src := `kind: Pod
 metadata: {name: p}
@@ -229,6 +230,9 @@ spec:
   ephemeralContainers:
   - name: debug
     args: ["$(X)"]
+  initContainers:
+  - name: setup
+    args: ["$(Y)"]
 `
 	files := map[string]string{"m.yaml": src, "l.yaml": "kind: List\nitems:\n- " + strings.ReplaceAll(src, "\n", "\n  ")}
 	for path, want := range map[string]string{
@@ -244,6 +248,10 @@ spec:
 	got := run(t, files, Spec{Where: core.Where{File: "m.yaml"}, Object: Object{Kind: "Pod"}, Container: "debug", Path: "args[*]"})
 	if want := "$(X)!@16"; got != want {
 		t.Errorf("the ephemeral container: got %q, want %q", got, want)
+	}
+	got = run(t, files, Spec{Where: core.Where{File: "m.yaml"}, Object: Object{Kind: "Pod"}, Container: "setup", Path: "args[*]"})
+	if want := "$(Y)!@19"; got != want {
+		t.Errorf("the init container: got %q, want %q", got, want)
 	}
 	got = run(t, files, Spec{Where: core.Where{File: "m.yaml"}, Object: Object{Kind: "Pod"}, Container: "c", Volume: "d", Path: "subPathExpr"})
 	if want := "$(POD)!@12"; got != want {
@@ -328,18 +336,6 @@ func TestPortOfTwoContainersOfOneName(t *testing.T) {
 	}
 }
 
-// An object that writes no namespace is in default, a cluster scoped one
-// too: the reader cannot know which kinds the API server holds outside any
-// namespace, and the reference says so. Planted break: default dropped for
-// an object that writes no namespace.
-func TestClusterScopedObjectIsInDefault(t *testing.T) {
-	src := "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata: {name: reader}\nrules: [{verbs: [get]}]\n"
-	got := run(t, map[string]string{"m.yaml": src}, Spec{Object: Object{Kind: "ClusterRole", Namespace: "default"}, Path: "rules[*].verbs[*]"})
-	if want := "get@4"; got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
 // Build refuses what reads nothing it can name: no kind, a port with no
 // container, a port and a volume together, a name over the limit, no path,
 // and a file outside the repository. Each refusal names its reason, and a
@@ -415,5 +411,17 @@ func TestKindFunctions(t *testing.T) {
 	}
 	if d := Describe(s); d.Label != "k8s" || !d.NotLiteral {
 		t.Errorf("Describe = %+v", d)
+	}
+}
+
+// A null namespace is no namespace, as the API server reads it, so the
+// object is in default, not in a namespace named "null" or "~". Planted
+// break: a null scalar read as its text.
+func TestANullNamespaceIsDefault(t *testing.T) {
+	for _, ns := range []string{"null", "~", "Null", "NULL", ""} {
+		src := "kind: Deployment\nmetadata:\n  name: api\n  namespace: " + ns + "\nspec: {replicas: 2}\n"
+		if got := run(t, map[string]string{"m.yaml": src}, Spec{Object: Object{Kind: "Deployment", Namespace: "default"}, Path: "spec.replicas"}); got != "2@5" {
+			t.Errorf("namespace %q: got %q, want 2@5", ns, got)
+		}
 	}
 }

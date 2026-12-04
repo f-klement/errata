@@ -94,9 +94,36 @@ func writeInputs(t *testing.T, inputs []string) []string {
 	return files
 }
 
+// NeutralHome is the home directory, and NeutralUser the user, an oracle runs
+// as. A value read from ${HOME} or ~ goes into the corpus, and the corpus is
+// published: it records this home, never that of the machine that wrote it.
+const (
+	NeutralHome = "/home/user"
+	NeutralUser = "user"
+)
+
+// OracleEnv is the whole environment of a command that writes a corpus:
+// PATH, to find the oracle and what it runs, the neutral home and user, and
+// the C.UTF-8 locale. It passes no other variable of this process, so a name
+// an input reads, such as a dotenv file's $A, is unset in every corpus
+// whoever writes it. The locale is Ruby's need: with none, String#inspect
+// writes a refused line's é as \u00E9, and the ruby corpus records that
+// line. An oracle that needs one more variable sets it in its own command,
+// as the dotenv test gives node NODE_PATH through env(1).
+func OracleEnv() []string {
+	return []string{
+		"PATH=" + os.Getenv("PATH"),
+		"HOME=" + NeutralHome,
+		"USER=" + NeutralUser,
+		"LOGNAME=" + NeutralUser,
+		"LC_ALL=C.UTF-8",
+	}
+}
+
 func runOracle(t *testing.T, command []string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), command[0], command[1:]...)
+	cmd.Env = OracleEnv()
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

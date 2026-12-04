@@ -1,0 +1,5 @@
+go test fuzz v1
+[]byte("AM_INIT_AUTOMAKE([n]r[])]")
+string("AM_INIT_AUTOMAKE")
+string("")
+string("")

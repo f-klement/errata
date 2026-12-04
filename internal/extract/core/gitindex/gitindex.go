@@ -61,6 +61,7 @@ const (
 	modeType    = 0o170000
 	modeFile    = 0o100000
 	modeSymlink = 0o120000
+	modeGitlink = 0o160000 // a submodule's commit, which a clone holds as a directory (Index.Form)
 	modeTree    = 0o040000 // a directory, as git writes it in a tree; no entry of the index has it (Dir)
 )
 
@@ -100,14 +101,14 @@ func Read(root string, l Limits) (Index, error) {
 	}
 	// The object format is tried, not read from the config: an index read
 	// with the wrong one fails the path length and trailer checks.
-	entries, left, err := parseIndex(data, sha1Size, l)
+	lists, err := parseIndex(data, sha1Size, l)
 	if err != nil {
 		var again error
-		if entries, left, again = parseIndex(data, sha256Size, l); again != nil {
+		if lists, again = parseIndex(data, sha256Size, l); again != nil {
 			return Index{}, fmt.Errorf("read git's index: %w", err)
 		}
 	}
-	return New(entries, left...)
+	return newIndex(lists.entries, lists.leftOut, lists.links)
 }
 
 // Entry is one file of git's index: its path, relative to the
@@ -128,7 +129,9 @@ func (e Entry) Dir() bool { return e.Mode&modeType == modeTree }
 // entries applied once, where the index is read: those git ls-files lists,
 // in the index's order, but each once, a file in conflict too, and without
 // a submodule or what a sparse checkout leaves out, each path inside the
-// repository and in the form git writes (parseIndex, checkEntry, New). What
+// repository and in the form git writes (parseIndex, checkEntry, New). A
+// submodule's gitlink is kept apart, as links, for Form alone: a clone
+// without its submodules holds an empty directory there. What
 // a sparse checkout leaves out is kept apart, as left: a file git marks
 // skip-worktree, and a directory a sparse index writes as one entry, with
 // the slash git ends it with. A glob that would match one of them, or a
@@ -143,7 +146,8 @@ func (e Entry) Dir() bool { return e.Mode&modeType == modeTree }
 type Index struct {
 	entries []Entry
 	left    []string // what a sparse checkout leaves out, in the index's order
-	sorted  bool     // whether entries and left are each in git's order, which git itself refuses to read without
+	links   []string // the submodules' gitlinks, in the index's order (Form)
+	sorted  bool     // whether entries, left and links are each in git's order, which git itself refuses to read without
 }
 
 // New is the Index of entries, as parseIndex lists them or a test writes
@@ -156,18 +160,26 @@ type Index struct {
 // .errata/witness/w/a/../../../x would leave the fixture once its prefix
 // is cut.
 func New(entries []Entry, left ...string) (Index, error) {
+	return newIndex(entries, left, nil)
+}
+
+// newIndex is New with links, the submodules' gitlinks, each held to the
+// same form.
+func newIndex(entries []Entry, left, links []string) (Index, error) {
+	paths := make([]string, 0, len(entries)+len(left)+len(links))
 	for _, e := range entries {
-		if path.Clean(e.Path) != e.Path {
-			return Index{}, fmt.Errorf("git's index lists %s, a path with a . or .. name or an empty one, which git does not write; errata does not read such an index, since the path may name a file of a witness's fixture in a form that is not its own", clip.Quote(e.Path))
-		}
+		paths = append(paths, e.Path)
 	}
 	for _, p := range left {
-		if name := strings.TrimSuffix(p, "/"); path.Clean(name) != name {
+		paths = append(paths, strings.TrimSuffix(p, "/"))
+	}
+	for _, p := range append(paths, links...) {
+		if path.Clean(p) != p {
 			return Index{}, fmt.Errorf("git's index lists %s, a path with a . or .. name or an empty one, which git does not write; errata does not read such an index, since the path may name a file of a witness's fixture in a form that is not its own", clip.Quote(p))
 		}
 	}
-	sorted := slices.IsSortedFunc(entries, func(a, b Entry) int { return strings.Compare(a.Path, b.Path) }) && slices.IsSorted(left)
-	return Index{entries: entries, left: left, sorted: sorted}, nil
+	sorted := slices.IsSortedFunc(entries, func(a, b Entry) int { return strings.Compare(a.Path, b.Path) }) && slices.IsSorted(left) && slices.IsSorted(links)
+	return Index{entries: entries, left: left, links: links, sorted: sorted}, nil
 }
 
 // LeftOut is what a sparse checkout leaves out at p, a path relative to
@@ -177,22 +189,118 @@ func New(entries []Entry, left ...string) (Index, error) {
 // is named with the slash git ends it with. Like Lookup it finds any
 // entry, in the fixture of a witness too.
 func (ix Index) LeftOut(p string) (string, bool) {
-	has := func(q string) bool {
-		if ix.sorted {
-			_, found := slices.BinarySearch(ix.left, q)
-			return found
-		}
-		return slices.Contains(ix.left, q)
-	}
-	if has(p) {
+	if holds(ix.left, p, ix.sorted) {
 		return p, true
 	}
 	for dir := p; dir != "." && dir != "/"; dir = path.Dir(dir) {
-		if has(dir + "/") {
+		if holds(ix.left, dir+"/", ix.sorted) {
 			return dir + "/", true
 		}
 	}
 	return "", false
+}
+
+// LeftBelow is the first path, in ix's order, that a sparse checkout
+// leaves out below the directory p, a path relative to ix's root written
+// with slashes, and whether it leaves out any: a file git marks
+// skip-worktree or a directory a sparse index lists as one entry, p's own
+// included. A clone holds p as a directory, which the working tree may
+// lack or hold without those files. Like Lookup it finds any entry, in the
+// fixture of a witness too.
+func (ix Index) LeftBelow(p string) (string, bool) {
+	return firstBelow(ix.left, p, ix.sorted)
+}
+
+// LeftIn is what a sparse checkout leaves out directly in the directory
+// dir of ix, relative to ix's root and written with slashes, "." for the
+// root, as Dir lists what a clone holds there: each name once, in git's
+// order of the paths, an Entry whose Path is the name. A name git marks
+// skip-worktree is a file, with no mode, since what is left out keeps none
+// here; a name with a path left out below it, or that a sparse index lists
+// as one entry, is a directory (Entry.Dir). dir's own entry, when a sparse
+// index lists dir itself, is LeftOut's to find, not LeftIn's. A walk that
+// lists dir on disk misses each of them.
+func (ix Index) LeftIn(dir string) []Entry {
+	prefix := dir + "/"
+	if dir == "." {
+		prefix = ""
+	}
+	lo, hi := 0, len(ix.left)
+	if ix.sorted {
+		lo, _ = slices.BinarySearch(ix.left, prefix)
+		hi = lo + sort.Search(hi-lo, func(j int) bool { return !strings.HasPrefix(ix.left[lo+j], prefix) })
+	}
+	var out []Entry
+	seen := map[string]bool{}
+	for i := lo; i < hi; i++ {
+		e, ok := leftName(ix.left[i], prefix)
+		if ok && !seen[e.Path] {
+			seen[e.Path] = true
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// leftName is the name directly below prefix, a directory's path with its
+// slash or "" for the root, of p, a path a sparse checkout leaves out, as
+// LeftIn lists it, and whether p is below prefix and not its own entry.
+func leftName(p, prefix string) (Entry, bool) {
+	rest, ok := strings.CutPrefix(p, prefix)
+	if !ok || rest == "" {
+		return Entry{}, false
+	}
+	name, _, below := strings.Cut(rest, "/")
+	if below {
+		return Entry{Path: name, Mode: modeTree}, true
+	}
+	return Entry{Path: name}, true
+}
+
+// holds reports whether list, in git's order when sorted says so, holds q.
+func holds(list []string, q string, sorted bool) bool {
+	if sorted {
+		_, found := slices.BinarySearch(list, q)
+		return found
+	}
+	return slices.Contains(list, q)
+}
+
+// firstBelow is the first path of list, in git's order when sorted says
+// so, below the directory p, and whether list holds one.
+func firstBelow(list []string, p string, sorted bool) (string, bool) {
+	prefix := p + "/"
+	i := 0
+	if sorted {
+		i, _ = slices.BinarySearch(list, prefix)
+	} else {
+		i = max(0, slices.IndexFunc(list, func(q string) bool { return strings.HasPrefix(q, prefix) }))
+	}
+	if i < len(list) && strings.HasPrefix(list[i], prefix) {
+		return list[i], true
+	}
+	return "", false
+}
+
+// Submodule is the path of the first submodule ix lists at dir, a path
+// relative to ix's root written with slashes, above it or below it, and
+// whether it lists one; at "." every submodule is below. git's index holds
+// a submodule as one entry, its gitlink, and none of the files a clone
+// checks out there, so no list of ix can tell what dir holds. Like Lookup
+// it finds any entry, in the fixture of a witness too.
+func (ix Index) Submodule(dir string) (string, bool) {
+	if dir == "." {
+		if len(ix.links) > 0 {
+			return ix.links[0], true
+		}
+		return "", false
+	}
+	for up := dir; up != "." && up != "/"; up = path.Dir(up) {
+		if holds(ix.links, up, ix.sorted) {
+			return up, true
+		}
+	}
+	return firstBelow(ix.links, dir, ix.sorted)
 }
 
 // Below is the entries of ix below the directory dir, relative to ix's
@@ -224,7 +332,7 @@ func (ix Index) Below(dir string) (Index, error) {
 	if err != nil {
 		return Index{}, err
 	}
-	left := cutLeft(ix.left, prefix)
+	left := cutPaths(ix.left, prefix)
 	if len(below) == 0 {
 		return Index{}, fmt.Errorf("git's index lists no file below the fixture %s; a clone holds only the files git tracks, so commit the fixture's files", clip.Quote(dir))
 	}
@@ -233,7 +341,7 @@ func (ix Index) Below(dir string) (Index, error) {
 	}
 	// A part of entries in git's order is in it, and so is what is left once
 	// one prefix is cut from every path.
-	return Index{entries: below, left: left, sorted: ix.sorted}, nil
+	return Index{entries: below, left: left, links: cutPaths(ix.links, prefix), sorted: ix.sorted}, nil
 }
 
 // entriesBelow is the entries below the fixture dir, whose segments are
@@ -254,11 +362,12 @@ func entriesBelow(entries []Entry, dir string, segs []string) ([]Entry, error) {
 	return below, nil
 }
 
-// cutLeft is the paths of left, what a sparse checkout leaves out, below
-// prefix, with prefix cut from each. prefix itself is no path below it.
-func cutLeft(left []string, prefix string) []string {
+// cutPaths is the paths of list, what a sparse checkout leaves out or the
+// submodules' gitlinks, below prefix, with prefix cut from each. prefix
+// itself is no path below it.
+func cutPaths(list []string, prefix string) []string {
 	var out []string
-	for _, p := range left {
+	for _, p := range list {
 		if in, ok := strings.CutPrefix(p, prefix); ok && in != "" {
 			out = append(out, in)
 		}
@@ -303,11 +412,11 @@ func (ix Index) Within(dir string) (Index, error) {
 	if err != nil {
 		return Index{}, err
 	}
-	left := cutLeft(ix.left, prefix)
+	left := cutPaths(ix.left, prefix)
 	if len(within) == 0 && len(left) == 0 {
 		return Index{}, fmt.Errorf("git's index lists no file below the root %s; a clone holds only the files git tracks, so errata cannot list what this root holds", clip.Quote(dir))
 	}
-	return Index{entries: within, left: left, sorted: ix.sorted}, nil
+	return Index{entries: within, left: left, links: cutPaths(ix.links, prefix), sorted: ix.sorted}, nil
 }
 
 // sparseRoot refuses the root dir when it is in, or is, a directory a
@@ -481,25 +590,32 @@ func (ix Index) Lookup(p string) (Entry, bool) {
 
 // Form is what ix lists at p, a path relative to ix's root written with
 // slashes, and whether it lists anything there: the entry at p, or a
-// directory (Entry.Dir) when p has entries below it. Like Lookup it finds
-// any entry, in the fixture of a witness too.
+// directory (Entry.Dir) when p has entries below it, or is a submodule's
+// gitlink or holds one below it, since a clone without its submodules
+// holds an empty directory at each gitlink. Like Lookup it finds any
+// entry, in the fixture of a witness too.
 func (ix Index) Form(p string) (Entry, bool) {
 	if e, ok := ix.Lookup(p); ok {
 		return e, true
 	}
+	if ix.entryBelow(p) || holds(ix.links, p, ix.sorted) {
+		return Entry{Path: p, Mode: modeTree}, true
+	}
+	if _, ok := firstBelow(ix.links, p, ix.sorted); ok {
+		return Entry{Path: p, Mode: modeTree}, true
+	}
+	return Entry{}, false
+}
+
+// entryBelow reports whether ix has an entry below the directory p.
+func (ix Index) entryBelow(p string) bool {
 	prefix := p + "/"
 	below := func(e Entry) bool { return strings.HasPrefix(e.Path, prefix) }
 	if ix.sorted {
 		i, _ := slices.BinarySearchFunc(ix.entries, prefix, func(e Entry, p string) int { return strings.Compare(e.Path, p) })
-		if i < len(ix.entries) && below(ix.entries[i]) {
-			return Entry{Path: p, Mode: modeTree}, true
-		}
-		return Entry{}, false
+		return i < len(ix.entries) && below(ix.entries[i])
 	}
-	if slices.ContainsFunc(ix.entries, below) {
-		return Entry{Path: p, Mode: modeTree}, true
-	}
-	return Entry{}, false
+	return slices.ContainsFunc(ix.entries, below)
 }
 
 // Paths is the paths of ix a glob matches against, and what a sparse
@@ -866,11 +982,12 @@ func openRegular(name string) (*os.File, error) {
 // has no base. What a sparse checkout leaves out is the second list (Index):
 // each file git marks skip-worktree, once, and each directory a sparse
 // index writes as one entry, of mode tree and marked skip-worktree, with
-// the slash git ends its path with.
-func parseIndex(data []byte, hash int, l Limits) ([]Entry, []string, error) {
+// the slash git ends its path with. Each submodule's gitlink, once, is the
+// third (Index.Form).
+func parseIndex(data []byte, hash int, l Limits) (indexLists, error) {
 	version, count, err := indexHeader(data, l)
 	if err != nil {
-		return nil, nil, err
+		return indexLists{}, err
 	}
 	c := indexCursor{data: data, hash: hash, version: version, pos: 12, left: l.Bytes, l: l}
 	lists := indexLists{entries: []Entry{}}
@@ -878,7 +995,7 @@ func parseIndex(data []byte, hash int, l Limits) ([]Entry, []string, error) {
 	for range count {
 		mode, extended, name, err := c.entry()
 		if err != nil {
-			return nil, nil, err
+			return indexLists{}, err
 		}
 		// A split index's entries that replace a shared one's have no
 		// path; the link extension after them is refused below.
@@ -887,17 +1004,17 @@ func parseIndex(data []byte, hash int, l Limits) ([]Entry, []string, error) {
 			continue
 		}
 		if err := checkEntry(string(name), filepath.IsLocal); err != nil {
-			return nil, nil, err
+			return indexLists{}, err
 		}
 		lists.add(string(name), mode, extended)
 	}
 	if err := checkExtensions(data[c.pos:], hash); err != nil {
-		return nil, nil, err
+		return indexLists{}, err
 	}
 	if unnamed {
-		return nil, nil, errors.New("an entry has no path")
+		return indexLists{}, errors.New("an entry has no path")
 	}
-	return lists.entries, lists.leftOut, nil
+	return lists, nil
 }
 
 // indexHeader reads an index's signature, version and entry count, and
@@ -1027,19 +1144,26 @@ func (c *indexCursor) checkPath(name []byte, flags uint16) error {
 	return nil
 }
 
-// indexLists gathers parseIndex's two lists: the files, each once, and
-// what a sparse checkout leaves out.
+// indexLists gathers parseIndex's three lists: the files, each once,
+// what a sparse checkout leaves out, and the submodules' gitlinks, each
+// once.
 type indexLists struct {
-	entries        []Entry
-	leftOut        []string
-	last, lastLeft string
+	entries                  []Entry
+	leftOut, links           []string
+	last, lastLeft, lastLink string
 }
 
 // add files the entry s of the given mode and extended flags: a file or
-// symlink into entries, once, and what skip-worktree marks into leftOut.
+// symlink into entries, once, a gitlink into links, once, whether a sparse
+// checkout leaves it out or not, and what else skip-worktree marks into
+// leftOut.
 func (ls *indexLists) add(s string, mode uint32, extended uint16) {
 	kind := mode & modeType
 	file := kind == modeFile || kind == modeSymlink
+	if kind == modeGitlink {
+		ls.link(s)
+		return
+	}
 	if extended&flagSkipWorktree != 0 {
 		ls.leave(s, kind == modeTree, file)
 		return
@@ -1048,6 +1172,15 @@ func (ls *indexLists) add(s string, mode uint32, extended uint16) {
 		// No path is empty, so the first is never last's "".
 		ls.entries = append(ls.entries, Entry{Path: s, Mode: mode})
 		ls.last = s
+	}
+}
+
+// link files s, a gitlink, into links once: a submodule in conflict has an
+// entry for each stage.
+func (ls *indexLists) link(s string) {
+	if s != ls.lastLink {
+		ls.links = append(ls.links, s)
+		ls.lastLink = s
 	}
 }
 

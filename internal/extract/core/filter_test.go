@@ -73,7 +73,9 @@ func TestFilterRFC9535Examples(t *testing.T) {
 // A filter compares by the type the file's format gives a scalar. The
 // planted break each row guards: a string that spells a number, a number
 // spelled another way, a boolean that is a string, and a missing key that is
-// not null.
+// not null. A value under a tag the reader does not know, and a !!binary,
+// which every loader decodes, is selected, never compared: the filter that
+// compares one is refused.
 func TestFilterComparesTypedValues(t *testing.T) {
 	root := extracttest.Repo(t, map[string]string{
 		"f.yaml": `ports:
@@ -99,7 +101,10 @@ dates:
   - {d: "2026-10-17", id: b}
   - {d: 2026-10-17T00:00:00Z, id: c}
 refs:
+  - {v: !!str api, id: a}
+tagged:
   - {v: !Ref api, id: a}
+binary:
   - {v: !!binary aGk=, id: b}
 `,
 		"f.toml": `[[dep]]
@@ -150,7 +155,8 @@ enabled = true
 		{"f.yaml", "dates[?@.d == '2026-10-17'].id", "a@20 b@21"},
 		{"f.yaml", "dates[?@.d == '2026-10-17T00:00:00Z'].id", "c@22"},
 		{"f.yaml", "refs[?@.v == 'api'].id", "a@24"},
-		{"f.yaml", "refs[?@.v == 'aGk='].id", "b@25"},
+		{"f.yaml", "tagged[?@.id == 'a'].v", "api@26"},
+		{"f.yaml", "binary[?@.id == 'b'].v", "aGk=@28"},
 		{"f.toml", "dep[?@.version == 8080].name", "plain@2 hex@8 float@11"},
 		{"f.toml", "dep[?@.version == '8080'].name", "quoted@5"},
 		{"f.toml", "dep[?@.at == '1979-05-27T07:32:00Z'].name", "when@14"},
@@ -189,6 +195,8 @@ enabled = true
 			t.Errorf("%s %s: got %q, want %q", c.file, c.path, got, c.want)
 		}
 	}
+	_, err := run(t, extract.Of(yamlreader.Kind, yamlreader.Spec{File: "f.yaml", Path: "binary[?@.v == 'aGk='].id"}), root)
+	extracttest.WantError(t, err, `a filter compares "aGk=" at line 28, a value the file only computes`)
 }
 
 // A filter selects members of a sequence and values of a mapping in the

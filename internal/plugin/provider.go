@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/plugin/wire"
@@ -40,10 +39,6 @@ var _ provider.Reader = (*Provider)(nil)
 // (docs/plugin-protocol.md, Protocol 2). providerTimeout is a variable so
 // a test can shorten it.
 var providerTimeout = wire.ProviderTimeout
-
-// maxPath is the longest path of a file a render, read or predict reply
-// holds.
-const maxPath = 4096
 
 // The parts of replyStdout, from what checkFiles admits.
 const (
@@ -159,7 +154,7 @@ func (v *Provider) Lacks(op string) string {
 		return v.p.unusable.Error()
 	case v.p.desc.Provides(op):
 		return ""
-	case v.p.desc.Protocol != wire.Protocol2:
+	case v.p.desc.Protocol < wire.Protocol2:
 		return v.p.exe.label + " is an extractor plugin, which speaks protocol 1 and provides none of render, read and predict"
 	}
 	return v.p.exe.label + " provides " + strings.Join(v.p.desc.Operations, ", ")
@@ -184,8 +179,9 @@ func (v *Provider) Read(ctx context.Context, spec json.RawMessage, maxBytes int6
 
 // PredictFiles sends the plugin a predict request, with spec, files, the
 // objects an apply would send, and maxBytes as RenderFiles takes them. It
-// returns the files the plugin predicted, or the gap it gave. Predict
-// sends it the members a provider.Prediction holds.
+// returns the files the plugin predicted, or the gap it gave, or a
+// *provider.Refused, the refusal it gave. Predict sends it the members a
+// provider.Prediction holds.
 func (v *Provider) PredictFiles(ctx context.Context, spec json.RawMessage, files []wire.File, maxBytes int64) ([]wire.File, string, error) {
 	return v.call(ctx, wire.OpPredict, spec, files, maxBytes)
 }
@@ -243,21 +239,15 @@ func requestOf(protocol int, op string, spec json.RawMessage, files []wire.File,
 }
 
 // reply reads the reply to op, out, and refuses one errata does not read,
-// a gap in reply to render, and files that break the protocol's rules
-// (checkFiles). The plugin's error and gap are quoted, since the plugin
-// wrote them.
+// one whose error, gap or refusal does not belong to op (stopped), and
+// files that break the protocol's rules (checkFiles).
 func (v *Provider) reply(op string, out, stderr []byte, maxBytes int64) ([]wire.File, string, error) {
 	var r wire.ProviderReply
 	if err := wire.Decode(out, &r); err != nil {
 		return nil, "", v.p.refuse(op, err, stderr)
 	}
-	switch {
-	case r.Error != nil:
-		return nil, "", fmt.Errorf("plugin %s could not %s: %s", v.p.exe.label, op, strconv.Quote(*r.Error))
-	case r.Gap != nil && op == wire.OpRender:
-		return nil, "", v.p.refuse(op, errors.New("a render reply holds no gap"), stderr)
-	case r.Gap != nil:
-		return nil, "plugin " + v.p.exe.label + " says " + strconv.Quote(*r.Gap), nil
+	if gap, done, err := v.stopped(op, &r, stderr); done {
+		return nil, gap, err
 	}
 	if err := checkFiles(r.Files, maxBytes); err != nil {
 		return nil, "", v.p.refuse(op, err, stderr)
@@ -265,9 +255,41 @@ func (v *Provider) reply(op string, out, stderr []byte, maxBytes int64) ([]wire.
 	return r.Files, "", nil
 }
 
+// stopped reads a reply r to op that holds no files: done is false when r
+// holds files. It refuses a gap in reply to render and a refusal in reply
+// to anything but predict. A predict's refusal is a *provider.Refused,
+// which prints the live system's messages as they are, one refused object
+// a line. The plugin's error and gap are quoted, since the plugin wrote
+// them.
+func (v *Provider) stopped(op string, r *wire.ProviderReply, stderr []byte) (gap string, done bool, err error) {
+	switch {
+	case r.Error != nil:
+		return "", true, fmt.Errorf("plugin %s could not %s: %s", v.p.exe.label, op, strconv.Quote(*r.Error))
+	case r.Gap != nil && op == wire.OpRender:
+		return "", true, v.p.refuse(op, errors.New("a render reply holds no gap"), stderr)
+	case r.Gap != nil:
+		return "plugin " + v.p.exe.label + " says " + strconv.Quote(*r.Gap), true, nil
+	case r.Refused != nil && op != wire.OpPredict:
+		return "", true, v.p.refuse(op, errors.New("only a predict reply holds refused"), stderr)
+	case r.Refused != nil:
+		return "", true, refusedOf("plugin "+v.p.exe.label, r.Refused)
+	}
+	return "", false, nil
+}
+
+// refusedOf is refused, a predict reply's, as source's *provider.Refused.
+func refusedOf(source string, refused []wire.Refusal) *provider.Refused {
+	out := &provider.Refused{Source: source, Objects: make([]provider.Refusal, len(refused))}
+	for i, o := range refused {
+		obj := provider.Object{File: o.File, APIVersion: o.APIVersion, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name}
+		out.Objects[i] = provider.Refusal{Object: obj, Index: o.Index, Message: o.Message}
+	}
+	return out
+}
+
 // checkFiles refuses files that are more than wire.MaxFiles, whose paths
 // and bytes together pass maxBytes, or one of whose paths is not a
-// relative path of names joined by / (checkPath) or appears twice.
+// relative path of names joined by / (wire.CheckPath) or appears twice.
 func checkFiles(files []wire.File, maxBytes int64) error {
 	if len(files) > wire.MaxFiles {
 		return fmt.Errorf("the reply holds %d files, more than %d", len(files), wire.MaxFiles)
@@ -275,7 +297,7 @@ func checkFiles(files []wire.File, maxBytes int64) error {
 	var total int64
 	seen := make(map[string]bool, len(files))
 	for _, f := range files {
-		if err := checkPath(f.Path); err != nil {
+		if err := wire.CheckPath(f.Path); err != nil {
 			return err
 		}
 		if seen[f.Path] {
@@ -286,24 +308,6 @@ func checkFiles(files []wire.File, maxBytes int64) error {
 	}
 	if total > maxBytes {
 		return fmt.Errorf("the files' paths and bytes come to %d bytes, more than max_bytes, %d", total, maxBytes)
-	}
-	return nil
-}
-
-// checkPath refuses a path longer than maxPath, one with a \ or a control
-// character, and one that is not names joined by /, each neither empty,
-// . nor ...
-func checkPath(path string) error {
-	if len(path) > maxPath {
-		return fmt.Errorf("a path is %d bytes, longer than %d", len(path), maxPath)
-	}
-	if strings.ContainsFunc(path, func(r rune) bool { return r == '\\' || unicode.IsControl(r) }) {
-		return fmt.Errorf("the path %s holds a \\ or a control character", strconv.Quote(path))
-	}
-	for name := range strings.SplitSeq(path, "/") {
-		if name == "" || name == "." || name == ".." {
-			return fmt.Errorf("the path %s is not names joined by /, with no name empty, . or .. alone", strconv.Quote(path))
-		}
 	}
 	return nil
 }

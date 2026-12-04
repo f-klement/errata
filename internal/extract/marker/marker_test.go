@@ -89,9 +89,11 @@ func TestMarkdownRefusals(t *testing.T) {
 }
 
 // A code marker stands inside a comment of the file's language; one in a
-// string literal is none. A value runs on through comments with only blanks
+// string literal is none, nor is one in a PowerShell here string, and a
+// file where PowerShell reads a # by its mode is refused. A value runs on through comments with only blanks
 // between them, and a block comment's * decoration is left out. Planted
-// breaks: scanCode reading string spans; clean keeping the *; the gap check
+// breaks: scanCode reading string spans; PowerShell's here string left
+// out; clean keeping the *; the gap check
 // removed.
 func TestCodeMarkers(t *testing.T) {
 	for _, c := range []struct{ name, file, src, want string }{
@@ -101,6 +103,8 @@ func TestCodeMarkers(t *testing.T) {
 		{"block comment", "a.go", "/* <!-- errata: p -->\n * 8080\n * <!-- /errata --> */\n", "p=8080@2"},
 		{"hash comment", "a.py", "s = '# <!-- errata: p -->1<!-- /errata -->'\n# <!-- errata: p -->2<!-- /errata -->\n", "p=2@2"},
 		{"yaml", "a.yaml", "port: 8080 # <!-- errata: p -->8080<!-- /errata -->\n", "p=8080@1"},
+		// PowerShell: a here string's # is text, and <# #> is a comment.
+		{"powershell", "a.ps1", "$s = @'\nit's # <!-- errata: p -->1<!-- /errata -->\n'@\n<# <!-- errata: p -->2<!-- /errata --> #>\n", "p=2@4"},
 		{"crlf", "a.go", "// a\r\n// <!-- errata: p -->1\r\n// 2<!-- /errata -->\r\n", "p=1 2@2"},
 		{"no marker", "a.go", "// errata is a tool\n", ""},
 		{"no blank after //", "a.go", "//<!-- errata: p -->1<!-- /errata -->\n", "p=1@1"},
@@ -120,6 +124,7 @@ func TestCodeMarkers(t *testing.T) {
 		{"no --> in a later comment", "a.go", "x := 1\n// a\n// <!-- errata: p\n", "line 3: a marker's <!-- opens here, and its comment ends before a --> closes it"},
 		{"bad id in a later comment", "a.go", "x := 1\n// a\n// <!-- errata: P -->1<!-- /errata -->\n", "line 3: the marker \"errata: P\" names no id"},
 		{"lost place", "a.go", "// <!-- errata: p -->1<!-- /errata -->\ns := `\n", "the lexer lost its place"},
+		{"glued # in PowerShell", "a.ps1", "# <!-- errata: p -->1<!-- /errata -->\necho a#b\n", "the lexer lost its place"},
 		{"bad id", "a.go", "// <!-- errata: P -->1<!-- /errata -->\n", "names no id"},
 	} {
 		got := scanned(t, c.file, c.src)

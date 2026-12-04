@@ -11,12 +11,16 @@ import (
 
 // fromData reads the objects of a manifest (workload.Objects): every
 // document of a YAML file, or the one object of a JSON file, and the items
-// of each List among them. A container: that no workload of the file holds
-// is an error, since the rule names a container the file does not have.
+// of each List among them, after workload.Hidden. A container: that no
+// workload of the file holds is an error, since the rule names a container
+// the file does not have.
 func (e extractor) fromData(data []byte) ([]check.Value, error) {
 	docs, retyped, err := e.parse(data)
 	if err != nil {
 		return nil, err
+	}
+	if err := workload.Hidden(docs); err != nil {
+		return nil, fmt.Errorf("%s: %w", e.File, err)
 	}
 	r := reading{e: e, retyped: retyped, out: []check.Value{}}
 	for _, obj := range workload.Objects(docs) {
@@ -76,18 +80,39 @@ type reading struct {
 	held    bool
 }
 
-// object reads the containers of obj, a workload.
+// object reads the containers of obj, a workload. A container chosen by a
+// name the file only computes, such as one under a tag errata does not
+// know, may not be the one the tool that fills the tag in reads, so its
+// values are not literal. An obj whose kind or apiVersion the file only
+// computes, and which holds containers or volumes where some kind's pod
+// spec would, refuses (workload.Uncertain).
 func (r *reading) object(obj *core.Node) error {
+	if err := workload.Uncertain(obj); err != nil {
+		return fmt.Errorf("%s: %w", r.e.File, err)
+	}
 	for _, c := range workload.Of(obj) {
 		if r.e.container != "" && c.Name != r.e.container {
 			continue
 		}
 		r.held = true
+		from := len(r.out)
 		if err := r.containerValues(obj, c); err != nil {
 			return err
 		}
+		if r.e.container != "" && computedName(c.Node) {
+			for i := from; i < len(r.out); i++ {
+				r.out[i].NotLiteral = true
+			}
+		}
 	}
 	return nil
+}
+
+// computedName reports whether the name of n, a container or an env:
+// entry, is a node the file only computes.
+func computedName(n *core.Node) bool {
+	name := n.Member("name")
+	return name != nil && name.NotLiteral
 }
 
 // containerValues adds the value c sees of the variable. The kubelet sets
@@ -112,7 +137,8 @@ func (r *reading) containerValues(obj *core.Node, c workload.Container) error {
 }
 
 // lastValue is the value the last item of the container's env: whose name
-// is the variable gives, found false for none. Every item of that name is
+// is the variable gives, found false for none, not literal when that name
+// is one the file only computes. Every item of that name is
 // read, since the API server refuses the object for any one it refuses;
 // the items of other names are not.
 func (r *reading) lastValue(container *core.Node) (last check.Value, found bool, err error) {
@@ -125,6 +151,7 @@ func (r *reading) lastValue(container *core.Node) (last check.Value, found bool,
 			if last, err = r.entryValue(item); err != nil {
 				return check.Value{}, false, err
 			}
+			last.NotLiteral = last.NotLiteral || computedName(item)
 			found = true
 		}
 	}
@@ -132,21 +159,22 @@ func (r *reading) lastValue(container *core.Node) (last check.Value, found bool,
 }
 
 // entryValue is the value an env: entry gives: valueFrom's source, not
-// literal; value's text, not literal when the kubelet expands it; or "" for
-// an entry with neither. Kubernetes refuses the object when the name or the
+// literal; value's text, not literal when the kubelet expands it or the
+// file tags it with a tag errata does not know; or "" for an entry with
+// neither. Kubernetes refuses the object when the name or the
 // value is no string, or when the entry writes a value that is not empty
 // beside a valueFrom, and so does entryValue.
 func (r *reading) entryValue(entry *core.Node) (check.Value, error) {
 	if _, err := r.asString(entry.Member("name"), "name"); err != nil {
 		return check.Value{}, err
 	}
-	text, line := "", entry.Line
+	text, line, computed := "", entry.Line, false
 	if value := entry.Member("value"); value != nil {
 		t, err := r.asString(value, "value")
 		if err != nil {
 			return check.Value{}, err
 		}
-		text, line = t, value.Line
+		text, line, computed = t, value.Line, value.NotLiteral
 	}
 	if from := entry.Member("valueFrom"); !isNull(from) {
 		if text != "" {
@@ -154,7 +182,7 @@ func (r *reading) entryValue(entry *core.Node) (check.Value, error) {
 		}
 		return check.Value{Text: refText(from), At: check.Location{Line: from.LineOfKey()}, NotLiteral: true}, nil
 	}
-	return check.Value{Text: text, At: check.Location{Line: line}, NotLiteral: workload.Expands(text)}, nil
+	return check.Value{Text: text, At: check.Location{Line: line}, NotLiteral: computed || workload.Expands(text)}, nil
 }
 
 // isNull reports whether n is absent or a null, which Kubernetes reads as
