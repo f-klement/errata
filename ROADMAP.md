@@ -334,12 +334,20 @@ The feature no other tool ships.
 
 ## v0.7.0: drift verdicts
 
-- The reconciler model: whether a reconciler runs, how often, whether it prunes and whether it
-  repairs a hand edit. It turns drift into a verdict, so a difference Argo CD repairs in minutes is
-  not reported and a field nobody can remove is.
-- Checks in Starlark, if writing a check as a program proves too clumsy.
-- Beside it, the errata-ext-baremetal plugin: a bare metal and systemd provider reading files over
-  SSH and `systemctl show`, with the operating system vendor as a competing writer.
+- The reconciler model. The Kubernetes provider reports, for each live object, the reconciler that
+  applies it (Argo CD or Flux), the revision it last applied, whether it self-heals and prunes, and
+  how its last sync ended. errata turns drift into a verdict from those facts: a field nobody will
+  repair is an erratum, and a difference the reconciler is still applying is pending.
+- Pending, a fourth verdict beside true, false and unknown. A pending rule exits 0 unless
+  `--fail-on-pending` is given, and `--wait-for-reconciler` waits a bounded time for the
+  reconciler to apply the commit errata checks.
+- Orphans: objects an Argo CD application still runs that the checked commit no longer holds, an
+  erratum where nothing prunes them.
+- A `live` entry for any provider: the provider's own object, read with errata's readers.
+- Beside it, the errata-ext-baremetal plugin: a provider that reads a host over the system `ssh`,
+  with files, kernel state from `/proc`, `systemctl show` and installed package versions, and named
+  paths through `sudo -n`. It reports no reconciler, so drift on a host is an erratum, with the
+  operating system vendor as the competing writer.
 
 ## v0.8.0: refactor and hardening
 
