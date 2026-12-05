@@ -99,8 +99,8 @@ the plugin that reaches the running system, and runs when that plugin is
 installed and provides read (live) or predict (applied). Otherwise errata
 skips it and prints a line naming the check, its scope and the gap, such as
 "skipped pinned-image (live): no installed plugin provides read:
-errata-ext-kube is not installed; install it with errata plugin install
-kube". A program check
+errata-ext-kubernetes is not installed; install it with errata plugin
+install kubernetes". A program check
 runs with the repository root as its working directory. When two or more
 program or generated checks that last took a second or more can run at
 once, each runs in a copy of the repository of its own, made in the user's

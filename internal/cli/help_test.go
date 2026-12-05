@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -337,5 +339,39 @@ func TestABoolFlagPrintsWithoutAValue(t *testing.T) {
 		if got, err := flags.GetBool("all-values"); err != nil || got != want {
 			t.Errorf("%s: all-values %v, %v; want %v", args, got, err, want)
 		}
+	}
+}
+
+// The gap check's help quotes is the line a live check whose provider is
+// not installed prints, and it names a plugin errata releases, so a reader
+// can run the install it gives. The planted break: the help naming kube, a
+// test's fake plugin, as it did before v0.6.1.
+func TestTheHelpQuotesTheGapARunPrints(t *testing.T) {
+	const provider = "kubernetes"
+	if _, err := os.Stat(filepath.Join("..", "..", "cmd", "errata-ext-"+provider)); err != nil {
+		t.Fatalf("errata releases no plugin %s: %v", provider, err)
+	}
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	root := t.TempDir()
+	config := filepath.Join(root, "errata.yaml")
+	if err := os.WriteFile(config, []byte("checks:\n  - {id: pinned-image, reason: r, scope: live, provider: "+provider+", run: ['true']}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errs bytes.Buffer
+	if code := Execute(t.Context(), []string{"check", "--root", root, "--config", config}, &out, &errs); code != ExitOK {
+		t.Fatalf("exit %d: %s%s", code, out.String(), errs.String())
+	}
+	var gap string
+	for line := range strings.Lines(out.String()) {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "skipped pinned-image (live): ") {
+			gap = line
+		}
+	}
+	if gap == "" {
+		t.Fatalf("the run skips no pinned-image:\n%s", out.String())
+	}
+	help := strings.Join(strings.Fields(printedHelp(t, []string{"check"})), " ")
+	if !strings.Contains(help, `"`+gap+`"`) {
+		t.Errorf("errata check --help does not quote the gap a run prints, %q", gap)
 	}
 }
