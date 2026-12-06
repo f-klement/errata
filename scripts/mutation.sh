@@ -463,7 +463,10 @@ export TMPDIR
 # behind: on 2026-10-22 the build node's suite cache held 123.6 GB written since 2026-10-18,
 # and CI's restored cache held 196,255 files, against 1,375 for a warm build and test of
 # toml. A toml pass grew a cache by 1 MiB a mutant.
-GOCACHE=$work/go-build
+# MUTATION_GOCACHE names another cache for this, for ci/tests/mutation.sh alone: each of its runs
+# of the real gremlins built the standard library afresh in a cache of its own, so they share one
+# in the test's own directory, which goes with it.
+GOCACHE=${MUTATION_GOCACHE:-$work/go-build}
 export GOCACHE
 GOFLAGS="${GOFLAGS:+$GOFLAGS }-vet=off -count=1"
 export GOFLAGS
