@@ -1,5 +1,5 @@
 // Package semver reads versions and version ranges as npm, Cargo, PEP 440,
-// Go modules and RubyGems write them, orders versions, tests a version
+// Go modules, RubyGems, dpkg and rpm write them, orders versions, tests a version
 // against a range, and tests whether ranges overlap. It is the one version
 // library errata has: agree's compare: semver and assert's semver helpers
 // both call it, so the two never give different answers for the same values.
@@ -119,7 +119,7 @@ func cmpIdent(x, y ident) int {
 	}
 }
 
-// Version is one version, as any of the five ecosystems writes it.
+// Version is one version, as any of the ecosystems writes it.
 //
 // Its flags and syn come last, so they pack into two words: a range keeps
 // several versions for each interval.
@@ -129,7 +129,10 @@ type Version struct {
 	pre     []ident
 	post    num
 	dev     num
-	build   string // SemVer build metadata or a PEP 440 local version; never compared
+	// build is SemVer build metadata or a PEP 440 local version, never
+	// compared; under dpkg and rpm it is the version after the epoch as
+	// written, which cmpPackage compares by the tool's rules.
+	build   string
 	hasPost bool
 	hasDev  bool
 	// floor marks a bound below every version of its release, pre-releases
@@ -143,7 +146,9 @@ type Version struct {
 	// as every Go version does: v1.2 is v1.2.0, never every 1.2 release.
 	exact bool
 	// ceil marks a bound above every post release of its epoch, numbers
-	// and pre-release, where PEP 440's >V starts. No value parses as one.
+	// and pre-release, where PEP 440's >V starts; under rpm, a bound above
+	// every release of its epoch and version, where <= 1.0 ends. No value
+	// parses as one.
 	ceil bool
 	// localTop marks a PEP 440 bound above every local version of its
 	// public version, where ==V and <=V end. No value parses as one.
@@ -171,6 +176,8 @@ const (
 	codePEP440
 	codeGo
 	codeRubyGems
+	codeDeb
+	codeRPM
 )
 
 // Partial reports whether v names its release at less than full precision:
@@ -181,6 +188,10 @@ const (
 // Under PEP 440 a version with a local version, such as 3.11+cpu, names one
 // build and stands for itself.
 func (v Version) Partial() bool {
+	if v.syn == codeDeb || v.syn == codeRPM {
+		// A version of rpm with no release stands for every release of it.
+		return !v.exact && !v.ceil
+	}
 	return !v.floor && !v.exact && len(v.release) < 3 && !v.suffixed() && (v.syn != codePEP440 || v.build == "")
 }
 
@@ -203,6 +214,9 @@ func (v Version) String() string {
 	}
 	if v.syn == codeRubyGems {
 		return v.rubyString()
+	}
+	if v.syn == codeDeb || v.syn == codeRPM {
+		return v.packageString()
 	}
 	var b strings.Builder
 	v.writeRelease(&b)
@@ -269,11 +283,15 @@ func (v Version) writeSuffix(b *strings.Builder) {
 	}
 }
 
-// Compare orders a and b: -1, 0 or 1. Missing numbers count as 0, so 20 and
+// Compare orders a and b: -1, 0 or 1. Versions of dpkg and rpm order by
+// the tool's rules (cmpPackage). Missing numbers count as 0, so 20 and
 // 20.0.0 are equal, and the build is not compared. Within one release, a dev
 // release comes first, then pre-releases, the release, and post releases,
 // as PEP 440 orders them; SemVer's pre-releases order by SemVer's rules.
 func Compare(a, b Version) int {
+	if a.syn == codeDeb || a.syn == codeRPM {
+		return cmpPackage(a, b)
+	}
 	if c := cmpRelease(a, b); c != 0 {
 		return c
 	}
@@ -428,11 +446,22 @@ func cmpOptional(hasA bool, a num, hasB bool, b num, absent int) int {
 // partial version agrees with any version whose leading numbers are its own:
 // 20 with 20.11.1 and with v20.11, but not with 18.19.0. Two versions that
 // are not partial agree when they are equal by Compare, which under PEP 440
-// orders 1.0+abc after 1.0.
+// orders 1.0+abc after 1.0. Under rpm a version with no release agrees with
+// every release of its epoch and version.
 func AgreeAt(a, b Version) bool {
 	if !a.Partial() && !b.Partial() {
 		return Compare(a, b) == 0
 	}
+	if a.syn == codeRPM {
+		return rpmSameVersion(a, b)
+	}
+	return samePrefix(a, b)
+}
+
+// samePrefix reports whether a and b, one of them partial, have one epoch
+// and the same leading numbers, as many as the partial one states, or the
+// fewer of the two when both are partial.
+func samePrefix(a, b Version) bool {
 	if cmpNum(orZero(a.epoch), orZero(b.epoch)) != 0 {
 		return false
 	}

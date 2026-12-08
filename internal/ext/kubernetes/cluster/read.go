@@ -21,12 +21,14 @@ import (
 // objects of Kind, of the group and version APIVersion names when it is
 // set, in Namespace, every namespace when it is "", and Name alone when it
 // is set. They are the k8s reader's object fields, so errata sends the
-// selector a rule wrote.
+// selector a rule wrote. Orphans asks instead for the Argo CD Application
+// the spec names and the objects it lists as orphans (readOrphans).
 type Spec struct {
 	APIVersion string `json:"apiVersion,omitempty"`
 	Kind       string `json:"kind"`
 	Namespace  string `json:"namespace,omitempty"`
 	Name       string `json:"name,omitempty"`
+	Orphans    bool   `json:"orphans,omitempty"`
 }
 
 // ParseSpec reads a read request's spec strictly: kind is required, and a
@@ -49,14 +51,20 @@ var pageSize int64 = 500
 
 // Read answers a read request within Deadline: the objects req's spec
 // selects, one file each (pathOf), as JSON as the server holds them but
-// for metadata.managedFields. A cluster that cannot be reached at all is
-// the gap (Unreached); any other failure is the reply's error. An object
-// that does not exist, or a list with no item, is a reply with no file.
+// for metadata.managedFields, and in protocol 4 the reconciler of each
+// that an Argo CD Application or a Flux Kustomization or HelmRelease
+// applies (reconcilers). A cluster that cannot be reached at all is the gap (Unreached); any other failure is the reply's error. An
+// object that does not exist, or a list with no item, is a reply with no
+// file.
 func Read(ctx context.Context, req wire.ProviderRequest) wire.ProviderReply {
 	ctx, cancel := context.WithTimeout(ctx, Deadline)
 	defer cancel()
-	files, err := read(ctx, req)
-	return replyOf(files, err)
+	files, recs, err := read(ctx, req)
+	r := replyOf(files, err)
+	if r.Files != nil {
+		r.Reconcilers = recs
+	}
+	return r
 }
 
 // replyOf is the reply of a read that returned files and err.
@@ -78,19 +86,24 @@ func replyOf(files []wire.File, err error) wire.ProviderReply {
 	return wire.ProviderReply{Files: files}
 }
 
-// read is the files of the objects req selects.
-func read(ctx context.Context, req wire.ProviderRequest) ([]wire.File, error) {
+// read is the files of the objects req selects, and their reconcilers when
+// req is written in protocol 4. An errata that chose 2 reads no reconciler,
+// so the read reads no Application.
+func read(ctx context.Context, req wire.ProviderRequest) ([]wire.File, []wire.Reconciler, error) {
 	spec, err := ParseSpec(req.Spec)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	if spec.Orphans {
+		return readOrphans(ctx, req.Protocol, spec, req.MaxBytes)
 	}
 	c, err := Connect(ctx, ReadOnly)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ri, one, err := c.selection(spec)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := &files{max: req.MaxBytes}
 	if one {
@@ -98,7 +111,35 @@ func read(ctx context.Context, req wire.ProviderRequest) ([]wire.File, error) {
 	} else {
 		err = out.list(ctx, ri, spec.Name)
 	}
-	return out.files, Classify(c.Host, err)
+	if err != nil {
+		return nil, nil, Classify(c.Host, err)
+	}
+	var recs []wire.Reconciler
+	if req.Protocol >= wire.Protocol4 {
+		recs = out.reconcilers(ctx, c)
+	}
+	return out.files, recs, out.fits(recs)
+}
+
+// reconcilersMember is what the reconcilers member costs a reply besides
+// its value, which errata counts toward max_bytes with the files.
+const reconcilersMember = int64(len(`,"reconcilers":`))
+
+// fits refuses recs when, with f's files, they take the reply past
+// max_bytes, as errata counts them: the member and its value as Go writes
+// them.
+func (f *files) fits(recs []wire.Reconciler) error {
+	if recs == nil {
+		return nil
+	}
+	data, err := json.Marshal(recs)
+	if err != nil {
+		return err
+	}
+	if f.bytes+reconcilersMember+int64(len(data)) > f.max {
+		return fmt.Errorf("the live objects and their reconcilers come to more than max_bytes, %d; raise max_bytes to read them", f.max)
+	}
+	return nil
 }
 
 // selection is the resource of c that spec reads, in its namespace when it
@@ -123,9 +164,10 @@ func (c *Client) selection(spec Spec) (dynamic.ResourceInterface, bool, error) {
 }
 
 // files are the files of a reply as they are added, held to max, the
-// request's max_bytes, and to wire.MaxFiles.
+// request's max_bytes, and to wire.MaxFiles, and objs the object of each.
 type files struct {
 	files []wire.File
+	objs  []*unstructured.Unstructured
 	bytes int64
 	max   int64
 }
@@ -187,6 +229,7 @@ func (f *files) add(obj *unstructured.Unstructured) error {
 		return fmt.Errorf("the live objects are more than %d, the most a reply holds; select fewer with object.namespace or object.name", wire.MaxFiles)
 	}
 	f.files = append(f.files, wire.File{Path: p, Data: data})
+	f.objs = append(f.objs, obj)
 	return nil
 }
 

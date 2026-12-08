@@ -153,6 +153,11 @@ const (
 	// erratum, since the claim was not shown false, but it fails the run: a
 	// check that fails open lets a suite go green on a subset.
 	VerdictUnknown Verdict = "unknown"
+	// VerdictPending means a live rule found drift its reconciler has not
+	// settled yet (check.Unsettled, ADR 0032). It is no erratum, since the
+	// reconciler may still repair it, and it passes the run unless the
+	// report's PendingFails is set.
+	VerdictPending Verdict = "pending"
 )
 
 // Result is what one check produced. Exactly one of Verdict and Gap is set:
@@ -186,10 +191,22 @@ type Result struct {
 	// reported false there, as it must, false, an erratum, when the check
 	// held there, and unknown when it could not evaluate.
 	Witness string
+	// Awaits is what a pending result's reads wait on (Await), which
+	// errata check --wait-for-reconciler prints, or an unknown result's
+	// when it is unknown only until the reconcilers it names compare the
+	// checked commit (Awaiting); nil for any other result.
+	Awaits []Awaited
 }
 
 // Skipped reports whether the check did not run.
 func (r Result) Skipped() bool { return r.Gap != "" }
+
+// Awaiting reports whether errata check --wait-for-reconciler reads r
+// again: r is pending, or unknown and waits on a reconciler (Awaits). A
+// plain unknown, one that waits on no one, is final.
+func (r Result) Awaiting() bool {
+	return r.Verdict == VerdictPending || r.Verdict == VerdictUnknown && len(r.Awaits) > 0
+}
 
 // Failed reports whether r fails the run: an erratum or an unknown.
 func (r Result) Failed() bool { return r.Verdict == VerdictFalse || r.Verdict == VerdictUnknown }
@@ -202,6 +219,10 @@ type Report struct {
 	// sets it with --fail-on-skip. Without it a skip only shows in the
 	// coverage.
 	SkipsFail bool
+	// PendingFails makes a pending rule fail the run, for a deploy job that
+	// must not pass while the reconciler has not settled. errata check sets
+	// it with --fail-on-pending. Without it a pending rule passes.
+	PendingFails bool
 }
 
 // FailingSkips counts the skipped checks that fail the run: every skip when
@@ -215,16 +236,41 @@ func (r Report) FailingSkips() int {
 	return skipped
 }
 
+// FailingPending counts the pending results that fail the run: every one
+// when PendingFails is set, none otherwise.
+func (r Report) FailingPending() int {
+	if !r.PendingFails {
+		return 0
+	}
+	return len(r.Pending())
+}
+
+// Pending returns the results of live rules whose drift the reconciler has
+// not settled.
+func (r Report) Pending() []Result { return r.with(VerdictPending) }
+
+// Awaiting returns the results errata check --wait-for-reconciler reads
+// again (Result.Awaiting).
+func (r Report) Awaiting() []Result {
+	var out []Result
+	for _, res := range r.Results {
+		if res.Awaiting() {
+			out = append(out, res)
+		}
+	}
+	return out
+}
+
 // Errata returns the results whose claim the check showed to be false.
 func (r Report) Errata() []Result { return r.with(VerdictFalse) }
 
 // Unknowns returns the results of checks that could not evaluate.
 func (r Report) Unknowns() []Result { return r.with(VerdictUnknown) }
 
-// Failed reports whether the run fails: any erratum or any unknown, and any
-// skip when SkipsFail is set.
+// Failed reports whether the run fails: any erratum or any unknown, any
+// skip when SkipsFail is set, and any pending result when PendingFails is.
 func (r Report) Failed() bool {
-	return len(r.Errata())+len(r.Unknowns())+r.FailingSkips() > 0
+	return len(r.Errata())+len(r.Unknowns())+r.FailingSkips()+r.FailingPending() > 0
 }
 
 func (r Report) with(v Verdict) []Result {

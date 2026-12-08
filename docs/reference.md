@@ -12,6 +12,7 @@ new user needs it, with four checks worked through from the files to the fix, an
 - [The config file](#the-config-file)
   - [`required`](#required)
   - [`defaults`](#defaults)
+  - [`flux`](#flux)
 - [Checks](#checks)
   - [`generated`](#generated)
   - [`witness`](#witness)
@@ -87,16 +88,21 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `cfn` plugin](#the-cfn-plugin)
   - [The `maven` plugin](#the-maven-plugin)
   - [The `dotenv` plugin](#the-dotenv-plugin)
+  - [The `baremetal` plugin](#the-baremetal-plugin)
   - [The `kubernetes` plugin](#the-kubernetes-plugin)
   - [The `python-tool` plugin](#the-python-tool-plugin)
   - [The `proto` plugin](#the-proto-plugin)
   - [The `jsonl` plugin](#the-jsonl-plugin)
+  - [The `istio` plugin](#the-istio-plugin)
+  - [The `encrypted` plugin](#the-encrypted-plugin)
   - [The `editorconfig` plugin](#the-editorconfig-plugin)
   - [The `msbuild` plugin](#the-msbuild-plugin)
+  - [The `prometheus` and `alertmanager` plugins](#the-prometheus-and-alertmanager-plugins)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
 - [Scopes](#scopes)
+  - [The reconciler model](#the-reconciler-model)
 - [Command line](#command-line)
   - [The diff base](#the-diff-base)
 - [Listing the checks](#listing-the-checks)
@@ -108,13 +114,14 @@ new user needs it, with four checks worked through from the files to the fix, an
 ## The config file
 
 errata reads `errata.yaml` at the repository root, or the file `--config` names
-([Command line](#command-line)). It has three top-level keys:
+([Command line](#command-line)). It has four top-level keys:
 
 | Key | Required | Meaning |
 |---|---|---|
 | `checks` | yes | the list of checks, each a mapping of the [check keys](#checks) |
 | `required` | no | the id of every check the file must hold: see [`required`](#required) |
 | `defaults` | no | the `run` a program check takes when it sets none: see [`defaults`](#defaults) |
+| `flux` | no | what errata cannot learn of Flux from the repository: see [`flux`](#flux) |
 
 Keys are matched exactly: `Agree` is refused, not read as `agree`. The file is one YAML document;
 a second `---` does not load, since the checks after it would never run. errata counts the
@@ -205,6 +212,34 @@ placeholders replaced, as the command errata starts.
 A default `run` is a program errata starts with the job's environment, secrets included, as a
 check's own `run` is. [Checks](#checks) says what that means on a ref you do not trust.
 
+### `flux`
+
+errata reads a `${name}` in a Kubernetes manifest as not literal where Flux's post-build
+substitution replaces it, and it decides that from the Flux Kustomizations the repository holds
+([`k8s`](#k8s)). A fleet that keeps its Kustomizations in another repository, which points its
+source at this one, holds none here to find. The top level `flux` key says so:
+
+```yaml
+flux:
+  substitutes: true
+checks:
+  - ...
+```
+
+With `substitutes: true`, every `${name}` the [`k8s`](#k8s), [`kustomize`](#kustomize),
+[`rendered`](#rendered) and [`applied`](#applied) kinds read in the repository is not literal:
+unknown by default, left out under `skip_not_literal`. errata does not scan the repository for a
+Kustomization then. Where an object is marked `kustomize.toolkit.fluxcd.io/substitute: disabled`,
+`k8s` and the render path keep its values literal and `kustomize` does not, as without the key.
+Other kinds, [`yaml`](#yaml) among them, read a manifest's `${name}` as written; read the manifest
+through `k8s` for the mark. With `substitutes: false`, no `substitutes`, `flux: null` or no `flux`
+key, the Kustomizations the repository holds decide, as above.
+
+`substitutes` takes a bool as YAML reads one, so `yes` and `on` are `true`, as under
+[`in_place`](#in_place). A quoted `"true"`, a number, a list and `null` do not load, nor does a key
+of another name or case under `flux`: `null` would otherwise turn the key off with it still in the
+file.
+
 ## Checks
 
 A check is a program check, a rule or a [generated check](#generated). A program check has
@@ -236,7 +271,7 @@ Every check has these keys:
 | `extract` | rule | the rule's extractors, each under a name of its own that is a CEL identifier (see [assert](#assert)) |
 | `agree` | rule: this or `assert` | the extractors whose values must all agree |
 | `compare` | no | agree only: how the values must agree, `text` (the default), `semver` or `image` (see [`compare`](#compare)) |
-| `syntax` | no | `compare: semver` only: the ecosystem whose rules read the values, `npm`, `cargo`, `pep440`, `go` or `rubygems`; unset, errata reads all five (see [`compare`](#compare)) |
+| `syntax` | no | `compare: semver` only: the ecosystem whose rules read the values, `npm`, `cargo`, `pep440`, `go`, `rubygems`, `deb` or `rpm`; unset, errata reads the first five (see [`compare`](#compare)) |
 | `assert` | rule: this or `agree` | a [CEL](https://cel.dev) expression over the extracted values that must be true |
 | `allow_empty` | no | rule only: the extractors that may find no value, such as `[client]` |
 | `skip_not_literal` | no | rule only: the extractors whose not literal values are left out, such as `[php]`; only an extractor that can return a not literal value may be listed (see [Values a file only computes](#values-a-file-only-computes)) |
@@ -640,13 +675,18 @@ took no longer than the shapes above, on the same machine in the same run:
 | `go` | ranges that fold into one interval, beside one version | 2.6 s | 1.4 GB |
 | `rubygems` | chains of `!=`, refused at the bound | 0.8 s | 1.6 GB |
 | `rubygems` | requirements that fold into one interval, beside one version | 3.4 s | 0.7 GB |
+| `deb` | relations that fold into one interval, beside one version | 5.1 s, on another machine (below) | 0.2 GB |
+| `rpm` | comparators that fold into one interval, beside one version | 5.1 s, on another machine (below) | 0.2 GB |
 
 The process peaked at 951 MiB across the seventeen. The row for local versions was measured again
 after local versions came to be ordered, on another machine, in a pod of three cores, where the
 unset chains of `!=` took 2.2 s and 2.1 GB in the same run and the process peaked at 923 MiB.
+The rows for `deb` and `rpm` were measured on a slower machine of two cores, where `npm`'s folded
+ranges took 9.6 s and 3.1 GB and `rubygems`' 5.9 s and 0.7 GB in the same run, and the process
+peaked at 471 MiB.
 `compare: text`, the default, compares the string form, as above.
 
-errata reads the version and range syntax of five ecosystems:
+With no `syntax`, errata reads the version and range syntax of five ecosystems:
 
 | Ecosystem | Versions | Ranges |
 |---|---|---|
@@ -687,8 +727,10 @@ the tool does. Without it:
 - `===` compares text, so a value that holds it is neither a version nor a range.
 
 `syntax` reads every value of the rule as one ecosystem documents its versions and ranges, and a
-value written another way is neither, so the rule is unknown and names it. A bare value is a
-version, so a requirement reaches the rule with its operator: here `dependency` hands back
+value written another way is neither, so the rule is unknown and names it. `deb` and `rpm` read a
+package's version as dpkg and rpm order them, and a rule reads them only when it names one: with
+no `syntax`, `1.0-1` is a SemVer pre-release below 1.0, where dpkg reads the revision 1 of 1.0.
+A bare value is a version, so a requirement reaches the rule with its operator: here `dependency` hands back
 Cargo.toml's `tokio = "1.35"` as `^1.35`, as Cargo reads it, which Cargo.lock's `1.40.0`
 satisfies. A regex would hand back `1.35`, the partial version:
 
@@ -711,9 +753,11 @@ checks:
 | `pep440` | PEP 440's, in its normal form: `1.0RC1`, `1.0c1` and `1.0-rc.1` are `1.0rc1`, `1.0-1` is `1.0.post1`, `1.0+Ubuntu-1` is `1.0+ubuntu.1` | PEP 440's specifiers: clauses separated by commas, each with an operator: `~=`, `==`, `!=`, `<=`, `>=`, `<`, `>`, and `.*` after `==` and `!=` | `>1.2` admits 1.2.1 and `<=1.2` refuses it; `>V` admits no post release of V and `<V` no pre-release of V, unless V is one; a pre-release or dev release satisfies a range only when an operator other than `!=` names one, as packaging 25.0 decides and the specification's `<V.rc1` asks; `==1.0` and `<=1.0` admit `1.0+abc`, `==1.0+abc` admits only it, and local versions order as the specification orders them, so `==2.1.0+cpu` and `==2.1.0+cu118` do not overlap. A bound written `+*` after a version lies above all its local versions |
 | `go` | a module's, after `v`, where `v1.2` is `v1.2.0`; a toolchain's, with or without `go`, such as `1.21`, `1.21rc1` and `go1.21.0` | Go writes none: errata reads `<`, `<=`, `>`, `>=` and `=` before a version, separated by spaces or commas, sets of them joined by `\|\|` | every version stands for itself. `go 1.21` is the language version 1.21, below 1.21rc1 and 1.21.0, so it fails `>=1.21.4` and does not agree with `1.21.0`; before Go 1.21 the first release was 1.N, so `1.20` is 1.20.0. A pre-release satisfies a range as any version does |
 | `rubygems` | Gem::Version's: a number, then any letters and digits after dots, a `-` read as `.pre.`, `1.0` equal to `1.0.0` | Gem::Requirement's: requirements separated by commas, a bare version read as `=` | `~> 3.2` stops below 4.0 and `~> 3.2.6` below 3.3; `>1.2` admits 1.2.1; `= 7.1` is 7.1 alone; a pre-release, a version with a letter, satisfies only beside a requirement that names one; any word is a pre-release, compared by its bytes, so `2.0.0.racecar1` is a version and `1.0.RC1` differs from `1.0.rc1` |
+| `deb` | dpkg's: an epoch of digits and a colon, the upstream version, which starts with a digit and holds letters, digits, `.`, `+`, `~`, `-` and `:`, and a revision after the last `-`, of letters, digits, `.`, `+` and `~`, such as `1:2.38.1-5+deb12u3` or `1.0~rc1-1` | the relations of a Depends field: `<<`, `<=`, `=`, `>=` or `>>` before a version, separated by commas, such as `>= 1.0, << 2.0` | versions order as dpkg orders them: the epoch, then the upstream version, then the revision, each in runs of digits compared as numbers and runs of other characters compared one by one, where `~` lies below everything, even the end, and a letter below any other character. So `1.0~rc1` is below `1.0`, `1.0` equals `1.0-0` and `0:1.0`, and `1.0-1+deb12u2` is below `1.0-1+deb12u10`. A version stands for itself, revision and all: `1.0` does not agree with `1.0-1`, and `= 1.0` refuses it. dpkg's old `<` and `>`, which it reads as `<=` and `>=`, a bare version as a range, and `\|\|` are refused. dpkg only warns of an upstream version that does not start with a digit, or that holds another character; errata refuses both, so `latest` is not a version |
+| `rpm` | rpm's EVR: an epoch of digits and a colon, the version, which starts with a digit, and a release after the last `-`, each of letters, digits, `.`, `_`, `+`, `~` and `^`, such as `1:3.0.7-27.el9` or `1.0^git1-1` | the comparators of a Requires field: `<`, `<=`, `=`, `>=` or `>` before a version, separated by commas, such as `>= 1.0-1.el9, < 2` | versions order as rpmvercmp orders them: the epoch, then the version, then the release, each in runs of digits compared as numbers and runs of letters compared by their bytes, a number above letters, and any other character only a separator, so `1_0` equals `1.0`. `~` lies below everything, even the end, and `^` above the end and below anything else. A version with no release stands for every release of it, as rpm matches one in Requires: `1.0` agrees with `1.0-3.el9` and satisfies both `< 1.0-1` and `> 1.0-1`, `= 1.0` admits `1.0-2.el9`, and `> 1.0` admits no release of 1.0. A bare version as a range, `==`, `!=` and `\|\|` are refused. rpm reads a version that starts with a letter; errata refuses it, so `latest` is not a version |
 
-Under every syntax but `go`, a version of one or two numbers stays partial, as above: under
-`pep440`, `3.11` stands for every 3.11 release, so it satisfies `>3.11`, as 3.11.1 does, and
+Under every syntax but `go`, `deb` and `rpm`, a version of one or two numbers stays partial, as
+above: under `pep440`, `3.11` stands for every 3.11 release, so it satisfies `>3.11`, as 3.11.1 does, and
 agrees with `3.11.4`. Under `cargo`, `rust-version = "1.70"` does not agree with a toolchain
 channel of `1.82`, and `tokio = "1.35.0"` read by a regex is the version 1.35.0; read the
 requirement through `dependency`, which hands it back as `^1.35.0`. The message names what each
@@ -820,7 +864,7 @@ or a timestamp does not load (see [Mappings whole](#mappings-whole)).
 | `subset(a, b)` | true when every member of `a` is in `b` |
 | `semver(s)` | the version `s`, which `<`, `<=`, `>`, `>=`, `==` and `!=` compare with another `semver()`, a missing number as 0, so `semver('20') == semver('20.0.0')`; `string()` writes it |
 | `semver_satisfies(v, r)` | true when the version `v` satisfies the range `r`, as `compare: semver` decides (see [`compare`](#compare)) |
-| `semver_satisfies(v, r, s)` | the same, reading `v` and `r` in the syntax `s`, one of `'npm'`, `'cargo'`, `'pep440'`, `'go'` and `'rubygems'`, as `compare: semver` with that `syntax` does; any other `s` is an error |
+| `semver_satisfies(v, r, s)` | the same, reading `v` and `r` in the syntax `s`, one of `'npm'`, `'cargo'`, `'pep440'`, `'go'`, `'rubygems'`, `'deb'` and `'rpm'`, as `compare: semver` with that `syntax` does; any other `s` is an error |
 | `image_ref(s)` | the container image reference `s` as a map with `registry`, `repository`, `name` (the registry and the repository joined by `/`), `tag` and `digest`, read as `compare: image` reads it: `image_ref('nginx')` is `docker.io`, `library/nginx`, `docker.io/library/nginx`, `latest` and `''`; the tag is `''` for a reference that writes a digest alone; a value that is no reference is an error; each call costs 1 and the bytes it reads |
 | `by_file(x)` | the values of the extractor `x` grouped by the file each came from, as a map from file to list (see [A set of files](#a-set-of-files)) |
 | `renovate_match(s, p)` | true when Renovate matches the string `s` with the pattern `p`, as it reads one entry of `managerFilePatterns` or `matchPackageNames` (see [Renovate's patterns](#renovates-patterns)) |
@@ -1471,11 +1515,12 @@ default ([`dockerfile`](#dockerfile)), `kustomize` for a scalar YAML 1.1 retypes
 with no `=` or in quotes, a value a patch, `replacements`, `transformers`, `generators` or a remote
 component may change after it, every value the build writes into objects in a tree with a `vars`,
 `replacements` or `patchesJson6902` entry or a patch that changes a field, or with an object errata
-cannot identify, such as a remote's or a Helm chart's, and in a template file
-([`kustomize`](#kustomize)), `etc` for a value OpenSSH expands, such as `%h/.ssh/keys`, and in a
+cannot identify, such as a remote's or a Helm chart's, in a template file, and for a `${name}` Flux
+substitutes ([`kustomize`](#kustomize)), `etc` for a value OpenSSH expands, such as `%h/.ssh/keys`, and in a
 template file ([`etc`](#etc)), `table` in a template file ([`table`](#table)), `k8s` for a command,
-an arg, an env value or a `subPathExpr` the kubelet expands, such as `$(PORT)`, and in a template
-file ([`k8s`](#k8s)), `compose` for a value that names a variable the project's `.env` files do not
+an arg, an env value or a `subPathExpr` the kubelet expands, such as `$(PORT)`, in a template
+file, and for a `${name}` Flux substitutes in a repository where a Kustomization's `postBuild` does
+([`k8s`](#k8s)), `compose` for a value that names a variable the project's `.env` files do not
 set ([`compose`](#compose)), `helm` in a values file that is a template, for a plain scalar Helm's
 YAML 1.1 reads as other text, such as `1.10`, under a `global` below the top one, for a value Helm
 refuses, and for a version that names no one release ([`helm`](#helm)), `gitops` for an
@@ -5440,6 +5485,23 @@ the whole pod spec, or a mapping above it such as `template`: there it is marked
 engine's marks, or inside one of its blocks, is not literal. A `{{ }}` in a file that is no template, such as an alert rule in a
 ConfigMap, is plain text.
 
+A `${name}` is not literal in a repository where Flux substitutes it: where a YAML file git tracks
+holds a Flux `Kustomization` (`kustomize.toolkit.fluxcd.io`) whose `spec.postBuild` sets a variable
+in `substitute` or `substituteFrom`, or has `substituteStrategy: Always`. Flux replaces `${name}`,
+`${name:=default}` and the other forms in what its build writes, and writes `$${name}` as `${name}`,
+so each is marked, in any file of the repository, since a build reaches files outside its
+`spec.path`. An object marked `kustomize.toolkit.fluxcd.io/substitute: disabled`, as a label or an
+annotation, keeps its values literal, as Flux leaves it alone. A Kustomization file that does not
+parse, or whose `kind`, `apiVersion` or `postBuild` is under a tag errata does not know, counts as
+one that substitutes. So does a YAML file git tracks that errata cannot read, such as one over the
+size a read allows or one deleted from the working tree, and a rule that reads another file still
+reads it; and so does a root that is no git repository, or whose index lists more than 100 000 YAML
+files, since no file there can be ruled out. A git repository with no such Kustomization keeps every
+`${name}` literal, and so does one whose Kustomizations live in another repository that points its
+source at this one, unless the config sets [`flux.substitutes`](#flux)
+([ADR 0035](adr/0035-flux-reports-the-facts-of-the-reconciler-model-through-its-kustomization.md)).
+[`kustomize`](#kustomize) and [`rendered`](#rendered) mark the same values.
+
 A value under a tag errata does not know is not literal, as in [`yaml`](#yaml). An object whose
 `kind`, or the `apiVersion`, `name` or `namespace` the selector names, is under such a tag, or is
 missing from a mapping under one, may be the object the selector names once the tool that fills
@@ -5460,6 +5522,21 @@ spec: at `spec`, as a Pod does, or at `spec.template.spec`, as a Deployment does
 tell which of them the object's pod reads. A `path` read through such an object finds `$(NAME)`
 and `$$` not literal at each of those places, even when the selector does not choose by the
 computed field.
+
+A workload's pod spec, or a step to it, under such a tag that is no mapping may load with containers
+and volumes errata cannot read. For a Pod or PodTemplate of the core group, a Deployment,
+StatefulSet, DaemonSet or ReplicaSet of `apps`, or a Job or CronJob of `batch`, the API server
+requires each step to the pod spec, so that is any step, such as `spec: !Ref s` or
+`template: !Include t.yaml`, and also a mapping under such a tag that lacks the next step, such as
+`spec: !Foo {replicas: 1}`, whose program must write it. Any other kind, such as a Service, a
+ReplicationController or a custom resource, may have no pod spec, so its own `spec` under such a tag
+is read as it is written, and errata finds no pod spec there, and only `spec.template` on counts, as
+in a Rollout's `template: !Ref t`. A list of containers or volumes under such a tag that is no
+sequence or holds no item counts too, and so does an item of one that is no mapping, such as
+`- !Include sidecar.yaml`. Each makes the rule unknown when the list it hides is one the rule reads:
+the containers when it names a container, the volumes when it names a volume alone. It does the same
+for the [`image`](#image) kind and for `pinned`, which read the containers, rather than read the
+workload as one with no container.
 
 The [`image`](#image) kind reads a manifest too: the `image` of every container of every workload,
 each naming the object and the container.
@@ -5520,12 +5597,15 @@ names the `errata plugin install` command that installs it.
 
 ### `live`
 
-`live` asks a provider plugin's read operation for the objects of the running system that `object`
-selects, and reads a path in them by the selectors of [`k8s`](#k8s): `object`, `container`, `port`,
-`volume` and `path` mean what they mean there. Only a rule of [scope](#scopes) `live` that names the
-same `provider` holds a `live` entry, and a rule of scope `live` holds at least one. Its other
-entries read the repository as usual, so a rule can compare the cluster with the chart that should
-describe it ([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a-package-render-cannot-link.md)).
+`live` asks a provider plugin's read operation for the state of the running system. It has two
+forms, chosen by `provider`. For `kubernetes`, `object` selects objects of the cluster, and `live`
+reads a path in them by the selectors of [`k8s`](#k8s). For any other provider, `object` is the
+provider's own mapping of what to read, and `read` names the reader of the files the provider
+replies with ([A provider's own object](#a-providers-own-object)). Only a rule of
+[scope](#scopes) `live` that names the same `provider` holds a `live` entry, and a rule of scope
+`live` holds at least one. Its other entries read the repository as usual, so a rule can compare the
+cluster with the chart that should describe it
+([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a-package-render-cannot-link.md)).
 
 ```yaml
 - id: replicas-match
@@ -5541,10 +5621,12 @@ describe it ([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a
 | Key | Type | What it does |
 |---|---|---|
 | `provider` | string, required | the plugin that reads the running system, pinned in `errata.lock`; the rule's `provider` |
-| `object` | mapping, required | `kind`, required, and `apiVersion`, `namespace` and `name`, each optional, as for [`k8s`](#k8s); the plugin reads only the objects they select |
-| `container`, `port`, `volume`, `path` | | as for [`k8s`](#k8s) |
-| `max_bytes` | number | the most bytes the objects read hold together, 32 MiB when left out |
-| `pinned` | mapping | `file` or `files`, and `max_bytes`, as for [`k8s`](#k8s): the manifests that pin the images of the pods `object` selects, in place of `path` (see [A pod whose spec names another digest than git pins](#a-pod-whose-spec-names-another-digest-than-git-pins)) |
+| `object` | mapping, required | for `kubernetes`, `kind`, required, and `apiVersion`, `namespace` and `name`, each optional, as for [`k8s`](#k8s); the plugin reads only the objects they select. For another provider, its own keys |
+| `container`, `port`, `volume`, `path` | | for `kubernetes` alone, as for [`k8s`](#k8s) |
+| `read` | mapping | for a provider other than `kubernetes` alone, and required there: one reader and its keys, such as `{ini: {key: options}}` |
+| `max_bytes` | number | the most bytes the read returns, 32 MiB when left out |
+| `pinned` | mapping | for `kubernetes` alone: `file` or `files`, and `max_bytes`, as for [`k8s`](#k8s): the manifests that pin the images of the pods `object` selects, in place of `path` (see [A pod whose spec names another digest than git pins](#a-pod-whose-spec-names-another-digest-than-git-pins)) |
+| `orphans` | mapping | for `kubernetes` alone: `application`, an Argo CD Application as `<namespace>/<name>`: the entry returns each object the Application tracks that the checked commit no longer holds, in place of `object` and `path` (see [Orphans: live objects git no longer holds](#orphans-live-objects-git-no-longer-holds)) |
 
 Each value is at the path of the object in the plugin's reply, such as
 `apps/v1/Deployment/prod/api.json`, line 0, and no report places it in a file of the repository:
@@ -5563,6 +5645,61 @@ plugin's message. While some group's discovery fails, as an aggregated API's doe
 down (metrics-server during a node restart, say), an `object` with a `kind` and no `apiVersion` is
 refused, naming the failed groups, since one of them could serve that kind: the rule is unknown
 until the group answers, and an `apiVersion` keeps it readable meanwhile.
+
+#### A provider's own object
+
+A provider other than `kubernetes` reads something that is not a Kubernetes object, such as a
+file on a host. Its entry writes `object` in the provider's own keys, which errata sends to the
+plugin's read unchanged, in the order written, as the read's `spec`
+([ADR 0023](adr/0023-a-provider-is-a-plugin-that-speaks-protocol-2.md)). The plugin replies with
+files, and the reader `read` names reads each of them with its own keys, as
+`embedded` reads a document a string holds ([Documents in strings](#documents-in-strings)).
+Each value of `object` reaches the plugin as YAML reads it, so `22` is a number and `true` a bool,
+and a key or an unquoted value that YAML 1.1 reads as other than its text does not load, as a
+string's does not ([The config file](#the-config-file)): `no` would reach the plugin as `false`,
+`0644` as `420` and `1_000` as `1000`, so write them quoted.
+
+```yaml
+- id: arc-size-matches
+  reason: the ARC limit on the NAS is the one the role sets
+  scope: live
+  provider: baremetal
+  extract:
+    running: {live: {provider: baremetal, object: {host: nas1, file: /etc/modprobe.d/zfs.conf}, read: {regex: {pattern: 'options zfs zfs_arc_max=(\d+)'}}}}
+    role: {yaml: {file: roles/nas/defaults/main.yml, path: zfs_arc_max}}
+  agree: [running, role]
+```
+
+`read` takes one reader that reads one file from its bytes, such as `ini`, `text`, `regex`, `yaml`,
+`json` or `toml`, or `exists` with no key (below). A reader that follows other files, such as `etc`
+with its includes, or reads no bytes, such as `size`, does not load, and neither does a reader that
+writes `file`, `files` or `max_bytes`: each file of the reply is read under the path the plugin gave
+it, within the entry's `max_bytes`. A reader that chooses by the file's name, as `ini` chooses its
+dialect, chooses by the reply's path, as it would by a repository file's; write `dialect` to choose
+it yourself. Each value is at the reply's path, such as `etc/modprobe.d/zfs.conf`, and at the line
+the reader gives, and no report places it in a file of the repository. Literal marks and the values'
+shape are the reader's.
+
+A gap skips the rule, as for `kubernetes`. A reply of no file says that nothing is at what `object`
+names. `read: {exists: {}}` reads that as `false`, and a reply of files as `true` at each file's
+path, so a rule can say that a file stays off a host
+([ADR 0006](adr/0006-a-missing-file-is-a-value-for-exists.md)). It says so as `exists` says it of a
+file of the repository only when the plugin asks after the file without reading it, as the
+[`baremetal`](#the-baremetal-plugin) plugin's `stat` does: a plugin that reads the file replies a
+gap for a file its user may not read, and a file past `max_bytes` is unknown. The `false` is at the
+provider's name and the object, such as `baremetal {"host":"nas1","stat":"/etc/x.conf"}`, since no
+reply path names a file that is not there. Any other reader makes the rule unknown on a reply of no
+file, whatever `allow_empty` says: it was asked for a value inside a file that is not there. `container`, `port`,
+`volume`, `path` and `pinned` select in a Kubernetes object, so they do not load for another
+provider, and `read` does not load for `kubernetes`; both refusals name the form to write.
+
+When the config loads, errata asks a provider plugin of protocol 4 whether it reads each entry's
+`object` under the reader `read` names ([the spec
+request](plugin-protocol.md#the-spec-request)). An object the plugin refuses does not load, and the
+message names the plugin, the object, the reader and the plugin's reason. A plugin that does not
+answer as the protocol asks leaves the rule unknown, and errata reads nothing through it for that
+entry. An entry whose provider speaks protocol 2 or 3 does not load, since such a plugin cannot be
+asked; install a release of it that speaks 4.
 
 #### A pod whose spec names another digest than git pins
 
@@ -5611,8 +5748,8 @@ its namespace is no DNS-1123 label or its name no DNS-1123 subdomain, as
 it writes no name, as an object written with `generateName` does, since the API server picks the
 name. It is refused too when its namespace or its name is a number or a boolean, such as
 `name: 123`, which the API server refuses (`!!str 123` is a string), when either sits under a tag
-errata does not know, such as `name: !Ref api`, and when a document is such a tag, such as
-`--- !Include pods.yaml`.
+errata does not know, such as `name: !Ref api`, when a document is such a tag, such as
+`--- !Include pods.yaml`, and when a workload's pod spec is, as [`k8s`](#k8s) reads one.
 
 `pinned` reads the manifests as the files write them, not as kustomize or Helm render them. A
 kustomize base reads with its own images, so a digest the kustomization's `images:` sets is not
@@ -5645,6 +5782,79 @@ compares as follows, with G the pinned digest:
 
 These make the rule unknown too: a selector of pods none of which any manifest pins, so a glob
 over the wrong files is no pass, and a container two manifests pin, naming both.
+
+#### Orphans: live objects git no longer holds
+
+An orphan is an object an Argo CD Application tracks in the cluster that the checked commit no
+longer holds. A reconciler that prunes deletes it at its next sync; one that does not leaves it
+running, and nothing in git says it is there. With `orphans`, a `live` entry returns one value for
+each orphan of the Application it names, its kind, namespace and name and why it stays, such as
+`Deployment prod/old-api: the Application does not prune`. The rule below is false on such a
+Deployment:
+
+```yaml
+- id: no-orphans
+  reason: the cluster runs nothing of shop's that git no longer holds
+  scope: live
+  provider: kubernetes
+  extract:
+    orphans: {live: {provider: kubernetes, orphans: {application: argocd/shop}}}
+  allow_empty: [orphans]
+  assert: size(orphans) == 0
+```
+
+`object`, `path`, `container`, `port`, `volume` and `pinned` are refused beside `orphans`. The
+plugin reads the Application, takes the entries of its `status.resources` that Argo CD marks
+`requiresPruning`, and gets each of those objects by name; it lists no kind, so it reads only what
+the Application tracks. It leaves out an entry marked `hook`: Argo CD marks a live hook
+`requiresPruning` too, but a sync never prunes a hook, which Argo CD deletes by its own delete
+policy. An object the cluster no longer holds was pruned since Argo CD listed it, and is no value.
+Each value is at the object's reply path, as any `live` value is.
+
+Argo CD lists orphans against the revision it last compared, so errata reads the list as the
+checked commit's only when that revision is the checked commit. A list errata cannot read as the
+checked commit's never passes the rule as no orphans, whatever `allow_empty` says:
+
+| The Application | The rule |
+|---|---|
+| last compared an ancestor of the checked commit, so it has not compared the checked commit yet | unknown, and `--wait-for-reconciler` reads it again until the Application compares the checked commit |
+| reports no revision it compared, a sync status of neither `Synced` nor `OutOfSync` (its comparison failed), or no repository for a source | unknown |
+| holds a `spec.source`, `spec.sources` or `spec.destination` other than the one it last compared, `status.sync.comparedTo`, so its list is of a spec it no longer holds | unknown |
+| holds a `spec.sourceHydrator`, whose `syncSource` errata does not read | unknown |
+| writes `status.resources`, or an entry of it, in another shape | unknown |
+| the plugin may not read one of the orphans, or a read of protocol 2 or 3, which names no facts | unknown |
+| is not in the cluster, or the cluster serves no Application | unknown |
+| the cluster forbids the plugin to read it, as for any `live` read | skipped |
+| last compared a commit that is neither the checked commit nor an ancestor of it, or one the checkout lacks | skipped |
+| syncs from no repository that is this one | skipped |
+
+When the Application compared the checked commit, its orphans make the rule false or pending:
+
+| The orphan | The rule |
+|---|---|
+| its Application prunes on its own, reports `OutOfSync`, and applied an ancestor of the checked commit | pending: its next sync prunes it, unless the Application may count its last operation as the checked commit's (below) |
+| its Application prunes, left it when it applied the checked commit, reports `OutOfSync` and self heals | pending: Argo CD's self heal syncs the checked commit again, with prune |
+| its Application prunes, and left it when it applied the checked commit without self heal | false |
+| its Application does not prune, or does not sync on its own | false |
+| its Application reports `Synced`, as it does when the orphan's `argocd.argoproj.io/compare-options` holds `IgnoreExtraneous`: Argo CD syncs on its own only an Application that is `OutOfSync` | false |
+| every entry of its Application's `status.resources` requires pruning, and `spec.syncPolicy.automated.allowEmpty` is not true: Argo CD's auto-sync refuses a sync that would delete all it tracks | false |
+| its annotation `argocd.argoproj.io/sync-options` holds `Prune=false`, or `Prune=confirm`, which waits for someone to confirm the prune | false, named as kept by its annotation |
+| its annotation names no `Prune=` option, and the Application's `spec.syncPolicy.syncOptions` hold `Prune=false` or `Prune=confirm` | false, named as kept by the Application's sync option |
+
+As in Argo CD, the first `Prune=` option of the object's annotation decides, so its `Prune=true`
+overrides the Application's `Prune=false`.
+
+The other rows of [the reconciler model](#the-reconciler-model) hold for a pruning Application too:
+a last operation for the checked commit that failed is false, no applied revision is unknown, and so
+is an orphan of an Application that may count its last operation as the checked commit's after it
+failed, or succeeded without self heal. As in a read of several objects, one orphan that is false
+makes the rule false beside others that wait on a prune.
+
+Flux keeps no list errata can read: with prune on it deletes an orphan at its next apply, and with
+prune off it drops the object from its inventory without deleting it, so only a render of the
+source, or a read of every kind in the cluster, would find it, and errata does neither.
+`orphans: {kustomization: <namespace>/<name>}` and `orphans: {helmrelease: <namespace>/<name>}`
+skip the rule with a gap that says so.
 
 ### `applied`
 
@@ -6318,6 +6528,10 @@ the manifest's image to be `name` with a valid tag and digest; an image whose ta
 bytes, such as a `${TAG}` placeholder a later step fills in, takes no entry, and errata cannot see
 that.
 
+In a repository where a Flux Kustomization's `postBuild` substitutes, a value that holds a `${name}`
+is not literal, as in [`k8s`](#k8s): Flux replaces it in what the build writes. The read marks it
+whatever the object's `kustomize.toolkit.fluxcd.io/substitute` mark says.
+
 A ConfigMap generator makes a ConfigMap of its `name` and `namespace`. A later generator of the
 same name and namespace, under any name and namespace the ConfigMap has had since, changes it:
 with `behavior: merge` its keys replace the ConfigMap's, with `behavior: replace` its keys are
@@ -6729,7 +6943,9 @@ or a `List` item that is no mapping, a `List`'s `items` that are no sequence or 
 object with `items` whose kind is under such a tag. So does a workload whose `kind` or `apiVersion`
 is under such a tag and that holds containers or volumes at the place of any kind's pod spec, such
 as `spec` or `spec.template.spec`: errata cannot tell which kind it is, so it cannot tell whether
-they are its pod's. An entry with no `value:`, or a null one, sets the empty string.
+they are its pod's. So does a workload whose pod spec, a step to it or a list of containers in it
+is under such a tag, such as `spec: !Ref s` in a Deployment, as in [`k8s`](#k8s). An entry with no
+`value:`, or a null one, sets the empty string.
 
 kubectl reads YAML as YAML 1.1 does, and the API server takes only a string for an `env:` name or
 value. errata refuses what the server would in each `env:` entry of the variable's name, not the
@@ -7124,6 +7340,8 @@ toml2   1.2.0    linux/amd64  sha256:5d6e...a9b8 source=file
 ini2    0.3.0    linux/amd64  sha256:0c1d...44f5 source=url:https://x.example/ini2_linux_amd64
 ini2    0.3.0    darwin/arm64 sha256:7e2a...19c0 source=url:https://x.example/ini2_darwin_arm64
 kubernetes 0.1.0 linux/amd64 sha256:a41f...6d2e env=KUBECONFIG,HOME
+baremetal 0.1.0 linux/amd64 sha256:6b0e...d31a env=HOME,SSH_AUTH_SOCK
+baremetal sudo /etc/shadow
 ```
 
 Fields are separated by spaces or tabs. The name is 1 to 64 lower case letters, digits, `_` and
@@ -7154,8 +7372,40 @@ OS's names; a build the lock did not pin before gets this platform's names. A ru
 provider whose build names a variable its platform's field does not hold, naming the variable and
 the install that records it.
 
+A line of three fields, the plugin's name, `sudo` and an absolute path written clean, records a
+path the plugin's read requests may read as root, which the plugin declares in its reply to the
+[spec request](plugin-protocol.md#the-spec-request), as [`baremetal`](#the-baremetal-plugin) does
+for an entry with `sudo: true` beside `file`. Such a line follows the lines that pin the
+plugin, and names each path once. The paths belong to the config, not to a build, so they hold
+for every platform and version, and `errata plugin install` keeps them as they were.
+`errata plugin sudo` writes them from the config: it loads the config as a run does, asks each
+provider plugin which paths its entries read as root (the [spec
+request](plugin-protocol.md#the-spec-request)), adds each path a plugin declares, drops each path
+none declares any longer, and prints both. The plugins must be installed for it, and a plugin
+errata cannot ask, such as one of protocol 2 or 3, makes it fail. Given
+`--config` more than once, it records the paths of all those configs together. A run
+refuses an entry whose plugin declared a root path the lock does not record for it, before
+the read starts, naming the path and `errata plugin sudo`, and the rule is unknown. So a config
+change that widens what a host reads as root changes the lock too, and the lock's review shows it
+(owner, 2026-12-05). `errata plugin install` never records them, so a CI job that installs the
+plugins before a run cannot widen them in its own checkout. `baremetal` takes `sudo` as a bool, and refuses one beside no `file` when the config loads, so a
+run and `errata plugin sudo` both fail on it. A path holds
+none of the characters sudoers reads as syntax in a command's arguments, `,` `:` `#` `\` `*` `?`
+`[` `]`, so no lock line stands for a sudoers line that grants more than the path.
+
+CI runs `errata plugin install`, then `errata plugin sudo --check` beside `errata check`, with
+the same `--config` flags, since the check asks the installed plugins. It
+changes nothing, and exits 1 naming each path an entry reads as root that the lock does not
+record, and each the lock records that no entry reads. So a lock that has drifted from the config
+in either direction fails the pipeline: a path dropped from the config cannot stay in the lock and
+come back later with no change to it (owner, 2026-12-07).
+
+The lock records paths, not hosts. A change that adds a host reading a path the lock records
+already reads that path as root on the new host with no change to the lock; the new host's
+sudoers rule is then the only gate, and the review of the config change must catch it.
+
 `errata plugin install` rewrites the file in the form above, one line for each build in the
-order of the platforms. It keeps the comment and blank lines at the top of the file, before the
+order of the platforms, then the plugin's `sudo` lines. It keeps the comment and blank lines at the top of the file, before the
 first build, as they were, and drops a comment between builds (owner, 2026-11-20).
 
 ### Where errata looks for a plugin
@@ -8049,6 +8299,300 @@ space, which JavaScript's `\s` takes it for, so they read the key after it. `pyt
 the first character of the first key, so `name: A` finds no key in a file that opens with a byte
 order mark and `A=1`.
 
+### The `baremetal` plugin
+
+`errata-ext-baremetal` speaks protocol 4 and provides read, which the [`live`](#live) kind asks. It
+reads a host over ssh and has no render and no predict. It reports no reconciler, since nothing
+applies a host's files, so a live rule over a host is true or false as the host stands. Its `object`
+takes `host`, one of six keys, and `sudo` beside `file`:
+
+| Key | What it reads |
+|---|---|
+| `host` | required: the ssh destination, as `ssh` takes it, such as `nas1`, `admin@10.0.0.5` or `ssh://admin@nas1:2222` |
+| `file` | the bytes of the file at this absolute path |
+| `stat` | whether a regular file is at this absolute path, read as `exists` reads a file of the repository: an empty file when one is there, which needs no read permission on it, and no file when nothing is. It goes with `read: {exists: {}}` alone, since any other reader finds no value in the empty file it replies |
+| `sysctl` | the effective value of this key, as `sysctl` writes it, from `/proc/sys`: `vm.swappiness` reads `/proc/sys/vm/swappiness`, and `net.ipv4.conf.eth0/100.forwarding` reads `/proc/sys/net/ipv4/conf/eth0.100/forwarding` |
+| `kernel` | `cmdline`, the line the kernel booted with, from `/proc/cmdline`; or `modules`, the modules loaded, from `/proc/modules` |
+| `unit` | the properties of this systemd unit that `properties` names, as `systemctl show` writes them, after the unit's drop-ins ([A systemd unit](#a-systemd-unit)) |
+| `package` | the installed version of the package of this name, as `dpkg-query` or `rpm` gives it ([A package](#a-package)) |
+| `sudo` | `true` reads `file` as root, through `sudo -n cat -- <file>` ([Reading as root](#reading-as-root)); it goes with `file` alone |
+
+The reply is one file under the path read, without its leading `/`, such as `proc/cmdline`, and
+`read` reads it. This rule holds while the host boots with `acpi_enforce_resources=lax`, which an
+update of the host's vendor may revert:
+
+```yaml
+- id: acpi-lax
+  reason: the fan driver loads only while the NAS boots with acpi_enforce_resources=lax
+  scope: live
+  provider: baremetal
+  extract:
+    cmdline: {live: {provider: baremetal, object: {host: nas1, kernel: cmdline}, read: {regex: {pattern: '(?:^| )acpi_enforce_resources=(\S+)'}}}}
+  allow_empty: [cmdline]
+  assert: cmdline == ['lax']
+```
+
+The plugin runs the system's `ssh`, `/usr/bin/ssh` (on Windows, OpenSSH's under `System32`), so
+`~/.ssh/config`, `ProxyJump`, the agent and `known_hosts` work as you set them up. Its read gets
+`HOME` and `SSH_AUTH_SOCK` from errata's environment, which `errata.lock` records
+([Protocol 2](plugin-protocol.md#the-environment-of-read-and-predict)). It runs `ssh` with
+`-o StrictHostKeyChecking=yes` and `-o BatchMode=yes`, which hold over your config: a host whose key
+`known_hosts` does not hold is refused, and `ssh` never prompts for a password. It forwards no agent,
+no X11 and no port, and asks for no terminal.
+
+The read runs as the ssh user and never runs a command the config writes. On the host it runs one
+fixed `sh` script, handed the mode and the path as its arguments, which writes the file's bytes, or
+for `stat` only whether a regular file is there. Each word
+of the command is quoted, and the plugin refuses, before `ssh` starts, a `file` that is not an
+absolute path written clean, or that holds `..`, a line break or any character but letters, digits,
+`.`, `_`, `-`, `+`, `,`, `:` and `@` (and `stat` alike); a `sysctl` key of other characters than
+letters, digits, `_` and `-` between its `.` and `/`; and a `host` that starts with `-`, which
+`ssh` would read as an option. It refuses as well a `host` whose user, before the last `@`, or
+whose host, after it or after `ssh://` and past a `[`, is empty or starts with `-`, and an
+`ssh://` user that holds `%`, which `ssh` decodes: `ssh` hands the user and the host on to a
+`ProxyCommand` as `%r` and `%h`, where a command such as `nc %h %p` would read them as options,
+and OpenSSH refuses such names itself only from 9.6. errata asks the plugin about each entry when
+the config loads, so each refusal is a config error that names the entry's object and the reason,
+and `ssh` never starts; the read refuses the same objects again before `ssh` starts.
+
+The script writes a mark before its answer, and the plugin takes no answer without it: a forced
+command in `authorized_keys`, or a login shell that writes a banner, answers in the script's place,
+and the rule is unknown with the start of what it wrote. `ssh` gives up on a host that does not
+answer within 10 s (`ConnectTimeout`), a fifth of the read's 50 s.
+
+To say that a file stays off a host, or is there, ask with `stat` and `read: {exists: {}}`:
+
+```yaml
+- id: no-sudoers-drop-in
+  reason: sudo rights on the NAS come from the directory, never from a file left in sudoers.d
+  scope: live
+  provider: baremetal
+  extract:
+    dropin: {live: {provider: baremetal, object: {host: nas1, stat: /etc/sudoers.d/admin}, read: {exists: {}}}}
+  assert: dropin == ['false']
+```
+
+`exists` goes with `stat`, `unit` and `package` alone, and the config does not load with `exists`
+over `file`, `sysctl` or `kernel`: those read the file's bytes, so a file the ssh user may not read
+would skip the rule, and one past `max_bytes` would make it unknown, where `stat` gives `true` for
+both. The refusal names the `stat` to write, such as `stat: /proc/sys/vm/swappiness` for a `sysctl`
+key. A `unit` asks `systemctl`, which needs no permission on the unit's file, and a `package` asks
+`dpkg` or `rpm`, which read the package database. `exists` reads whether the unit is there
+([A systemd unit](#a-systemd-unit)) or the package installed ([A package](#a-package)), and a package
+database the ssh user may not read makes the rule unknown.
+
+| What happens | The rule |
+|---|---|
+| the file is read | the reader's values, at the reply's path |
+| `stat` finds a regular file at the path, whatever its mode and size | `true` for `exists` |
+| nothing is at the path: no such name, a name on the way that is a file, or a link that dangles | `false` for `exists`, unknown for any other reader (see [A provider's own object](#a-providers-own-object)) |
+| the path leads through a loop of links, or through more than 40 links | unknown |
+| a link on the way cannot be followed, since the host has no readlink | unknown |
+| the name does not resolve, the host refuses the connection, or it refuses the key | skipped, with `ssh`'s message |
+| `file` names a file the ssh user may not read | skipped: `sudo: true` reads it as root, and `stat` asks only whether it is there |
+| the ssh user may not search the directory that would hold the file | skipped |
+| what answered wrote no mark of the script's | unknown, with the start of what it wrote |
+| a directory or another file that is no regular file is at the path | unknown |
+| the file and its path come to more than `max_bytes` | unknown |
+| `ssh` does not finish within 50 s | unknown, with what `ssh` wrote |
+| any other failure, a host key `known_hosts` does not hold among them | unknown, with `ssh`'s message |
+
+A host key that `known_hosts` does not hold is unknown, not skipped: a key that changed may be
+another host, and a check over it must not pass in silence.
+
+#### A systemd unit
+
+`unit` names a unit and `properties` the properties to read of it, as systemd's D-Bus API names
+them. The plugin runs `systemctl show --property=... -- <unit>` on the host as the ssh user, which
+needs no root, and replies its `Property=value` lines as one file under `systemctl/<unit>/show`.
+`ini` reads them, a value at the line of its property; the file's name, `show`, chooses the
+`plain` dialect:
+
+```yaml
+- id: k3s-runs
+  reason: the NAS runs k3s, enabled, with the token file its role writes
+  scope: live
+  provider: baremetal
+  extract:
+    state: {live: {provider: baremetal, object: {host: nas1, unit: k3s.service, properties: [ActiveState]}, read: {ini: {key: ActiveState}}}}
+    enabled: {live: {provider: baremetal, object: {host: nas1, unit: k3s.service, properties: [UnitFileState]}, read: {ini: {key: UnitFileState}}}}
+    exec: {live: {provider: baremetal, object: {host: nas1, unit: k3s.service, properties: [ExecStart]}, read: {regex: {pattern: 'argv\[\]=(.*?) ;'}}}}
+  assert: state == ['active'] && enabled == ['enabled'] && exec.all(e, e.contains('--token-file /etc/k3s/token'))
+```
+
+The values are what `systemctl` writes, from systemd 252 to 257 alike. `ExecStart` and the other
+`Exec` properties are a line for each command, such as
+`ExecStart={ path=/usr/sbin/sshd ; argv[]=/usr/sbin/sshd -D $SSHD_OPTS ; ignore_errors=no ; ... }`,
+and `Environment` is one line of the unit's variables, each quoted as a shell would need it:
+`Environment="A=b c" D=e`. The reply holds the lines of the properties `properties` names and no
+other, in the order `systemctl` writes them, which is systemd's and not the order named. The
+plugin asks for `LoadState` and `ActiveState` besides, and for a `.slice` for `FragmentPath`
+too, to tell whether the unit is there; they are in the reply
+only when `properties` names them. `max_bytes` holds all the lines `systemctl` writes, these among
+them, and the reply's path.
+
+The plugin refuses, before `ssh` starts, a unit name systemd would not accept, which `systemctl`
+would turn into another unit's rather than refuse (`nas1` into `nas1.service`): a name of more
+than 255 bytes, one that starts with `@`, one with a character other than letters, digits, `:`,
+`_`, `.`, `@` and `-`, and one that does not end in a unit type such as `.service`, `.timer` or
+`.mount`. A `\` is taken only as the `\xHH` that `systemd-escape` writes, as in
+`mnt-my\x2ddisk.mount`, and is written `%5C` in the reply's path, which holds no `\`. It refuses
+a template such as `getty@.service` too, which `systemctl show` refuses; name an instance, such as
+`getty@tty1.service`. It refuses as well `properties` that are not 1 to 64 names of letters, digits
+and `_`, and `properties` without `unit`.
+
+| What happens | The rule |
+|---|---|
+| the unit is there, and `systemctl` writes every property named | the reader's values, at the reply's path |
+| `systemctl` reports the unit `LoadState=not-found` and `ActiveState=inactive`, as `systemctl status` reports a unit it cannot find | `false` for `exists`, unknown for any other reader |
+| the unit's file is gone while it runs (`not-found` and `active`) | there: the reader's values |
+| a `.device` or a `.slice` with nothing behind it: systemd loads one for any name and reports it `loaded` and `inactive`, with a `DropInPaths` whenever a drop-in applies to the name, such as Debian's `user-.slice.d/10-defaults.conf` for every `user-<uid>.slice` or the fstab generator's for a disk that is not plugged in | `false` for `exists`, unknown for any other reader. A device is there only while it is not `inactive`, as a plugged device is `active`; a unit file or a drop-in of its own does not make it there. A slice is there while it is not `inactive`, as `-.slice`, `system.slice` and a logged-in user's `user-<uid>.slice` are, or when it has a unit file (`FragmentPath`), as `machine.slice` does whatever its state. A slice with no unit file and nothing running in it is not there, such as one that only a drop-in configures, or `system-sshd.slice` while no `sshd@` instance runs. This holds whatever the `LoadState`: a masked device that is not plugged is not there, and so is a slice systemd refuses as `error`, such as `nope--x.slice` |
+| a unit other than an inactive `.device` or `.slice` is masked (`LoadState=masked`) | there: `true` for `exists`, and `UnitFileState` reads `masked`. Its `Exec` properties print no line, so naming one makes the rule unknown |
+| the settings of a unit other than an inactive `.device` or `.slice` do not load (`LoadState=bad-setting`, such as a service whose drop-in empties `ExecStart`) | there: `true` for `exists`. A service with no `ExecStart` prints no `ExecStart` line, so naming it makes the rule unknown |
+| `systemctl` writes no line for a property named: a name the unit does not have, such as `ExecStart` of a `.mount`, or an `Exec` property with no command | unknown, since a reader would find no value there and `allow_empty` could pass it |
+| the host has no `systemctl` | unknown |
+| `systemctl` fails, such as on a host that does not run systemd | unknown, with its message |
+| what `systemctl` wrote is not one unit's `Property=value` lines of the properties asked: a line of a property not asked, or an `Exec` command that is not one line from `{ path=` to ` }`, as when an argument of the command holds a line break, which `systemctl` writes as it is | unknown |
+
+A host that cannot be reached, a refused key and the other failures of `ssh` are as for a file.
+
+#### Reading as root
+
+Some files need root to read, such as `/etc/shadow` or a file under `/root`. With `sudo: true`
+beside `file`, the plugin reads the file through `sudo` and runs exactly this on the host, with the
+path as the config writes it:
+
+```sh
+sudo -n cat -- /etc/shadow
+```
+
+Nothing else runs through `sudo`. `stat`, `sysctl`, `kernel` and `unit` refuse `sudo`; name a root
+only sysctl by its file, such as `file: /proc/sys/kernel/kptr_restrict`. The script first looks at
+the path as the ssh user: a directory or another file that is no regular file is unknown, and
+nothing at the path is no file, as without `sudo`. It runs `sudo` when the user finds a regular file
+there, whatever its mode, and when the user may not search a directory on the way, since root can.
+
+`-n` never prompts. A `sudo` that would ask for a password, that the sudoers rules do not let run
+the command, or that the host lacks skips the rule, and the gap gives the sudoers line that is
+missing. Grant each path on its own line, for the ssh user:
+
+```text
+admin ALL=(root) NOPASSWD: /usr/bin/cat -- /etc/shadow
+admin ALL=(root) NOPASSWD: /usr/bin/cat -- /root/.ssh/authorized_keys
+```
+
+Write `cat` by the path the host has it at, which `command -v cat` prints there: `/usr/bin/cat`
+on most systems, `/bin/cat` on Alpine, whose `cat` is busybox's. The gap's line writes
+`/usr/bin/cat`, and says so. A path read with `sudo` holds no `,` and no `:`, which sudoers reads
+as syntax in a command's arguments: the line for `/root/x,/bin/sh` would grant `/bin/sh` beside
+the file, and the plugin refuses such a path before `ssh` starts.
+
+`cat` follows links, and sudoers matches the path as text. A rule for
+`/home/admin/app.conf` lets `admin` replace that file with a link to `/root/.ssh/id_ed25519` and
+read the key through it, and so does any directory on the way that a user other than root may
+write. Grant only paths whose file and every directory on the way belong to root and no other
+user may write, such as `/etc/shadow`. errata cannot check this from the ssh user's side; the
+sudoers rule is the boundary.
+
+The script writes a mark of its own, `errata-baremetal:sudo`, before `sudo` runs, and the plugin
+takes the file only when `sudo` then exits 0, so a refusal is never read as an empty file. When
+`cat` runs as root and fails, as for a file that is not there under a directory only root may
+search, the rule is unknown with `cat`'s message.
+
+The trust is wider than the ssh user's. A config change that adds `sudo: true` reads that path as
+root with whatever the sudoers rule grants. A rule that names `cat` alone, with no path, lets any
+change to the config read any file of the host, `/etc/shadow` and every private key among them;
+name the paths. errata adds a second check: each path read through `sudo` must be in
+[`errata.lock`](#erratalock), which `errata plugin sudo` writes from the config, so the review of
+a change that widens root reads shows the lock's new line beside the config's.
+
+| What happens through `sudo` | The rule |
+|---|---|
+| `sudo` runs `cat`, which reads the file | the reader's values, at the reply's path |
+| nothing is at the path, and the ssh user can tell | `false` for `exists`, unknown for any other reader |
+| `sudo` asks for a password, refuses the command, or is not on the host | skipped, with the sudoers line that grants it and where to look for `cat` |
+| `cat` fails as root, such as for a file that is not there under `/root` | unknown, with `cat`'s message |
+| `errata.lock` does not record the path for `baremetal` | unknown, naming the path and `errata plugin sudo` |
+
+#### A package
+
+`package` asks the host's package managers for the version installed: `dpkg-query -W` where the host
+has `dpkg-query`, and `rpm -q` where it has `rpm`, each found by `command -v`. A host with both is
+asked through both: Fedora and EPEL package `dpkg` as an ordinary tool, and Debian packages `rpm`;
+the manager that does not manage the host knows none of its packages. dpkg's version is `Version`,
+with its epoch and Debian revision, such as `1:9.2p1-2+deb12u3`; rpm's is `EPOCH:VERSION-RELEASE`,
+with the epoch only where the package has one, such as `8.7p1-38.el9` and `1:3.5.9-1.el9_9`; an
+epoch of 0, which Rocky's perl packages set, is left out, as dpkg leaves it out. The reply is one
+file under `package/` and the name, such as `package/nginx`, holding the version alone. The name
+must be a package name by dpkg's rule (lower case letters, digits, `+`, `-` and `.`, two characters
+at the least, with an architecture after `:`, such as `libc6:amd64`) or by rpm's (letters, digits,
+`.`, `_`, `+` and `-`, starting with a letter, a digit or `_`, with an architecture after `.`, such
+as `bash.x86_64`). The plugin refuses any other before `ssh` starts, and `:any` and `:native` too,
+which `dpkg-query` reads as no package: leave the architecture off to read every architecture's. On
+a host with one manager it refuses a name of the other's form once the host answers.
+
+To compare the version with one a file pins, read the whole reply and agree under
+`compare: semver` with `syntax: deb` on a dpkg host or `syntax: rpm` on an rpm host, which
+order versions as dpkg and rpm do (see [`compare`](#compare)):
+
+```yaml
+- id: nginx-matches-image
+  reason: the NAS runs the nginx release the image pins
+  scope: live
+  provider: baremetal
+  extract:
+    host:  {live: {provider: baremetal, object: {host: nas1, package: nginx}, read: {regex: {pattern: '^(.+)$'}}}}
+    image: {regex: {file: Dockerfile, pattern: 'nginx=(\S+)'}}
+  agree: [host, image]
+  compare: semver
+  syntax: deb
+```
+
+Under `syntax: deb` a version stands for itself, revision and all, so the pin holds the
+Debian revision, as `apt-get install nginx=1.22.1-9+deb12u2` does; a pin of `1.22.1` agrees
+with no installed `1.22.1-9`. A security floor, such as `Depends: nginx (>= 1.22.1-9+deb12u2)`
+in a `debian/control`, is a range the host's version satisfies, and `1.22.1-9+deb12u10` does.
+Under `syntax: rpm` a pin without its release, such as the `1.22.1` of `dnf install
+nginx-1.22.1`, agrees with every release of it, `1.22.1-3.el9_2` among them. A reply that is
+no version of the syntax, such as `git20230101-1`, makes the rule unknown with the reason.
+
+A package that is not installed is a reply of no file, as nothing at a path is: `false` for
+`exists`, so a rule can say that a package stays off a host, and unknown for any other reader,
+whatever `allow_empty` says. Leave `allow_empty` off the version: with a pattern narrower than
+`^(.+)$` it passes a version the pattern does not match, which leaves the rule one value to agree
+with itself.
+
+| What the package managers say | The rule |
+|---|---|
+| one manager: dpkg `installed`, `triggers-pending` or `triggers-awaited`, or rpm a package of this name | the reader's values over that version |
+| every manager asked: dpkg knows no such package, or has it `not-installed` or removed with its configuration kept (`config-files`); rpm says it is not installed and writes no error, or the host has no rpm database: the directory that would hold it (`rpm --eval %_dbpath`) is not there, or is empty | `false` for `exists`, unknown for any other reader |
+| both dpkg and rpm have it installed | unknown, since no one version is the host's |
+| dpkg has it half way, such as `unpacked` or `half-configured` | unknown, since its files may or may not be there |
+| one manager has it installed in more than one version, such as for two architectures or two kernels side by side | unknown; where the versions differ by architecture, name one, as `libc6:amd64` or `bash.x86_64` |
+| the host has neither `dpkg-query` nor `rpm` | skipped |
+| the ssh user may not read the package database: `dpkg-query` cannot open its status file, or `rpm` cannot open its database | unknown, with what the query wrote |
+| a query fails otherwise, exits 0 and writes nothing, or writes more than 4096 bytes | unknown, with what it wrote |
+
+rpm that cannot open its database still says the package is not installed, and says why only on
+stderr, so the plugin reads rpm's stderr with its answer: without that, an installed package would
+read `false`. rpm makes a database where it finds none: Debian 12's `rpm` keeps it in the user's
+home, `~/.rpmdb`, and makes one of 217 KB on the first query, and Debian 13 installs `rpm` with an
+empty `/var/lib/rpm`, which root's first `rpm` fills. So the plugin first asks rpm where its
+database is, `rpm --eval %_dbpath`, which writes nothing, and runs no query where that directory is
+not there or is an empty directory the ssh user may list: the host has no rpm database, and a
+package is not installed through rpm. It reads the directory as not there only when its parent is a
+directory the user may search, and only for an absolute path of letters, digits and `/._+@-`, the
+`@` for a home such as `/home/u@corp.example`, which realmd and SSSD make. For any other path it
+runs the query, as for a directory that holds a database, so on Debian 12 a home whose path holds a
+space gets a `~/.rpmdb`. An ssh user whose home is not there, such as `/nonexistent`, makes every
+package read on Debian 12 unknown: rpm cannot open the database it would keep there. A query of a
+database that is there writes nothing for a user other than root; for root, rpm updates its SQLite
+index, `rpmdb.sqlite-shm`. The script checks the path's letters with `tr`, and on a host without
+`tr` it takes the path as rpm gives it.
+
+On RHEL and its rebuilds `dnf` keeps up to `installonly_limit` kernels, 3 by default, so
+`package: kernel` is unknown on any host that has taken a kernel update.
+
 ### The `kubernetes` plugin
 
 `errata-ext-kubernetes` speaks protocol 2 and provides render, which the
@@ -8264,6 +8808,65 @@ resource reads as a built in kind does. Every request it sends is a GET: the plu
 other method before it leaves the process. A request times out after 20 s and the whole read after
 50 s. The read's code is in a package the render does not link, so a render still reaches no
 network ([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a-package-render-cannot-link.md)).
+
+A read also reports the Argo CD Application that applies each object it returns, for the
+[reconciler model](#the-reconciler-model). It finds the Application by the object's tracking
+annotation, `argocd.argoproj.io/tracking-id`, which Argo CD v3 writes, when the annotation names
+the object itself, and else by its label `app.kubernetes.io/instance`, which Argo CD v2 wrote. An
+app written `<namespace>_<name>` is read in that namespace; a name alone is looked for in every
+namespace, and of two Applications of that name the one that lists the object among its
+`status.resources` applies it. It reads each Application once a read, with a GET as every request.
+The revision an Application applied is the one its newest completed sync applied, the last entry
+of `status.history`, not `status.sync.revision`, which moves at a refresh before any sync. When
+that entry gives a source no revision, the plugin takes the revision of
+`status.operationState.syncResult` if the last operation's phase is `Succeeded` and it synced every
+resource with no dry run, since that operation completed a sync; a dry run or a sync of some
+resources leaves no history entry, and gives no revision. The history is empty in an Application
+with `revisionHistoryLimit: 0` and in one that has never synced, and its newest entry gives no
+revision to a source added, or moved between `source` and `sources`, since that sync. With neither
+revision, the Application reports no revision it applied, and the rule is unknown. The history
+entry, the `syncResult` and `status.sync` each record their own sources beside their revisions,
+written at their own time, so the plugin pairs a revision with a source by its repository (and by
+its `path`, `chart` or `ref` where two sources share one), never by place in the list. It compares
+repositories as Argo CD does, in any case and without the scheme, user, port and `.git`, so a source
+respelled between two records is still the same. A record that names no sources, or whose revisions
+do not match its sources in number, gives no revision. The kubeconfig's user needs to get and list
+`applications.argoproj.io` for the rule to be judged; without it, a rule over a tracked object that
+the live value makes false is unknown. In a cluster that serves Applications, a list it may not make
+leaves every drifted object with the label `app.kubernetes.io/instance` unknown, Helm releases
+included. Helm writes that label with the release's name,
+so an Application the label alone names counts only when it lists the object: one the cluster
+does not hold, one that does not list the object, or a cluster with no Argo CD, leaves the object
+with no reconciler. The plugin reads Applications only for an errata that speaks protocol 4, and
+leaves the reconcile interval out, since Argo CD sets it for its controller and not for an
+Application.
+
+A read reports the Flux Kustomization or HelmRelease that applies an object in the same way
+([ADR 0035](adr/0035-flux-reports-the-facts-of-the-reconciler-model-through-its-kustomization.md)). It reads
+the one the object's labels name, `kustomize.toolkit.fluxcd.io/name` and `/namespace`, which
+kustomize-controller writes, or `helm.toolkit.fluxcd.io/name` and `/namespace`, which
+helm-controller writes, in the stable versions `kustomize.toolkit.fluxcd.io/v1` and
+`helm.toolkit.fluxcd.io/v2`; an object with Flux's labels is not looked for in Argo CD. A
+Kustomization's repository is the `spec.url` of the `GitRepository` its `spec.sourceRef` names; a
+source of another kind, such as an `OCIRepository`, may hold an artifact built from this repository,
+so it names none and the rule is unknown. The revision it applied is
+the commit of its `status.lastAppliedRevision`, written `main@sha1:<commit>`, and its last operation
+is `status.lastAttemptedRevision` with the `Ready` condition, `False` being a failure. It self-heals
+unless `spec.suspend` is set or the object is marked `kustomize.toolkit.fluxcd.io/ssa: IfNotPresent`
+or `Ignore` or `kustomize.toolkit.fluxcd.io/reconcile: disabled`, since Flux applies every object
+again at each `spec.interval`. Flux reports no sync status for an object, so the plugin reports it
+OutOfSync. A HelmRelease's status names chart versions, never a commit, so the plugin reads the
+Kustomization that applied the HelmRelease and takes its repository and revision, once
+helm-controller has released the HelmRelease's current generation and it is Ready; before that, or
+after a failed release, the release reports no revision and the rule is unknown. So is a release
+whose chart is built from a `GitRepository` or a `Bucket`, or a `chartRef` to a `HelmChart`, since
+source-controller rebuilds such a chart only when its version changes. A HelmRelease
+self-heals only with `spec.driftDetection.mode: enabled` and no `ignore` rule. A label that names a
+Flux object the cluster does not hold, or one the kubeconfig may not get, is unknown, and so is a
+HelmRelease no Kustomization applies. An owner whose `status.inventory` does not list the object
+does not apply it, and its drift is false; the inventory writes each `:` of an RBAC object's name as
+`__`, and the plugin reads it so. The kubeconfig's user needs to get `kustomizations`,
+`helmreleases` and `gitrepositories`.
 
 ### The `python-tool` plugin
 
@@ -8666,6 +9269,344 @@ The plugin bounds its work as `json` does: a file that could hold more nodes tha
 8 bytes of `max_bytes` is refused before a line is parsed, and so are values past `max_bytes`
 in all, their keys and conditions counted, and more than 100000 values across the files.
 
+### The `istio` plugin
+
+`errata-ext-istio` provides the kind `istio`, which reads the routing objects of
+[Istio](https://istio.io/): `VirtualService`, `DestinationRule`, `Gateway` and `ServiceEntry` of
+`networking.istio.io`, at `v1`, `v1beta1` and `v1alpha3`, and the Kubernetes `Service` objects
+beside them. It reads manifests as the [`k8s`](#k8s) kind does: YAML documents, a `.json` file's
+object and the items of a `List`, with the same refusals and the same marks of what a tag or a
+template computes. The `k8s` kind already reads any field of these objects; what it cannot say is
+whether the objects agree. A `VirtualService` that routes to a subset no `DestinationRule` defines,
+or to a host no `Service` has, is applied without an error and fails its requests at run time.
+This kind lists each name a route uses beside what answers it, for a rule to compare.
+
+```yaml
+extract:
+  subsets:
+    istio: {files: [mesh/**/*.yaml], virtualservice: {namespace: shop, name: reviews}, route: "*", key: destination.subset}
+  defined:
+    istio: {files: [mesh/**/*.yaml], destinationrule: {namespace: shop, host: reviews}, key: "subsets[*].name"}
+  hosts:
+    istio: {files: [mesh/**/*.yaml], names: route_hosts}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: the manifests, every object of every file read together |
+| `virtualservice`, `destinationrule`, `gateway`, `serviceentry` | map | the objects of that kind to read `key` in, by `namespace` and `name`, and for a `DestinationRule` by `host` too; a key left out matches every object, and `{}` selects them all. An object that writes no namespace is in `default`, as the `k8s` kind reads it. An entry sets one of these, or `names` |
+| `route` | string | with `virtualservice`: read `key` in each destination of the routes, each item of a route's `route` list, rather than in `spec`. `"*"` reads every `http`, `tcp` and `tls` route; another value the `http` routes of that `name` |
+| `key` | string | with a selector, the path to read, in the [path grammar](#paths), from `spec` or from each destination: `hosts[*]`, `destination.subset`, `subsets[*].name` |
+| `names` | string | in place of a selector and a key: one of the lists below |
+| `cluster_domain` | string, default `cluster.local` | the domain of the cluster's Services, which a short host is read under |
+| `root_namespace` | string, default `istio-system` | the mesh's root namespace, whose exported `DestinationRule`s apply to every namespace |
+
+A `DestinationRule` selected by `host` is matched by its host read as Istio reads a short one, so
+`host: reviews` and `host: reviews.shop.svc.cluster.local` select the same rule in `shop`. An entry
+that selects no object, or whose key selects nothing in the objects it selects, finds no value and
+says so, so `allow_empty` decides.
+
+The lists come in pairs: each reference the routes of every `VirtualService` make, at the line it
+is written on, and each of those references that something answers, at the line of what answers
+it. A reference's text names the namespace of the `VirtualService` it is read from, since what
+answers a host depends on that namespace: `shop/reviews.shop.svc.cluster.local`. Its condition
+names the `VirtualService`, and an answer's names the object that answers it.
+
+| `names` | Each value |
+|---|---|
+| `route_hosts` | the host of each destination, `<namespace>/<host>` |
+| `resolved_hosts` | each of those that a `Service` or a `ServiceEntry` answers, at the `Service`'s name or the `ServiceEntry`'s host |
+| `route_subsets` | the subset of each destination that names one, `<namespace>/<host> subset <name>` |
+| `resolved_subsets` | each of those the `DestinationRule` Istio applies to the host defines, at the subset's name |
+| `route_ports` | the `port.number` of each destination that names one, `<namespace>/<host> port <number>` |
+| `resolved_ports` | each of those that a `Service` answering the host exposes as a `port`, or a `ServiceEntry` as a `number`, at that port |
+| `bound_gateways` | each gateway a `VirtualService` binds, under `spec.gateways` and each route's `match`, as `<namespace>/<name>`; `mesh`, the sidecars, is left out |
+| `gateways` | each `Gateway` object, as `<namespace>/<name>`, at its name |
+
+The references are read as Istio's pilot reads them:
+
+- A host with no dot is short: `reviews` in a `VirtualService` of `shop` is
+  `reviews.shop.svc.cluster.local`, under `cluster_domain`. A host with a dot is read as written,
+  and so is `*` and an IP address. errata cannot see the cluster's domain, so a host under another
+  one, such as `reviews.shop.svc.corp`, is not a `Service`'s, and its condition says so; set
+  `cluster_domain` to read Services under it. A `Service` answers the host
+  `<name>.<namespace>.svc.<cluster_domain>`.
+- A wildcard host is returned as written and matched as Istio matches it: what follows the `*` ends
+  the other host, so a `ServiceEntry` for `*.example.com` answers `api.example.com` and
+  `a.b.example.com`, and `*` answers every host. Hosts compare as written, letter case included.
+- `exportTo` decides who sees an object: a `ServiceEntry` or a `DestinationRule` by its
+  `spec.exportTo`, a `Service` by its annotation `networking.istio.io/exportTo`, a list separated
+  by commas. With none, or `*`, every namespace sees it; `.` its own namespace alone; `~` none; a
+  name that namespace. errata reads the mesh's defaults as Istio's own, every namespace, since it
+  cannot see a mesh configuration that changes them. The namespace of the `VirtualService` stands
+  for the client's.
+- The `DestinationRule` of a host is the one Istio's push context picks: the most specific host
+  among the rules of the client's namespace that it sees itself; else among the rules the
+  host's namespace exports to the client; else among those `root_namespace` exports. An exact host
+  is more specific than a wildcard, and a longer wildcard than a shorter one. The rules of one host
+  in one namespace are merged, so a subset any of them defines is defined. Istio merges them only
+  when their `exportTo` sets are equal or the newer rule's holds the older one's, and otherwise
+  applies one of them by the order they were created in, which the files do not carry; so a subset
+  found among rules whose `exportTo` sets differ is not literal. A nearer rule that lacks the
+  subset hides a farther one that has it, as in Istio.
+- A `DestinationRule` with a `workloadSelector` applies only to the workloads it selects, in place
+  of the rule above. errata cannot tell which workloads send a route's requests, so it leaves such
+  a rule out of that choice, and when one for the host sits in the client's, the host's or the root
+  namespace, the subset's answer is not literal: at the subset a rule without a selector defines,
+  else at the rule with the selector. The ready-made rule then goes unknown.
+- A gateway with no `/` and no dot is in the `VirtualService`'s namespace, `./name` too, and the
+  old `name.namespace.svc.cluster.local` is `namespace/name`.
+
+The kind reads `route` lists alone: a route's `mirror`, `mirrors` and `delegate`, a `Sidecar`'s
+egress hosts and the Kubernetes Gateway API's routes are not read, and of a `workloadSelector` only
+whether a `DestinationRule` has one. It reads the files as they are committed, as the `k8s` kind
+does, and never what a Helm chart or a kustomization renders: a plugin gets files, and no plugin's
+render reaches it. [`rendered`](#rendered) reads one field of a rendered object, without the
+answers this kind gives across objects. So point `files` at committed manifests. A chart's
+`templates` read as written, and a value in them that holds `{{` is not literal; a kustomization's
+patches are not applied, and nothing in the files says which objects they change.
+
+A value whose field the file only computes is not literal (see [Values a file only
+computes](#values-a-file-only-computes)): under a tag errata does not know, one that holds `{{` in a
+file of any name, since a Helm chart's template computes it, or in a template file one that holds
+the engine's tags or lies inside one of its blocks. A reference is not literal when its host,
+subset, port or its `VirtualService`'s namespace is, and so is its answer; a `port` the file
+computes whole, such as `port: !Ref p`, is a reference of that text. With `route` naming a route,
+the destinations of an `http` route whose `name` the file only computes may be the route named, so
+their values are read and are not literal. An object whose
+kind, namespace, name, hosts, `exportTo`, subsets or ports the file only computes may answer
+anything: a reference nothing literal answers gets a not literal answer at that object, and with a
+computed `DestinationRule` every subset's answer is not literal, since that rule may be the one
+Istio applies. The ready-made rules then go unknown rather than false.
+
+The rule is unknown, naming the file and the line, for a file that does not parse or that the
+`k8s` kind refuses; an object of `networking.istio.io` at another version than the three; a
+`VirtualService` whose `spec`, routes, a route, a route's `route` list, an item of it or its
+destination, or a `match` list, an item of it or a `gateways` list, the file only computes, such as
+`spec: !Include s.yaml` or `http: !Include routes.yaml`, in a list and with `route` alike; an
+object a selector chooses whose whole `spec` the file only computes, since the key may select
+anything in it; and an object whose kind or apiVersion the file only computes that holds routes or
+gateways under `spec`, or whose whole `spec` the file computes, since it may be a
+`VirtualService`.
+
+The plugin bounds its work as the `k8s` kind does: a file that could hold more nodes than one for
+every 7 bytes of YAML or 8 of JSON in `max_bytes` is refused before it is parsed, and so are values
+past `max_bytes` in all, their conditions counted, and more than 100000 values. Matching a wildcard
+host compares it with every host, and the comparisons in all may number one for each byte of
+`max_bytes`.
+
+Four ready-made rules check that what the routes name exists:
+
+```yaml
+checks:
+  - id: subsets-exist
+    reason: a route to a subset no DestinationRule defines fails at run time and not at apply
+    scope: repo
+    extract:
+      named: {istio: {files: [mesh/**/*.yaml], names: route_subsets}}
+      defined: {istio: {files: [mesh/**/*.yaml], names: resolved_subsets}}
+    allow_empty: [named, defined]
+    assert: named.all(s, s in defined)
+  - id: hosts-exist
+    reason: a route to a host no Service or ServiceEntry has fails at run time and not at apply
+    scope: repo
+    extract:
+      named: {istio: {files: [mesh/**/*.yaml], names: route_hosts}}
+      found: {istio: {files: [mesh/**/*.yaml], names: resolved_hosts}}
+    allow_empty: [named, found]
+    assert: named.all(h, h in found)
+  - id: gateways-exist
+    reason: a VirtualService bound to a gateway that does not exist routes nothing through it
+    scope: repo
+    extract:
+      bound: {istio: {files: [mesh/**/*.yaml], names: bound_gateways}}
+      defined: {istio: {files: [mesh/**/*.yaml], names: gateways}}
+    allow_empty: [bound, defined]
+    assert: bound.all(g, g in defined)
+  - id: ports-exposed
+    reason: a route to a port the Service does not expose sends traffic nowhere
+    scope: repo
+    extract:
+      named: {istio: {files: [mesh/**/*.yaml], names: route_ports}}
+      exposed: {istio: {files: [mesh/**/*.yaml], names: resolved_ports}}
+    allow_empty: [named, exposed]
+    assert: named.all(p, p in exposed)
+```
+
+A rule that fails names each reference nothing answers, at its line:
+
+```text
+FALSE subsets-exist (repo)
+  why:  a route to a subset no DestinationRule defines fails at run time and not at apply
+  said: assert: the expression is false
+          expression: named.all(s, s in defined)
+          the all is false for 1 of the 2 values of named:
+          named[1] = "shop/reviews.shop.svc.cluster.local subset v3" at mesh/routes.yaml:11 when "VirtualService \"shop/reviews\""
+          2 more values not shown: errata check --all-values prints every value
+```
+
+### The `encrypted` plugin
+
+`errata-ext-encrypted` provides the kind `encrypted`, which reads what a repository states about
+its encrypted secrets: the keys, master keys and `lastmodified` of a [SOPS](https://getsops.io)
+file, the keys, scope and template of a Bitnami
+[SealedSecret](https://github.com/bitnami-labs/sealed-secrets), and which Secret keys a workload
+reads. It decrypts nothing: it reads no key, runs neither `sops` nor `kubeseal`, and reaches no key
+service. A value the file holds encrypted is not literal (see [Values a file only
+computes](#values-a-file-only-computes)), and its text is `ENC[AES256_GCM]` for a SOPS value and
+`<sealed>` for a SealedSecret's, never the ciphertext, so no ciphertext reaches a message, SARIF or
+a CI log.
+
+```yaml
+extract:
+  keys:       {encrypted: {file: deploy/db.enc.yaml, read: keys}}
+  password:   {encrypted: {file: deploy/db.enc.yaml, read: values, path: stringData.password}}
+  recipients: {encrypted: {files: ["deploy/**/*.enc.yaml"], read: recipients, type: age}}
+  modified:   {encrypted: {file: config/app.env, read: lastmodified}}
+  scope:      {encrypted: {file: deploy/sealed.yaml, read: scope, name: db}}
+  labels:     {encrypted: {file: deploy/sealed.yaml, read: values, path: "spec.template.metadata.labels[*]"}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: one file, or a list or glob of files |
+| `read` | string, required | what to read: `keys`, `values`, `recipients`, `lastmodified`, `scope`, `secret_keys` or `secret_refs`, each below |
+| `path` | string | for `read: values`, which it requires: the value to read, in the [path grammar](#paths) |
+| `name` | string | keeps the SealedSecrets of `keys`, `values` and `scope`, the Secrets of `secret_keys` and the references of `secret_refs` to a Secret of this name. A SOPS file gives no `keys` or `values` to an entry that sets it |
+| `type` | string | for `read: recipients`: keeps one type of master key, `kms`, `gcp_kms`, `hckms`, `azure_kv`, `hc_vault`, `age` or `pgp` |
+
+The plugin reads a file by the end of its name, as sops 3.13.3 chooses its format: `.yaml` and
+`.yml` are YAML, `.json` is JSON, `.env` is dotenv and `.ini` is INI. sops reads any other name as a
+binary file, which holds no keys, and the rule is unknown; so is a template that renders a manifest,
+such as `deploy.yaml.j2`. A YAML or JSON file whose first document has a `sops` key is a SOPS file;
+so is a dotenv file with a key that starts with `sops_`, and an INI file with a `[sops]` section.
+Any other YAML or JSON file is read as a Kubernetes manifest, its objects found as
+[`k8s`](#k8s) finds them.
+
+Of a SOPS file:
+
+- `keys` gives the path of each value its data holds, in the file's order, at the value's line, in
+  the path grammar, so `read: values` with that path reads it back: `stringData.password`,
+  `data['ca.crt']`, `db.ports[0]`. The `sops` metadata is no part of the data. An INI file's paths
+  start with the section, such as `database.password`; a key before any section is in `DEFAULT`.
+- `values` gives the values `path` selects. A value written as sops writes an encrypted one,
+  `ENC[AES256_GCM,...]`, is not literal and reads as `ENC[AES256_GCM]`; a value the file's rule
+  leaves plain, such as one under a key ending in `_unencrypted`, is the text the file writes.
+- `recipients` gives each master key the file is encrypted for, its type as the value's key, as sops
+  names it: a KMS key's `arn`, an age key's `recipient`, a PGP key's `fp`, a GCP KMS key's
+  `resource_id`, an HuaweiCloud KMS key's `key_id`, an Azure Key Vault key as
+  `<vault_url>/keys/<name>/<version>` and a Vault key as `<vault_address>/v1/<engine_path>/keys/<key_name>`.
+  sops uses the keys at the top of the metadata when there are any, and else each group of
+  `key_groups`, whose keys carry their group as a condition, such as `key_groups[1]`.
+- `lastmodified` gives `sops.lastmodified`, as the file writes it.
+
+sops refuses to load or decrypt some files, and the rule is then unknown, naming the line: a
+`lastmodified` or a key's `created_at` that is no RFC 3339 time, more than one of
+`unencrypted_suffix`, `encrypted_suffix`, `unencrypted_regex`, `encrypted_regex`,
+`unencrypted_comment_regex` and `encrypted_comment_regex`, no master key and no key group, and a
+value the file's rule has sops encrypt that is written plain, under a tag or not, but for null and
+the empty string. With no rule, sops
+encrypts every value but under a key ending in `_unencrypted`. A rule by comment, the last two, needs
+the comments above a value, which the plugin does not read, so with one every plain value is not
+literal.
+
+A dotenv file is read as sops reads it: a line at each LF, a line that starts with `#` a comment, an
+empty line skipped, and every other line split at its first `=`, with `\n` in the value a line
+break; a CR before the LF stays in the value. An INI file is read as `gopkg.in/ini.v1` 1.67.3 reads
+it for sops: `#` and `;` start a comment line, `[name]` a section, and a key ends at the first `=`
+or `:`, its value trimmed, cut at a `#` or `;`, and with the quotes around it whole taken off. The
+metadata of either is flattened, each value under a key that writes its path, such as
+`sops_kms__list_0__map_arn`, and is read back as sops reads it. The rule is unknown, naming the line,
+for what these readers would read otherwise than the plugin: a dotenv line with no `=`, a key written
+twice in a dotenv file or an INI section, an INI value in `"""` or backquotes or one that ends in a
+backslash, an INI key in quotes or the key `-`, a section named again after it held a key, a
+metadata path written twice or a list of it with a gap, a byte order mark, bytes that are not UTF-8,
+and a CR that no LF follows.
+
+Any other YAML or JSON file is read as a manifest that a chart may render: a value that holds `{{`
+is not literal, wherever it stands, as the [`gitops`](#gitops) kind reads one. A Secret's or a
+reference's name, a namespace and a scope annotation written that way are then not literal.
+
+Of a SealedSecret, an object of `apiVersion: bitnami.com/v1alpha1` and `kind: SealedSecret`:
+
+- `keys` gives each key of `spec.encryptedData`, with the object as its condition, such as
+  `SealedSecret "prod/db"`.
+- `values` gives what `path` selects in the object, such as
+  `spec.template.metadata.labels['app.kubernetes.io/name']` or `spec.template.type`. Each value of
+  `encryptedData` is ciphertext, not literal and read as `<sealed>`. A value of
+  `spec.template.data` that holds `{{`, which the controller renders as a Go template, is not
+  literal.
+- `scope` gives `cluster-wide` when the object's own `metadata.annotations` has
+  `sealedsecrets.bitnami.com/cluster-wide: "true"`, else `namespace-wide` for
+  `sealedsecrets.bitnami.com/namespace-wide: "true"`, else `strict`. The controller decrypts with
+  the scope the SealedSecret's own annotations give; `kubeseal` writes the same annotations in the
+  template. An annotation that is not a string, such as `true` unquoted, is refused, since
+  Kubernetes takes none.
+
+A SealedSecret that seals the whole Secret in `spec.data`, the form before `encryptedData`, holds
+its keys in the ciphertext, and `keys` and `secret_keys` make its rule unknown; a null `spec.data`
+is none.
+
+`secret_keys` and `secret_refs` read Kubernetes manifests, the documents of a SOPS file among them,
+and give each key as `<name>/<key>`, or as `<namespace>/<name>/<key>` when the object writes a
+namespace: the Secret's, or the workload's that reads it.
+
+- `secret_keys` gives each key of each Secret (`apiVersion: v1`, `kind: Secret`), from `data` and
+  `stringData`, and of each SealedSecret, from `spec.encryptedData` and `spec.template.data`, but a
+  key the template's data sets to null, which the controller removes from the Secret. A Secret's
+  name sops encrypted is not literal.
+- `secret_refs` gives each key a workload reads through an `env` entry's
+  `valueFrom.secretKeyRef`, in any container, init container or ephemeral container, and through an
+  item of a `secret` volume or of a `projected` volume's `secret` source, with the container or the
+  volume as its condition. A reference with `optional: true` is left out, since the pod starts
+  without the key. `envFrom` and a volume without `items` name no key. A workload is found as
+  [`k8s`](#k8s) finds it, through the same walk of its pod spec. A node the file only computes
+  where a reference may stand, such as `env: !Ref envs`, a `valueFrom`, `volumes` or `items` under
+  a tag errata does not know, a mapping under one included (`valueFrom: !Ref {}`), or a document
+  such as `--- !Include pods.yaml`, makes the rule unknown, naming the line, since the program
+  that loads the file may make references of it or add the key that makes one.
+
+With `name`, an object or a reference whose Secret name the file only computes is kept, its values
+not literal, since its name may be the one `name` gives.
+
+A reference matches a Secret's key by its namespace too when both write one, and by name and key
+alone when either leaves the namespace out, as a kustomization or `kubectl apply -n` fills it in.
+The ready-made rule below reads the texts that way: a reference `prod/db/password` matches
+`prod/db/password` and `db/password`, a reference `db/password` matches `db/password` and
+`<any namespace>/db/password`, and `prod/db/password` does not match `staging/db/password`.
+
+A ready-made rule checks that every key a workload reads from a Secret exists in its sealed or SOPS
+source:
+
+```yaml
+checks:
+  - id: secret-keys-exist
+    reason: every key a workload reads from a Secret exists in its sealed or SOPS source
+    scope: repo
+    extract:
+      refs: {encrypted: {files: ["deploy/**/*.yaml"], read: secret_refs}}
+      keys: {encrypted: {files: ["deploy/**/*.yaml"], read: secret_keys}}
+    allow_empty: [refs]
+    assert: |
+      cel.bind(tails, keys.map(k, k.substring(k.indexOf('/') + 1)),
+        refs.all(r, r in keys || r in tails || r.substring(r.indexOf('/') + 1) in keys))
+```
+
+`tails` is each key without its first part, so `prod/db/password` gives `db/password`: a reference
+with no namespace finds a Secret that writes one there. The last test takes the namespace off a
+reference that writes one, to find a Secret that writes none.
+
+It fails naming the reference's file and line. A Secret that no file of the set holds, such as one
+an External Secrets operator or a Helm chart makes, fails it too: leave its files out of `refs`, or
+add them to `keys`. A Secret whose name sops encrypted makes the rule unknown, since errata cannot
+read the name; `skip_not_literal: [keys]` leaves its keys out.
+
+The plugin holds its work to the entry's `max_bytes` as the built in readers do: a YAML or JSON
+file may hold one node for every 7 bytes of YAML and 8 of JSON, as the `yaml` and `json` kinds
+count theirs, a dotenv or INI file one line for every 8 bytes, and the values may spend `max_bytes`
+on their text, keys and conditions in all. More than 100000 values make the rule unknown with the
+plugin's message.
+
 ### The `editorconfig` plugin
 
 `errata-ext-editorconfig` provides the kind `editorconfig`, which reads the value EditorConfig
@@ -8959,6 +9900,169 @@ The other files of a .NET repository are read by built in kinds. `global.json`'s
 'tools["dotnet-ef"].version'}`. The [`dependency`](#dependency) kind reads the packages of
 projects, `packages.lock.json` and `packages.config`.
 
+### The `prometheus` and `alertmanager` plugins
+
+`errata-ext-prometheus` provides the kind `prometheus`, which reads a Prometheus configuration,
+`prometheus.yml`, by scrape job or from its top, and a rule file by group and rule. It reads the
+`spec` of a `PrometheusRule` object in a manifest with the same reader, since the Prometheus
+Operator writes that spec out as a rule file. `errata-ext-alertmanager` provides the kind
+`alertmanager`, which reads an Alertmanager configuration, `alertmanager.yml`, by receiver, by the
+routes a label set reaches, or from its top. Both parse with `yaml.v3` and run neither tool.
+
+```yaml
+extract:
+  interval:
+    prometheus: {file: prometheus.yml, job: node, key: scrape_interval}
+  targets:
+    prometheus: {file: prometheus.yml, job: node, key: "static_configs[*].targets[*]"}
+  wait:
+    prometheus: {files: [rules/*.yml], alert: HighErrorRate, key: for}
+  channel:
+    alertmanager: {file: alertmanager.yml, receiver: oncall, key: "slack_configs[0].channel"}
+  critical:
+    alertmanager: {file: alertmanager.yml, route: {severity: critical}, key: receiver}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: one file, or a list or glob of files |
+| `job` | string | `prometheus`: the `job_name` of the scrape config the key starts from; `"*"` for every one |
+| `group` | string | `prometheus`: the name of the rule group the key starts from, or that `alert` and `record` look in; `"*"` for every one |
+| `alert`, `record` | string | `prometheus`: the alerting or recording rule the key starts from; `"*"` for every one. An entry sets at most one of them, and neither with `job` |
+| `receiver` | string | `alertmanager`: the name of the receiver the key starts from; `"*"` for every one |
+| `route` | map | `alertmanager`: a label set; the key starts from each route Alertmanager sends an alert of those labels to. `{}` is an alert with no label |
+| `key` | string | the steps from there to the value, written as the `hcl` plugin's path: `.name`, `["name"]`, `[n]` and `[*]`. A name is letters, digits, `_` and `-`, so a label such as `app.kubernetes.io/name` is written `labels["app.kubernetes.io/name"]`. Without a selector it starts at the top of the file. Required but with `names` |
+| `names` | string | in place of a selector and a key: the names the files declare, for the ready-made rules below. `prometheus`: `jobs`, `alerts`, `records` or `unmatched_rule_files`; `alertmanager`: `receivers` or `route_receivers` |
+| `annotation` | string | `prometheus`, with `names: alerts`: only the alerts that set this annotation |
+
+Each value is at the line it starts on, as errata counts lines, with the key it is set under as its
+key. With `"*"`, `[*]` or several routes, each value's condition names its place, such as
+`job "node", static_configs[0].targets[1]` or `route route.routes[0], receiver`. Values come in the
+file's order, file by file.
+
+A job's `scrape_interval` and `scrape_timeout` are the ones Prometheus scrapes it at: the job's own,
+else `global`'s, at the line `global` sets it, and a timeout longer than the job's interval is cut
+to the interval, as Prometheus cuts it. A value of 0 counts as left out, as it does for Prometheus.
+A key that neither the job nor `global` sets has no value, and the reply names Prometheus's default:
+1m for the interval and 10s for the timeout. A timeout longer than its interval, and a duration
+Prometheus does not read, such as `1.5m`, make the rule unknown. Every other key of a job is the
+job's own. A rule group's `interval` comes from the configuration's `evaluation_interval` when the
+group sets none, which is another file, so the key then has no value and the reply says so. A job
+that finds its targets with `kubernetes_sd_configs` or any other `*_sd_configs` has targets only
+when Prometheus runs, so `static_configs[*].targets[*]` finds none there, and the reply names the
+discovery. A configuration with `scrape_config_files` reads more jobs from files this entry does
+not read, and the reply says that too.
+
+A route's `receiver`, `group_by`, `group_wait`, `group_interval` and `repeat_interval` come from
+the nearest route above it that sets them, at that route's line, as Alertmanager applies them. When
+no route on the way sets one of the timings, it is Alertmanager's default (30s, 5m and 4h), which
+has no value. Any other key is the route's own. `route:` finds the routes as Alertmanager's
+dispatcher does: a route matches when all its matchers hold; its children are tried in order, and
+the first that matches ends the search unless it sets `continue` to true; a route none of whose
+children matches is itself the answer. `continue` is read as Alertmanager's yaml.v2 reads a bool:
+a plain `true`, `yes`, `True` or `on` is true, a plain `false`, `no` or `off` is false, and a
+quoted `"true"` or any other text makes the rule unknown, as Alertmanager refuses it. A route whose
+`receiver` is `""` names none and takes its parent's, as Alertmanager's does. A label the set lacks has the empty value, so `env!="prod"`
+holds of a set without `env`. Matchers come from `matchers` and from the older `match` and
+`match_re`, whose expressions are anchored at both ends as Alertmanager anchors them.
+
+A plain or quoted scalar is literal, and `expr` is its text: errata parses no PromQL, so compare
+an expression whole or with `regex`. A scalar that holds `{{` is not literal, wherever it stands.
+In a label or an annotation of a rule, and in a setting of a receiver, it is a Go template the tool
+fills per alert. Anywhere else it is a Helm template, whose value only the chart's render gives,
+since no PromQL expression, duration or address of a rendered file holds `{{`. An external label that holds `$` may be expanded from the environment by
+`--enable-feature=expand-external-labels`, so it is not literal either. A `*_file` key, such as
+`password_file`, is the path it writes; the plugin never reads the secret. A plain scalar YAML 1.1
+reads as a boolean or a number written another way than its text, such as `yes`, `on`, `010`,
+`0x1F` or `1e3`, is not literal; quote it to make it a string. A scalar under a tag other than
+`!!str` is not literal. A null, such as `~` or a key with nothing after it, adds no value, as the
+tools read it as left out. Prometheus reads a rule file as YAML 1.2, where a plain `on` or `010` is
+a string, but the plugin types rule files as YAML 1.1 like the configurations, so such a value there
+is not literal where it could be; quote it.
+
+The rule is unknown, naming the file and the line, for a file the tool would refuse or read apart
+from its text: a key written twice in one mapping, a YAML alias or merge key `<<`, a key that is no
+plain string, a configuration or rule file of more than one document, a top that is no mapping, a
+file that is not UTF-8, and one with NEL, LS or PS, which YAML reads as a line end and errata does
+not. So is a key that ends at a mapping or a list, which holds no value to compare. A key the tools
+load as a list or a mapping that the file writes in another shape is refused, not read as left out:
+`matchers`, `routes`, `receivers`, `rule_files`, `groups`, `rules` and `scrape_configs` as anything
+but a list, `route`, `match`, `match_re`, `global`, `annotations` and a `PrometheusRule`'s `spec` as
+anything but a mapping, and the annotation `annotation` names as anything but a scalar. A step of
+`key` that the value's shape cannot take, such as `.targets` of a list or `[*]` of a scalar, makes
+the rule unknown too. The plugin does not know the type of every field the tools read, so a `key`
+that ends at a scalar the tool reads as a list is read: `group_by: alertname` gives `alertname` for
+the key `group_by`, though Alertmanager refuses the file. Two jobs, two groups of one file or two
+receivers of one name, a job or group with no name, and a route tree Alertmanager refuses (a root
+with no receiver, a root with matchers or `continue`, a matcher whose expression does not compile)
+are unknown too. A matcher in `matchers` is read only where Alertmanager's classic parser and its
+UTF-8 parser of 0.27 read it alike: a label name of letters, digits and `_`, an operator, and a
+value in double quotes or written plain without white space, quotes, braces, `,`, `=`, `!`, `~` or
+`\`; a quoted value takes the escapes `\\`, `\"` and `\n`. Any other matcher is unknown rather than
+read one way.
+
+In a manifest of several documents, each object of `kind: PrometheusRule` gives its `spec.groups`,
+named in each value's condition as `PrometheusRule "name"`, and every other object gives nothing.
+A document with no `kind` in such a file is unknown, and so is an object whose `kind` is not
+literal. A Helm template that parses as YAML gives its values, each scalar with `{{` not literal;
+one that does not parse, such as one where `{{` starts a value, makes the rule unknown. Read such
+files rendered to compare their values.
+
+The plugins hold their work to the entry's `max_bytes` as the built in readers do: a file may hold
+one node for every 7 bytes, counted before it is parsed, as the `yaml` kind counts its own; nesting
+past 1000 levels is refused; the values may spend `max_bytes` on their text, keys and conditions in
+all, and the walks visit at most one node for each byte of it. More than 100000 values, and files
+not read within 20 s, below errata's 30 s for an extract, make the rule unknown with the plugin's
+message.
+
+Three ready-made rules check that the files point at what exists. The first holds when every
+pattern of `rule_files` matches a file. Prometheus reads a relative pattern from the
+configuration's directory and matches it as Go's `filepath.Glob` does, a `*` never crossing a `/`,
+and `unmatched_rule_files` lists each pattern that matches none of the entry's rule files. A
+configuration is a file whose top sets `rule_files`, and the rule files are the entry's other
+files, so the order of the files does not change the values, and one glob may take in both. Every
+file of the entry must parse. The rule files must take in every file a pattern may name, or a
+pattern reads as unmatched. Prometheus refuses a pattern with a `*` before its last `/`, such as
+`rules/*/x.yml` or `rules/**/x.yml`, as an invalid rule file path, so such a pattern makes the
+rule unknown. A pattern of an absolute path names a path where
+Prometheus runs, so it is not literal and the rule is unknown, unless `skip_not_literal` lists the
+extractor. The second holds when every alert sets the annotations it lists, one extractor for
+each. The third holds when every receiver a route names is defined, which Alertmanager also
+refuses to load without:
+
+```yaml
+checks:
+  - id: rule-files-exist
+    reason: a rule_files pattern that matches no file loads no rule, and Prometheus says nothing
+    scope: repo
+    extract:
+      unmatched: {prometheus: {files: [prometheus.yml, "rules/**"], names: unmatched_rule_files}}
+    allow_empty: [unmatched]
+    assert: size(unmatched) == 0
+  - id: alerts-have-runbooks
+    reason: the person paged at night opens the runbook first
+    scope: repo
+    extract:
+      alerts: {prometheus: {files: ["rules/**/*.yml"], names: alerts}}
+      with_runbook: {prometheus: {files: ["rules/**/*.yml"], names: alerts, annotation: runbook_url}}
+    allow_empty: [alerts, with_runbook]
+    assert: subset(alerts, with_runbook)
+  - id: route-receivers-exist
+    reason: Alertmanager refuses a configuration whose route names a receiver it does not define
+    scope: repo
+    extract:
+      named: {alertmanager: {file: alertmanager.yml, names: route_receivers}}
+      defined: {alertmanager: {file: alertmanager.yml, names: receivers}}
+    assert: subset(named, defined)
+```
+
+`jobs` gives each `job_name`, `alerts` and `records` the name of each rule, and `receivers` each
+receiver's `name`. `route_receivers` gives the `receiver` each route sets itself, the root's
+first, depth first, with the route's place as its condition. A check that a runbook exists, or
+that a scrape interval is shorter than the `for` of the alerts on its job, compares these values
+with others: `alert: "*", key: annotations.runbook_url` against the runbooks' paths, or
+`duration(wait[0]) >= duration(interval[0]) * 2`.
+
 ## Limits
 
 A file in a pull request can be large or hostile, and an extractor must not stall or kill the run
@@ -9198,21 +10302,114 @@ errata never applies anything, and a provider only reads and predicts: the Kuber
 predict is a dry run, sent only to a kind the API server serves itself. A skip does not fail the
 run unless `errata check` is given `--fail-on-skip`.
 
+A live rule of `kubernetes` that values the reconciler has not settled make false, such as those of
+an object Argo CD has not yet synced to the checked commit, is pending rather than false. The state
+the provider reports for the object's reconciler says when it has not settled them. A rule that is
+still false with those values set aside stays false: an agree compares the other extractors' values,
+and an assert is false only where its other operands decide it. A pending rule is no erratum and
+passes the run unless `errata check` is given `--fail-on-pending`; a deploy job that must not pass
+until the live system matches the files sets both flags. A rule its values make true holds whatever
+the reconciler does next
+([ADR 0032](adr/0032-pending-is-a-verdict-for-drift-the-reconciler-has-not-settled.md)).
+
+A CI job that runs live rules right after a push races the reconciler. `errata check
+--wait-for-reconciler <duration>`, such as `5m`, reads each pending rule's objects again every 10
+seconds until no rule is pending or the duration runs out; it is off by default, so a local run
+reads once. On stderr it prints the interval and the bound once, and each reconciler it waits on
+with the checked commit once. It reads again a pending rule, and a rule that is unknown only until
+a reconciler compares the checked commit: the orphans of an Application that compared an ancestor
+of it, and drift its reconciler may count as settled by an older operation before it compares the
+checked commit ([the reconciler model](#the-reconciler-model)). Such a rule stays unknown when the
+duration runs out, and never becomes pending. Any other rule that turns true, false or unknown
+during the wait keeps that verdict: a read the API server fails in the middle of the wait leaves
+the rule unknown, which fails the run. A read again that gives a skip, because the cluster is
+not reached or the reconciler now runs a later commit, leaves the rule pending, to be read again,
+rather than a skip that would pass a run `--fail-on-pending` fails; the rule's message then ends with
+what the newest read found. So a rule whose reconciler moved past the checked commit, as when
+someone pushed again, stays pending until the duration runs out. A rule still pending when the
+duration runs out stays pending, and `--fail-on-pending` decides the exit code. A round of reads in
+progress then ends first, so the wait can run one round past the duration, and a duration under 10
+seconds reads nothing again ([cli.md](cli.md#errata-check)).
+
+### The reconciler model
+
+A provider's read reports the reconciler that applies each object it returns, such as the Argo CD
+Application that tracks it or the Flux Kustomization or HelmRelease that applies it, with its facts: the repositories it applies and the revision it last
+applied from each, whether it syncs on its own and self-heals, the object's own sync status, and the
+phase of its last operation. No key of the config names a reconciler. errata judges a live rule that
+the live value makes false by one table, the same for every provider ([ADR
+0034](adr/0034-the-read-reply-names-each-objects-reconciler-and-one-table-judges-the-drift.md)):
+
+| The object's reconciler | The rule |
+|---|---|
+| none | false |
+| its last operation ran for the checked commit and ended Failed or Error | false |
+| applied an ancestor of the checked commit | pending |
+| applied an ancestor of the checked commit, and may count its last operation, of another commit, as the checked commit's: that operation failed, or it succeeded and the reconciler does not self-heal | unknown, and while the reconciler has not compared the checked commit, `--wait-for-reconciler` reads it again |
+| applied the checked commit, and reports the object Synced | false: a field git does not write, or one the reconciler ignores |
+| applied the checked commit, object OutOfSync, and does not sync and self-heal on its own | false |
+| applied the checked commit, object OutOfSync, and self-heals | pending |
+| applied the checked commit, object OutOfSync, self-heals, and may count its last operation, of another commit, which failed, as the checked commit's | unknown |
+| applied a commit that is neither the checked commit nor an ancestor of it, one the checkout does not have, or one a shallow clone cannot place | skipped, with the commit the cluster runs |
+| syncs from no repository that is this one | skipped, with the reconciler and its repositories |
+| reports no repository for a source, or no revision it applied from this repository | unknown |
+| one the provider cannot read: no permission, or an Application or a Kustomization that is gone | unknown |
+
+A reconciler may count its last operation as the checked commit's when the plugin says so
+(`any_revision` in [the protocol](plugin-protocol.md#the-reconciler-of-a-read-object)).
+`errata-ext-kubernetes` says so of an Argo CD Application in two cases. The first is an
+Application with the annotation `argocd.argoproj.io/manifest-generate-paths`: when the commits
+from the revision Argo CD last compared to the new one leave the annotation's paths alone, its
+auto-sync compares the last operation's source and not its revision, so it takes that operation
+for the new commit's. The second is a last operation that completed with no result, which Argo CD
+counts as attempted whatever its revision. Either way, after that operation failed, or succeeded
+without self heal, Argo CD does not sync again on its own, and errata cannot tell from the
+Application whether that is so, so the drift is unknown where it would be pending. Before the
+Application compares the checked commit it has not decided yet, so the wait reads the rule again.
+
+The checked commit is the diff base when `errata check` has one, from `--base` or a merge request
+or pull request pipeline, and HEAD otherwise, since a merge request's HEAD is a merge commit no
+reconciler applies. Each message and gap names it and says which of the two it is. A reconciler
+syncs from this repository when one of its repositories and one of the repository's git remotes
+name the same repository, compared as Argo CD compares them, in any case, with or without `.git`
+and a user, and as an https or an ssh address; an Application of several sources is judged by
+that source alone. A gap names this repository's remotes without the user and password a URL may
+hold, such as a CI job's token.
+
+A read of several objects, as a selector of a kind and a namespace makes, judges each object by its
+own row. An object that agrees with the files, or has no value at the path, decides nothing. Of
+those that differ, one whose row is false makes the rule false, so an erratum in one object does not
+wait on another's sync; else one whose row is unknown makes it unknown, else one skipped makes it a
+skip, and else it is pending. So an object Argo CD has not synced yet, beside an untracked one that
+agrees or has no value at the path, is pending. The same order decides across the extractors of a
+rule. An `assert` keeps whole a read that holds an object whose row is false, since it cannot set
+aside part of a list. A rule the live value makes true holds whatever its reconciler's state, and a
+false the settled values give with the others set aside stays false.
+
+The table judges the kubernetes form of [`live`](#live), whose `object` selects objects of a
+cluster, through a plugin that speaks protocol 4, as `errata-ext-kubernetes` does from the release
+that reads Argo CD, and Flux from the one after. Through a plugin of protocol 2 or 3, drift is
+false, as before. The `orphans` form has rows of its own ([Orphans: live objects git no longer
+holds](#orphans-live-objects-git-no-longer-holds)). The `pinned` form is not judged yet, and neither
+is the form that reads a provider's own object; `errata-ext-baremetal` reports no reconciler anyway,
+so drift on a host is false.
+
 ## Command line
 
 [cli.md](cli.md) is the command line reference: every command and flag, the exit codes, and what
-`--fail-on-skip`, `--output` and the escaping of control characters do. It is the help of the
-last release, written from it by `make cli-doc` in the commit a release tags, and a release whose
-file differs from its help is refused. Between releases it describes the image and binaries you
-download. `errata --help` and `errata <command> --help` print the help of
-the binary in hand.
-[`errata check`](cli.md#errata-check), [`errata list`](cli.md#errata-list) and
+`--fail-on-skip`, `--fail-on-pending`, `--output` and the escaping of control characters do. It is
+the help of the last release, written from it by `make cli-doc` in the commit a release tags, and a
+release whose file differs from its help is refused. Between releases it describes the image and
+binaries you download. `errata --help` and `errata <command> --help` print the help of the binary in
+hand. [`errata check`](cli.md#errata-check), [`errata list`](cli.md#errata-list) and
 [`errata version`](cli.md#errata-version) each have a section there.
 
-Two decisions behind it have their reasons in an ADR. A skip under `--fail-on-skip` fails the run
+Three decisions behind it have their reasons in an ADR. A skip under `--fail-on-skip` fails the run
 as an unknown does, exit code 1 and no erratum
-([ADR 0001](adr/0001-an-unknown-fails-the-run-without-being-an-erratum.md)). `--output` writes a
-format to a file beside the text report on stdout
+([ADR 0001](adr/0001-an-unknown-fails-the-run-without-being-an-erratum.md)). A pending rule passes
+the run, and fails it under `--fail-on-pending`
+([ADR 0032](adr/0032-pending-is-a-verdict-for-drift-the-reconciler-has-not-settled.md)).
+`--output` writes a format to a file beside the text report on stdout
 ([ADR 0005](adr/0005-output-writes-a-format-to-a-file-beside-the-text-report.md), which has the
 reasons and the rest of the rules).
 
@@ -9473,8 +10670,8 @@ file or a program's output holds, as [`errata check`](cli.md#errata-check) says.
 
 | Part | What it holds |
 |---|---|
-| a block for each erratum and each unknown | `FALSE` or `UNKNOWN`, the check's id (`id [witness name]` for a witness) and its scope, then `why:` with the reason and `said:` with the message, which is a program's output or a rule's account of its values |
-| the coverage line, on every run | the errata and unknowns counted, then `Coverage: ran N, skipped M.`; then `N witnesses held.` when a check names witnesses, and `A skip fails this run.` under `--fail-on-skip` with a check skipped |
+| a block for each erratum, each unknown and each pending rule | `FALSE`, `UNKNOWN` or `PENDING`, the check's id (`id [witness name]` for a witness) and its scope, then `why:` with the reason and `said:` with the message, which is a program's output or a rule's account of its values; a pending rule's starts with the reconciler's state |
+| the coverage line, on every run | the errata and unknowns counted, and the pending rules when one is (`0 errata, 0 unknown, 1 pending.`), then `Coverage: ran N, skipped M.`; then `N witnesses held.` when a check names witnesses, `A skip fails this run.` under `--fail-on-skip` with a check skipped, and `A pending rule fails this run.` under `--fail-on-pending` with a rule pending |
 | under the coverage line | `skipped id (scope): gap` for each skipped check, `left out of id (scope), not literal:` for each value `skip_not_literal` left out, whatever the verdict, and `note on id (scope):` for a rule that held with a note, such as an agree over ranges alone |
 
 A check whose claim holds prints nothing above the coverage line. The layout may change from one
@@ -9491,6 +10688,7 @@ each witness, which GitLab, GitHub Actions and Jenkins render per check without 
 | an erratum | a `<failure>` whose `message` is the message, with the reason as its text |
 | an unknown | an `<error>`, as a failure is written |
 | a skipped check | a `<skipped>` whose `message` is the gap; under `--fail-on-skip` an `<error>` whose `message` is `skipped: ` and the gap, with the reason as its text |
+| a pending rule | a `<skipped>` whose `message` is `pending: ` and the message, with the reason as its text; under `--fail-on-pending` an `<error>` with that `message` |
 | a value `skip_not_literal` left out | a line in the testcase's `<system-out>`, whatever the verdict |
 | a check whose claim holds | a `<testcase>` with no `<failure>`, `<error>` or `<skipped>` |
 
@@ -9510,6 +10708,7 @@ What goes where in the file:
 | an erratum | a result, at the location of the first value that disagrees, with links `[value 1](1)`, `[value 2](2)` and so on to every other value, then to each value `skip_not_literal` left out |
 | an unknown | an `error` notification in `invocations[0].toolExecutionNotifications`, with the message and the reason, and each value `skip_not_literal` left out as a location; `executionSuccessful` is then false |
 | a skipped check | a `note` notification with its gap, so the coverage is in the file; under `--fail-on-skip` an `error` notification, and `executionSuccessful` is then false |
+| a pending rule | a result at level `note`, placed as an erratum's is, whose `properties` hold `"verdict": "pending"`; under `--fail-on-pending` the result is at level `error` |
 | a check whose claim holds | its rule, and no result |
 | a check whose claim holds with values left out | its rule, no result, and a `note` notification that counts the values `skip_not_literal` left out and lists each as a location |
 | errata itself | `tool.driver`, with errata's version as `version` |

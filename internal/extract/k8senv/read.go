@@ -85,9 +85,10 @@ type reading struct {
 // know, may not be the one the tool that fills the tag in reads, so its
 // values are not literal. An obj whose kind or apiVersion the file only
 // computes, and which holds containers or volumes where some kind's pod
-// spec would, refuses (workload.Uncertain).
+// spec would, refuses (workload.Uncertain), as does one whose pod spec the
+// file only computes.
 func (r *reading) object(obj *core.Node) error {
-	if err := workload.Uncertain(obj); err != nil {
+	if err := workload.Uncertain(obj, workload.Containers); err != nil {
 		return fmt.Errorf("%s: %w", r.e.File, err)
 	}
 	for _, c := range workload.Of(obj) {

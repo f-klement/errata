@@ -44,10 +44,11 @@ func fleet(t *testing.T) *clustertest.Server {
 	return s
 }
 
-// readOf is the reply to a read of spec with max_bytes maxBytes.
+// readOf is the reply to a read of spec with max_bytes maxBytes, in
+// protocol 4, which names the reconciler of each object.
 func readOf(t *testing.T, spec string, maxBytes int64) wire.ProviderReply {
 	t.Helper()
-	return Read(t.Context(), wire.ProviderRequest{Protocol: 2, Op: wire.OpRead, Spec: json.RawMessage(spec), Files: []wire.File{}, MaxBytes: maxBytes})
+	return Read(t.Context(), wire.ProviderRequest{Protocol: wire.Protocol4, Op: wire.OpRead, Spec: json.RawMessage(spec), Files: []wire.File{}, MaxBytes: maxBytes})
 }
 
 // paths are the reply's files' paths, or its error, gap or refusal.

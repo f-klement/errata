@@ -10,11 +10,13 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -133,9 +135,20 @@ var Platforms = []string{"darwin/amd64", "darwin/arm64", "linux/amd64", "linux/a
 // and Header, the lines before the first of them that are blank or
 // comments, as the file has them. errata plugin install writes Header back
 // as it was and drops every other comment (owner, 2026-11-20).
+//
+// Sudo is, for each plugin by name, the paths its read requests may read
+// as root, which the plugin declares in its spec reply (declared),
+// in the order the lock lists them. They belong to the repository's
+// config, not to a build, so a plugin has one list whatever its platform
+// and version, and an install leaves it as it was; errata plugin sudo
+// writes it from the config (RecordSudo). A run refuses a read of a path
+// the list lacks (Plugin.rootRecorded), so a config change that widens
+// what is read as root changes the lock too, and review sees it (owner,
+// 2026-12-05).
 type Lock struct {
 	Header []string
 	Pins   []Pin
+	Sudo   map[string][]string
 }
 
 // Pin is the pin of the plugin name, and whether the lock has one.
@@ -181,9 +194,15 @@ func ReadLock(root string) (Lock, error) {
 // executable, where it came from when that is not a release of this
 // repository, and the variables its read and predict get when it names
 // any (Pin). Every line of one name names the same version and the same
-// kind of source, and no platform twice; each line has its own env. A line that breaks any of
-// this is refused with its number, and so is the whole file. The blank and
-// comment lines before the first line that pins a build are the Header.
+// kind of source, and no platform twice; each line has its own env. A
+// line of three fields, after the lines that pin a plugin, records a path
+// its read requests may read as root (Lock.Sudo):
+//
+//	baremetal sudo /etc/shadow
+//
+// A line that breaks any of this is refused with its number, and so is
+// the whole file. The blank and comment lines before the first line that
+// pins a build are the Header.
 func ParseLock(data []byte) (Lock, error) {
 	var l Lock
 	at := map[string]int{}
@@ -193,7 +212,7 @@ func ParseLock(data []byte) (Lock, error) {
 			l.keepHeader(line)
 			continue
 		}
-		if err := l.add(text, at); err != nil {
+		if err := l.addLine(text, at); err != nil {
 			return Lock{}, fmt.Errorf("%s:%d: %w", LockFile, i+1, err)
 		}
 	}
@@ -216,6 +235,72 @@ func (l *Lock) keepHeader(line []byte) {
 		l.Header = append(l.Header, string(line))
 	}
 }
+
+// addLine reads one line of the lock into l: a sudo line (addSudo) or
+// one that pins a build (add).
+func (l *Lock) addLine(text string, at map[string]int) error {
+	f := strings.Fields(text)
+	switch {
+	case len(f) == 3 && f[1] == sudoField:
+		return l.addSudo(f[0], f[2], at)
+	case len(f) > 1 && f[1] == sudoField:
+		return fmt.Errorf("%s holds %d fields; a sudo line is the plugin's name, sudo and one path, such as baremetal sudo /etc/shadow", strconv.Quote(text), len(f))
+	}
+	return l.add(text, at)
+}
+
+// sudoField is the second field of a sudo line, which no version is.
+const sudoField = "sudo"
+
+// addSudo records path as one plugin name's read requests may read as
+// root, from a sudo line: name, sudo and the path, after a line that pins
+// the plugin. A path that is not absolute and written clean, or one the
+// plugin's list holds already, is refused.
+func (l *Lock) addSudo(name, p string, at map[string]int) error {
+	if _, pinned := at[name]; !pinned {
+		return fmt.Errorf("the sudo line of %s comes before any line that pins %s; write it after the plugin's lines", name, name)
+	}
+	if err := CheckRootPath(p); err != nil {
+		return fmt.Errorf("the sudo line of %s: %w", name, err)
+	}
+	if slices.Contains(l.Sudo[name], p) {
+		return fmt.Errorf("the sudo line of %s names %s twice", name, p)
+	}
+	if l.Sudo == nil {
+		l.Sudo = map[string][]string{}
+	}
+	l.Sudo[name] = append(l.Sudo[name], p)
+	return nil
+}
+
+// CheckRootPath refuses p as a path a read requests as root: one that is
+// not absolute, not written clean, the root itself, or holds a space or
+// a control character, which a line of the lock could not hold as one
+// field, or a character sudoers reads as syntax in a command's arguments
+// (sudoersSyntax).
+func CheckRootPath(p string) error {
+	if !strings.HasPrefix(p, "/") || p == "/" || path.Clean(p) != p {
+		return fmt.Errorf("the path %s is not absolute and written clean, with no . or .. and no / at the end", strconv.Quote(p))
+	}
+	if strings.ContainsFunc(p, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return fmt.Errorf("the path %s holds a space or a control character", strconv.Quote(p))
+	}
+	if i := strings.IndexAny(p, sudoersSyntax); i >= 0 {
+		return fmt.Errorf("the path %s holds %q, which sudoers reads as syntax in a command's arguments, so the sudoers line that grants the path would grant another command or other paths, or fail", strconv.Quote(p), p[i])
+	}
+	return nil
+}
+
+// sudoersSyntax are the characters sudoers reads as syntax in a command's
+// arguments, measured on sudo 1.9.16p2 against the line
+// admin ALL=(root) NOPASSWD: /usr/bin/cat -- <path>: a , starts another
+// command, so /root/x,/bin/sh grants a root shell; a # starts a comment,
+// so /etc/a#b grants /etc/a; *, ? and [ match other paths as a glob, so
+// /etc/a*b grants /etc/aXb; ] closes a [; and : and \ make visudo refuse
+// the line. Paths that hold none of them are matched as written. A path a
+// read requests as root may hold none, so no lock line can name one and
+// no gap prints a sudoers line that grants more than the path (#342).
+const sudoersSyntax = ",:#\\*?[]"
 
 // add reads one line of the lock into l. at is where each name's pin is in
 // l.Pins.
@@ -346,8 +431,9 @@ func (l *Lock) Put(p Pin) {
 
 // Format is the lock file that pins what l pins, as ParseLock reads it: a
 // line for each build, the plugins in l's order and each plugin's
-// platforms in the order of Platforms, after the lines of l's Header. A
-// comment between the lines that pin builds is not kept.
+// platforms in the order of Platforms, then a line for each path the
+// plugin may read as root, after the lines of l's Header. A comment
+// between the lines that pin builds is not kept.
 func (l Lock) Format() []byte {
 	var b strings.Builder
 	for _, line := range l.Header {
@@ -358,6 +444,9 @@ func (l Lock) Format() []byte {
 			if sum, ok := p.Sums[platform]; ok {
 				b.WriteString(p.Name + " " + p.Version + " " + platform + " sha256:" + sum + p.sourceField(platform) + p.envField(platform) + "\n")
 			}
+		}
+		for _, root := range l.Sudo[p.Name] {
+			b.WriteString(p.Name + " " + sudoField + " " + root + "\n")
 		}
 	}
 	return []byte(b.String())
@@ -385,7 +474,7 @@ func WriteLock(root string, l Lock) error {
 	if err != nil {
 		return err
 	}
-	if !slices.Equal(back.Header, l.Header) || !slices.EqualFunc(back.Pins, l.Pins, Pin.same) {
+	if !slices.Equal(back.Header, l.Header) || !slices.EqualFunc(back.Pins, l.Pins, Pin.same) || !maps.EqualFunc(back.Sudo, l.Sudo, slices.Equal[[]string]) {
 		return fmt.Errorf("%s would not read back as the pins errata means to write", LockFile)
 	}
 	return writeRenamed(filepath.Join(root, LockFile), data)

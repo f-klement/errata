@@ -38,12 +38,14 @@ func FormatNames() []string {
 	return names
 }
 
-// Text is the human format. It prints each erratum and each unknown with its
-// reason, then the counts and the coverage line, which it prints on every run.
-// When the report's skips fail the run, the coverage line says so, since the
-// counts before it would read as a pass. When a check names witnesses, the
-// coverage line counts those that held, and a witness that did not is
-// printed as id [witness name], an erratum or an unknown of its own.
+// Text is the human format. It prints each erratum, each unknown and each
+// pending rule with its reason, then the counts and the coverage line, which
+// it prints on every run; the counts name the pending rules only when there
+// is one. When the report's skips or pending rules fail the run, the
+// coverage line says so, since the counts before it would read as a pass.
+// When a check names witnesses, the coverage line counts those that held,
+// and a witness that did not is printed as id [witness name], an erratum or
+// an unknown of its own.
 // Under the coverage line it names each skipped check with its gap, each
 // value that skip_not_literal left out, whatever the check's verdict (a rule
 // that holds held on the values that were left), and the note of each rule
@@ -66,11 +68,13 @@ func (Text) Write(w io.Writer, r check.Report) error {
 	return err
 }
 
-// writeFailures writes each failed result: its verdict, name and scope, the
-// check's reason and the result's message, then a blank line.
+// writeFailures writes each failed result and each pending one: its
+// verdict, name and scope, the check's reason and the result's message,
+// which for a pending rule starts with the reconciler's state, then a blank
+// line.
 func writeFailures(b *strings.Builder, results []check.Result) {
 	for _, res := range results {
-		if !res.Failed() {
+		if !res.Failed() && res.Verdict != check.VerdictPending {
 			continue
 		}
 		fmt.Fprintf(b, "%s %s (%s)\n", strings.ToUpper(string(res.Verdict)), res.Name(), res.Check.Scope)
@@ -82,16 +86,24 @@ func writeFailures(b *strings.Builder, results []check.Result) {
 	}
 }
 
-// writeSummary writes the run's counts on one line: errata, unknowns,
-// coverage, the witnesses held when any ran, and whether a skip fails it.
+// writeSummary writes the run's counts on one line: errata, unknowns, the
+// pending rules when any is, coverage, the witnesses held when any ran, and
+// whether a skip or a pending rule fails it.
 func writeSummary(b *strings.Builder, r check.Report) {
 	ran, skipped := r.Coverage()
-	fmt.Fprintf(b, "%s, %d unknown. Coverage: ran %d, skipped %d.", errataCount(len(r.Errata())), len(r.Unknowns()), ran, skipped)
+	fmt.Fprintf(b, "%s, %d unknown", errataCount(len(r.Errata())), len(r.Unknowns()))
+	if n := len(r.Pending()); n > 0 {
+		fmt.Fprintf(b, ", %d pending", n)
+	}
+	fmt.Fprintf(b, ". Coverage: ran %d, skipped %d.", ran, skipped)
 	if held, ran := r.WitnessesHeld(); ran > 0 {
 		fmt.Fprintf(b, " %s held.", plural(held, "witness", "witnesses"))
 	}
 	if r.FailingSkips() > 0 {
 		b.WriteString(" A skip fails this run.")
+	}
+	if r.FailingPending() > 0 {
+		b.WriteString(" A pending rule fails this run.")
 	}
 	b.WriteString("\n")
 }

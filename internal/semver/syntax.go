@@ -8,9 +8,12 @@ import (
 )
 
 // Syntax is the ecosystem whose rules read a value. Any, the zero value,
-// reads the syntax of all five, npm's rules winning where they differ
-// (ParseVersion, ParseRange); each other value reads only its own
-// ecosystem's versions and ranges, as that ecosystem documents them.
+// reads the syntax of five, npm, Cargo, PEP 440, Go and RubyGems, npm's
+// rules winning where they differ (ParseVersion, ParseRange); each other
+// value reads only its own ecosystem's versions and ranges, as that
+// ecosystem documents them. Any does not read dpkg's or rpm's versions,
+// whose ~ would read 1.0~rc1, which no syntax of the five takes as a
+// version, as one.
 type Syntax string
 
 // The syntaxes. Any is the reading of a rule that sets no syntax:.
@@ -21,10 +24,12 @@ const (
 	PEP440   Syntax = "pep440"
 	Go       Syntax = "go"
 	RubyGems Syntax = "rubygems"
+	Deb      Syntax = "deb"
+	RPM      Syntax = "rpm"
 )
 
 // Syntaxes lists every syntax but Any, in the order a load error names them.
-var Syntaxes = []Syntax{NPM, Cargo, PEP440, Go, RubyGems}
+var Syntaxes = []Syntax{NPM, Cargo, PEP440, Go, RubyGems, Deb, RPM}
 
 // ParseSyntax reads a syntax by its name, which must be one of Syntaxes.
 func ParseSyntax(name string) (Syntax, error) {
@@ -37,6 +42,11 @@ func ParseSyntax(name string) (Syntax, error) {
 	}
 	return Any, fmt.Errorf("the syntax %s is none of %s", quoteToken(name), strings.Join(names, ", "))
 }
+
+// preFree reports whether the syntax has no rule for pre-releases, as Go,
+// dpkg and rpm have none, so a range of it shares any version, and a
+// version such as 1.0~rc1 satisfies any range that holds it.
+func (syn Syntax) preFree() bool { return syn == Go || syn == Deb || syn == RPM }
 
 // checkValue trims s and refuses it when it is too long or empty.
 func checkValue(s string) (string, error) {
@@ -57,22 +67,24 @@ func (syn Syntax) ParseVersion(s string) (Version, error) {
 	if err != nil {
 		return Version{}, err
 	}
-	switch syn {
-	case Any:
-		return parseAny(t)
-	case NPM:
-		return parseSemVer(t, npmForm)
-	case Cargo:
-		return parseSemVer(t, cargoForm)
-	case PEP440:
-		return parsePEP440(t)
-	case Go:
-		return parseGo(t)
-	case RubyGems:
-		return parseRuby(t)
+	parse, ok := versionReaders[syn]
+	if !ok {
+		_, err = ParseSyntax(string(syn))
+		return Version{}, err
 	}
-	_, err = ParseSyntax(string(syn))
-	return Version{}, err
+	return parse(t)
+}
+
+// versionReaders read a version, already checked, in each syntax.
+var versionReaders = map[Syntax]func(string) (Version, error){
+	Any:      parseAny,
+	NPM:      func(t string) (Version, error) { return parseSemVer(t, npmForm) },
+	Cargo:    func(t string) (Version, error) { return parseSemVer(t, cargoForm) },
+	PEP440:   parsePEP440,
+	Go:       parseGo,
+	RubyGems: parseRuby,
+	Deb:      parseDeb,
+	RPM:      parseRPM,
 }
 
 // ParseRange reads s as a range of the syntax. Under npm an empty range is
@@ -108,6 +120,10 @@ func (syn Syntax) parseRange(t string) (Range, error) {
 		return parseGoRange(t)
 	case RubyGems:
 		return parseListRange(t, "RubyGems", rubyClause, preNamed)
+	case Deb:
+		return parseListRange(t, "dpkg", debClause, preFree)
+	case RPM:
+		return parseListRange(t, "rpm", rpmClause, preFree)
 	}
 	_, err := ParseSyntax(string(syn))
 	return Range{}, err
@@ -383,7 +399,9 @@ func npmClause(t string) (clause, error) {
 }
 
 // parseListRange reads a range that its ecosystem writes as comparators
-// separated by commas, with no ||: Cargo's, PEP 440's and RubyGems'.
+// separated by commas, with no ||: Cargo's, PEP 440's, RubyGems', and
+// dpkg's and rpm's, which write one package's comparators that way in
+// Depends and Requires.
 func parseListRange(s, who string, read func(string) (clause, error), rule preRule) (Range, error) {
 	if strings.Contains(s, "||") {
 		return Range{}, fmt.Errorf("%s joins comparators with commas and has no ||", who)

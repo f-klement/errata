@@ -7,6 +7,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -22,12 +23,41 @@ type Capabilities struct {
 	Predict bool
 }
 
-// ReconcilerModel holds the four facts that turn drift into a verdict.
-type ReconcilerModel struct {
-	Exists    bool
-	Interval  time.Duration
-	Prunes    bool
-	SelfHeals bool
+// Reconciler is what a provider's read says of the reconciler that applies
+// one object it read, such as the Argo CD Application that tracks it: the
+// reconciler model's facts (ADR 0034). Kind, Namespace and Name name the
+// reconciler. Unread, when set, is why the provider could not read it, such
+// as no permission or an Application that is gone, and the other facts are
+// then empty. Sources are the repositories it applies, each with the
+// revision it applies from there. Automated says it syncs on its own,
+// SelfHeals that it repairs a change made by hand, and Prunes that it
+// deletes objects git no longer holds. Sync is the object's own sync
+// status, Synced or OutOfSync, as the reconciler reports it; Phase is the
+// phase of its last operation, such as Succeeded or Failed. AnyRevision
+// says its auto-sync may count that operation as one of any revision, so
+// as the checked commit's whatever revision it ran for, as Argo CD does
+// for an Application with the annotation
+// argocd.argoproj.io/manifest-generate-paths and for an operation that
+// completed with no result. Interval is how often it reconciles, 0 where
+// the provider cannot read it.
+type Reconciler struct {
+	Kind, Namespace, Name string
+	Unread                string
+	Sources               []ReconcilerSource
+	Automated, SelfHeals  bool
+	Prunes                bool
+	Sync, Phase           string
+	AnyRevision           bool
+	Interval              time.Duration
+}
+
+// ReconcilerSource is one repository a reconciler applies: Repository, as
+// the reconciler names it, Revision, the commit it applies from there,
+// Operated, the commit its last operation ran for, "" when none did, and
+// Compared, the commit it last compared the live objects with, "" when it
+// does not say, of which its orphans are (Query.Orphans).
+type ReconcilerSource struct {
+	Repository, Revision, Operated, Compared string
 }
 
 // Provider is one kind of live system. Render turns files into the objects
@@ -38,7 +68,6 @@ type ReconcilerModel struct {
 type Provider interface {
 	Name() string
 	Capabilities() Capabilities
-	Reconciler() ReconcilerModel
 	Render(ctx context.Context, src Source) ([]Object, error)
 }
 
@@ -83,7 +112,9 @@ type Source struct {
 // not a line of the file. Doc is the object as YAML decodes it. NotLiteral
 // marks an object the provider cannot vouch for, such as one a template
 // wrote a random value or the time into: every value read from it is not
-// literal (check.Value.NotLiteral).
+// literal (check.Value.NotLiteral). Reconciler is what a read says of the
+// reconciler that applies the object, nil when none does or the object
+// came from a render or a predict.
 type Object struct {
 	File       string
 	APIVersion string
@@ -92,6 +123,7 @@ type Object struct {
 	Name       string
 	Doc        map[string]any
 	NotLiteral bool
+	Reconciler *Reconciler
 }
 
 // Check holds the objects a render returned to src, as errata holds a
@@ -206,12 +238,16 @@ func checkObjects(what, op string, files []File, objs []Object) error {
 // in the group and version APIVersion names when it is set, in Namespace,
 // every namespace when it is "", and Name alone when it is set, as the k8s
 // reader's object selects them in a manifest. MaxBytes bounds the reply as
-// Source's does a render's.
+// Source's does a render's. Orphans asks instead for the reconciler the
+// query names, such as an Argo CD Application, and the objects it tracks
+// in the live system that the revision it compared no longer holds: the
+// reconciler first, with its own facts, then each orphan.
 type Query struct {
 	APIVersion string `json:"apiVersion,omitempty"`
 	Kind       string `json:"kind"`
 	Namespace  string `json:"namespace,omitempty"`
 	Name       string `json:"name,omitempty"`
+	Orphans    bool   `json:"orphans,omitempty"`
 	MaxBytes   int64  `json:"-"`
 }
 
@@ -223,15 +259,61 @@ type Reader interface {
 	ReadObjects(ctx context.Context, q Query) (objs []Object, gap string, err error)
 }
 
+// FilesReader is a provider that reads its live system by a spec of its
+// own, as a live entry of a provider other than kubernetes names it.
+// ReadFiles sends spec, the entry's object as the config wrote it, as the
+// read's spec, unchanged, and returns the reply's files, each under a path
+// the provider chose, which names no file of the repository, at most
+// maxBytes in all; or gap, why the system cannot be reached at all.
+type FilesReader interface {
+	ReadFiles(ctx context.Context, spec json.RawMessage, maxBytes int64) (files []File, gap string, err error)
+}
+
+// SpecChecker is a provider that was asked at load whether it reads the
+// object of each live entry that names it, under the reader that reads
+// the reply (protocol 4's spec request). Checked is what it said of
+// object under reader, the reader's key: refused, why it would not read
+// it, which is a config error; failed, why errata could not ask, which
+// makes the entry unknown when it runs. Both are nil for an object it
+// takes, and for a provider errata cannot run, whose read says why. A
+// plugin that provides read in protocol 2 or 3 refuses every object, since
+// only protocol 4 asks.
+type SpecChecker interface {
+	Checked(object json.RawMessage, reader string) (refused, failed error)
+}
+
 // Check holds the objects a read returned to q: each names its kind and
-// name, and those q names are q's.
+// name, and those q names are q's. With Orphans, q names the first alone,
+// and the orphans after it are of any kind (checkOrphans).
 func (q Query) Check(objs []Object) error {
+	if q.Orphans {
+		return q.checkOrphans(objs)
+	}
 	for i, o := range objs {
 		switch {
 		case o.Kind == "" || o.Name == "":
 			return fmt.Errorf("read object %d from %s has no kind or no name", i+1, o.File)
 		case o.Kind != q.Kind, q.Namespace != "" && o.Namespace != q.Namespace, q.Name != "" && o.Name != q.Name:
 			return fmt.Errorf("read object %d from %s is %s %s/%s, which the read did not select", i+1, o.File, o.Kind, o.Namespace, o.Name)
+		}
+	}
+	return nil
+}
+
+// checkOrphans holds the objects a read of q's orphans returned to it: the
+// reconciler q names first, as Check holds an object to its selector, then
+// each orphan with a kind and a name. A read with no reconciler is
+// refused, so it is never read as no orphans.
+func (q Query) checkOrphans(objs []Object) error {
+	if len(objs) == 0 {
+		return fmt.Errorf("the read of the orphans of %s %s/%s returned no %s", q.Kind, q.Namespace, q.Name, q.Kind)
+	}
+	if err := (Query{APIVersion: q.APIVersion, Kind: q.Kind, Namespace: q.Namespace, Name: q.Name}).Check(objs[:1]); err != nil {
+		return err
+	}
+	for i, o := range objs[1:] {
+		if o.Kind == "" || o.Name == "" {
+			return fmt.Errorf("read object %d from %s has no kind or no name", i+2, o.File)
 		}
 	}
 	return nil

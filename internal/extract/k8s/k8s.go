@@ -4,8 +4,9 @@
 // workload object one container, one of its ports or one volume by name.
 // It reads the files as they are written: the objects Helm and Kustomize
 // render are the provider's (#16), and it touches no cluster. A value the
-// kubelet expands, such as $(PORT) in a command, and a value a template
-// file computes, are not literal.
+// kubelet expands, such as $(PORT) in a command, a value a template file
+// computes, and in a repository where Flux substitutes a variable Flux
+// replaces (gitopsres.Substitutes), are not literal.
 package k8s
 
 import (
@@ -88,8 +89,10 @@ func Build(s Spec, p core.Parsers) (check.Extractor, error) {
 	if err != nil {
 		return nil, err
 	}
-	return core.BuildOneOrSet(kindKey, s.Where, func(src core.Source, inSet bool) (core.FileReader, error) {
-		return extractor{Source: src, spec: s, path: path, parsers: p, inSet: inSet}, nil
+	return buildScoped(s.Where, p, func(substitutes bool) core.BuildOne {
+		return func(src core.Source, inSet bool) (core.FileReader, error) {
+			return extractor{Source: src, spec: s, path: path, parsers: p, inSet: inSet, substitutes: substitutes}, nil
+		}
 	})
 }
 

@@ -1,6 +1,6 @@
 // Command fake is the plugin the plugin host's tests build and run. It
-// speaks protocol 1 through package wire, and protocol 2 or 3 under the
-// names describe2 lists, and misbehaves on purpose: its
+// speaks protocol 1 through package wire, and protocol 2, 3 or 4 under
+// the names describe2 lists, and misbehaves on purpose: its
 // executable's name chooses how it describes itself, and an entry's or a
 // provider request's mode how it builds, extracts, renders, reads and
 // predicts. Its kind reads lines that hold the entry's word.
@@ -26,6 +26,11 @@ import (
 var (
 	fixedName string
 	version   = "0.1.0"
+	// fixedProtocol, when 4, makes the names describe2 lists speak
+	// protocol 4: a test that needs a provider named kubernetes, whose
+	// objects errata selects itself, in protocol 4 builds the fake with
+	// fixedName=kubernetes and fixedProtocol=4.
+	fixedProtocol string
 )
 
 func main() {
@@ -52,6 +57,8 @@ func main() {
 		extract(name, in)
 	case wire.OpRender, wire.OpRead, wire.OpPredict:
 		provide(in)
+	case wire.OpSpec:
+		specs(in)
 	default:
 		fail(fmt.Errorf("no op %q", op.Op))
 	}
@@ -77,7 +84,7 @@ func describe(name string) {
 	}
 	switch name {
 	case "newer":
-		reply(map[string]any{"protocols": []int{4, 5}, "name": name, "version": version})
+		reply(map[string]any{"protocols": []int{5, 6}, "name": name, "version": version})
 		return
 	case "liar":
 		name = "other"
@@ -334,16 +341,29 @@ var fields = []wire.Field{
 	{Name: "names", Type: wire.TypeStrings},
 }
 
-// describe2 is the protocol 2 or 3 reply of the names that speak it: kube,
-// a provider of render, read and predict whose read and predict need
-// FAKE_KUBE and FAKE_ABSENT; renderer, of render alone; both, of extract
-// and read; badops, which names an operation the protocol lacks; and
-// searcher, an extractor plugin of protocol 3.
+// describe2 is the protocol 2, 3 or 4 reply of the names that speak it:
+// kube and kubernetes, a provider of render, read and predict whose read
+// and predict need FAKE_KUBE and FAKE_ABSENT; argo, kube in protocol 4;
+// baremetal, of read alone, as a host's provider is; metal3, baremetal
+// in protocol 3; metal4, baremetal in protocol 4, which answers spec
+// requests (specs); renderer, of render alone; both, of extract and read; badops, which names an operation the
+// protocol lacks; and searcher, an extractor plugin of protocol 3.
 func describe2(name string) (wire.DescribeReply, bool) {
 	d := wire.DescribeReply{Protocol: wire.Protocol2, Name: name, Version: version}
 	switch name {
-	case "kube":
+	case "kube", "kubernetes", "argo":
 		d.Operations, d.Env = []string{wire.OpRender, wire.OpRead, wire.OpPredict}, []string{"FAKE_KUBE", "FAKE_ABSENT"}
+		if name == "argo" {
+			d.Protocol = wire.Protocol4
+		}
+	case "baremetal", "metal3", "metal4":
+		d.Operations = []string{wire.OpRead}
+		switch name {
+		case "metal3":
+			d.Protocol = wire.Protocol3
+		case "metal4":
+			d.Protocol = wire.Protocol4
+		}
 	case "renderer":
 		d.Operations = []string{wire.OpRender}
 	case "both":
@@ -354,6 +374,9 @@ func describe2(name string) (wire.DescribeReply, bool) {
 		d.Protocol, d.Operations, d.Where, d.Fields = wire.Protocol3, []string{wire.OpExtract}, wire.WhereFiles, fields
 	default:
 		return d, false
+	}
+	if fixedProtocol == "4" {
+		d.Protocol = wire.Protocol4
 	}
 	return d, true
 }
@@ -384,6 +407,8 @@ func provide(in []byte) {
 		Dir      string          `json:"dir"`
 		Kind     string          `json:"kind"`
 		Name     string          `json:"name"`
+		Host     string          `json:"host"`
+		File     string          `json:"file"`
 		Settings json.RawMessage `json:"settings"`
 	}
 	if err := json.Unmarshal(req.Spec, &s); err != nil {
@@ -398,7 +423,11 @@ func provide(in []byte) {
 	}
 	msg := "no cluster\nhere"
 	if req.Op == wire.OpRead && s.Kind != "" {
-		live(s.Kind, s.Name)
+		live(req.Protocol, s.Kind, s.Name)
+		return
+	}
+	if req.Op == wire.OpRead && s.File != "" {
+		hostFile(req.Spec, s.Host, s.File)
 		return
 	}
 	switch s.Mode {
@@ -438,8 +467,12 @@ func provide(in []byte) {
 // live answers a read of a kind's objects as a cluster would: None has
 // none, Gap is a cluster not reached, Other replies with an object of
 // another kind, and any other kind has an object named name, or api and
-// web, in the namespace prod, with 3 replicas.
-func live(kind, name string) {
+// web, in the namespace prod, with 3 replicas. In protocol 4, Tracked's
+// objects each have the reconciler FAKE_KUBE holds as JSON, as a cluster
+// of Argo CD's replies, or the next of a sequence of them (sequenced),
+// where the line error is a read the API server fails and gap a cluster
+// not reached; protocols 2 and 3 have no member for it.
+func live(protocol int, kind, name string) {
 	msg := "no cluster here"
 	switch kind {
 	case "None":
@@ -462,7 +495,75 @@ func live(kind, name string) {
 		doc := `{"apiVersion": "apps/v1", "kind": "` + k + `", "metadata": {"name": "` + n + `", "namespace": "prod"}, "spec": {"replicas": 3}}`
 		out = append(out, wire.File{Path: "apps/v1/" + k + "/prod/" + n + ".json", Data: []byte(doc)})
 	}
-	reply(wire.ProviderReply{Files: out})
+	var recs []wire.Reconciler
+	if protocol >= wire.Protocol4 && kind == "Tracked" {
+		kube := sequenced()
+		switch kube {
+		case "error":
+			msg := "the API server answered 503"
+			reply(wire.ProviderReply{Error: &msg})
+			return
+		case "gap":
+			reply(wire.ProviderReply{Gap: &msg})
+			return
+		}
+		recs = tracked(kube, out)
+	}
+	reply(wire.ProviderReply{Files: out, Reconcilers: recs})
+}
+
+// sequenced is FAKE_KUBE, or, when it is @ and a file's path, the first
+// line of that file, which it removes unless it is the last, so each read
+// of a test takes the next line and the last line stays. Each read adds a
+// line to the file's path with .reads after it, for a test that counts
+// them.
+func sequenced() string {
+	v := os.Getenv("FAKE_KUBE")
+	path, ok := strings.CutPrefix(v, "@")
+	if !ok {
+		return v
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		fail(err)
+	}
+	first, rest, more := strings.Cut(strings.TrimSpace(string(data)), "\n")
+	if more {
+		if err := os.WriteFile(path, []byte(rest), 0o600); err != nil {
+			fail(err)
+		}
+	}
+	f, err := os.OpenFile(path+".reads", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		fail(err)
+	}
+	fmt.Fprintln(f, first)
+	f.Close()
+	return first
+}
+
+// tracked is the reconciler of each of files: the one kube holds as JSON,
+// with the file's path.
+func tracked(kube string, files []wire.File) []wire.Reconciler {
+	var rc wire.Reconciler
+	if err := json.Unmarshal([]byte(kube), &rc); err != nil {
+		fail(err)
+	}
+	out := make([]wire.Reconciler, len(files))
+	for i, f := range files {
+		out[i] = rc
+		out[i].File = f.Path
+	}
+	return out
+}
+
+// hostFile answers a read of a host's file as a host provider would: one
+// file under the path the spec names, its leading / dropped, since a
+// reply's path is relative, holding the spec as it came, so a test sees it
+// unchanged, and the host's name, in the ini format.
+func hostFile(spec json.RawMessage, host, file string) {
+	data := "spec = " + string(spec) + "\nhost = " + host + "\n"
+	reply(wire.ProviderReply{Files: []wire.File{{Path: strings.TrimPrefix(file, "/"), Data: []byte(data)}}})
 }
 
 // echo is a file op holding the request's op and protocol, a file env
@@ -563,4 +664,59 @@ func refusals(mode string) []wire.Refusal {
 	second := cm
 	second.Index, second.Name, second.Message = 2, "b", `admission webhook "deny.example.com" denied the request: no`
 	return []wire.Refusal{cm, second}
+}
+
+// specs answers a spec request as its first entry's object asks with its
+// member spec: "" takes each entry, with the paths its object's root
+// lists, and refuses one whose object holds refuse; any other value
+// writes a reply that breaks the protocol in one way, or none. A line
+// for each request, its entries' readers and FAKE_KUBE when the plugin
+// has it, goes to the file its first object's log names, for a test that
+// counts them or looks for the variable.
+func specs(in []byte) {
+	var req wire.SpecRequest
+	if err := wire.Decode(in, &req); err != nil {
+		fail(err)
+	}
+	var first struct {
+		Spec string `json:"spec"`
+		Log  string `json:"log"`
+	}
+	_ = json.Unmarshal(req.Entries[0].Object, &first)
+	if first.Log != "" {
+		f, _ := os.OpenFile(first.Log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		for _, e := range req.Entries {
+			fmt.Fprintf(f, "%s ", e.Reader)
+		}
+		if v, ok := os.LookupEnv("FAKE_KUBE"); ok {
+			fmt.Fprintf(f, "FAKE_KUBE=%s ", v)
+		}
+		fmt.Fprintln(f)
+		f.Close()
+	}
+	switch first.Spec {
+	case "":
+	case "none":
+		return
+	case "fail":
+		fail(fmt.Errorf("no spec\nhere"))
+	default:
+		os.Stdout.WriteString(first.Spec)
+		return
+	}
+	out := wire.SpecReply{Specs: make([]wire.SpecResult, len(req.Entries))}
+	for i, e := range req.Entries {
+		var o struct {
+			Refuse string   `json:"refuse"`
+			Root   []string `json:"root"`
+		}
+		_ = json.Unmarshal(e.Object, &o)
+		if o.Refuse != "" {
+			msg := o.Refuse + " under " + e.Reader
+			out.Specs[i] = wire.SpecResult{Error: &msg}
+			continue
+		}
+		out.Specs[i] = wire.SpecResult{Root: o.Root}
+	}
+	reply(out)
 }

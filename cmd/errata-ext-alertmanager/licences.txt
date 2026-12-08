@@ -1,0 +1,8 @@
+# The licence of each module errata-ext-alertmanager links besides errata's, by SPDX expression, as the
+# module's licence file reads. A module comes in only after a person has read its licence and
+# written its row here. The release writes errata-ext-alertmanager_NOTICES.txt from these rows and the
+# module cache (ci/plugin-notices.sh). TestEveryLinkedModuleHasALicenceRow, in
+# internal/plugin/install, and the release refuse a linked module with no row and a row for a
+# module the plugin no longer links. yaml.v3 holds code ported from libyaml under MIT and its
+# own under Apache-2.0, as its LICENSE and NOTICE say.
+go.yaml.in/yaml/v3              MIT AND Apache-2.0

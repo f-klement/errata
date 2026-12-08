@@ -109,6 +109,8 @@ internal/config                    85        85      5
 internal/engine                    85        85      5
 # ext/autotools: new with the Autotools plugin (#65), held to the floor every reader has.
 internal/ext/autotools             85        85      5
+# ext/baremetal: new with the bare metal plugin (#24), held to the floor every reader has.
+internal/ext/baremetal             85        85      5
 # ext/cfn: new with the CloudFormation plugin (#311), held to the floor every reader has.
 internal/ext/cfn                   85        85      5
 # ext/cron: new with the crontab plugin (#47), held to the floor every reader has.
@@ -139,6 +141,14 @@ internal/ext/proto                 85        85      5
 internal/ext/gemspec               85        85      5
 # ext/editorconfig: new with the EditorConfig plugin (#71), held to the same floor.
 internal/ext/editorconfig          85        85      5
+# ext/istio: new with the Istio routing plugin (#317), held to the same floor.
+internal/ext/istio                 85        85      5
+# ext/prometheus and ext/alertmanager: new with the Prometheus and Alertmanager plugins (#314),
+# held to the same floor.
+internal/ext/prometheus            85        85      5
+internal/ext/alertmanager          85        85      5
+# ext/encrypted: new with the encrypted secrets plugin (#99), held to the same floor.
+internal/ext/encrypted             85        85      5
 # The facade: 100%, efficacy 100%, 22 of 22 covered since tool_version (#46) on
 # 2026-10-23. It read 65.00% before, 7 of its 20 mutants after the first func
 # literal of the kinds table, with a floor of 64, until the comparisons that say
@@ -307,6 +317,9 @@ internal/live                      85        85      5
 internal/protocol                  85        85      20
 internal/provider                  85        85      5
 internal/rendered                  85        85      5
+# repourl: new in v0.7.0, normalRepository moved out of live so the
+# Kubernetes plugin compares repositories by it too.
+internal/repourl                   85        85      5
 internal/report                    85        85      5      mutant 8.7 measuring 29 measured 3010608824
 internal/rule                      85        85      5      mutant 15.7 measuring 59 measured 3010608824
 internal/semver                    85        85      5

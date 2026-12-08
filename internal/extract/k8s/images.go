@@ -58,18 +58,30 @@ func (x images) ExtractWith(ctx context.Context, root string, _ map[string][]che
 
 // Extract reads the manifest under root and returns its images.
 func (x images) Extract(ctx context.Context, root string) ([]check.Value, error) {
+	e, err := x.scoped(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	x.extractor = e
 	return core.ExtractOne(ctx, root, x.Source, x)
 }
 
 // FromShared returns the images in data, the bytes of the manifest. A file
-// whose workloads name none says so (check.NoValue).
+// whose workloads name none says so (check.NoValue). A workload whose pod
+// spec the file only computes is refused (workload.HiddenSpec), since it
+// may name images errata cannot read.
 func (x images) FromShared(data []byte, spent *core.Spent) ([]check.Value, error) {
 	docs, err := workload.Parse(x.Source, x.parsers, data, spent)
 	if err != nil {
 		return nil, err
 	}
 	out := []check.Value{}
-	for _, obj := range workload.Objects(docs) {
+	objs := workload.Objects(docs)
+	x.markSubstituted(objs)
+	for _, obj := range objs {
+		if err := workload.HiddenSpec(obj, workload.Containers); err != nil {
+			return nil, fmt.Errorf("%s: %w", x.File, err)
+		}
 		for _, c := range workload.Of(obj) {
 			v, ok, err := x.image(c)
 			if err != nil {

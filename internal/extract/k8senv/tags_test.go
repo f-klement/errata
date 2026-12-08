@@ -85,3 +85,40 @@ func TestComputedKindRefuses(t *testing.T) {
 		t.Errorf("no containers: got %q, %v, want %q", got, err, want)
 	}
 }
+
+// A workload whose pod spec, or a step to it, the file only computes, such
+// as spec: !Ref s or template: !Include t.yaml, may hold a container that
+// sets the variable, so it refuses: read as no container, the file gave no
+// value and a rule with allow_empty passed on a workload errata never read.
+// Planted break: workload.Uncertain not calling workload.HiddenSpec.
+func TestComputedPodSpecRefuses(t *testing.T) {
+	for _, c := range []struct{ name, data, want string }{
+		{"spec", "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: d}\nspec: !Ref s\n", `deploy.yaml: the object at line 1 holds the value "s" at spec (line 4)`},
+		{"template", "kind: Deployment\nmetadata: {name: d}\nspec:\n  template: !Include t.yaml\n", `deploy.yaml: the object at line 1 holds the value "t.yaml" at spec.template (line 4)`},
+		{"no template", "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: d}\nspec: !Foo {replicas: 1}\n", `deploy.yaml: the object at line 1 holds a mapping at spec (line 4) that the file only computes and that writes no template`},
+		{"a container", "kind: Pod\nspec:\n  containers:\n  - !Include c.yaml\n", `deploy.yaml: the object at line 1 holds the value "c.yaml" at spec.containers (line 4)`},
+	} {
+		_, err := read(t, spec("A"), c.data)
+		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
+			t.Errorf("%s: %v, want an error starting %q", c.name, err, c.want)
+		}
+	}
+}
+
+// A computed volumes list holds no container, so a workload whose
+// containers are literal reads beside it, and a Service, which has no pod
+// spec, may have its spec computed without the Deployment beside it
+// refusing. Planted breaks: object asking workload.Uncertain for every
+// list; workload.HiddenSpec refusing a tagged spec of a kind with no pod
+// spec.
+func TestComputedNodeOffTheContainersReads(t *testing.T) {
+	const deploy = "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: d}\nspec:\n  template:\n    spec:\n      containers:\n      - name: api\n        env: [{name: A, value: x}]\n"
+	for name, data := range map[string]string{
+		"volumes":   deploy + "      volumes: !Ref v\n",
+		"a Service": "apiVersion: v1\nkind: Service\nmetadata: {name: s}\nspec: !Ref s\n---\n" + deploy,
+	} {
+		if got, err := read(t, spec("A"), data); err != nil || !strings.HasPrefix(got, "x@") {
+			t.Errorf("%s: %q, %v, want x", name, got, err)
+		}
+	}
+}

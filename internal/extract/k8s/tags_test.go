@@ -1,9 +1,11 @@
 package k8s
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
@@ -232,6 +234,78 @@ func TestK8sComputedKindMarksEveryPodSpecPlace(t *testing.T) {
 	} {
 		if got := run(t, map[string]string{"m.yaml": c.data}, c.s); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A workload whose pod spec, or a step to it, the file only computes, such
+// as spec: !Ref s or template: !Include t.yaml, may hold the containers,
+// images and volumes errata reads, so each reader of a pod spec refuses it:
+// Images, which gave no value and let a rule with allow_empty pass; the
+// pins, which left its pins out; and a rule that names a container or a
+// volume, which said the object had none. Planted breaks: Images and
+// objectPins not calling workload.HiddenSpec; workload.Uncertain not
+// calling it.
+func TestK8sComputedPodSpecRefuses(t *testing.T) {
+	const deploy = "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: api, namespace: prod}\nspec:\n  template: !Include t.yaml\n"
+	const want = `m.yaml: the object at line 1 holds the value "t.yaml" at spec.template (line 5)`
+	if _, err := readImages(t, "m.yaml", deploy); err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("images: %v, want an error starting %q", err, want)
+	}
+	if _, err := pinned(t, map[string]string{"m.yaml": deploy}, core.Where{File: "m.yaml"}); err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("pins: %v, want an error starting %q", err, want)
+	}
+	obj := Object{Kind: "Deployment", Name: "api"}
+	for _, s := range []Spec{{Object: obj, Container: "api", Path: "image"}, {Object: obj, Volume: "data", Path: "hostPath.path"}} {
+		s.File = "m.yaml"
+		_, err := extracttest.Run(t, build, s, extracttest.Tracked(t, map[string]string{"m.yaml": deploy}))
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("container %q, volume %q: %v, want an error starting %q", s.Container, s.Volume, err, want)
+		}
+	}
+}
+
+// A computed list of the pod spec that a reader does not read hides
+// nothing from it: Images, the pins and a rule that names a container read
+// the containers beside a computed volumes, and a rule that names a volume
+// alone reads the volumes beside computed init containers. A Service, which
+// has no pod spec, may have its spec computed without the Deployment beside
+// it reading as unknown. Planted breaks: Images, the pins or roots asking
+// workload.HiddenSpec for every list; roots asking for the containers when
+// the spec names a volume alone; workload.HiddenSpec refusing a tagged spec
+// of a kind with no pod spec.
+func TestK8sReadsBesideAListOrSpecItDoesNotRead(t *testing.T) {
+	const head = "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: api, namespace: prod}\nspec:\n  template:\n    spec:\n"
+	const deploy = head + "      containers:\n      - {name: api, image: \"api:1@sha256:aa\"}\n      volumes: !Ref v\n"
+	const volume = head + "      initContainers: !Ref c\n      volumes:\n      - {name: data, hostPath: {path: /d}}\n"
+	const service = "apiVersion: v1\nkind: Service\nmetadata: {name: api, namespace: prod}\nspec: !Ref s\n---\n" + head + "      containers:\n      - {name: api, image: \"api:1@sha256:aa\"}\n"
+	for _, c := range []struct {
+		name, data string
+		line       int
+	}{{"volumes", deploy, 8}, {"a Service", service, 13}} {
+		want := fmt.Sprintf(`api:1@sha256:aa@%d [Deployment "prod/api" container "api"]`, c.line)
+		if got, err := readImages(t, "m.yaml", c.data); err != nil || got != want {
+			t.Errorf("images, %s: %q, %v, want %q", c.name, got, err, want)
+		}
+		want = fmt.Sprintf("apps/v1 Deployment prod/api containers/api=api:1@sha256:aa@m.yaml:%d", c.line)
+		if got, err := pinned(t, map[string]string{"m.yaml": c.data}, core.Where{File: "m.yaml"}); err != nil || got != want {
+			t.Errorf("pins, %s: %q, %v, want %q", c.name, got, err, want)
+		}
+	}
+	obj := Object{Kind: "Deployment", Name: "api"}
+	for _, c := range []struct {
+		data string
+		spec Spec
+		want string
+	}{
+		{deploy, Spec{Object: obj, Container: "api", Path: "image"}, "api:1@sha256:aa"},
+		{service, Spec{Object: obj, Container: "api", Path: "image"}, "api:1@sha256:aa"},
+		{volume, Spec{Object: obj, Volume: "data", Path: "hostPath.path"}, "/d"},
+	} {
+		c.spec.File = "m.yaml"
+		vs, err := extracttest.Run(t, build, c.spec, extracttest.Tracked(t, map[string]string{"m.yaml": c.data}))
+		if err != nil || len(vs) != 1 || vs[0].Text != c.want {
+			t.Errorf("container %q, volume %q: %v, %v, want %q", c.spec.Container, c.spec.Volume, vs, err, c.want)
 		}
 	}
 }

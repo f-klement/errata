@@ -318,9 +318,9 @@ func TestABoolFlagPrintsWithoutAValue(t *testing.T) {
 	}
 	check := printedHelp(t, []string{"check"})
 	for _, line := range []string{
-		"\n      --all-values           a false assert prints every value its rule\n",
-		"\n      --fail-on-skip         exit 1 when a check was skipped, as on an unknown\n",
-		"\n  -h, --help                 help for check\n",
+		"\n      --all-values                     a false assert prints every value\n",
+		"\n      --fail-on-skip                   exit 1 when a check was skipped, as\n",
+		"\n  -h, --help                           help for check\n",
 	} {
 		if !strings.Contains(check, line) {
 			t.Errorf("errata check --help has no line %q:\n%s", line, check)

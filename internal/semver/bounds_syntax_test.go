@@ -56,6 +56,8 @@ func syntaxShapes() []syntaxShape {
 		{Go, "folded", func(i int) string { return chain(i, " ", f(">=%d.%d.0")) }, "9999.0.0", false},
 		{RubyGems, "not equal", func(i int) string { return chain(i, ",", f("!=%d.%d")) }, "", true},
 		{RubyGems, "folded", func(i int) string { return chain(i, ",", f(">=%d.%d")) }, "9999.0.0", false},
+		{Deb, "folded", func(i int) string { return chain(i, ",", f(">=%d.%d")) }, "9999.0.0", false},
+		{RPM, "folded", func(i int) string { return chain(i, ",", f(">=%d.%d")) }, "9999.0.0", false},
 	}
 }
 

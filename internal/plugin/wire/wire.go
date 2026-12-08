@@ -47,9 +47,14 @@ const Protocol2 = 2
 // (docs/plugin-protocol.md, Protocol 3).
 const Protocol3 = 3
 
+// Protocol4 is version 4, which adds reconcilers to a read reply: the
+// reconciler of each object the read returns and its facts
+// (docs/plugin-protocol.md, Protocol 4).
+const Protocol4 = 4
+
 // Protocols are the versions a describe request offers, lowest first:
 // every version this package speaks.
-var Protocols = []int{Protocol, Protocol2, Protocol3}
+var Protocols = []int{Protocol, Protocol2, Protocol3, Protocol4}
 
 // MaxCandidates is the most paths an entry's searches may name: the names,
 // patterns and stop names of every search together, and the paths a walk
@@ -397,8 +402,8 @@ func (r *DescribeReply) UnmarshalJSON(data []byte) error {
 // versionMembers refuses a reply, whose members are m, that leaves out a
 // member its version requires or holds one its version does not define:
 // protocol 1 has no operations and no env, and in protocol 2 where and
-// fields come with extract alone. Protocol 3's describe reply is protocol
-// 2's.
+// fields come with extract alone. The describe reply of protocols 3 and 4
+// is protocol 2's.
 func (r *DescribeReply) versionMembers(data []byte, m map[string]bool) error {
 	switch r.Protocol {
 	case Protocol:
@@ -406,7 +411,7 @@ func (r *DescribeReply) versionMembers(data []byte, m map[string]bool) error {
 			return errors.New("protocol 1 has no member operations or env")
 		}
 		return present(data, "where", "fields")
-	case Protocol2, Protocol3:
+	case Protocol2, Protocol3, Protocol4:
 		if err := present(data, "operations"); err != nil {
 			return err
 		}
@@ -475,7 +480,7 @@ func (r DescribeReply) Check() error {
 	return nil
 }
 
-// checkOperations refuses a reply of protocol 2 or 3 whose operations is empty,
+// checkOperations refuses a reply of protocol 2 or later whose operations is empty,
 // names one the protocol does not have or one twice, or whose env the
 // protocol does not allow (checkEnv).
 func (r DescribeReply) checkOperations() error {
@@ -1025,11 +1030,67 @@ const NotLiteralAnnotation = "errata/not-literal"
 // system cannot be reached at all, or for predict alone the refusal: each
 // object the live system says it would refuse to apply (Refusal). Exactly
 // one is set: Files is set, and maybe empty, when the reply holds files.
+// A read reply of protocol 4 that holds files may hold Reconcilers beside
+// them: the reconciler of each object that one applies (ADR 0034).
 type ProviderReply struct {
-	Files   []File    `json:"files,omitempty"`
-	Error   *string   `json:"error,omitempty"`
-	Gap     *string   `json:"gap,omitempty"`
-	Refused []Refusal `json:"refused,omitempty"`
+	Files       []File       `json:"files,omitempty"`
+	Error       *string      `json:"error,omitempty"`
+	Gap         *string      `json:"gap,omitempty"`
+	Refused     []Refusal    `json:"refused,omitempty"`
+	Reconcilers []Reconciler `json:"reconcilers,omitempty"`
+}
+
+// Reconciler is what a read says of the reconciler that applies the
+// objects of one file of its reply, File, such as the Argo CD Application
+// that tracks them: its kind, namespace and name, and the facts of the
+// reconciler model (docs/plugin-protocol.md, The reconciler of a read
+// object). Unread, when set, is why the plugin could not read the
+// reconciler the objects name, and the facts are then left out. Sources
+// are the repositories it applies; Automated, SelfHeal and Prune whether it
+// syncs on its own, repairs a change made by hand and deletes what git no
+// longer holds; Sync the objects' own sync status, Synced or OutOfSync;
+// Phase the phase of its last operation; AnyRevision whether its
+// auto-sync may count that operation as one of any revision, which every
+// entry without Unread says (checkEntries); and Interval
+// how often it reconciles, in seconds, 0 where the plugin cannot read it.
+type Reconciler struct {
+	File        string             `json:"file"`
+	Kind        string             `json:"kind"`
+	Namespace   string             `json:"namespace"`
+	Name        string             `json:"name"`
+	Unread      string             `json:"unread,omitempty"`
+	Sources     []ReconcilerSource `json:"sources,omitempty"`
+	Automated   bool               `json:"automated,omitempty"`
+	SelfHeal    bool               `json:"self_heal,omitempty"`
+	Prune       bool               `json:"prune,omitempty"`
+	Sync        string             `json:"sync,omitempty"`
+	Phase       string             `json:"phase,omitempty"`
+	AnyRevision *bool              `json:"any_revision,omitempty"`
+	Interval    int64              `json:"interval,omitempty"`
+}
+
+// UnmarshalJSON reads a reconciler strictly, with its file, kind,
+// namespace and name.
+func (r *Reconciler) UnmarshalJSON(data []byte) error {
+	type plain Reconciler
+	return strict(data, (*plain)(r), "file", "kind", "namespace", "name")
+}
+
+// ReconcilerSource is one repository a reconciler applies, as it names it,
+// the revision it applies from there, Operated, the revision its last
+// operation ran for, "" when none did, and Compared, the revision it last
+// compared the live objects with, "" when it does not say.
+type ReconcilerSource struct {
+	Repository string `json:"repository"`
+	Revision   string `json:"revision"`
+	Operated   string `json:"operated,omitempty"`
+	Compared   string `json:"compared,omitempty"`
+}
+
+// UnmarshalJSON reads a source strictly, with its repository and revision.
+func (s *ReconcilerSource) UnmarshalJSON(data []byte) error {
+	type plain ReconcilerSource
+	return strict(data, (*plain)(s), "repository", "revision")
 }
 
 // Refusal is one object of a predict's request that the live system says
@@ -1054,7 +1115,7 @@ func (r *Refusal) UnmarshalJSON(data []byte) error {
 }
 
 // UnmarshalJSON reads a reply that holds exactly one of files, error, gap
-// and refused.
+// and refused, and reconcilers only beside files.
 func (r *ProviderReply) UnmarshalJSON(data []byte) error {
 	type plain ProviderReply
 	if err := strict(data, (*plain)(r)); err != nil {
@@ -1064,6 +1125,10 @@ func (r *ProviderReply) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
+	if m["reconcilers"] && !m["files"] {
+		return errors.New("a reply holds reconcilers only beside files")
+	}
+	delete(m, "reconcilers")
 	if len(m) != 1 {
 		return errors.New("a render, read or predict reply holds exactly one of files, error, gap and refused")
 	}
@@ -1073,7 +1138,8 @@ func (r *ProviderReply) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// MarshalJSON writes r with its one member, files even when it is empty.
+// MarshalJSON writes r with its one member, files even when it is empty,
+// and reconcilers beside files when it holds any.
 func (r ProviderReply) MarshalJSON() ([]byte, error) {
 	switch {
 	case r.Error != nil:
@@ -1094,6 +1160,110 @@ func (r ProviderReply) MarshalJSON() ([]byte, error) {
 		files = []File{}
 	}
 	return json.Marshal(struct {
-		Files []File `json:"files"`
-	}{files})
+		Files       []File       `json:"files"`
+		Reconcilers []Reconciler `json:"reconcilers,omitempty"`
+	}{files, r.Reconcilers})
+}
+
+// OpSpec is the request errata sends a provider plugin of protocol 4 at
+// load: the objects live entries ask it to read, each with the reader
+// that reads its reply, so the plugin refuses at load what it would not
+// read (docs/plugin-protocol.md, Protocol 4).
+const OpSpec = "spec"
+
+// SpecRequest sends a provider plugin of protocol 4 that provides read,
+// at load, every live entry that names it and reads its own object.
+type SpecRequest struct {
+	Protocol int         `json:"protocol"`
+	Op       string      `json:"op"`
+	Entries  []SpecEntry `json:"entries"`
+}
+
+// UnmarshalJSON reads a spec request strictly, with every member it
+// requires, and refuses another op.
+func (r *SpecRequest) UnmarshalJSON(data []byte) error {
+	type plain SpecRequest
+	if err := strict(data, (*plain)(r), "protocol", "op", "entries"); err != nil {
+		return err
+	}
+	if r.Op != OpSpec {
+		return fmt.Errorf("the op %s is not %s", strconv.Quote(r.Op), OpSpec)
+	}
+	return nil
+}
+
+// SpecEntry is one entry of a spec request: Object, the entry's object as
+// the config wrote it, which a read request would send as its spec, and
+// Reader, the key of the reader that reads the read's reply, such as
+// exists or ini.
+type SpecEntry struct {
+	Reader string          `json:"reader"`
+	Object json.RawMessage `json:"object"`
+}
+
+// UnmarshalJSON reads an entry of a spec request strictly, with its reader
+// and an object that is a JSON object.
+func (e *SpecEntry) UnmarshalJSON(data []byte) error {
+	type plain SpecEntry
+	if err := strict(data, (*plain)(e), "reader", "object"); err != nil {
+		return err
+	}
+	if _, err := memberNames(e.Object); err != nil {
+		return fmt.Errorf("the object: %w", err)
+	}
+	return nil
+}
+
+// SpecReply is the result of each entry of a spec request, in order.
+type SpecReply struct {
+	Specs []SpecResult `json:"specs"`
+}
+
+// UnmarshalJSON reads a spec reply strictly, with its results.
+func (r *SpecReply) UnmarshalJSON(data []byte) error {
+	type plain SpecReply
+	return strict(data, (*plain)(r), "specs")
+}
+
+// SpecResult is what the plugin says of one entry: Error, why it would not
+// read the object under the reader, or Root, the absolute paths the read
+// reads as root, [] for none. A result holds exactly one of them, so a
+// plugin that says nothing of an entry is never read as one that takes
+// it and reads nothing as root.
+type SpecResult struct {
+	Root  []string `json:"root,omitempty"`
+	Error *string  `json:"error,omitempty"`
+}
+
+// UnmarshalJSON reads a result that holds exactly one of root and error.
+func (s *SpecResult) UnmarshalJSON(data []byte) error {
+	type plain SpecResult
+	if err := strict(data, (*plain)(s)); err != nil {
+		return err
+	}
+	m, err := members(data)
+	if err != nil {
+		return err
+	}
+	if len(m) != 1 || (s.Error == nil && s.Root == nil) {
+		return errors.New("a spec result holds exactly one of root and error, and null is neither")
+	}
+	return nil
+}
+
+// MarshalJSON writes s with its one member: error, or root even when it is
+// empty.
+func (s SpecResult) MarshalJSON() ([]byte, error) {
+	if s.Error != nil {
+		return json.Marshal(struct {
+			Error string `json:"error"`
+		}{*s.Error})
+	}
+	root := s.Root
+	if root == nil {
+		root = []string{}
+	}
+	return json.Marshal(struct {
+		Root []string `json:"root"`
+	}{root})
 }

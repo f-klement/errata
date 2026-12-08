@@ -106,6 +106,71 @@ func TestJUnit(t *testing.T) {
 	}
 }
 
+// A pending rule is a block of its own above the counts, PENDING with its
+// message, which starts with the reconciler's state; the counts name it,
+// and the coverage line says it fails the run only when pending rules do.
+// A run with no pending rule does not name the count. Planted breaks:
+// writeFailures passing over a pending result; the pending count left out
+// of the summary; "A pending rule fails this run." written whatever
+// PendingFails says.
+func TestTextPending(t *testing.T) {
+	rep := check.Report{Results: []check.Result{sample.Results[0], pendingResult}}
+	var buf bytes.Buffer
+	if err := (Text{}).Write(&buf, rep); err != nil {
+		t.Fatal(err)
+	}
+	want := `PENDING web-replicas (live)
+  why:  The chart scales web.
+  said: extractor "live" read drift the reconciler has not settled: Application web applied 1a2b, an ancestor of HEAD 3c4d
+        agree: the values differ
+
+0 errata, 0 unknown, 1 pending. Coverage: ran 2, skipped 0.
+`
+	if got := buf.String(); got != want {
+		t.Fatalf("text output differs.\ngot:\n%s\nwant:\n%s", got, want)
+	}
+	buf.Reset()
+	rep.PendingFails = true
+	if err := (Text{}).Write(&buf, rep); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "\n0 errata, 0 unknown, 1 pending. Coverage: ran 2, skipped 0. A pending rule fails this run.\n") {
+		t.Fatalf("under PendingFails the coverage line does not say so:\n%s", buf.String())
+	}
+}
+
+// pendingResult is a live rule whose drift the reconciler has not settled.
+var pendingResult = check.Result{
+	Check:   check.Check{ID: "web-replicas", Scope: check.ScopeLive, Reason: "The chart scales web.", Kind: &check.Rule{Agree: []string{"chart", "live"}}},
+	Verdict: check.VerdictPending,
+	Message: "extractor \"live\" read drift the reconciler has not settled: Application web applied 1a2b, an ancestor of HEAD 3c4d\nagree: the values differ",
+}
+
+// A pending rule is a <skipped> whose message starts "pending: ", and an
+// <error> with that message when pending rules fail the run, so the suite
+// fails where the exit code does. Planted breaks: add leaving a pending
+// result as a pass; the "pending: " prefix dropped; PendingFails ignored.
+func TestJUnitPending(t *testing.T) {
+	const message = "pending: extractor \"live\" read drift the reconciler has not settled: Application web applied 1a2b, an ancestor of HEAD 3c4d\nagree: the values differ"
+	for _, fail := range []bool{false, true} {
+		var buf bytes.Buffer
+		if err := (JUnit{}).Write(&buf, check.Report{Results: []check.Result{sample.Results[0], pendingResult}, PendingFails: fail}); err != nil {
+			t.Fatal(err)
+		}
+		s := decode(t, buf.Bytes())
+		c, problem := s.Cases[1], s.Cases[1].Skipped
+		if fail {
+			problem = c.Error
+		}
+		if s.Tests != 2 || s.Failures != 0 || s.Errors != map[bool]int{false: 0, true: 1}[fail] || s.Skipped != map[bool]int{false: 1, true: 0}[fail] {
+			t.Fatalf("PendingFails %v: counts = %+v", fail, s)
+		}
+		if problem == nil || problem.Message != message || problem.Body != "The chart scales web." {
+			t.Fatalf("PendingFails %v: case = %+v", fail, c)
+		}
+	}
+}
+
 // When skips fail the run, a skipped check is an <error> naming its gap, so
 // the suite counts a failure where the exit code does.
 func TestJUnitSkipsFail(t *testing.T) {
@@ -160,7 +225,7 @@ func decode(t fataler, b []byte) junitSuite {
 
 func genReport(t *rapid.T) check.Report {
 	n := rapid.IntRange(0, 15).Draw(t, "n")
-	rep := check.Report{SkipsFail: rapid.Bool().Draw(t, "skips fail")}
+	rep := check.Report{SkipsFail: rapid.Bool().Draw(t, "skips fail"), PendingFails: rapid.Bool().Draw(t, "pending fails")}
 	for range n {
 		r := check.Result{
 			Check: check.Check{
@@ -174,7 +239,7 @@ func genReport(t *rapid.T) check.Report {
 		if rapid.Bool().Draw(t, "skip") {
 			r.Gap = rapid.StringMatching(`[a-z ]{1,10}`).Draw(t, "why")
 		} else {
-			r.Verdict = rapid.SampledFrom([]check.Verdict{check.VerdictTrue, check.VerdictFalse, check.VerdictUnknown}).Draw(t, "v")
+			r.Verdict = rapid.SampledFrom([]check.Verdict{check.VerdictTrue, check.VerdictFalse, check.VerdictUnknown, check.VerdictPending}).Draw(t, "v")
 		}
 		rep.Results = append(rep.Results, r)
 	}
@@ -196,9 +261,10 @@ func TestPropertyJUnitIsValidAndCountsAgree(t *testing.T) {
 		}
 		s := decode(t, buf.Bytes())
 		ran, skipped := rep.Coverage()
-		failing := rep.FailingSkips()
-		if s.Tests != len(rep.Results) || s.Skipped != skipped-failing || s.Failures != len(rep.Errata()) || s.Errors != len(rep.Unknowns())+failing || len(s.Cases) != ran+skipped {
-			t.Fatalf("suite %+v disagrees with report (ran %d, skipped %d, errata %d, unknown %d, skips fail %v)", s, ran, skipped, len(rep.Errata()), len(rep.Unknowns()), rep.SkipsFail)
+		failing, pending := rep.FailingSkips(), len(rep.Pending())
+		failingPending := rep.FailingPending()
+		if s.Tests != len(rep.Results) || s.Skipped != skipped-failing+pending-failingPending || s.Failures != len(rep.Errata()) || s.Errors != len(rep.Unknowns())+failing+failingPending || len(s.Cases) != ran+skipped {
+			t.Fatalf("suite %+v disagrees with report (ran %d, skipped %d, errata %d, unknown %d, pending %d, skips fail %v, pending fails %v)", s, ran, skipped, len(rep.Errata()), len(rep.Unknowns()), pending, rep.SkipsFail, rep.PendingFails)
 		}
 		// The suite fails exactly when the run does.
 		if (s.Failures+s.Errors > 0) != rep.Failed() {
@@ -230,8 +296,16 @@ func TestPropertyTextAlwaysPrintsCoverage(t *testing.T) {
 				t.Fatalf("skipped check %s not named", r.Check.ID)
 			}
 		}
-		if strings.Contains(buf.String(), ". A skip fails this run.\n") != (rep.FailingSkips() > 0) {
+		if strings.Contains(buf.String(), ". A skip fails this run.") != (rep.FailingSkips() > 0) {
 			t.Fatalf("SkipsFail %v with %d skips, output:\n%s", rep.SkipsFail, rep.FailingSkips(), buf.String())
+		}
+		if strings.Contains(buf.String(), ". A pending rule fails this run.\n") != (rep.FailingPending() > 0) {
+			t.Fatalf("PendingFails %v with %d pending, output:\n%s", rep.PendingFails, len(rep.Pending()), buf.String())
+		}
+		for _, r := range rep.Pending() {
+			if !strings.Contains(buf.String(), "PENDING "+r.Check.ID+" (") {
+				t.Fatalf("pending rule %s not printed", r.Check.ID)
+			}
 		}
 	})
 }

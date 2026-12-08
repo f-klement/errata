@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,7 +20,6 @@ type fakeProvider struct{ caps provider.Capabilities }
 
 func (fakeProvider) Name() string                          { return "fake" }
 func (f fakeProvider) Capabilities() provider.Capabilities { return f.caps }
-func (fakeProvider) Reconciler() provider.ReconcilerModel  { return provider.ReconcilerModel{} }
 func (fakeProvider) Render(context.Context, provider.Source) ([]provider.Object, error) {
 	return nil, nil
 }
@@ -58,6 +58,41 @@ func TestExecuteCarriesSkipsFail(t *testing.T) {
 		rep := e.Execute(context.Background(), []check.Check{{ID: "b", Scope: check.ScopeLive}})
 		if rep.SkipsFail != want || rep.Failed() != want {
 			t.Fatalf("engine SkipsFail %v gave report SkipsFail %v and Failed %v", want, rep.SkipsFail, rep.Failed())
+		}
+	}
+}
+
+// The engine's PendingFails reaches the report, which every output and the
+// exit code read. Planted break: Execute leaving PendingFails off the report.
+func TestExecuteCarriesPendingFails(t *testing.T) {
+	pending := func(_ context.Context, _ string, c check.Check) check.Result {
+		return check.Result{Check: c, Verdict: check.VerdictPending, Message: "syncing"}
+	}
+	for _, want := range []bool{false, true} {
+		e := &Engine{Run: pending, PendingFails: want}
+		rep := e.Execute(context.Background(), []check.Check{{ID: "b", Scope: check.ScopeRepo, Kind: &check.Rule{}}})
+		if rep.PendingFails != want || rep.Failed() != want || len(rep.Pending()) != 1 {
+			t.Fatalf("engine PendingFails %v gave report PendingFails %v, Failed %v and %d pending", want, rep.PendingFails, rep.Failed(), len(rep.Pending()))
+		}
+	}
+}
+
+// Execute hands the engine's Base to every check it runs, and no base when
+// it has none, so a live rule compares what a reconciler applied with the
+// diff base. Planted break: Execute leaving check.WithBase out.
+func TestExecuteHandsTheChecksItsBase(t *testing.T) {
+	for _, base := range []string{"", "1a2b"} {
+		var got []string
+		var mu sync.Mutex
+		e := &Engine{Base: base, Run: func(ctx context.Context, _ string, c check.Check) check.Result {
+			mu.Lock()
+			defer mu.Unlock()
+			got = append(got, check.Base(ctx))
+			return check.Result{Check: c, Verdict: check.VerdictTrue}
+		}}
+		e.Execute(context.Background(), []check.Check{{ID: "a", Scope: check.ScopeRepo, Kind: &check.Rule{}}, {ID: "b", Scope: check.ScopeRepo, Kind: &check.Rule{}}})
+		if len(got) != 2 || got[0] != base || got[1] != base {
+			t.Errorf("Base %q reached the checks as %q", base, got)
 		}
 	}
 }

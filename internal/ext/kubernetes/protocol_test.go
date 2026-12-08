@@ -20,15 +20,23 @@ func respond(t *testing.T, request string) string {
 	return string(reply)
 }
 
-// Describe chooses protocol 2 with render alone when errata offers it, and
-// lists 2 when it does not. Planted breaks: Protocol (1) in place of
-// Protocol2; operations naming extract.
+// Describe chooses the newest of protocols 2 and 4 that errata offers,
+// with render alone: 4 from an errata that offers it, 2 from one that
+// offers up to 3, which reads no reconciler; and lists 2 and 4 when
+// errata offers neither. Planted breaks: Protocol (1) in place of
+// Protocol2; operations naming extract; 2 chosen when 4 is offered; 4
+// chosen when it is not.
 func TestDescribeChoosesProtocol2(t *testing.T) {
-	if got, want := respond(t, `{"op":"describe","protocols":[1,2]}`), `{"protocol":2,"name":"kubernetes","version":"0.0.0-dev","operations":["render"]}`; got != want {
-		t.Errorf("describe offering [1, 2] = %s, want %s", got, want)
-	}
-	if got, want := respond(t, `{"op":"describe","protocols":[1]}`), `{"protocols":[2],"name":"kubernetes","version":"0.0.0-dev"}`; got != want {
-		t.Errorf("describe offering [1] = %s, want %s", got, want)
+	for offered, want := range map[string]string{
+		`[1,2]`:     `{"protocol":2,"name":"kubernetes","version":"0.0.0-dev","operations":["render"]}`,
+		`[1,2,3]`:   `{"protocol":2,"name":"kubernetes","version":"0.0.0-dev","operations":["render"]}`,
+		`[1,2,3,4]`: `{"protocol":4,"name":"kubernetes","version":"0.0.0-dev","operations":["render"]}`,
+		`[1]`:       `{"protocols":[2,4],"name":"kubernetes","version":"0.0.0-dev"}`,
+		`[1,3]`:     `{"protocols":[2,4],"name":"kubernetes","version":"0.0.0-dev"}`,
+	} {
+		if got := respond(t, `{"op":"describe","protocols":`+offered+`}`); got != want {
+			t.Errorf("describe offering %s = %s, want %s", offered, got, want)
+		}
 	}
 }
 
@@ -65,12 +73,13 @@ func TestARenderRequestRepliesWithFilesOrAnError(t *testing.T) {
 }
 
 // A request that breaks the protocol is Respond's error: an op the plugin
-// does not provide, a render in protocol 1, and what is not JSON.
+// does not provide, a render in protocol 1 or 3, and what is not JSON.
 // Planted break: the protocol check removed.
 func TestARequestThatBreaksTheProtocolIsAnError(t *testing.T) {
 	for request, want := range map[string]string{
 		`{"op":"extract","protocol":2}`:                                            `the request's op is "extract", none of describe, render`,
-		`{"protocol":1,"op":"render","spec":{"dir":"c"},"files":[],"max_bytes":1}`: "written in protocol 1, and errata-ext-kubernetes speaks 2",
+		`{"protocol":1,"op":"render","spec":{"dir":"c"},"files":[],"max_bytes":1}`: "written in protocol 1, and errata-ext-kubernetes speaks 2 and 4",
+		`{"protocol":3,"op":"render","spec":{"dir":"c"},"files":[],"max_bytes":1}`: "written in protocol 3, and errata-ext-kubernetes speaks 2 and 4",
 		`[`:                            "the request is no JSON object",
 		`{"op":"render","protocol":2}`: "",
 	} {

@@ -32,8 +32,12 @@ var (
 	_ provider.Predictor = (*Provider)(nil)
 )
 
-// A Provider reads its live system for the live kind (provider.Reader).
-var _ provider.Reader = (*Provider)(nil)
+// A Provider reads its live system for the live kind: kubernetes' objects
+// (provider.Reader), and any other provider's files (provider.FilesReader).
+var (
+	_ provider.Reader      = (*Provider)(nil)
+	_ provider.FilesReader = (*Provider)(nil)
+)
 
 // The protocol's bounds on a render, read or predict request
 // (docs/plugin-protocol.md, Protocol 2). providerTimeout is a variable so
@@ -131,9 +135,6 @@ func (v *Provider) Capabilities() provider.Capabilities {
 	return provider.Capabilities{Render: d.Provides(wire.OpRender), Read: d.Provides(wire.OpRead), Predict: d.Provides(wire.OpPredict)}
 }
 
-// Reconciler is the zero model: protocol 2 carries no reconciler model.
-func (v *Provider) Reconciler() provider.ReconcilerModel { return provider.ReconcilerModel{} }
-
 // Fault is why errata cannot run the plugin, or nil for one it can run or
 // that is missing, which Lacks says.
 func (v *Provider) Fault() error {
@@ -186,15 +187,21 @@ func (v *Provider) PredictFiles(ctx context.Context, spec json.RawMessage, files
 	return v.call(ctx, wire.OpPredict, spec, files, maxBytes)
 }
 
-// call sends the plugin op's request and reads its reply. Read and predict
-// run with the variables the plugin's env names that the lock records for
-// it (passes); render runs with a plugin's usual environment.
+// call sends the plugin op's request and reads its reply's files (exchange).
 func (v *Provider) call(ctx context.Context, op string, spec json.RawMessage, files []wire.File, maxBytes int64) ([]wire.File, string, error) {
+	r, gap, err := v.exchange(ctx, op, spec, files, maxBytes)
+	return r.Files, gap, err
+}
+
+// exchange sends the plugin op's request and reads its reply. Read and
+// predict run with the variables the plugin's env names that the lock
+// records for it (passes); render runs with a plugin's usual environment.
+func (v *Provider) exchange(ctx context.Context, op string, spec json.RawMessage, files []wire.File, maxBytes int64) (wire.ProviderReply, string, error) {
 	if err := v.p.unusable; err != nil {
-		return nil, "", err
+		return wire.ProviderReply{}, "", err
 	}
 	if !v.p.desc.Provides(op) {
-		return nil, "", fmt.Errorf("plugin %s does not provide %s", v.p.exe.label, op)
+		return wire.ProviderReply{}, "", fmt.Errorf("plugin %s does not provide %s", v.p.exe.label, op)
 	}
 	req := requestOf(v.p.desc.Protocol, op, spec, files, maxBytes)
 	lim := limits{timeout: providerTimeout, stdout: replyStdout(req.MaxBytes)}
@@ -203,7 +210,7 @@ func (v *Provider) call(ctx context.Context, op string, spec json.RawMessage, fi
 	}
 	out, stderr, err := v.p.exe.run(ctx, req, lim)
 	if err != nil {
-		return nil, "", err
+		return wire.ProviderReply{}, "", err
 	}
 	return v.reply(op, out, stderr, req.MaxBytes)
 }
@@ -240,19 +247,78 @@ func requestOf(protocol int, op string, spec json.RawMessage, files []wire.File,
 
 // reply reads the reply to op, out, and refuses one errata does not read,
 // one whose error, gap or refusal does not belong to op (stopped), and
-// files that break the protocol's rules (checkFiles).
-func (v *Provider) reply(op string, out, stderr []byte, maxBytes int64) ([]wire.File, string, error) {
+// files or reconcilers that break the protocol's rules (checkReconcilers,
+// checkFiles).
+func (v *Provider) reply(op string, out, stderr []byte, maxBytes int64) (wire.ProviderReply, string, error) {
 	var r wire.ProviderReply
 	if err := wire.Decode(out, &r); err != nil {
-		return nil, "", v.p.refuse(op, err, stderr)
+		return wire.ProviderReply{}, "", v.p.refuse(op, err, stderr)
 	}
 	if gap, done, err := v.stopped(op, &r, stderr); done {
-		return nil, gap, err
+		return wire.ProviderReply{}, gap, err
 	}
-	if err := checkFiles(r.Files, maxBytes); err != nil {
-		return nil, "", v.p.refuse(op, err, stderr)
+	spent, err := checkReconcilers(v.p.desc.Protocol, op, r)
+	if err == nil {
+		err = checkFiles(r.Files, maxBytes, spent)
 	}
-	return r.Files, "", nil
+	if err != nil {
+		return wire.ProviderReply{}, "", v.p.refuse(op, err, stderr)
+	}
+	return r, "", nil
+}
+
+// reconcilersMember is what the reconcilers member costs a reply besides
+// its value.
+const reconcilersMember = int64(len(`,"reconcilers":`))
+
+// checkReconcilers refuses reconcilers in a reply of a protocol before 4,
+// which does not define them, or to anything but read, and one that names no file of r or a file another names too, or that
+// names no kind or no name. It returns what they cost r, the member and
+// its value as Go's encoding/json writes them, which count toward
+// max_bytes with the files: a byte the plugin writes once there costs it
+// once, so replyStdout bounds a read reply that holds them as it bounds
+// one that does not.
+func checkReconcilers(protocol int, op string, r wire.ProviderReply) (int64, error) {
+	if r.Reconcilers == nil {
+		return 0, nil
+	}
+	if protocol < wire.Protocol4 {
+		return 0, fmt.Errorf("protocol %d has no member reconcilers", protocol)
+	}
+	if op != wire.OpRead {
+		return 0, errors.New("only a read reply holds reconcilers")
+	}
+	if err := checkEntries(r); err != nil {
+		return 0, err
+	}
+	data, err := json.Marshal(r.Reconcilers)
+	return reconcilersMember + int64(len(data)), err
+}
+
+// checkEntries refuses a reconciler of r that names no file of r or a
+// file another names too, that names no kind or no name, or that has no
+// unread and does not say any_revision: a reply that left it out would
+// read as false, and the drift as pending where it is unknown.
+func checkEntries(r wire.ProviderReply) error {
+	files := make(map[string]bool, len(r.Files))
+	for _, f := range r.Files {
+		files[f.Path] = true
+	}
+	named := make(map[string]bool, len(r.Reconcilers))
+	for i, rc := range r.Reconcilers {
+		switch {
+		case !files[rc.File]:
+			return fmt.Errorf("reconciler %d names the file %s, which the reply does not hold", i+1, strconv.Quote(rc.File))
+		case named[rc.File]:
+			return fmt.Errorf("reconciler %d names the file %s, which an earlier one names", i+1, strconv.Quote(rc.File))
+		case rc.Kind == "" || rc.Name == "":
+			return fmt.Errorf("reconciler %d, of the file %s, has no kind or no name", i+1, strconv.Quote(rc.File))
+		case rc.Unread == "" && rc.AnyRevision == nil:
+			return fmt.Errorf("reconciler %d, of the file %s, does not say any_revision", i+1, strconv.Quote(rc.File))
+		}
+		named[rc.File] = true
+	}
+	return nil
 }
 
 // stopped reads a reply r to op that holds no files: done is false when r
@@ -288,13 +354,14 @@ func refusedOf(source string, refused []wire.Refusal) *provider.Refused {
 }
 
 // checkFiles refuses files that are more than wire.MaxFiles, whose paths
-// and bytes together pass maxBytes, or one of whose paths is not a
-// relative path of names joined by / (wire.CheckPath) or appears twice.
-func checkFiles(files []wire.File, maxBytes int64) error {
+// and bytes together, with spent, what the reply's reconcilers cost, pass
+// maxBytes, or one of whose paths is not a relative path of names joined
+// by / (wire.CheckPath) or appears twice.
+func checkFiles(files []wire.File, maxBytes, spent int64) error {
 	if len(files) > wire.MaxFiles {
 		return fmt.Errorf("the reply holds %d files, more than %d", len(files), wire.MaxFiles)
 	}
-	var total int64
+	total := spent
 	seen := make(map[string]bool, len(files))
 	for _, f := range files {
 		if err := wire.CheckPath(f.Path); err != nil {
@@ -306,7 +373,10 @@ func checkFiles(files []wire.File, maxBytes int64) error {
 		seen[f.Path] = true
 		total += int64(len(f.Path) + len(f.Data))
 	}
-	if total > maxBytes {
+	switch {
+	case total > maxBytes && spent > 0:
+		return fmt.Errorf("the files' paths and bytes, with the %d bytes of the reconcilers, come to %d bytes, more than max_bytes, %d", spent, total, maxBytes)
+	case total > maxBytes:
 		return fmt.Errorf("the files' paths and bytes come to %d bytes, more than max_bytes, %d", total, maxBytes)
 	}
 	return nil

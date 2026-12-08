@@ -489,13 +489,13 @@ func TestParseRejectsRules(t *testing.T) {
 			head + ex + "  assert: size(v) > 0\n  compare: semver\n", `compare "semver" applies to agree; assert compares in its expression`,
 		},
 		"syntax unknown": {
-			head + ex + "  agree: [v]\n  compare: semver\n  syntax: maven\n", `syntax "maven" must be one of npm, cargo, pep440, go, rubygems`,
+			head + ex + "  agree: [v]\n  compare: semver\n  syntax: maven\n", `syntax "maven" must be one of npm, cargo, pep440, go, rubygems, deb, rpm`,
 		},
 		"syntax in another case": {
-			head + ex + "  agree: [v]\n  compare: semver\n  syntax: PEP440\n", `syntax "PEP440" must be one of npm, cargo, pep440, go, rubygems`,
+			head + ex + "  agree: [v]\n  compare: semver\n  syntax: PEP440\n", `syntax "PEP440" must be one of npm, cargo, pep440, go, rubygems, deb, rpm`,
 		},
 		"syntax blank": {
-			head + ex + "  agree: [v]\n  compare: semver\n  syntax: ''\n", "syntax is blank: write npm, cargo, pep440, go, rubygems, or remove the key for the reading of all five",
+			head + ex + "  agree: [v]\n  compare: semver\n  syntax: ''\n", "syntax is blank: write npm, cargo, pep440, go, rubygems, deb, rpm, or remove the key for the reading of the first five",
 		},
 		"syntax on compare text": {
 			head + ex + "  agree: [v]\n  syntax: cargo\n", `syntax "cargo" applies to compare: semver, and this rule compares text`,

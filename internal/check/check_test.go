@@ -120,7 +120,7 @@ func genResult() *rapid.Generator[Result] {
 		if rapid.Bool().Draw(t, "skipped") {
 			r.Gap = rapid.StringMatching(`[a-z ]{1,20}`).Draw(t, "skip")
 		} else {
-			r.Verdict = rapid.SampledFrom([]Verdict{VerdictTrue, VerdictFalse, VerdictUnknown}).Draw(t, "verdict")
+			r.Verdict = rapid.SampledFrom([]Verdict{VerdictTrue, VerdictFalse, VerdictUnknown, VerdictPending}).Draw(t, "verdict")
 		}
 		return r
 	})
@@ -192,9 +192,35 @@ func TestReportSkipsFail(t *testing.T) {
 	}
 }
 
+// A pending rule fails the run only when the report says pending rules
+// fail; it is neither an erratum nor an unknown, and a run with none passes
+// either way. Planted breaks: Failed leaving FailingPending out; Result's
+// Failed counting a pending result; FailingPending ignoring PendingFails.
+func TestReportPendingFails(t *testing.T) {
+	pending := Result{Verdict: VerdictPending, Message: "Application web applied 1a2b"}
+	pass := Result{Verdict: VerdictTrue}
+	cases := []struct {
+		rep  Report
+		want bool
+	}{
+		{Report{Results: []Result{pass, pending}}, false},
+		{Report{Results: []Result{pass, pending}, PendingFails: true}, true},
+		{Report{Results: []Result{pass}, PendingFails: true}, false},
+		{Report{Results: []Result{pending}, SkipsFail: true}, false},
+	}
+	for _, tc := range cases {
+		if got := tc.rep.Failed(); got != tc.want {
+			t.Errorf("%+v.Failed() = %v, want %v", tc.rep, got, tc.want)
+		}
+	}
+	if pending.Failed() || len(cases[1].rep.Errata()) != 0 || len(cases[1].rep.Unknowns()) != 0 {
+		t.Errorf("a pending result counted as a failure, an erratum or an unknown")
+	}
+}
+
 func TestPropertyReportCountsAddUp(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
-		rep := Report{Results: rapid.SliceOf(genResult()).Draw(t, "results"), SkipsFail: rapid.Bool().Draw(t, "skips fail")}
+		rep := Report{Results: rapid.SliceOf(genResult()).Draw(t, "results"), SkipsFail: rapid.Bool().Draw(t, "skips fail"), PendingFails: rapid.Bool().Draw(t, "pending fails")}
 		ran, skipped := rep.Coverage()
 		if ran+skipped != len(rep.Results) {
 			t.Fatalf("ran %d + skipped %d != %d results", ran, skipped, len(rep.Results))
@@ -214,15 +240,20 @@ func TestPropertyReportCountsAddUp(t *testing.T) {
 				t.Fatalf("unknowns contains %+v", u)
 			}
 		}
-		var wantErrata, wantUnknown int
+		var wantErrata, wantUnknown, pending int
 		for _, r := range rep.Results {
 			switch r.Verdict {
 			case VerdictFalse:
 				wantErrata++
 			case VerdictUnknown:
 				wantUnknown++
+			case VerdictPending:
+				pending++
 			default: // VerdictTrue, or a skip with no verdict: neither fails the run
 			}
+		}
+		if len(rep.Pending()) != pending {
+			t.Fatalf("Pending() holds %d, want %d", len(rep.Pending()), pending)
 		}
 		if len(errata) != wantErrata || len(unknowns) != wantUnknown {
 			t.Fatalf("errata %d unknown %d, want %d and %d", len(errata), len(unknowns), wantErrata, wantUnknown)
@@ -235,8 +266,15 @@ func TestPropertyReportCountsAddUp(t *testing.T) {
 		if rep.FailingSkips() != wantSkips {
 			t.Fatalf("FailingSkips() = %d, want %d (SkipsFail %v, skipped %d)", rep.FailingSkips(), wantSkips, rep.SkipsFail, skipped)
 		}
-		if rep.Failed() != (wantErrata+wantUnknown+wantSkips > 0) {
-			t.Fatalf("Failed() = %v with %d errata, %d unknown, %d skipped and SkipsFail %v", rep.Failed(), wantErrata, wantUnknown, skipped, rep.SkipsFail)
+		wantPending := 0
+		if rep.PendingFails {
+			wantPending = pending
+		}
+		if rep.FailingPending() != wantPending {
+			t.Fatalf("FailingPending() = %d, want %d (PendingFails %v, pending %d)", rep.FailingPending(), wantPending, rep.PendingFails, pending)
+		}
+		if rep.Failed() != (wantErrata+wantUnknown+wantSkips+wantPending > 0) {
+			t.Fatalf("Failed() = %v with %d errata, %d unknown, %d skipped, %d pending, SkipsFail %v and PendingFails %v", rep.Failed(), wantErrata, wantUnknown, skipped, pending, rep.SkipsFail, rep.PendingFails)
 		}
 	})
 }

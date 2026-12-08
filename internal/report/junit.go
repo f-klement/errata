@@ -16,7 +16,9 @@ import (
 // skipped check is <skipped> with its gap, so the CI view shows the coverage.
 // When the report's skips fail the run, a skipped check is an <error> whose
 // message is "skipped: " and its gap, so the suite's counts fail where the
-// exit code does.
+// exit code does. A pending rule is <skipped> with a message that starts
+// "pending: ", since the drift is no failure yet; when pending rules fail the run
+// it is an <error> with that message.
 // A rule that left not literal values out names each in <system-out>,
 // whatever its verdict. A witness is a testcase of its own, id [witness
 // name], which fails when the check held on it.
@@ -50,7 +52,7 @@ type junitProblem struct {
 func (JUnit) Write(w io.Writer, r check.Report) error {
 	s := junitSuite{Name: "errata", Tests: len(r.Results)}
 	for _, res := range r.Results {
-		s.add(res, r.SkipsFail)
+		s.add(res, r.SkipsFail, r.PendingFails)
 	}
 
 	var buf bytes.Buffer
@@ -70,8 +72,9 @@ func (JUnit) Write(w io.Writer, r check.Report) error {
 
 // add adds res as a test case, counted by its verdict: a skip as an error
 // when skips fail the run, else as skipped, false as a failure, unknown as
-// an error.
-func (s *junitSuite) add(res check.Result, skipsFail bool) {
+// an error, and pending as an error when pending rules fail the run, else as
+// skipped, each with a message that starts "pending: ".
+func (s *junitSuite) add(res check.Result, skipsFail, pendingFails bool) {
 	c := junitCase{
 		Name:      res.Name(),
 		Classname: "errata." + string(res.Check.Scope),
@@ -92,6 +95,12 @@ func (s *junitSuite) add(res check.Result, skipsFail bool) {
 	case res.Verdict == check.VerdictUnknown:
 		s.Errors++
 		c.Error = problem
+	case res.Verdict == check.VerdictPending && pendingFails:
+		s.Errors++
+		c.Error = &junitProblem{Message: "pending: " + res.Message, Body: res.Check.Reason}
+	case res.Verdict == check.VerdictPending:
+		s.Skipped++
+		c.Skipped = &junitProblem{Message: "pending: " + res.Message, Body: res.Check.Reason}
 	}
 	s.Cases = append(s.Cases, c)
 }

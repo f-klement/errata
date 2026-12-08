@@ -241,10 +241,10 @@ func (iv interval) String() string {
 	}
 	var parts []string
 	if !iv.lo.inf {
-		parts = append(parts, orderOp(">", iv.lo.inc)+full(iv.lo.v))
+		parts = append(parts, orderOp(">", iv.lo)+full(iv.lo.v))
 	}
 	if !iv.hi.inf {
-		parts = append(parts, orderOp("<", iv.hi.inc)+full(iv.hi.v))
+		parts = append(parts, orderOp("<", iv.hi)+full(iv.hi.v))
 	}
 	return strings.Join(parts, " ")
 }
@@ -271,11 +271,15 @@ func (iv interval) withLocals() bool {
 	return !iv.lo.inf && !iv.hi.inf && iv.lo.inc && iv.hi.inc && iv.hi.v.localTop && iv.lo.v.build == "" && Compare(iv.lo.v, publicOf(iv.hi.v)) == 0
 }
 
-// orderOp is the operator op, > or <, with = after it when the bound is
-// inclusive.
-func orderOp(op string, inc bool) string {
-	if inc {
+// orderOp is the operator op, > or <, of the bound b: with = after it when
+// b is inclusive, and doubled when it is not and its version is dpkg's,
+// which writes << and >>.
+func orderOp(op string, b bound) string {
+	switch {
+	case b.inc:
 		return op + "="
+	case b.v.syn == codeDeb:
+		return op + op
 	}
 	return op
 }
@@ -284,7 +288,7 @@ func orderOp(op string, inc bool) string {
 // Cargo's and the unset syntax's ranges are. The other syntaxes write a
 // bound with the numbers it has.
 func full(v Version) string {
-	if v.syn == codePEP440 || v.syn == codeGo || v.syn == codeRubyGems {
+	if slices.Contains([]synCode{codePEP440, codeGo, codeRubyGems, codeDeb, codeRPM}, v.syn) {
 		return v.String()
 	}
 	for len(v.release) < 3 {
@@ -750,6 +754,10 @@ func (a alternative) satisfiedBy(v Version) bool {
 // partialIn reports whether some release the partial version v stands
 // for is in ivs.
 func partialIn(v Version, ivs []interval) bool {
+	if v.syn == codeRPM {
+		own := rpmReleases(v)
+		return slices.ContainsFunc(ivs, func(iv interval) bool { return !iv.intersect(own).empty() })
+	}
 	lo := bound{v: v, inc: true}
 	own := []interval{{lo: lo, hi: bound{v: atFloor(bump(v, len(v.release)-1))}}}
 	for _, iv := range intersectAll(ivs, own) {
@@ -832,9 +840,7 @@ func Overlap(rs []Range) bool {
 func Overlapping(rs []Range) int {
 	events := rangeEvents(rs)
 	slices.SortFunc(events, cmpEvent)
-	// Go has no rule for pre-releases, so under it any version is one a
-	// range may share.
-	free := !slices.ContainsFunc(rs, func(r Range) bool { return r.syn != Go })
+	free := !slices.ContainsFunc(rs, func(r Range) bool { return !r.syn.preFree() })
 	sw := newSweep(len(rs))
 	longest := 0
 	for i := 0; i < len(events); {

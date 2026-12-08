@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/f-klement/errata/internal/check"
+	"github.com/f-klement/errata/internal/live"
 	"github.com/f-klement/errata/internal/plugin"
 	"github.com/f-klement/errata/internal/rule"
 )
@@ -184,5 +185,46 @@ func TestAMapFieldKeepsTheConfigsOrder(t *testing.T) {
 	raw, _ := json.Marshal(spec)
 	if string(raw) != `{"file":"a.txt","word":"w","tags":{"z":"1","a":"2"}}` {
 		t.Fatalf("spec %s", raw)
+	}
+}
+
+// A live entry's object reaches its provider as the config writes it: a
+// key or a plain scalar YAML 1.1 reads as other than its text is refused,
+// as in a string field, and every other value loads as YAML reads it,
+// each mapping's keys, in a list too, in the order written, and null as
+// null. Planted breaks: walk not reading a value of no type; coercedValue
+// taking a string's JSON text for its own; an array's objects left
+// sorted; inNodeOrder reading null as an object of no key; a string's
+// loaded text quoted twice in its error.
+func TestALiveObjectReachesItsProviderAsWritten(t *testing.T) {
+	decode := func(object string) (string, error) {
+		var doc yaml.Node
+		if err := yaml.Unmarshal([]byte("{provider: baremetal, object: "+object+", read: {text: {pattern: '(x)'}}}"), &doc); err != nil {
+			t.Fatal(err)
+		}
+		spec, err := decodePlugin(liveKind(t.Context(), nil), nil, doc.Content[0], "extract.running.live")
+		if err != nil {
+			return "", err
+		}
+		return string(spec.(live.Spec).Object), nil
+	}
+	_, err := decode("{n: 1, host: no, mode: 0644, size: 1_000, z: ~, b: True, list: [off], t: !!binary aGk=}")
+	for _, want := range []string{
+		`extract.running.live.object: YAML 1.1 reads the name n, unquoted, as the bool false, so it would load as "false"; write it quoted: "n"`,
+		`extract.running.live.object.host: YAML 1.1 reads no, unquoted, as the bool false, so it would load as "false"; write it quoted: "no"`,
+		`extract.running.live.object.mode: YAML 1.1 reads 0644, unquoted, as the number 420, so it would load as "420"; write it quoted: "0644"`,
+		`object.size: YAML 1.1 reads 1_000, unquoted, as the number 1000`,
+		`object.z: YAML 1.1 reads ~, unquoted, as null, so it would load as "null"`,
+		`object.b: YAML 1.1 reads True, unquoted, as the bool true, so it would load as "true"`,
+		`object.list[0]: YAML 1.1 reads off, unquoted, as the bool false`,
+		`object.t: YAML 1.1 reads aGk=, unquoted, as the binary "hi", so it would load as "hi"`,
+	} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("got %v, want %s", err, want)
+		}
+	}
+	got, err := decode("{port: 22, on_boot: true, host: nas1, mode: '0644', d: 2026-01-01, none: null, ratio: 1.5, files: [{z: 1, a: x}]}")
+	if want := `{"port":22,"on_boot":true,"host":"nas1","mode":"0644","d":"2026-01-01","none":null,"ratio":1.5,"files":[{"z":1,"a":"x"}]}`; err != nil || got != want {
+		t.Errorf("got %s, %v, want %s", got, err, want)
 	}
 }

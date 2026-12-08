@@ -214,12 +214,12 @@ func ReadAs(obj *core.Node, k, field string) ([]Hit, error) {
 // before a name and a }, which Flux's post-build substitution replaces,
 // as in ${cluster} or ${region:=eu}.
 func Computed(text string) bool {
-	return strings.Contains(text, "{{") || fluxVariable(text)
+	return strings.Contains(text, "{{") || FluxVariable(text)
 }
 
-// fluxVariable reports whether text holds a ${ before a name and a },
+// FluxVariable reports whether text holds a ${ before a name and a },
 // which Flux's post-build substitution replaces.
-func fluxVariable(text string) bool {
+func FluxVariable(text string) bool {
 	parts := strings.Split(text, "${")
 	for _, rest := range parts[1:] {
 		if substituted(rest) {

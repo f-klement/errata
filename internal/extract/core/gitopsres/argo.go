@@ -67,7 +67,7 @@ func named(h Hit) bool { return filled(h.Node) && !strings.Contains(h.Node.Text,
 // {{ in it stays: the controller renders a template once, so a list
 // element's string is never rendered again.
 func filled(v *core.Node) bool {
-	return v.Text != "" && !v.NotLiteral && !fluxVariable(v.Text)
+	return v.Text != "" && !v.NotLiteral && !FluxVariable(v.Text)
 }
 
 // appSetFields are the fields of an ApplicationSet: its template's, each

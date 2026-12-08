@@ -33,11 +33,15 @@ type Engine struct {
 	// the report under the same name, which the outputs and the exit code
 	// read.
 	SkipsFail bool
+	// PendingFails makes a pending rule fail the run, and Execute copies it
+	// onto the report as it does SkipsFail.
+	PendingFails bool
 	// Base is the commit the change under check starts from, the diff base
 	// errata check takes from --base or the CI system it runs in; "" when
 	// the run has none. The range is Base...HEAD, the change alone when
-	// Base is the commit HEAD was built on. No check reads it yet; the
-	// applied scope will.
+	// Base is the commit HEAD was built on. Execute hands it to the checks
+	// (check.WithBase), and a live rule compares what a reconciler applied
+	// with it (ADR 0034).
 	Base string
 	// workers bounds the pool for a test; 0 is the CPUs the process may
 	// use (width).
@@ -93,16 +97,25 @@ func (e *Engine) Execute(ctx context.Context, checks []check.Check) check.Report
 	width := e.width()
 	home, err := treecopy.Home(e.Root)
 	timed := err == nil && e.inCopies(ctx, width, home, jobs)
-	rep := check.Report{SkipsFail: e.SkipsFail, Results: make([]check.Result, len(jobs))}
-	// The checks of the run share what a reader computes once for all of
-	// them, such as the files a marker walk reads (check.Shared).
-	e.runAll(check.WithRun(ctx), width, jobs, rep.Results)
+	rep := check.Report{SkipsFail: e.SkipsFail, PendingFails: e.PendingFails, Results: make([]check.Result, len(jobs))}
+	e.runAll(e.newRun(ctx), width, jobs, rep.Results)
 	if timed {
 		// A record that cannot be written leaves the last one, or none,
 		// and the next run copies as that one says.
 		_ = writeDurations(home, jobs, rep.Results)
 	}
 	return rep
+}
+
+// newRun is ctx for one run of checks: they share what a reader computes
+// once for all of them, such as the files a marker walk reads
+// (check.Shared), and the diff base, when the run has one.
+func (e *Engine) newRun(ctx context.Context) context.Context {
+	run := check.WithRun(ctx)
+	if e.Base != "" {
+		run = check.WithBase(run, e.Base)
+	}
+	return run
 }
 
 // job is one result of a report to compute: a check skipped with its gap,
@@ -254,12 +267,28 @@ func copyFailed(ctx context.Context, err error) string {
 	return fmt.Sprintf("errata could not copy the repository to run the check in, so it did not run: %v; in_place: true runs it in the repository", err)
 }
 
-// runAt runs j's check, or its witness, with root as the repository's root.
+// runAt runs j's check, or its witness, with root as the repository's
+// root. A pending result names what its reads await (check.Await), and an
+// unknown one keeps what the check named when it is unknown only until
+// those reconcilers compare the checked commit (check.Awaiting). No other
+// result awaits anything.
 func (e *Engine) runAt(ctx context.Context, root string, j job) check.Result {
+	ctx, awaited := check.WithAwaits(ctx)
+	var res check.Result
 	if j.witness != "" {
-		return e.witness(ctx, root, j.c, j.witness)
+		res = e.witness(ctx, root, j.c, j.witness)
+	} else {
+		res = e.Run(ctx, root, j.c)
 	}
-	return e.Run(ctx, root, j.c)
+	switch res.Verdict {
+	case check.VerdictPending:
+		res.Awaits = awaited()
+	case check.VerdictUnknown:
+		// It keeps what the check set, nil for a plain unknown.
+	default:
+		res.Awaits = nil
+	}
+	return res
 }
 
 // runAll puts each job's result into out at the job's index, on at most

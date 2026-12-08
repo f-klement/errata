@@ -731,6 +731,35 @@ func TestSARIFCapsResults(t *testing.T) {
 	}
 }
 
+// The note of a file that leaves results out counts errata and pending
+// rules apart, past the cap and past the size budget's cut alike, so a
+// pending rule is never called an erratum. Planted breaks: add counting a
+// pending rule past the cap as an erratum; leftOutSaid counting every cut
+// result as an erratum.
+func TestSARIFLeftOutCountsPendingApart(t *testing.T) {
+	erratum := check.Result{Check: check.Check{ID: "p", Kind: &check.Program{Run: []string{"x"}}}, Verdict: check.VerdictFalse}
+	rep := check.Report{Results: make([]check.Result, maxResults, maxResults+3)}
+	for i := range rep.Results {
+		rep.Results[i] = erratum
+	}
+	rep.Results[maxResults-1] = pendingResult
+	rep.Results = append(rep.Results, erratum, pendingResult, erratum)
+	p := build(rep)
+	for kept, want := range map[int]string{
+		maxResults:     "2 errata and 1 pending rule left out of this file",
+		maxResults - 1: "2 errata and 2 pending rules left out of this file",
+	} {
+		got := p.cutsSaid(cuts{results: kept, notes: len(p.notes)})
+		if len(got) == 0 || got[0] != want {
+			t.Errorf("%d results kept: said %q, want %q", kept, got, want)
+		}
+	}
+	only := build(check.Report{Results: []check.Result{erratum, pendingResult}})
+	if got := only.cutsSaid(cuts{results: 1, notes: len(only.notes)}); len(got) != 1 || got[0] != "1 pending rule left out of this file" {
+		t.Errorf("the pending rule cut: said %q", got)
+	}
+}
+
 // The vendored schema is the OASIS file byte for byte. An edit that loosened
 // it would pass every document this package writes.
 func TestSchemaFileIsTheOASISText(t *testing.T) {

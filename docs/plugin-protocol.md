@@ -1,6 +1,6 @@
 # The plugin protocol
 
-This is versions 1, 2 and 3 of the protocol errata speaks with a plugin: an executable that provides
+This is versions 1 to 4 of the protocol errata speaks with a plugin: an executable that provides
 one extractor kind, the provider operations of one kind of live system, or both, released on tags of
 its own. errata has run plugins since v0.5.0. [ADR
 0020](adr/0020-a-plugin-is-an-executable-errata-speaks-to-over-stdin-and-stdout.md) says why a
@@ -14,9 +14,15 @@ plugin names, such as `KUBECONFIG`, so they can reach a cluster or a host ([ADR
 0023](adr/0023-a-provider-is-a-plugin-that-speaks-protocol-2.md)). Protocol 3 adds searches to an
 entry's description: the paths the tool the entry stands for may read, which errata reads where they
 exist and sends beside the entry's own files ([ADR
-0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)). Everything
-this document says of protocol 1 holds in protocols 2 and 3 unless [Protocol 2](#protocol-2) or
-[Protocol 3](#protocol-3) says otherwise.
+0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)). Protocol 4
+adds to a read reply the reconciler of each object it returns, such as the Argo CD Application that
+applies it ([ADR
+0034](adr/0034-the-read-reply-names-each-objects-reconciler-and-one-table-judges-the-drift.md)),
+and a spec request at load, which asks a provider whether it reads each object a `live` entry
+names for it.
+Everything this document says of protocol 1 holds in protocols 2 to 4 unless [Protocol
+2](#protocol-2), [Protocol 3](#protocol-3) or [Protocol 4](#protocol-4) says otherwise, and what
+it says of protocol 2 holds in 3 and 4, and of 3 in 4.
 
 ## Contents
 
@@ -31,6 +37,7 @@ this document says of protocol 1 holds in protocols 2 and 3 unless [Protocol 2](
 - [Bounds](#bounds)
 - [Protocol 2](#protocol-2)
 - [Protocol 3](#protocol-3)
+- [Protocol 4](#protocol-4)
 - [Versions](#versions)
 
 ## The plugin
@@ -116,7 +123,7 @@ errata asks a plugin to describe itself once per run, before it reads the config
 the plugin's kind:
 
 ```json
-{"op": "describe", "protocols": [1, 2, 3]}
+{"op": "describe", "protocols": [1, 2, 3, 4]}
 ```
 
 `protocols` lists the versions of this protocol that errata speaks, lowest first. The plugin
@@ -166,7 +173,7 @@ later version may add a member to describe. A plugin that speaks none of the ver
 replies with the versions it does speak instead:
 
 ```json
-{"protocols": [4, 5], "name": "csv", "version": "0.4.0"}
+{"protocols": [5, 6], "name": "csv", "version": "0.4.0"}
 ```
 
 ## build
@@ -423,7 +430,7 @@ the extractor kind `kubernetes:`.
 
 ### describe in protocol 2
 
-The describe request is the same, with `"protocols": [1, 2, 3]`. A reply that chooses 2 adds two
+The describe request is the same, with `"protocols": [1, 2, 3, 4]`. A reply that chooses 2 adds two
 members:
 
 ```json
@@ -496,7 +503,7 @@ errata sends each operation one request:
 | Member | What it is |
 |---|---|
 | `op` | `render`, `read` or `predict` |
-| `spec` | a JSON object that says what to render, read or predict, in the plugin's own members. This version of the protocol does not declare them; the plugin refuses a spec it does not read with an error |
+| `spec` | a JSON object that says what to render, read or predict, in the plugin's own members. This version of the protocol does not declare them; the plugin refuses a spec it does not read with an error. A read for a `live` entry of a provider other than `kubernetes` sends the entry's `object` as the config wrote it, its keys in the order written |
 | `files` | the files the request reads, as an extract request sends them: render's sources, or for predict the objects an apply would send. A read request sends `[]` |
 | `max_bytes` | the bound on the reply's files, their paths and bytes together, and errata's default of 32 MiB when the caller sets none. Always 1 or more |
 
@@ -506,6 +513,11 @@ plugin chooses:
 ```json
 {"files": [{"path": "apps/v1/Deployment/api/api.yaml", "data": "a2luZDogRGVwbG95bWVudAo="}]}
 ```
+
+A read for a `live` entry of a provider's own object replies with no file when nothing is at what
+the spec names, such as a host's file that is not there: the entry's `read: {exists: {}}` reads
+that as `false`, and any other reader makes the rule unknown ([reference](reference.md#a-providers-own-object)).
+A read that can tell nothing is there replies `{"files": []}`, not a gap or an error.
 
 A render marks an object whose values errata cannot vouch for, such as one a random value or the
 clock wrote into, with the annotation `errata/not-literal: "true"` in its `metadata`. errata
@@ -548,13 +560,15 @@ failure that says nothing of the apply, such as a timeout, is an error
 ([ADR 0027](adr/0027-an-apply-the-server-refuses-is-an-erratum.md)). A render or a read reply
 with `refused` is refused, and so is an empty `refused` and an object that names a file the
 predict was not sent or an index below 1. A reply holds exactly one of `files`, `error`, `gap` and
-`refused`; one that holds two, or none, is refused.
+`refused`; one that holds two, or none, is refused. In protocol 4 a read reply may hold
+`reconcilers` beside `files` ([Protocol 4](#protocol-4)); no other reply may, and no reply of
+protocol 2 or 3.
 
 errata checks each file of a reply: its `path` is one or more names joined by `/`, none of them
 empty, `.` or `..`, with no `\` and no control character, and at most 4096 bytes; no path appears
-twice; and the paths and bytes of all the files together are at most the request's `max_bytes`. A
-reply that fails any of these is refused, and what asked for the operation is unknown, naming the
-plugin, its version and what was wrong.
+twice; and the paths and bytes of all the files together, with what `reconcilers` costs, are at
+most the request's `max_bytes`. A reply that fails any of these is refused, and what asked for the
+operation is unknown, naming the plugin, its version and what was wrong.
 
 | Bound | Value | What errata reports past it |
 |---|---|---|
@@ -766,18 +780,143 @@ and a tool such as pyright, which takes a `pyrightconfig.json` in any directory 
 `pyproject.toml` nearer, orders its files across directories by a rule only the plugin knows. A file a search finds is still only what the request says it is, one of the request's
 `files`, so a value's `file` may name it.
 
+## Protocol 4
+
+Protocol 4 is protocol 3 with one more member of a read reply, `reconcilers`, and one more
+request, `spec` ([The spec request](#the-spec-request)). Its describe reply, and every other request
+and reply, are protocol 3's. A provider plugin that reports reconcilers speaks 4 and chooses it
+when errata offers it; an errata that offers only up to 3 reads no reconciler, so the plugin
+chooses 2 or 3 there and sends none. A reply of protocol 2 or 3 that holds `reconcilers` is
+refused, as an errata from before protocol 4 refuses it. A plugin of protocol 4 that provides read,
+other than `kubernetes`, answers the spec request.
+
+errata judges the reconcilers of a read for the kubernetes form of `live`, an entry's `object`
+selector. It checks the member in every read reply, and does not judge it yet in the form that reads
+a provider's own object.
+
+### The reconciler of a read object
+
+A read reply of protocol 4 may name, beside its files, the reconciler that applies the objects of
+each file, such as the Argo CD Application that tracks them or the Flux Kustomization that applies them. errata judges a live rule's drift by these facts with
+one table, the same for every provider
+([ADR 0034](adr/0034-the-read-reply-names-each-objects-reconciler-and-one-table-judges-the-drift.md)):
+the plugin reports what the reconciler says, and never decides a verdict.
+
+```json
+{"files": [{"path": "apps/v1/Deployment/prod/api.json", "data": "..."}],
+ "reconcilers": [{"file": "apps/v1/Deployment/prod/api.json", "kind": "Application", "namespace": "argocd", "name": "web",
+   "sources": [{"repository": "https://gitlab.com/team/deploy.git", "revision": "1a2b...", "operated": "1a2b..."}],
+   "automated": true, "self_heal": true, "prune": true, "sync": "OutOfSync", "phase": "Succeeded",
+   "any_revision": false}]}
+```
+
+| Member | What it is |
+|---|---|
+| `file` | required: the path of the file of the reply whose objects the reconciler applies. Each file is named at most once, and a file no entry names has no reconciler |
+| `kind`, `name` | required, not empty: the reconciler's kind and name, such as `Application` and `web` |
+| `namespace` | required: its namespace, `""` for none |
+| `unread` | optional: why the plugin could not read the reconciler the objects name, such as no permission or an Application that is gone. The facts below are then left out |
+| `sources` | optional: each repository it applies, `repository` as the reconciler names it, `revision`, the commit it last applied from there (for Argo CD, its newest completed sync's; for Flux, the commit of a Kustomization's `lastAppliedRevision`), both required and `""` when the reconciler does not report one, which makes the drift unknown, `operated`, the commit its last operation ran for, optional, and `compared`, the commit it last compared the live objects with (for Argo CD, `status.sync`'s), optional, of which its orphans are |
+| `automated`, `self_heal`, `prune` | optional, false when left out: whether it syncs on its own, repairs a change made by hand, and deletes what git no longer holds |
+| `sync` | optional: the objects' own sync status, `Synced` or `OutOfSync` |
+| `phase` | optional: the phase of its last operation, such as `Succeeded`, `Failed` or `Error` |
+| `any_revision` | required unless `unread` is set, `true` or `false`: whether its auto-sync may count its last operation as one of any revision, so as the checked commit's whatever revision the operation ran for, as Argo CD does for an Application with the annotation `argocd.argoproj.io/manifest-generate-paths` and for an operation that completed with no `syncResult`. errata reads the drift as unknown where that operation failed, or succeeded without self heal, and it would read pending. An entry that leaves it out, or gives anything but `true` or `false`, is refused, so the read is unknown |
+| `interval` | optional: how often it reconciles, in seconds, left out where the plugin cannot read it |
+
+A reconciler entry with a member the table does not list, or without a required one, is refused,
+and so are one that names a file the reply does not hold or another entry's file, and `reconcilers`
+in a render or predict reply. Its bytes count toward `max_bytes` with the files', as Go's
+`encoding/json` writes the member and its value, `,"reconcilers":` included. A byte of it costs the
+reply's stdout once and `max_bytes` once, so the stdout bound of protocol 2 holds a reply with
+reconcilers as it holds one without.
+
+### The spec request
+
+When a config loads, errata sends each provider plugin of protocol 4 that provides read one `spec`
+request. It carries every `live` entry that names the plugin and reads the provider's own object
+([reference](reference.md#a-providers-own-object)), each pair of object and reader once:
+
+```json
+{"protocol": 4, "op": "spec", "entries": [
+  {"reader": "exists", "object": {"host": "nas1", "stat": "/etc/sudoers.d/admin"}},
+  {"reader": "regex", "object": {"host": "nas1", "kernel": "cmdline"}}]}
+```
+
+| Member | What it is |
+|---|---|
+| `entries` | each entry: `object`, the entry's object as the config wrote it, its keys in the order written, which a read of the entry sends as its `spec`; and `reader`, the key of the reader under the entry's `read`, such as `exists`, `ini` or `regex` |
+
+A read request does not carry the reader, so the spec request is where a plugin refuses an object
+that only fails under some reader: one whose reply that reader would find no value in, or one that
+would make a reader such as `exists` say something other than it says of a repository's file. The
+request runs as a build request does: within 10 s, with stdout bound at 32 MiB, and without the
+variables the plugin's `env` names, so it gets none of the credentials a read gets. A plugin checks
+the object and the reader alone.
+
+The plugin replies with one result for each entry, in the request's order:
+
+```json
+{"specs": [{"root": []}, {"error": "exists asks whether a file is there ..."}]}
+```
+
+| Member | What it is |
+|---|---|
+| `error` | why the plugin would not read the object under the reader. errata refuses the config, naming the plugin, the object, the reader and this message quoted |
+| `root` | the absolute paths a read of the object reads as root, `[]` for none. Each path is written clean, is not `/`, and holds no space, no control character and none of `,` `:` `#` `\` `*` `?` `[` `]`, which sudoers reads as syntax in a command's arguments |
+
+A result holds exactly one of `error` and `root`, and `root` is written even when it is empty. errata
+refuses a reply that is empty, that holds a number of results other than the request's entries, or
+a result that holds neither member, both, `null`, a `root` that is no list of strings or a path
+the table does not allow. A request that fails or a reply errata refuses makes every entry it
+carried unknown when its rule runs, and errata reads none of their objects. errata reads, through a
+plugin of protocol 4, only an object a spec reply took. A plugin of protocol 2 or 3 gets no spec
+request, so a `live` entry that reads the provider's own object through it does not load: errata
+names the plugin's protocol and asks for a release that speaks 4.
+
+`errata plugin sudo` records in `errata.lock` the paths each plugin's `root` names, and a run
+reads as root only paths the lock records for the plugin. A plugin errata cannot ask makes
+`errata plugin sudo` fail rather than record no path for it: one the lock does not pin, one not
+installed or that errata cannot run, one whose spec request failed, and one of protocol 2 or 3.
+
+### A read of orphans
+
+For an entry with `orphans`, errata sends a read whose spec names an Argo CD Application and sets
+`orphans`:
+
+```json
+{"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "namespace": "argocd", "name": "shop", "orphans": true}
+```
+
+The reply's first file is the Application, and each file after it is an object the Application
+tracks that the revision it compared no longer holds, of any kind. The one reconciler entry names
+the Application's file and gives the Application's own facts, `compared` among them, since errata
+judges the orphans by them; the orphans' files have none. A hook is no orphan, since a sync never
+prunes one. A plugin that cannot list every orphan, such as one that may not read one of them, or
+that finds the Application's spec unlike the one its list was compared with, replies with an
+error, never with fewer files. `errata-ext-kubernetes` answers it in protocol 4
+alone; a plugin that does not know `orphans` refuses the spec, and the rule is unknown.
+
 ## Versions
 
-The protocol has one integer version, 3 in this document, and errata speaks 1, 2 and 3. Every change
+The protocol has one integer version, 4 in this document, and errata speaks 1 to 4. Every change
 to a request or a reply is a new version: a member added, removed or given another meaning, a new
 type of field, a new shape. Within one version neither side meets a member it does not know.
 
 A plugin declares the version it speaks in its describe reply, choosing from the versions errata
 offers, and may speak several. errata speaks every version from 1 to its newest, and offers them
-all, `[1, 2, 3]` today. An extractor plugin needs nothing protocol 2 adds and may stay on 1; one
+all, `[1, 2, 3, 4]` today. An extractor plugin needs nothing protocol 2 adds and may stay on 1; one
 whose tool searches for its configuration speaks 3, and one that reads only the files its entry
-lists, as csv and hcl do, stays on 1. A release that stops speaking a version is a breaking change
-of errata, which its release notes name. The five members of describe that choose the version never
+lists, as csv and hcl do, stays on 1. errata-ext-kubernetes speaks 2 and 4, and errata-ext-baremetal
+speaks 4 alone.
+
+| Version | Adds | Section |
+|---|---|---|
+| 1 | describe, build and extract, for an offline extractor plugin | from [The plugin](#the-plugin) to [Bounds](#bounds) |
+| 2 | render, read and predict, and the environment of read and predict | [Protocol 2](#protocol-2) |
+| 3 | `searches` in an entry's description | [Protocol 3](#protocol-3) |
+| 4 | `reconcilers` in a read reply, and the spec request at load | [Protocol 4](#protocol-4) |
+
+A release that stops speaking a version is a breaking change of errata, which its release notes name. The five members of describe that choose the version never
 change (describe, above), so the choice works between any two versions.
 
 When the plugin speaks none of the versions errata offers, its reply lists the versions it does
@@ -785,8 +924,8 @@ speak, and every rule with an entry of the plugin's kind is unknown, with a mess
 both sides and what to do:
 
 ```text
-plugin errata-ext-csv 0.4.0 speaks protocol 4, 5, and this errata speaks 1, 2, 3: install a
-release of errata-ext-csv for protocol 1, 2, 3, or upgrade errata
+plugin errata-ext-csv 0.4.0 speaks protocol 5, 6, and this errata speaks 1, 2, 3, 4: install a
+release of errata-ext-csv for protocol 1, 2, 3, 4, or upgrade errata
 ```
 
 The run fails, as it does for a plugin that is not installed, and no rule of another kind is

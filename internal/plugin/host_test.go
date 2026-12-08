@@ -363,7 +363,7 @@ func TestTheVendoredDirectoryTakesThePlaceOfTheCache(t *testing.T) {
 func TestAPluginOfAnotherProtocol(t *testing.T) {
 	root := newRepo(t, map[string]string{"a": "x\n"}, "newer")
 	_, err := extractOne(t, root, "newer", `{"file": "a"}`)
-	want := "plugin errata-ext-newer 0.1.0 speaks protocol 4, 5, and this errata speaks 1, 2, 3: install a release of errata-ext-newer for protocol 1, 2, 3, or upgrade errata"
+	want := "plugin errata-ext-newer 0.1.0 speaks protocol 5, 6, and this errata speaks 1, 2, 3, 4: install a release of errata-ext-newer for protocol 1, 2, 3, 4, or upgrade errata"
 	if err == nil || err.Error() != want {
 		t.Fatalf("got %v", err)
 	}

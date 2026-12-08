@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/config"
 	"github.com/f-klement/errata/internal/plugin"
 )
 
@@ -28,6 +29,20 @@ func fakePlugin(t *testing.T, dir, name string) (string, string) {
 	}
 	s := sha256.Sum256(data)
 	return path, hex.EncodeToString(s[:])
+}
+
+// fakeKubernetes builds the fake plugin into dir as the provider
+// kubernetes, whose objects a live entry selects, speaking protocol 2, or
+// protocol 4 when protocol is "4", and returns its path. A live entry
+// takes a selector and a path only for the provider named kubernetes.
+func fakeKubernetes(t *testing.T, dir, protocol string) string {
+	t.Helper()
+	path := filepath.Join(dir, plugin.Executable("kubernetes", strings.Split(plugin.Platform(), "/")[0]))
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-ldflags", "-X main.fixedName=kubernetes -X main.fixedProtocol="+protocol, "-o", path, "../plugin/testdata/fake")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("building the fake plugin: %v\n%s", err, out)
+	}
+	return path
 }
 
 // errata plugin install --file installs into the user's cache and pins
@@ -219,7 +234,7 @@ func TestARenderedEntryRendersThroughItsPlugin(t *testing.T) {
 // load. Planted breaks: config leaving the live key to the check's decode,
 // which refused it as an unknown kind; scopeErrors not called.
 func TestALiveEntryReadsThroughItsPlugin(t *testing.T) {
-	kube, _ := fakePlugin(t, t.TempDir(), "kube")
+	kube, _ := fakePlugin(t, t.TempDir(), "kubernetes")
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	root := t.TempDir()
 	var out, errs bytes.Buffer
@@ -227,8 +242,8 @@ func TestALiveEntryReadsThroughItsPlugin(t *testing.T) {
 		t.Fatalf("install: exit %d: %s", code, errs.String())
 	}
 	rule := func(id, scope, kind string) string {
-		return "  - id: " + id + "\n    reason: r\n    scope: " + scope + "\n    provider: kube\n    extract:\n" +
-			"      running: {live: {provider: kube, object: {kind: " + kind + ", namespace: prod, name: api}, path: spec.replicas}}\n" +
+		return "  - id: " + id + "\n    reason: r\n    scope: " + scope + "\n    provider: kubernetes\n    extract:\n" +
+			"      running: {live: {provider: kubernetes, object: {kind: " + kind + ", namespace: prod, name: api}, path: spec.replicas}}\n" +
 			"      want: {yaml: {file: want.yaml, path: replicas}}\n    agree: [running, want]\n"
 	}
 	run := func(config string) (int, string) {
@@ -242,12 +257,63 @@ func TestALiveEntryReadsThroughItsPlugin(t *testing.T) {
 		return code, out.String()
 	}
 	code, got := run(rule("running", "live", "Deployment") + rule("unreached", "live", "Gap"))
-	if code != ExitOK || !strings.Contains(got, "Coverage: ran 1, skipped 1.") || !strings.Contains(got, "skipped unreached (live): plugin errata-ext-kube 0.1.0 says \"no cluster here\"") {
+	if code != ExitOK || !strings.Contains(got, "Coverage: ran 1, skipped 1.") || !strings.Contains(got, "skipped unreached (live): plugin errata-ext-kubernetes 0.1.0 says \"no cluster here\"") {
 		t.Fatalf("exit %d, want 0 with running holding and unreached skipped:\n%s", code, got)
 	}
-	code, got = run(strings.Replace(rule("repo", "repo", "Deployment"), "    provider: kube\n", "", 1))
+	code, got = run(strings.Replace(rule("repo", "repo", "Deployment"), "    provider: kubernetes\n", "", 1))
 	if code != ExitUsage || !strings.Contains(got, `extractor "running" reads a live system, so the rule's scope is live, not repo`) {
 		t.Fatalf("exit %d, want a refusal of the live entry in a repo rule:\n%s", code, got)
+	}
+}
+
+// A live entry of a provider other than kubernetes sends the plugin its
+// own object and reads the reply's file with the reader read names, the
+// value at the reply's path; a kubernetes selector under it does not
+// load, and names the form to write, and neither does an entry whose
+// provider speaks protocol 2, which no spec request can ask. Planted
+// breaks: config converting the entry against live.Spec as declared, so
+// read's ini key written 5 reached its decode as a number; Build sending
+// every provider's entry to the kubernetes form; a protocol 2 provider's
+// entry taken unasked.
+func TestALiveEntryOfAHostReadsTheReplyWithItsReader(t *testing.T) {
+	metal, _ := fakePlugin(t, t.TempDir(), "metal4")
+	old, _ := fakePlugin(t, t.TempDir(), "baremetal")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	root := t.TempDir()
+	for _, path := range []string{metal, old} {
+		var out, errs bytes.Buffer
+		if code := Execute(t.Context(), []string{"plugin", "install", "--root", root, "--file", path}, &out, &errs); code != ExitOK {
+			t.Fatalf("install %s: exit %d: %s", path, code, errs.String())
+		}
+	}
+	run := func(provider, entry, want string) (int, string) {
+		config := "checks:\n  - id: host\n    reason: r\n    scope: live\n    provider: " + provider + "\n    extract:\n" +
+			"      running: {live: {provider: " + provider + ", " + entry + "}}\n" +
+			"      want: {yaml: {file: want.yaml, path: host}}\n    agree: [running, want]\n"
+		for name, text := range map[string]string{"want.yaml": "host: " + want + "\n", "errata.yaml": config} {
+			if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var out bytes.Buffer
+		code := Execute(t.Context(), []string{"check", "--root", root, "--config", filepath.Join(root, "errata.yaml")}, &out, &out)
+		return code, out.String()
+	}
+	const entry = "object: {host: nas1, file: /etc/modprobe.d/x.conf}, read: {ini: {key: host}}"
+	if code, got := run("metal4", entry, "nas1"); code != ExitOK || !strings.Contains(got, "Coverage: ran 1, skipped 0.") {
+		t.Fatalf("exit %d, want 0 with host holding:\n%s", code, got)
+	}
+	if code, got := run("metal4", entry, "nas2"); code != ExitErrata || !strings.Contains(got, `"nas1" at etc/modprobe.d/x.conf:2`) {
+		t.Fatalf("exit %d, want 1 naming nas1 at the reply's file:\n%s", code, got)
+	}
+	if code, got := run("metal4", "object: {host: nas1, file: x.conf}, read: {ini: {key: 5}}", "nas1"); code != ExitErrata || !strings.Contains(got, `said: extractor "running" found no value`) {
+		t.Fatalf("exit %d, want read's key 5 loaded as the string 5, which the reply's file does not hold:\n%s", code, got)
+	}
+	if code, got := run("metal4", "object: {kind: Pod}, path: spec.replicas", "nas1"); code != ExitUsage || !strings.Contains(got, "live: only a kubernetes object takes path; for provider metal4 write object") {
+		t.Fatalf("exit %d, want the kubernetes selector refused:\n%s", code, got)
+	}
+	if code, got := run("baremetal", entry, "nas1"); code != ExitUsage || !strings.Contains(got, "plugin errata-ext-baremetal 0.1.0 speaks protocol 2, and a live entry reads a provider's own object only through protocol 4") {
+		t.Fatalf("exit %d, want the protocol 2 provider refused at load:\n%s", code, got)
 	}
 }
 
@@ -299,5 +365,111 @@ func TestARunSendsWhatAPatternMadeFromTheFileMatches(t *testing.T) {
 `
 	if !strings.Contains(out.String(), want) {
 		t.Errorf("the run does not report the matched files' values:\n%s", out.String())
+	}
+}
+
+// A provider of protocol 4 is asked at load whether it reads each live
+// entry's own object: its refusal is a config error, exit 2, naming the
+// plugin, the object and the reader; a reply that breaks the protocol
+// leaves the rule unknown, never run as if the plugin had taken it; and
+// an object it takes reads as before. Planted breaks: readPlugins not
+// sending the spec requests, so every entry ran unchecked; a failed
+// request read as the entry taken.
+func TestAProviderOfProtocol4RefusesAnObjectAtLoad(t *testing.T) {
+	bare, _ := fakePlugin(t, t.TempDir(), "metal4")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	root := t.TempDir()
+	var out, errs bytes.Buffer
+	if code := Execute(t.Context(), []string{"plugin", "install", "--root", root, "--file", bare}, &out, &errs); code != ExitOK {
+		t.Fatalf("install: exit %d: %s", code, errs.String())
+	}
+	run := func(object string) (int, string) {
+		config := "checks:\n  - id: host\n    reason: r\n    scope: live\n    provider: metal4\n    extract:\n" +
+			"      running: {live: {provider: metal4, object: " + object + ", read: {ini: {key: host}}}}\n" +
+			"    assert: running == ['nas1']\n"
+		if err := os.WriteFile(filepath.Join(root, "errata.yaml"), []byte(config), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		code := Execute(t.Context(), []string{"check", "--root", root, "--config", filepath.Join(root, "errata.yaml")}, &out, &out)
+		return code, out.String()
+	}
+	if code, got := run("{host: nas1, file: /etc/x}"); code != ExitOK || !strings.Contains(got, "Coverage: ran 1, skipped 0.") {
+		t.Fatalf("an object the plugin takes: exit %d:\n%s", code, got)
+	}
+	if code, got := run("{host: nas1, file: /etc/x, refuse: no such key}"); code != ExitUsage || !strings.Contains(got, `plugin errata-ext-metal4 0.1.0 refuses the object {"host":"nas1","file":"/etc/x","refuse":"no such key"} under read: ini: "no such key under ini"`) {
+		t.Fatalf("an object the plugin refuses: exit %d, want 2:\n%s", code, got)
+	}
+	if code, got := run(`{host: nas1, file: /etc/x, spec: '{"specs":[{}]}'}`); code == ExitOK || code == ExitUsage || !strings.Contains(got, "plugin errata-ext-metal4 0.1.0 replied to spec with a reply errata refuses: a spec result holds exactly one of root and error") {
+		t.Fatalf("a reply that breaks the protocol: exit %d, want the rule unknown:\n%s", code, got)
+	}
+}
+
+// errata plugin sudo records in errata.lock the paths the config at
+// <root>/errata.yaml reads as root, says each, and once the lock records
+// them says it agrees and writes nothing; --check then passes, and over
+// another config, given with --config, fails naming each difference in
+// either direction and writes nothing. A config errata cannot load, here
+// one whose plugin the lock does not pin, exits 2 naming the plugin and
+// leaves the lock as it was. Planted breaks: recordSudo going on
+// past an error of rootReads, ReadLock or RecordSudo, or saying nothing
+// when WriteLock wrote the lock; the record taken as agreeing when it
+// changed the lock; checkSudo going on past an error of CheckSudo, taking
+// a difference as agreement, or exiting 0 after naming one; rootReads
+// reading no default config when none is named, or going on past
+// config.RootReads' error.
+func TestPluginSudoRecordsAndChecksTheConfigsRootReads(t *testing.T) {
+	metal, _ := fakePlugin(t, t.TempDir(), "metal4")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	root := t.TempDir()
+	sudo := func(args ...string) (int, string) {
+		var out bytes.Buffer
+		code := Execute(t.Context(), append([]string{"plugin", "sudo", "--root", root}, args...), &out, &out)
+		return code, out.String()
+	}
+	var out, errs bytes.Buffer
+	if code := Execute(t.Context(), []string{"plugin", "install", "--root", root, "--file", metal}, &out, &errs); code != ExitOK {
+		t.Fatalf("install: exit %d: %s", code, errs.String())
+	}
+	rule := func(path string) string {
+		return "checks:\n  - id: host\n    reason: r\n    scope: live\n    provider: metal4\n    extract:\n" +
+			"      a: {live: {provider: metal4, object: {host: a, file: /etc/x, root: [" + path + "]}, read: {ini: {key: k}}}}\n" +
+			"      b: {live: {provider: metal4, object: {host: b, file: /etc/y}, read: {ini: {key: k}}}}\n    agree: [a, b]\n"
+	}
+	other, ghost := filepath.Join(root, "other.yaml"), filepath.Join(root, "ghost.yaml")
+	for name, text := range map[string]string{config.DefaultFile: rule("/etc/shadow"), "other.yaml": rule("/etc/gshadow"), "ghost.yaml": strings.ReplaceAll(rule("/etc/shadow"), "metal4", "ghost")} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lockPath := filepath.Join(root, plugin.LockFile)
+	lock := func() string {
+		data, err := os.ReadFile(lockPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	pin := lock()
+	const agrees = "errata.lock records every path the configs read as root, and no other\n"
+	if code, got := sudo(); code != ExitOK || got != "errata-ext-metal4 reads /etc/shadow as root: recorded\n" || lock() != pin+"metal4 sudo /etc/shadow\n" {
+		t.Fatalf("errata plugin sudo: exit %d:\n%s\nthe lock:\n%s", code, got, lock())
+	}
+	recorded := lock()
+	for _, args := range [][]string{nil, {"--check"}} {
+		if code, got := sudo(args...); code != ExitOK || got != agrees || lock() != recorded {
+			t.Errorf("errata plugin sudo %q over a lock that records the config: exit %d:\n%s", args, code, got)
+		}
+	}
+	const drift = "errata-ext-metal4 reads /etc/gshadow as root, and errata.lock does not record it\n" +
+		"errata.lock records /etc/shadow for errata-ext-metal4, and no entry reads it as root\n" +
+		"errata plugin sudo records the configs' paths; commit the lock it writes\n"
+	if code, got := sudo("--check", "--config", other); code != ExitErrata || got != drift || lock() != recorded {
+		t.Errorf("--check over another config: exit %d, want 1:\n%s", code, got)
+	}
+	for _, args := range [][]string{{"--config", ghost}, {"--check", "--config", ghost}} {
+		if code, got := sudo(args...); code != ExitUsage || !strings.HasPrefix(got, "errata: ") || !strings.Contains(got, "plugin errata-ext-ghost cannot say which paths its reads read as root") || lock() != recorded {
+			t.Errorf("errata plugin sudo %q over a config that does not load: exit %d, want 2:\n%s", args, code, got)
+		}
 	}
 }

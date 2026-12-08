@@ -1,0 +1,36 @@
+# The release of errata-ext-baremetal, on a tag errata-ext-baremetal/v<version> (ADR 0021, What a plugin
+# release publishes; ci/README.md, Plugin releases). ci/release.sh runs it in a clone of the
+# mirror at the tag, with ERRATA_EXT_VERSION set to the tag's version without the v, to build and
+# checksum the assets, and makes the release itself: GoReleaser v2.20.3 refuses a version that
+# holds the tag's /, so it cannot release on such a tag, and its release is disabled below.
+# Every template here reads the variable, not {{ .Version }}. The asset names are the ones
+# internal/plugin/install fetches (TestReleaseConfigNamesWhatInstallFetches holds them together).
+# `make plugin-release-dry PLUGIN=baremetal` builds them locally and uploads nothing.
+version: 2
+
+project_name: errata-ext-baremetal
+
+builds:
+  - main: ./cmd/errata-ext-baremetal
+    binary: errata-ext-baremetal
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/f-klement/errata/internal/ext/baremetal.Version={{ .Env.ERRATA_EXT_VERSION }}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+
+# Each platform's asset is the executable itself, not an archive: one sha256 is then the same
+# bytes in the checksums file, errata.lock, the cache and a vendored directory.
+archives:
+  - formats: [binary]
+    name_template: "errata-ext-baremetal_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: errata-ext-baremetal_checksums.txt
+
+# ci/release.sh makes the release, never latest, and GoReleaser publishes nothing. Without this
+# section GoReleaser would take the repository from the clone's remote and fail on a file://
+# mirror (TestReleaseConfigNamesWhatInstallFetches requires it).
+release:
+  disable: true

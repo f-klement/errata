@@ -69,7 +69,7 @@ func TestSemverErrors(t *testing.T) {
 		{"semver_satisfies(v[1], '*')", "semver_satisfies: an argument is 1025 bytes"},
 		{"semver_satisfies('1', v[1])", "semver_satisfies: an argument is 1025 bytes"},
 		{"semver('1.0') == semver('1.0') && semver(v[0]) == semver('1')", `"lts/iron" is not a version`},
-		{"semver_satisfies('1.0.0', '>=1', 'maven')", `semver_satisfies: the syntax "maven" is none of npm, cargo, pep440, go, rubygems`},
+		{"semver_satisfies('1.0.0', '>=1', 'maven')", `semver_satisfies: the syntax "maven" is none of npm, cargo, pep440, go, rubygems, deb, rpm`},
 		{"semver_satisfies('1.0.0', '>=1', '')", `semver_satisfies: the syntax "" is none of`},
 		{"semver_satisfies('1.2.3-01', '>=1', 'cargo')", `semver_satisfies: "1.2.3-01" is not a version: the pre-release after - holds "01", a number with a leading zero`},
 		{"semver_satisfies('1.0.0', '>=1 <2', 'pep440')", `semver_satisfies: ">=1 <2" is not a range`},

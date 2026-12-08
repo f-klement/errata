@@ -2,6 +2,7 @@ package live
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -26,7 +27,6 @@ func (fake) Name() string { return "fake" }
 func (f fake) Capabilities() provider.Capabilities {
 	return provider.Capabilities{Read: !f.cannot}
 }
-func (fake) Reconciler() provider.ReconcilerModel { return provider.ReconcilerModel{} }
 func (fake) Render(context.Context, provider.Source) ([]provider.Object, error) {
 	return nil, errors.New("fake does not render")
 }
@@ -49,9 +49,8 @@ func (missing) Lacks(op string) string {
 // renderOnly renders and does not read.
 type renderOnly struct{}
 
-func (renderOnly) Name() string                         { return "r" }
-func (renderOnly) Capabilities() provider.Capabilities  { return provider.Capabilities{Render: true} }
-func (renderOnly) Reconciler() provider.ReconcilerModel { return provider.ReconcilerModel{} }
+func (renderOnly) Name() string                        { return "r" }
+func (renderOnly) Capabilities() provider.Capabilities { return provider.Capabilities{Render: true} }
 func (renderOnly) Render(context.Context, provider.Source) ([]provider.Object, error) {
 	return nil, nil
 }
@@ -82,8 +81,17 @@ func run(t *testing.T, s Spec, p provider.Provider) ([]check.Value, error) {
 	return x.Extract(t.Context(), t.TempDir())
 }
 
-func spec(path string, obj k8s.Object) Spec {
-	return Spec{Provider: "fake", Object: obj, Path: path}
+func spec(path string, o k8s.Object) Spec {
+	return Spec{Provider: Kubernetes, Object: obj(o), Path: path}
+}
+
+// obj is o as a config writes it under object.
+func obj(o k8s.Object) json.RawMessage {
+	raw, err := json.Marshal(o)
+	if err != nil {
+		panic(err)
+	}
+	return raw
 }
 
 // A live entry sends the provider its selector and bound, and reads the
@@ -94,7 +102,7 @@ func spec(path string, obj k8s.Object) Spec {
 func TestALiveEntryReadsThePathInEachObject(t *testing.T) {
 	var got provider.Query
 	p := fake{objs: []provider.Object{deployment("api", "api:2", 3), deployment("web", "web:1", 2)}, got: &got}
-	vs, err := run(t, Spec{Provider: "fake", Object: k8s.Object{APIVersion: "apps/v1", Kind: "Deployment", Namespace: "prod"}, Path: "spec.replicas", MaxBytes: 4096}, p)
+	vs, err := run(t, Spec{Provider: Kubernetes, Object: obj(k8s.Object{APIVersion: "apps/v1", Kind: "Deployment", Namespace: "prod"}), Path: "spec.replicas", MaxBytes: 4096}, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,18 +123,18 @@ func TestALiveEntryReadsThePathInEachObject(t *testing.T) {
 // Planted break: Describe saying the values are all literal.
 func TestALiveValueIsLiteralAsTheServerHoldsIt(t *testing.T) {
 	p := fake{objs: []provider.Object{deployment("api", "api:2", 3)}}
-	vs, err := run(t, Spec{Provider: "fake", Object: k8s.Object{Kind: "Deployment", Name: "api"}, Container: "api", Path: "args[*]"}, p)
+	vs, err := run(t, Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Deployment", Name: "api"}), Container: "api", Path: "args[*]"}, p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(vs) != 1 || vs[0].Text != "--port=$(PORT)" || !vs[0].NotLiteral {
 		t.Errorf("values %+v, want the arg marked not literal", vs)
 	}
-	vs, err = run(t, Spec{Provider: "fake", Object: k8s.Object{Kind: "Deployment", Name: "api"}, Container: "api", Path: "image"}, p)
+	vs, err = run(t, Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Deployment", Name: "api"}), Container: "api", Path: "image"}, p)
 	if err != nil || len(vs) != 1 || vs[0].Text != "api:2" || vs[0].NotLiteral {
 		t.Errorf("image %+v, %v, want api:2 literal", vs, err)
 	}
-	if d := Describe(spec("x", k8s.Object{Kind: "Pod"})); !d.NotLiteral || d.Scope != check.ScopeLive || d.Provider != "fake" || d.Label != Key {
+	if d := Describe(spec("x", k8s.Object{Kind: "Pod"})); !d.NotLiteral || d.Scope != check.ScopeLive || d.Provider != Kubernetes || d.Label != Key {
 		t.Errorf("Describe %+v", d)
 	}
 }
@@ -175,9 +183,9 @@ func TestBuildRefuses(t *testing.T) {
 		p    provider.Provider
 		want string
 	}{
-		{Spec{Object: k8s.Object{Kind: "Pod"}, Path: "a"}, fake{}, "provider names no plugin"},
-		{spec("a", k8s.Object{Kind: "Pod"}), nil, "no provider fake was loaded"},
-		{Spec{Provider: "fake", Object: k8s.Object{Kind: "Pod"}, Path: "a", MaxBytes: -1}, fake{}, "max_bytes must not be negative"},
+		{Spec{Object: obj(k8s.Object{Kind: "Pod"}), Path: "a"}, fake{}, "provider names no plugin"},
+		{spec("a", k8s.Object{Kind: "Pod"}), nil, "no provider kubernetes was loaded"},
+		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Path: "a", MaxBytes: -1}, fake{}, "max_bytes must not be negative"},
 		{spec("a", k8s.Object{}), fake{}, "live: k8s: object.kind is required"},
 	} {
 		if _, err := Build(c.s, c.p); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -193,7 +201,7 @@ func TestResolveAndPlace(t *testing.T) {
 	if r := Resolve(s); r.MaxBytes != check.DefaultMaxBytes || r.Path != "a" {
 		t.Errorf("Resolve %+v", r)
 	}
-	if p := Place(s); !slices.Equal([]string{p.Provider, p.Object.Kind, p.Path}, []string{"fake", "Pod", "a"}) {
+	if p := Place(s); !slices.Equal([]string{p.Provider, string(p.Object), p.Path}, []string{Kubernetes, `{"kind":"Pod"}`, "a"}) {
 		t.Errorf("Place %+v", p)
 	}
 }

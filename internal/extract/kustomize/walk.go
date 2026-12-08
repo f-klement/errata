@@ -12,6 +12,7 @@ import (
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/core/gitopsres"
 )
 
 // noted is the YAML parser the facade hands the kind, which notes each
@@ -40,8 +41,12 @@ func (x extractor) Extract(ctx context.Context, root string) ([]check.Value, err
 		return nil, err
 	}
 	defer r.Close()
+	substitutes, err := gitopsres.Substitutes(ctx, root, func(data []byte, expanded int) ([]*core.Node, int, error) { return x.parse(data, expanded, nil) })
+	if err != nil {
+		return nil, err
+	}
 	w := &walk{x: x, reader: r, left: x.Limit, objLeft: x.Limit, parsed: map[string]*kfile{}, envs: map[string][]check.Value{}, found: map[string]target{},
-		manifests: map[string]manifest{}}
+		manifests: map[string]manifest{}, substitutes: substitutes}
 	file, dir := x.File, path.Dir(x.File)
 	if info, err := r.Stat(x.Source); err == nil && info.IsDir() {
 		dir = x.File
@@ -96,6 +101,10 @@ type walk struct {
 	// kind, or an object holds a scalar where a builtin transformer's
 	// field spec walks on (breaks), so no value is literal.
 	loose bool
+	// substitutes is whether Flux may substitute the ${name} of the
+	// repository's manifests (gitopsres.Substitutes), so a value that
+	// holds one is not literal (result).
+	substitutes bool
 }
 
 // level is a kustomization file and the directory kustomize roots it at,

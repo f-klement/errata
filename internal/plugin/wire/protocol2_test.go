@@ -31,7 +31,7 @@ func TestADescribeReplyHoldsItsVersionsMembers(t *testing.T) {
 		`{"protocol": 2, ` + head + `, "operations": ["extract"], "where": "file"}`:               `the member "fields" is missing`,
 		`{"protocol": 2, ` + head + `, "operations": ["read"], "where": "file", "fields": []}`:    "where and fields are for a plugin that provides extract",
 		`{"protocol": 3, ` + head + `}`:                                                           `the member "operations" is missing`,
-		`{"protocol": 4, ` + head + `}`:                                                           "protocol 4 is not one this errata speaks",
+		`{"protocol": 5, ` + head + `}`:                                                           "protocol 5 is not one this errata speaks",
 		`{"protocol": 2, ` + head + `, "operations": []}`:                                         "operations names no operation",
 		`{"protocol": 2, ` + head + `, "operations": ["apply"]}`:                                  `operations names "apply", which is none of`,
 		`{"protocol": 2, ` + head + `, "operations": ["read", "read"]}`:                           "operations names read twice",
@@ -88,7 +88,8 @@ func TestADescribeReplyIsWrittenAsItsVersionReadsIt(t *testing.T) {
 // a file of nil data is written as an empty one. Planted breaks: the op
 // check dropped; the reply's count check dropped; File.MarshalJSON leaving
 // nil data nil; MarshalJSON writing a refusal as files; an empty refused
-// let through; a refused object's member left out let through.
+// let through; a refused object's member left out let through; reconcilers
+// let through without files; MarshalJSON dropping the reconcilers.
 func TestProviderRequestsAndReplies(t *testing.T) {
 	const refusal = `{"file": "m/a.yaml", "index": 1, "api_version": "v1", "kind": "ConfigMap", "namespace": "", "name": "a", "message": "no"}`
 	for raw, want := range map[string]string{
@@ -106,6 +107,10 @@ func TestProviderRequestsAndReplies(t *testing.T) {
 	if err := Decode([]byte(`{"protocol": 2, "op": "predict", "spec": {"a": 1}, "files": [], "max_bytes": 1}`), &req); err != nil {
 		t.Errorf("a good request: %v", err)
 	}
+	// reconciler is one a read reply holds beside files: those after
+	// namespace are optional, and a source's repository and revision are
+	// required.
+	const reconciler = `{"file": "a", "kind": "Application", "namespace": "argocd", "name": "web", "sources": [{"repository": "r", "revision": "1a2b"}], "self_heal": true}`
 	for raw, ok := range map[string]bool{
 		`{"files": []}`:                  true,
 		`{"gap": "g"}`:                   true,
@@ -120,6 +125,13 @@ func TestProviderRequestsAndReplies(t *testing.T) {
 		`{"gap": "g", "refused": [` + refusal + `]}`: false,
 		`{}`:                         false,
 		`{"files": [{"path": "a"}]}`: false,
+		`{"files": [], "reconcilers": [` + reconciler + `]}`:                                                                         true,
+		`{"files": [], "reconcilers": []}`:                                                                                           true,
+		`{"reconcilers": [` + reconciler + `]}`:                                                                                      false,
+		`{"gap": "g", "reconcilers": [` + reconciler + `]}`:                                                                          false,
+		`{"files": [], "reconcilers": [` + strings.Replace(reconciler, `"namespace": "argocd", `, "", 1) + `]}`:                      false,
+		`{"files": [], "reconcilers": [` + strings.Replace(reconciler, `"revision": "1a2b"`, `"revision": "1a2b", "x": 1`, 1) + `]}`: false,
+		`{"files": [], "reconcilers": [` + strings.Replace(reconciler, `, "revision": "1a2b"`, "", 1) + `]}`:                         false,
 	} {
 		var r ProviderReply
 		if err := Decode([]byte(raw), &r); (err == nil) != ok {
@@ -147,6 +159,12 @@ func TestProviderRequestsAndReplies(t *testing.T) {
 	if err != nil || string(raw) != `{"files":[{"path":"a","data":""}]}` || Decode(raw, &back) != nil || back.Files[0].Data == nil {
 		t.Errorf("a file of nil data is written %s, %v, and reads back as %+v", raw, err, back)
 	}
+	tracked := ProviderReply{Files: []File{{Path: "a", Data: []byte{}}}, Reconcilers: []Reconciler{{File: "a", Kind: "Application", Name: "web", Sources: []ReconcilerSource{{Repository: "r", Revision: "1a2b"}}}}}
+	raw, err = json.Marshal(tracked)
+	back = ProviderReply{}
+	if err != nil || Decode(raw, &back) != nil || !reflect.DeepEqual(back, tracked) {
+		t.Errorf("a reply with reconcilers is written %s, %v, and reads back as %+v", raw, err, back)
+	}
 }
 
 // describe's env names none of the variables errata itself reads, in any
@@ -163,5 +181,61 @@ func TestEnvNamesNoneOfErratasOwn(t *testing.T) {
 	}
 	if _, err := describeOf(`{` + head + `, "env": ["CI_JOB_TOKEN", "GITHUB_TOKENS"]}`); err != nil {
 		t.Errorf("names errata does not read: %v", err)
+	}
+}
+
+// A spec request holds its op, spec, and entries whose object is a JSON
+// object and whose reader is named; a spec result holds exactly one of
+// root and error, and writes root even when it is empty, so a reply that
+// says nothing of an entry is never one that takes it. Planted breaks:
+// SpecResult taking no member; the op check dropped; MarshalJSON leaving
+// an empty root out; SpecEntry taking an object that is no object.
+func TestASpecRequestAndItsResults(t *testing.T) {
+	var req SpecRequest
+	if err := Decode([]byte(`{"protocol":4,"op":"spec","entries":[{"reader":"exists","object":{"host":"a"}}]}`), &req); err != nil || len(req.Entries) != 1 || req.Entries[0].Reader != "exists" || string(req.Entries[0].Object) != `{"host":"a"}` {
+		t.Fatalf("a good request: %+v, %v", req, err)
+	}
+	for raw, want := range map[string]string{
+		`{"protocol":4,"op":"read","entries":[]}`:                            `the op "read" is not spec`,
+		`{"protocol":4,"op":"spec"}`:                                         `the member "entries" is missing`,
+		`{"protocol":4,"op":"spec","entries":[{"object":{}}]}`:               `the member "reader" is missing`,
+		`{"protocol":4,"op":"spec","entries":[{"reader":"x"}]}`:              `the member "object" is missing`,
+		`{"protocol":4,"op":"spec","entries":[{"reader":"x","object":[]}]}`:  "the object: an object is required",
+		`{"protocol":4,"op":"spec","entries":[{"reader":"x","object":"a"}]}`: "the object: an object is required",
+	} {
+		var r SpecRequest
+		if err := Decode([]byte(raw), &r); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", raw, err, want)
+		}
+	}
+	for raw, want := range map[string]string{
+		`{"specs":[{}]}`:                     "exactly one of root and error",
+		`{"specs":[{"root":[],"error":""}]}`: "exactly one of root and error",
+		`{"specs":[{"root":null}]}`:          "null",
+		`{"specs":[{"error":5}]}`:            "cannot unmarshal number",
+		`{"specs":[{"root":[],"x":1}]}`:      `unknown field "x"`,
+		`{"result":[]}`:                      `unknown field "result"`,
+	} {
+		var r SpecReply
+		if err := Decode([]byte(raw), &r); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", raw, err, want)
+		}
+	}
+	// SpecResult holds its invariant on its own, not only behind
+	// Decode's check of null: a member of null alone is neither.
+	for _, raw := range []string{`{"error":null}`, `{"root":null}`} {
+		var r SpecResult
+		if err := json.Unmarshal([]byte(raw), &r); err == nil || !strings.Contains(err.Error(), "exactly one of root and error") {
+			t.Errorf("%s through json.Unmarshal: %+v, %v; want it refused", raw, r, err)
+		}
+	}
+	msg := "no"
+	out, err := json.Marshal(SpecReply{Specs: []SpecResult{{}, {Root: []string{"/etc/shadow"}}, {Error: &msg}}})
+	if want := `{"specs":[{"root":[]},{"root":["/etc/shadow"]},{"error":"no"}]}`; err != nil || string(out) != want {
+		t.Errorf("Marshal = %s, %v; want %s", out, err, want)
+	}
+	var back SpecReply
+	if err := Decode(out, &back); err != nil || len(back.Specs) != 3 || back.Specs[0].Root == nil || back.Specs[0].Error != nil || *back.Specs[2].Error != "no" {
+		t.Errorf("the reply read back: %+v, %v", back, err)
 	}
 }

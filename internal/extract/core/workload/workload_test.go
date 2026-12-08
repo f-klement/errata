@@ -369,7 +369,7 @@ func TestComputedKindLeavesThePodSpecInDoubt(t *testing.T) {
 		"kind: !Ref K\nspec: {template: {}}\n":                                                                   "",
 		"kind: Pod\nspec: {containers: []}\n":                                                                    "",
 	} {
-		err := Uncertain(parse(t, src))
+		err := Uncertain(parse(t, src), Containers)
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
 			t.Errorf("%q: %v, want %q", src, err, want)
 		}
@@ -457,6 +457,107 @@ func TestMarkTemplated(t *testing.T) {
 		}
 		if err != nil || strings.Join(marks, " ") != want {
 			t.Errorf("%s: got %v, %v; want %s", file, marks, err, want)
+		}
+	}
+}
+
+// A node the file only computes that is no mapping, on the way to an
+// object's pod spec, or a computed list of containers or volumes that is no
+// sequence or holds no item, or an item of one that is no mapping, may hold
+// containers Of would pass over as absent, so HiddenSpec refuses it and
+// Uncertain does too. For a built-in kind whose steps the API server
+// requires, so does a tagged mapping that lacks the next step or a tagged
+// pod spec that lacks its containers. A kind outside that table, such as a
+// Service, a custom resource, a ReplicationController or a Deployment of
+// no group, may have no pod spec, so its tagged spec passes and only
+// spec.template on refuses. A tagged mapping that holds the next step, a
+// tagged list with items, a computed node beside the pod spec, and a List
+// pass. An object whose kind the file only computes is tested on every
+// kind's steps. Planted breaks: along taking a tagged mapping as hidden,
+// or leaving out the steps above the pod spec, or refusing a tagged spec of
+// a kind outside the table; step not refusing a tagged mapping that lacks
+// the next step; hiddenOnPath not refusing a tagged pod spec with no
+// containers; specPath leaving out a kind's group; hiddenList passing over a
+// tagged list that is no sequence, or empty, or an item that is opaque;
+// HiddenSpec walking PodSpec's steps alone for a computed kind; Uncertain
+// not calling it.
+func TestHiddenSpecRefusesAComputedPodSpec(t *testing.T) {
+	const apps, batch = "apiVersion: apps/v1\n", "apiVersion: batch/v1\n"
+	for src, want := range map[string]string{
+		apps + "kind: Deployment\nspec: !Ref s\n":                                             `holds the value "s" at spec (line 3), a node the file only computes`,
+		apps + "kind: Deployment\nspec:\n  template: !Include t.yaml\n":                       `holds the value "t.yaml" at spec.template (line 4)`,
+		apps + "kind: StatefulSet\nspec: {template: {spec: !Ref p}}\n":                        `at spec.template.spec (line 3)`,
+		"kind: Pod\nspec: !Ref p\n":                                                           `at spec (line 2)`,
+		"kind: PodTemplate\ntemplate: !Ref t\n":                                               `at template (line 2)`,
+		batch + "kind: CronJob\nspec: {jobTemplate: !Ref j}\n":                                `at spec.jobTemplate (line 3)`,
+		batch + "kind: CronJob\nspec: {jobTemplate: {spec: !Ref j}}\n":                        `at spec.jobTemplate.spec (line 3)`,
+		batch + "kind: CronJob\nspec: {jobTemplate: {spec: {template: !Ref j}}}\n":            `at spec.jobTemplate.spec.template (line 3)`,
+		batch + "kind: Job\nspec: !Ref s\n":                                                   `at spec (line 3)`,
+		apps + "kind: DaemonSet\nspec: !Ref s\n":                                              `at spec (line 3)`,
+		apps + "kind: ReplicaSet\nspec: !Ref s\n":                                             `at spec (line 3)`,
+		"kind: Pod\nspec: {containers: !Ref c}\n":                                             `holds the value "c" at spec.containers (line 2)`,
+		"kind: Pod\nspec: {initContainers: !Foo {}}\n":                                        `holds a mapping at spec.initContainers`,
+		"kind: Pod\nspec: {volumes: !Foo []}\n":                                               `holds a sequence at spec.volumes`,
+		"kind: Pod\nspec:\n  containers:\n  - {name: a}\n  - !Include c.yaml\n":               `holds the value "c.yaml" at spec.containers (line 5)`,
+		"kind: !Ref K\nspec: !Ref s\n":                                                        `at spec (line 2)`,
+		"kind: !Ref K\ntemplate: !Ref t\n":                                                    `at template (line 2)`,
+		"apiVersion: !Ref v\nkind: Service\nspec: !Ref s\n":                                   `at spec (line 3)`,
+		apps + "kind: Deployment\nspec: !Foo {replicas: 1}\n":                                 `holds a mapping at spec (line 3) that the file only computes and that writes no template, which a Deployment must have`,
+		apps + "kind: Deployment\nspec: !Foo {template: {metadata: {}}}\n":                    `holds a mapping at spec.template (line 3) that the file only computes and that writes no spec, which a Deployment`,
+		apps + "kind: Deployment\nspec: !Foo {template: {spec: {hostname: a}}}\n":             `holds a mapping at spec.template.spec (line 3) that the file only computes and that writes no containers`,
+		batch + "kind: CronJob\nspec:\n  jobTemplate: !Foo {metadata: {}}\n":                  `holds a mapping at spec.jobTemplate (line 4) that the file only computes and that writes no spec, which a CronJob`,
+		"kind: Pod\nspec: !Foo {hostname: a}\n":                                               `holds a mapping at spec (line 2) that the file only computes and that writes no containers, which a Pod`,
+		"kind: PodTemplate\ntemplate: !Foo {}\n":                                              `holds a mapping at template (line 2) that the file only computes and that writes no spec`,
+		"kind: Service\nspec: !Ref s\n":                                                       "",
+		"apiVersion: cert-manager.io/v1\nkind: Certificate\nspec: !Ref s\n":                   "",
+		"apiVersion: argoproj.io/v1alpha1\nkind: Rollout\nspec: !Ref s\n":                     "",
+		"apiVersion: argoproj.io/v1alpha1\nkind: Rollout\nspec: !Foo {replicas: 1}\n":         "",
+		"apiVersion: argoproj.io/v1alpha1\nkind: Rollout\nspec: {template: !Ref t}\n":         `at spec.template (line 3)`,
+		"apiVersion: v1\nkind: ReplicationController\nspec: !Foo {replicas: 1}\n":             "",
+		"apiVersion: v1\nkind: ReplicationController\nspec: {template: {spec: !Ref p}}\n":     `at spec.template.spec (line 3)`,
+		"apiVersion: example.com/v1\nkind: Deployment\nspec: !Foo {replicas: 1}\n":            "",
+		"kind: Deployment\nspec: !Foo {replicas: 1}\n":                                        "",
+		apps + "kind: Deployment\nspec: !Foo {template: {spec: {containers: [{name: a}]}}}\n": "",
+		"kind: Pod\nspec: {containers: !Foo [{name: a}]}\n":                                   "",
+		"kind: Pod\nspec: {containers: [{name: a}], hostname: !Ref h}\n":                      "",
+		"kind: Pod\nmetadata: !Ref m\nspec: {containers: []}\n":                               "",
+		apps + "kind: Deployment\nspec: {replicas: !Ref r, template: {spec: {}}}\n":           "",
+		"kind: List\nspec: !Ref s\nitems: []\n":                                               "",
+		"kind: ConfigMap\ndata: !Ref d\n":                                                     "",
+	} {
+		obj := parse(t, src)
+		for name, err := range map[string]error{"HiddenSpec": HiddenSpec(obj, Containers|Volumes), "Uncertain": Uncertain(obj, Containers|Volumes)} {
+			if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want) || !strings.HasPrefix(err.Error(), "the object at line 1 ")) {
+				t.Errorf("%s %q: %v, want %q", name, src, err, want)
+			}
+		}
+	}
+}
+
+// HiddenSpec and Uncertain check only the lists of the pod spec the reader
+// reads: a computed volumes list hides no container, and computed
+// containers hide no volume. The steps above the pod spec are checked
+// whatever the lists. Planted breaks: Lists.keys giving every list, or
+// leaving one out.
+func TestHiddenSpecChecksTheListsItReads(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		read Lists
+		want string
+	}{
+		{"kind: Pod\nspec: {containers: [{name: a}], volumes: !Ref v}\n", Containers, ""},
+		{"kind: Pod\nspec: {containers: [{name: a}], volumes: !Ref v}\n", Volumes, `holds the value "v" at spec.volumes`},
+		{"kind: Pod\nspec: {containers: [], initContainers: !Ref c, volumes: []}\n", Volumes, ""},
+		{"kind: Pod\nspec: {containers: [], initContainers: !Ref c, volumes: []}\n", Containers, `at spec.initContainers`},
+		{"kind: Pod\nspec: {containers: [], ephemeralContainers: !Ref c}\n", Containers, `at spec.ephemeralContainers`},
+		{"kind: Pod\nspec: {containers: [], volumes: [!Include v.yaml]}\n", Containers | Volumes, `holds the value "v.yaml" at spec.volumes`},
+		{"kind: Pod\nspec: !Ref s\n", Volumes, `at spec (line 2)`},
+	} {
+		obj := parse(t, c.src)
+		for name, err := range map[string]error{"HiddenSpec": HiddenSpec(obj, c.read), "Uncertain": Uncertain(obj, c.read)} {
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Errorf("%s %q, lists %d: %v, want %q", name, c.src, c.read, err, c.want)
+			}
 		}
 	}
 }

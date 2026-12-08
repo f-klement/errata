@@ -83,8 +83,9 @@ type sarifOut struct {
 			RuleIndex int    `json:"ruleIndex"`
 			Level     string
 			Message   struct{ Text string }
-			Locations []outLocation `json:"locations"`
-			Related   []outLocation `json:"relatedLocations"`
+			Locations []outLocation             `json:"locations"`
+			Related   []outLocation             `json:"relatedLocations"`
+			Props     *struct{ Verdict string } `json:"properties"`
 		} `json:"results"`
 	} `json:"runs"`
 }
@@ -614,6 +615,33 @@ func TestSARIFSkipsFail(t *testing.T) {
 	}
 }
 
+// A pending rule is a result, at level note, or error when pending rules
+// fail the run, whose properties say pending; an erratum's result has no
+// properties, and the invocation succeeds either way. The result validates
+// against the schema. Planted breaks: add leaving a pending result out;
+// resultOf leaving the level at error; the property left off.
+func TestSARIFPending(t *testing.T) {
+	s := loadSchema(t)
+	for _, fail := range []bool{false, true} {
+		b := writeSARIF(t, check.Report{Results: []check.Result{sarifSample.Results[1], pendingResult}, PendingFails: fail})
+		if errs := s.validate(b); len(errs) > 0 {
+			t.Fatalf("output breaks the schema:\n%s", strings.Join(errs, "\n"))
+		}
+		run := decodeSARIF(t, b).Runs[0]
+		level := map[bool]string{false: "note", true: "error"}[fail]
+		if len(run.Results) != 2 || !run.Invocations[0].ExecutionSuccessful {
+			t.Fatalf("PendingFails %v: %d results, invocation %+v; want the erratum and the pending rule, and success", fail, len(run.Results), run.Invocations[0])
+		}
+		erratum, pending := run.Results[0], run.Results[1]
+		if erratum.Level != "error" || erratum.Props != nil {
+			t.Fatalf("PendingFails %v: erratum %+v", fail, erratum)
+		}
+		if pending.RuleID != "web-replicas" || pending.Level != level || pending.Props == nil || pending.Props.Verdict != "pending" || !strings.Contains(pending.Message.Text, "Application web applied 1a2b") {
+			t.Fatalf("PendingFails %v: pending result %+v, want level %s and verdict pending", fail, pending, level)
+		}
+	}
+}
+
 func TestSARIFCleanRun(t *testing.T) {
 	b := writeSARIF(t, check.Report{Results: []check.Result{sarifSample.Results[0], sarifSample.Results[4]}})
 	out := decodeSARIF(t, b)
@@ -700,7 +728,7 @@ func TestPropertySARIFIsValidAndCountsAgree(t *testing.T) {
 		_, skipped := rep.Coverage()
 		inv := out.Runs[0].Invocations[0]
 		held := heldWithLeftOut(rep)
-		if len(out.Runs[0].Results) != len(rep.Errata()) || len(inv.Notifications) != len(rep.Unknowns())+skipped+held || inv.ExecutionSuccessful != (len(rep.Unknowns())+rep.FailingSkips() == 0) {
+		if len(out.Runs[0].Results) != len(rep.Errata())+len(rep.Pending()) || len(inv.Notifications) != len(rep.Unknowns())+skipped+held || inv.ExecutionSuccessful != (len(rep.Unknowns())+rep.FailingSkips() == 0) {
 			t.Fatalf("%d results, %d notifications, successful %v; report has %d errata, %d unknown, %d skipped, %d held with values left out",
 				len(out.Runs[0].Results), len(inv.Notifications), inv.ExecutionSuccessful, len(rep.Errata()), len(rep.Unknowns()), skipped, held)
 		}

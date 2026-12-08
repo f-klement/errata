@@ -65,8 +65,10 @@ func (ps Pins) Read(ctx context.Context, root string) ([]Pin, error) {
 
 // buildPins is the extractor of w whose files each add their pins to sink.
 func buildPins(w core.Where, p core.Parsers, sink *[]Pin) (check.Extractor, error) {
-	return core.BuildOneOrSet(kindKey, w, func(src core.Source, inSet bool) (core.FileReader, error) {
-		return pins{extractor: extractor{Source: src, parsers: p, inSet: inSet}, sink: sink}, nil
+	return buildScoped(w, p, func(substitutes bool) core.BuildOne {
+		return func(src core.Source, inSet bool) (core.FileReader, error) {
+			return pins{extractor: extractor{Source: src, parsers: p, inSet: inSet, substitutes: substitutes}, sink: sink}, nil
+		}
 	})
 }
 
@@ -83,6 +85,11 @@ func (x pins) ExtractWith(ctx context.Context, root string, _ map[string][]check
 
 // Extract reads the manifest under root.
 func (x pins) Extract(ctx context.Context, root string) ([]check.Value, error) {
+	e, err := x.scoped(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	x.extractor = e
 	return core.ExtractOne(ctx, root, x.Source, x)
 }
 
@@ -93,7 +100,9 @@ func (x pins) Extract(ctx context.Context, root string) ([]check.Value, error) {
 // file when either is no name the API server accepts: the pin would be
 // indexed under a name no pod's owner carries, and the pods below the
 // object would be passed over. A document under an unknown tag is refused
-// (workload.Hidden), as it may hold such objects.
+// (workload.Hidden), as it may hold such objects, and so is a workload whose
+// pod spec the file only computes (workload.HiddenSpec), since it may pin
+// containers errata cannot read.
 func (x pins) FromShared(data []byte, spent *core.Spent) ([]check.Value, error) {
 	docs, err := workload.Parse(x.Source, x.parsers, data, spent)
 	if err != nil {
@@ -104,7 +113,12 @@ func (x pins) FromShared(data []byte, spent *core.Spent) ([]check.Value, error) 
 	}
 	var found []Pin
 	vs, names := []check.Value{}, []check.Value{}
-	for _, obj := range workload.Objects(docs) {
+	objs := workload.Objects(docs)
+	x.markSubstituted(objs)
+	for _, obj := range objs {
+		if err := workload.HiddenSpec(obj, workload.Containers); err != nil {
+			return nil, fmt.Errorf("%s: %w", x.File, err)
+		}
 		ps, is, ns, err := x.objectPins(obj)
 		if err != nil {
 			return nil, err

@@ -355,6 +355,9 @@ func assertProgram(env *cel.Env, ast *cel.Ast, names []string, lim limits) (cel.
 		cel.CostLimit(lim.cost),
 		cel.CostTrackerOptions(append(append(append(append(append(append(setCosts(), semverCosts()...), imageCosts()...), renovateCost()...), stringCosts()...), calendarCost()), noteCost, memberCost)...),
 		cel.InterruptCheckFrequency(interruptEvery),
+		// A variable is unknown only in falseWithout's evaluation, so
+		// every other evaluates as it would without the option.
+		cel.EvalOptions(cel.OptPartialEval),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("assert: %w", err)
@@ -1093,13 +1096,15 @@ func (l *errorLog) context() context.Context {
 }
 
 // note logs v when it is an error, or not a bool, which && and || would
-// treat as an error and absorb.
+// treat as an error and absorb. An unknown, which only falseWithout's
+// evaluation gives, is no error: && and || keep it unless the other
+// operand decides.
 func (l *errorLog) note(v ref.Val) {
 	if l.first != nil {
 		return
 	}
 	switch v := v.(type) {
-	case types.Bool:
+	case types.Bool, *types.Unknown:
 	case *types.Err:
 		l.first = v
 	default:
@@ -1278,22 +1283,56 @@ func (a *assertion) evaluate(parent context.Context, extracted []check.Extracted
 	if err != nil {
 		return false, err
 	}
+	v, err := a.value(parent, vars, log)
+	if err != nil {
+		return false, err
+	}
+	result, ok := v.Value().(bool)
+	if !ok {
+		return false, fmt.Errorf("the expression gave %v, not a bool", v)
+	}
+	return result, nil
+}
+
+// falseWithout reports whether the expression is false over extracted with
+// the values of the extractors aside names set aside: CEL evaluates it with
+// each of them, and its by_file, unknown. && and || decide on one operand
+// whatever the other is, so a false it gives is one the other extractors'
+// values decide alone. A value the unknown ones decide is unknown, and an
+// evaluation that fails is not false either.
+func (a *assertion) falseWithout(parent context.Context, extracted []check.Extracted, aside []string) bool {
+	vars, err := a.bindings(extracted)
+	if err != nil {
+		return false
+	}
+	unknown := make([]*cel.AttributePatternType, 0, 2*len(aside))
+	for _, name := range aside {
+		unknown = append(unknown, cel.AttributePattern(name), cel.AttributePattern(byFilePrefix+name))
+	}
+	v, err := a.value(parent, vars, &errorLog{}, unknown...)
+	return err == nil && v == types.False
+}
+
+// value is the expression's value over vars, with the variables unknown
+// matches unknown, under the cost limit and the timeout, with log as the
+// evaluation's log; or why it decided nothing.
+func (a *assertion) value(parent context.Context, vars map[string]any, log *errorLog, unknown ...*cel.AttributePatternType) (ref.Val, error) {
 	vars[logVariable] = log
+	in, err := cel.PartialVars(vars, unknown...)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(parent, a.limits.timeout)
 	defer cancel()
 	log.ctx = ctx
-	o, finished := a.run(ctx, vars)
+	o, finished := a.run(ctx, in)
 	if !finished {
-		return false, a.stopped(parent, nil)
+		return nil, a.stopped(parent, nil)
 	}
 	if err := a.failure(parent, ctx, o, log); err != nil {
-		return false, err
+		return nil, err
 	}
-	result, ok := o.value.Value().(bool)
-	if !ok {
-		return false, fmt.Errorf("the expression gave %v, not a bool", o.value)
-	}
-	return result, nil
+	return o.value, nil
 }
 
 // bindings is the variables the expression reads over extracted: each
@@ -1340,7 +1379,7 @@ func listOf(values []check.Value, whole bool) (any, []filed) {
 
 // run evaluates the program over vars, and waits a grace past ctx's end
 // for it to return. finished is false when it did not return within it.
-func (a *assertion) run(ctx context.Context, vars map[string]any) (o outcome, finished bool) {
+func (a *assertion) run(ctx context.Context, vars cel.Activation) (o outcome, finished bool) {
 	done := make(chan outcome, 1)
 	go func() {
 		v, _, err := a.program.ContextEval(ctx, vars)

@@ -73,7 +73,8 @@ Exit codes
   0  the command did what it was asked. For errata check, every check that
      ran found its claim true.
   1  errata check found at least one erratum or unknown, or, with
-     --fail-on-skip, skipped at least one check.
+     --fail-on-skip, skipped at least one check, or, with
+     --fail-on-pending, found at least one pending rule.
   2  bad flags or an unknown command, a config that does not load, or an
      --output file errata cannot write.
 
@@ -136,18 +137,25 @@ Flags
       --output sarif=errata.sarif writes both files and prints the text.
   --fail-on-skip (default off)
       A skipped check fails the run with exit code 1, as an unknown does.
+  --fail-on-pending (default off)
+      A pending rule fails the run with exit code 1, as an unknown does.
   --all-values (default off)
       A false assert prints every value its rule read. Without it, an assert
       that is an all over an extractor prints only the values the all found
       false, and counts the rest.
   --base REV (default detected in CI)
-      The diff base: the commit the change under check starts from. No
-      check reads it yet; the applied scope will.
+      The diff base: the commit the change under check starts from. A live
+      rule judges its reconciler against it.
+  --wait-for-reconciler DURATION (default 0s)
+      Read the pending live rules again every 10 seconds, for up to
+      DURATION, such as 5m, until the reconciler settles them. 0s reads
+      once.
 
 Exit codes
   0  every check that ran found its claim true.
   1  at least one erratum (a claim shown false) or unknown (a check that
-     could not evaluate), or, with --fail-on-skip, at least one skip.
+     could not evaluate), or, with --fail-on-skip, at least one skip, or,
+     with --fail-on-pending, at least one pending rule.
   2  bad flags, a config that does not load, a --base that names no
      commit the checkout has, or an --output file errata cannot write.
      errata runs no check when it exits 2 before the run.
@@ -161,6 +169,21 @@ Exit codes
   line ends "A skip fails this run.", JUnit writes the skip as an <error>
   whose message is "skipped: " and the gap, and SARIF writes its
   notification at level error and sets executionSuccessful to false.
+
+--fail-on-pending
+  A live rule is pending when the live system differs from the files and
+  the reconciler that applies the object, such as Argo CD, has not settled
+  it yet: it has not applied the checked commit, or it will repair the
+  change. A rule that is false on the values the reconciler has settled
+  stays false. A pending rule is no erratum and passes the run. The text
+  report prints it as PENDING with the reconciler's state, and the counts
+  add "1 pending". JUnit writes it as a <skipped> whose message starts
+  "pending: ", and SARIF as a result at level note whose properties hold
+  verdict: pending. A deploy job that must not pass until the live system
+  matches the files runs errata check --fail-on-skip --fail-on-pending. A
+  pending rule then fails the run with exit code 1, the coverage line ends
+  "A pending rule fails this run.", JUnit writes it as an <error> and SARIF
+  writes its result at level error.
 
 --base
   REV is a revision git rev-parse reads as one commit, such as a sha, a
@@ -184,6 +207,33 @@ Exit codes
   base given with --base that names no commit here, or names a range or a
   tree, exits 2. A missing base that errata detected leaves the run
   without one, and the checks run.
+
+--wait-for-reconciler
+  A CI job that checks the live system right after a push races the
+  reconciler: Argo CD may not have applied the checked commit yet, so a
+  rule is pending. With --wait-for-reconciler errata reads the objects of
+  each pending rule again every 10 seconds, through the plugin, until no
+  rule is pending or DURATION runs out. On stderr it prints the interval
+  and the bound once, and each reconciler it waits on with the checked
+  commit once, such as "errata: waiting on Application argocd/web for the
+  checked commit 1a2b... (HEAD)". It reads again a pending rule, and a
+  rule that is unknown only until a reconciler compares the checked
+  commit, such as the orphans of an Application that compared an
+  ancestor of it; such a rule stays unknown when DURATION runs out. Any
+  other rule that turns true, false or unknown during the wait keeps that
+  verdict: a read the API server fails in the middle of the wait leaves
+  the rule unknown, which fails the run. A read again that gives a skip,
+  because the cluster is not reached or the reconciler now runs a later
+  commit, leaves the rule pending, and its message says what the read
+  found; a rule whose reconciler moved past the checked commit stays
+  pending until DURATION runs out. A rule still pending when DURATION
+  runs out stays pending, and --fail-on-pending decides whether it fails
+  the run. A round of reads in progress when DURATION runs out ends
+  first, so the wait can run past DURATION by one round: the time it
+  takes to read every pending rule once more, where each read of a
+  plugin stops at 60 seconds. The first read again comes 10 seconds
+  after the first read, so a DURATION under 10 seconds reads nothing
+  again. Without the flag errata reads once, so a local run never waits.
 
 --all-values
   An assert such as addresses.all(a, a.endsWith('@example.com')), or
@@ -235,6 +285,12 @@ const checkExample = `  # Check the repository in the working directory.
   # In CI: print the text report, keep JUnit for the test report, and
   # fail on a check that was skipped.
   errata check --output junit=errata.xml --fail-on-skip
+
+  # In a deploy job: fail until the live system matches the files.
+  errata check --fail-on-skip --fail-on-pending
+
+  # Right after a push: give Argo CD up to 5 minutes to apply the commit.
+  errata check --fail-on-pending --wait-for-reconciler 5m
 
   # SARIF on stdout, for GitHub code scanning.
   errata check -f sarif > errata.sarif
@@ -288,6 +344,7 @@ reads one more kind of file for errata, such as CSV. errata installs one
 from errata's own GitHub releases, checks it against the checksums its
 release published, and pins it in errata.lock; every run checks the plugin
 against the lock before it starts it, and a run never downloads anything.
+errata plugin sudo records in the lock the paths a provider reads as root.
 
 errata plugin with no command prints this help.
 
@@ -386,6 +443,65 @@ Environment
 Exit codes
   0  every plugin is installed, and errata.lock pins it.
   2  bad flags, or a plugin errata did not install; the lock is unchanged.`
+
+const pluginSudoLong = `Record in errata.lock the paths the config reads as root.
+
+A live entry asks its provider to read a file as root with sudo: true
+beside file, as the baremetal plugin reads it through sudo -n cat. A run
+refuses such an entry while errata.lock does not record its path for the
+provider, so a change to the config that widens what is read as root
+changes the lock too, and its review shows it.
+
+errata plugin sudo loads the config and sets the paths errata.lock
+records for each provider to the ones its plugin declares its entries
+read as root: it adds each new one, drops each that no entry reads any
+longer, and prints both. Given --config more than once, it records the
+paths of all the configs together, so a repository that runs errata over
+two configs keeps both sets. It asks each provider plugin the config
+names which paths its reads read as root (protocol 4's spec request), so
+the plugins must be installed; it fetches nothing. Commit the lock. A
+provider the lock does not pin, one not installed, and one that speaks
+protocol 2 or 3 are refused; install a release that speaks 4 first.
+
+With --check it changes nothing, and fails naming each path an entry
+reads as root that the lock does not record, and each the lock records
+that no entry reads. Run it in CI after errata plugin install and beside
+errata check, with the same --config flags: a lock that has drifted from
+the config in either direction then fails the pipeline, and a path
+dropped from the config cannot come back later with no change to the
+lock.
+
+errata plugin install never records these paths, so a CI job that
+installs the plugins before a run cannot widen them.
+
+Flags
+  --root DIR (default .)
+      The repository root, which holds errata.lock.
+  --config FILE, -c FILE (default none)
+      A config whose live entries errata reads; give it once for each
+      config errata runs over. With none, errata reads <root>/errata.yaml.
+  --check (default off)
+      Change nothing, and exit 1 naming each difference when errata.lock
+      does not record exactly the paths the configs read as root.
+
+Exit codes
+  0  errata.lock records every path the configs read as root, and no
+     other, or now does.
+  1  with --check, errata.lock and the configs differ; each difference is
+     named and the lock is unchanged.
+  2  bad flags, a config that does not load (one with an object a plugin
+     refuses among them), a provider plugin errata cannot ask, or a
+     provider the lock does not pin; the lock is unchanged.`
+
+const pluginSudoExample = `  # Record the paths the config reads as root, then commit the lock.
+  errata plugin sudo
+
+  # Record the paths of two configs together, in another repository.
+  errata plugin sudo --root ../infra \
+    --config ../infra/errata.yaml --config ../infra/hosts.yaml
+
+  # In CI: fail when the lock and the configs differ.
+  errata plugin sudo --check --config errata.yaml --config hosts.yaml`
 
 const pluginInstallExample = `  # Install the newest CSV plugin, or the version errata.lock pins.
   errata plugin install csv

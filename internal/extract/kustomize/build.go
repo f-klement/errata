@@ -9,6 +9,7 @@ import (
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/core/gitopsres"
 )
 
 // stream is the objects of one origin on their way through kustomize
@@ -729,7 +730,9 @@ func (w *walk) value(s *stream) *check.Value {
 
 // result is the values the objects end with, one for each text and
 // place, not literal when any object it comes from is unsure, and none
-// literal where marked says. None is refused: no file gives an object the
+// literal where marked says. In a repository where Flux substitutes, a
+// value that holds a variable it replaces is not literal, whatever the
+// object's substitute mark says, which errs toward not literal. None is refused: no file gives an object the
 // field, or only a remote errata never fetches may.
 func (w *walk) result(ss []*stream) ([]check.Value, error) {
 	if w.holds(func(u unread) bool { return u.whole }) {
@@ -739,10 +742,9 @@ func (w *walk) result(ss []*stream) ([]check.Value, error) {
 	if w.x.spec.Read != readCharts {
 		out = w.values(ss)
 	}
-	if w.marked(ss) {
-		for i := range out {
-			out[i].NotLiteral = true
-		}
+	marked := w.marked(ss)
+	for i := range out {
+		out[i].NotLiteral = out[i].NotLiteral || marked || w.substitutes && gitopsres.FluxVariable(out[i].Text)
 	}
 	if len(out) > 0 {
 		return out, nil

@@ -1,0 +1,6 @@
+ExecStart={ path=/bin/true ; argv[]=/bin/true ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }
+Environment=
+LoadState=loaded
+ActiveState=inactive
+UnitFileState=static
+rc=0

@@ -24,8 +24,8 @@ type Rule struct {
 	// none, and "" reads as CompareText.
 	Compare Compare
 	// Syntax is the ecosystem whose rules compare: semver reads the values
-	// in, one of Syntaxes, or "" for the reading of all five, npm's rules
-	// winning where they differ.
+	// in, one of Syntaxes, or "" for the reading of the five of npm, Cargo,
+	// PEP 440, Go and RubyGems, npm's rules winning where they differ.
 	Syntax string
 	// Assert is a CEL expression over the extracted values.
 	Assert string
@@ -155,7 +155,7 @@ var Compares = []Compare{CompareText, CompareSemver, CompareImage}
 // Syntaxes lists every value syntax: accepts, in the order the load error
 // names them: internal/semver's syntaxes, which a test in internal/rule
 // holds this list to.
-var Syntaxes = []string{"npm", "cargo", "pep440", "go", "rubygems"}
+var Syntaxes = []string{"npm", "cargo", "pep440", "go", "rubygems", "deb", "rpm"}
 
 // SyntaxShown is how errata list names the syntax a compare: semver rule
 // reads with: its syntax:, or any when it sets none.

@@ -31,7 +31,6 @@ func (fake) Name() string { return "fake" }
 func (f fake) Capabilities() provider.Capabilities {
 	return provider.Capabilities{Render: !f.cannot}
 }
-func (fake) Reconciler() provider.ReconcilerModel { return provider.ReconcilerModel{} }
 func (f fake) Render(_ context.Context, src provider.Source) ([]provider.Object, error) {
 	if f.got != nil {
 		*f.got = src

@@ -19,6 +19,7 @@ import (
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract"
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/core/gitopsres"
 	"github.com/f-klement/errata/internal/extract/k8s"
 	"github.com/f-klement/errata/internal/provider"
 )
@@ -217,7 +218,7 @@ func (x *extractor) ExtractWith(ctx context.Context, root string, _ map[string][
 	if err != nil {
 		return nil, err
 	}
-	return valuesIn(Key, x.reader, objs)
+	return valuesIn(ctx, root, Key, x.reader, objs)
 }
 
 // render renders src through p for an entry of the kind key: the objects
@@ -238,8 +239,15 @@ func render(ctx context.Context, key string, p provider.Provider, src provider.S
 }
 
 // valuesIn are the values reader selects in objs, for an entry of the kind
-// key, each at the file its object came from, line 0.
-func valuesIn(key string, reader core.FileReader, objs []provider.Object) ([]check.Value, error) {
+// key, each at the file its object came from, line 0. In a repository
+// under root where Flux substitutes (gitopsres.Substitutes), a value that
+// holds a variable Flux replaces is not literal, as the k8s reader marks
+// one in a manifest.
+func valuesIn(ctx context.Context, root, key string, reader core.FileReader, objs []provider.Object) ([]check.Value, error) {
+	substitutes, err := gitopsres.Substitutes(ctx, root, extract.Parsers().YAML)
+	if err != nil {
+		return nil, err
+	}
 	stream, err := documents(key, objs)
 	if err != nil {
 		return nil, err
@@ -248,7 +256,7 @@ func valuesIn(key string, reader core.FileReader, objs []provider.Object) ([]che
 	if err != nil {
 		return nil, err
 	}
-	return placed(vs, objs), nil
+	return placed(vs, objs, substitutes), nil
 }
 
 // lacksRender is why p cannot render, or "" when it can: an Explained
@@ -419,13 +427,16 @@ func escapeBreaks(doc []byte) []byte {
 }
 
 // placed is vs, each at the file of the object whose line it was read on,
-// line 0, and not literal when that object is not. Every value of the
-// stream documents writes is on an object's line.
-func placed(vs []check.Value, objs []provider.Object) []check.Value {
+// line 0, and not literal when that object is not. With substitutes, a
+// value that holds a variable Flux replaces is not literal, unless its
+// object turns the substitution off. Every value of the stream documents
+// writes is on an object's line.
+func placed(vs []check.Value, objs []provider.Object, substitutes bool) []check.Value {
 	for i := range vs {
 		o := objs[vs[i].At.Line/2-1]
 		vs[i].At = check.Location{File: o.File}
-		vs[i].NotLiteral = vs[i].NotLiteral || o.NotLiteral
+		flux := substitutes && gitopsres.FluxVariable(vs[i].Text) && !gitopsres.SubstitutionOffIn(o.Doc)
+		vs[i].NotLiteral = vs[i].NotLiteral || o.NotLiteral || flux
 	}
 	return vs
 }

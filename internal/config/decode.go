@@ -481,13 +481,19 @@ type stringWalk struct {
 
 // walk reads n as a value of type t at path, the field's name in an error.
 // It goes only as deep as t, and no type of the file holds itself, so an
-// alias that leads back to a node above ends the walk. It reads an alias
+// alias that leads back to a node above ends the walk; a value of no type
+// is walked as deep as it is written, and decodeFile, which ran first,
+// refused an alias that leads back into its own node. It reads an alias
 // each time it is used, as yaml/v2's decode, which ran first and bounds how
 // often aliases may repeat, read it.
 func (w *stringWalk) walk(n *yaml.Node, t reflect.Type, path string) {
 	n = resolve(n)
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
+	}
+	if untyped(t) {
+		w.walkAsWritten(n, path)
+		return
 	}
 	switch t.Kind() {
 	case reflect.String:
@@ -535,6 +541,74 @@ func (w *stringWalk) walkSlice(n *yaml.Node, t reflect.Type, path string) {
 	for i, item := range n.Content {
 		w.walk(item, t.Elem(), fmt.Sprintf("%s[%d]", path, i))
 	}
+}
+
+// untyped reports whether t is a value of no type: an interface, or JSON
+// the decode keeps as written.
+func untyped(t reflect.Type) bool {
+	return t == rawMessageType || t.Kind() == reflect.Interface
+}
+
+// walkAsWritten is walk of n as a value of no type, such as a live
+// entry's object, which reaches its plugin as the config holds it: each
+// key, as a string key is, and each plain scalar must load as its own
+// text. A value of no type takes what YAML reads, so true and 22 load as
+// the bool and the number written, and no, 0644 and 1_000, which YAML 1.1
+// reads as false, 420 and 1000, are refused, as a string field's are.
+func (w *stringWalk) walkAsWritten(n *yaml.Node, path string) {
+	n = resolve(n)
+	switch n.Kind {
+	case yaml.ScalarNode:
+		if what, loads, ok := coercedValue(n); ok {
+			w.errs = append(w.errs, plainError(path, n.Value, "", what, unquoted(loads)))
+		}
+	case yaml.MappingNode:
+		for _, p := range pairs(n, nil) {
+			if what, loads, ok := coerced(p.key, true); ok {
+				w.errs = append(w.errs, plainError(path, p.key.Value, "the name ", what, loads))
+			}
+			w.walkAsWritten(p.value, join(path, p.key.Value))
+		}
+	case yaml.SequenceNode:
+		for i, item := range n.Content {
+			w.walkAsWritten(item, fmt.Sprintf("%s[%d]", path, i))
+		}
+	default: // resolve took the alias, and a document holds no entry
+	}
+}
+
+// coercedValue reports whether the scalar n, a value of no type, loads as
+// other than its text: a string other than the text, or a bool, number
+// or null that JSON writes otherwise, such as 0644 as 420, True as true
+// and ~ as null. It reads n alone with sigs.k8s.io/yaml, as the file is
+// read, and says what YAML 1.1 reads it as and the JSON it loads as.
+func coercedValue(n *yaml.Node) (what, loads string, ok bool) {
+	text, ok := plainText(n)
+	if !ok {
+		return "", "", false
+	}
+	j, err := sigsyaml.YAMLToJSON([]byte("v: " + text))
+	var v map[string]json.RawMessage
+	if err != nil || json.Unmarshal(j, &v) != nil {
+		return "", "", false // a value that does not decode fails the whole file
+	}
+	raw := v["v"]
+	var s string
+	if json.Unmarshal(raw, &s) == nil && s == n.Value || string(raw) == n.Value {
+		return "", "", false
+	}
+	return yamlReads(text, n.Tag), string(raw), true
+}
+
+// unquoted is loads, JSON a value loads as, as a message quotes it: a
+// string's text, since its JSON is that text quoted already, and any
+// other value's JSON as it is, so the message quotes each once, as it
+// quotes a key's.
+func unquoted(loads string) string {
+	if text, err := strconv.Unquote(loads); err == nil {
+		return text
+	}
+	return loads
 }
 
 func plainError(path, text, noun, what, loads string) error {

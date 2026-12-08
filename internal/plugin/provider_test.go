@@ -21,10 +21,17 @@ import (
 // and vendored in a new repository.
 func kubeProvider(t *testing.T) *Provider {
 	t.Helper()
-	root := newRepo(t, nil, "kube")
-	ps := openSet(t, root).Providers(context.Background(), []string{"kube"})
+	return fakeProvider(t, "kube")
+}
+
+// fakeProvider is the fake plugin named name, installed in a repository
+// of its own, as a provider.
+func fakeProvider(t *testing.T, name string) *Provider {
+	t.Helper()
+	root := newRepo(t, nil, name)
+	ps := openSet(t, root).Providers(context.Background(), []string{name})
 	if len(ps) != 1 {
-		t.Fatalf("Providers = %v, want kube", ps)
+		t.Fatalf("Providers = %v, want %s", ps, name)
 	}
 	return ps[0].(*Provider)
 }
@@ -189,10 +196,10 @@ func TestAProviderReplysBoundsAreExact(t *testing.T) {
 	for i := range files {
 		files[i].Path = strconv.Itoa(i)
 	}
-	if err := checkFiles(files[:wire.MaxFiles], 1<<30); err != nil {
+	if err := checkFiles(files[:wire.MaxFiles], 1<<30, 0); err != nil {
 		t.Errorf("%d files: %v", wire.MaxFiles, err)
 	}
-	if err := checkFiles(files, 1<<30); err == nil {
+	if err := checkFiles(files, 1<<30, 0); err == nil {
 		t.Errorf("%d files passed", len(files))
 	}
 	if err := wire.CheckPath(strings.Repeat("a", wire.MaxPath)); err != nil {

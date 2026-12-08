@@ -19,7 +19,6 @@ type fake struct {
 
 func (f fake) Name() string               { return f.name }
 func (f fake) Capabilities() Capabilities { return f.caps }
-func (fake) Reconciler() ReconcilerModel  { return ReconcilerModel{} }
 func (fake) Render(context.Context, Source) ([]Object, error) {
 	return nil, errors.New("fake renders nothing")
 }
@@ -167,12 +166,17 @@ func TestFakeRenders(t *testing.T) {
 }
 
 // A read's objects each name a kind and a name, and those of the kind,
-// namespace and name the query selects. Planted breaks: the namespace
-// compared when the query names none; the name not compared.
+// namespace and name the query selects. A read of orphans holds the
+// reconciler it names first, then orphans of any kind, and a reply with no
+// reconciler is refused, never read as no orphans. Planted breaks: the
+// namespace compared when the query names none; the name not compared;
+// the orphans' query holding no reconciler passed; the first object of
+// the orphans' query not held to it.
 func TestQueryCheckHoldsObjectsToTheSelector(t *testing.T) {
 	obj := func(kind, ns, name string) Object {
 		return Object{File: "f.json", Kind: kind, Namespace: ns, Name: name}
 	}
+	orphans := Query{APIVersion: "argoproj.io/v1alpha1", Kind: "Application", Namespace: "argocd", Name: "shop", Orphans: true}
 	for _, c := range []struct {
 		q    Query
 		objs []Object
@@ -184,6 +188,10 @@ func TestQueryCheckHoldsObjectsToTheSelector(t *testing.T) {
 		{Query{Kind: "Deployment"}, []Object{obj("Service", "a", "x")}, "read object 1 from f.json is Service a/x, which the read did not select"},
 		{Query{Kind: "Deployment", Namespace: "a"}, []Object{obj("Deployment", "a", "x"), obj("Deployment", "b", "x")}, "read object 2"},
 		{Query{Kind: "Deployment", Name: "x"}, []Object{obj("Deployment", "a", "y")}, "which the read did not select"},
+		{orphans, []Object{obj("Application", "argocd", "shop"), obj("Deployment", "prod", "old"), obj("ClusterRole", "", "old")}, ""},
+		{orphans, nil, "the read of the orphans of Application argocd/shop returned no Application"},
+		{orphans, []Object{obj("Deployment", "prod", "old")}, "read object 1 from f.json is Deployment prod/old, which the read did not select"},
+		{orphans, []Object{obj("Application", "argocd", "shop"), obj("Deployment", "prod", "")}, "read object 2 from f.json has no kind or no name"},
 	} {
 		err := c.q.Check(c.objs)
 		if (c.want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), c.want)) {

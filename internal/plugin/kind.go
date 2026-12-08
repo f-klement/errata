@@ -42,6 +42,10 @@ type Set struct {
 	lock     Lock
 	platform string
 	plugins  map[string]*Plugin
+	// cannotDeclare is why each provider a live entry reads its own
+	// object through could not be sent a spec request, by its name
+	// (CheckSpecs): it is not pinned, or errata cannot run it.
+	cannotDeclare map[string]error
 }
 
 // Open reads the lock file in root. A lock that pins a plugin under the key
@@ -89,17 +93,23 @@ type Plugin struct {
 	desc wire.DescribeReply
 	// env is the names the lock records for the build p runs, the one
 	// for the platform errata runs on (Pin.Env).
-	env      []string
+	env []string
+	// sudo is the paths the lock records that p's reads may read as root
+	// (Lock.Sudo).
+	sudo     []string
 	unusable error
 	// noKind is why p reads no entry of its kind: unusable, or a protocol
 	// 2 plugin that does not provide extract.
 	noKind error
+	// specs is what p's spec replies said of each entry that reads its
+	// own object (CheckSpecs), nil before any.
+	specs map[specKey]specVerdict
 }
 
 // load finds pin's build and asks it to describe itself (start), and
 // says why the plugin reads no entry of its kind, if it does not.
 func (s *Set) load(ctx context.Context, pin Pin) *Plugin {
-	p := &Plugin{pin: pin}
+	p := &Plugin{pin: pin, sudo: s.lock.Sudo[pin.Name]}
 	p.unusable = s.start(ctx, p)
 	p.noKind = p.unusable
 	if p.noKind == nil && !p.desc.Provides(wire.OpExtract) {

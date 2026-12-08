@@ -592,7 +592,7 @@ func TestDescribeCarriesMaxBytes(t *testing.T) {
 // files a project includes and extends, helm, which reads a chart's
 // values files over its values.yaml, env and image, which ask other
 // readers, and so
-// are a spec of files:, which builds a core.FileSet of FileReaders, and a
+// are a spec of files:, which builds a set of FileReaders, and a
 // regex that searches for another extractor's values, which reads once
 // those values are known. Planted break: text's FromShared removed.
 func TestEveryOneFileReaderIsAFileReader(t *testing.T) {
@@ -607,7 +607,10 @@ func TestEveryOneFileReaderIsAFileReader(t *testing.T) {
 			t.Fatalf("%s: %v", raw, err)
 		}
 		dependent := len(s.Describe().Reads) > 0
-		_, set := x.(core.FileSet)
+		// A set's readers read through FromShared, the set itself does
+		// not: a core.FileSet, or the k8s kind's pair of them, which
+		// chooses one by the repository's Flux scope as it reads.
+		set := strings.Contains(raw, `"files":`)
 		if ownFiles[k] || dependent || set {
 			continue
 		}

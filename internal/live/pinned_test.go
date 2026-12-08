@@ -30,9 +30,8 @@ type cluster struct {
 	queries *[]provider.Query
 }
 
-func (cluster) Name() string                         { return "fake" }
-func (cluster) Capabilities() provider.Capabilities  { return provider.Capabilities{Read: true} }
-func (cluster) Reconciler() provider.ReconcilerModel { return provider.ReconcilerModel{} }
+func (cluster) Name() string                        { return "fake" }
+func (cluster) Capabilities() provider.Capabilities { return provider.Capabilities{Read: true} }
 func (cluster) Render(context.Context, provider.Source) ([]provider.Object, error) {
 	return nil, errors.New("no render")
 }
@@ -103,7 +102,7 @@ spec:
 
 // pinnedSpec is a pinned entry over the pods of prod and the manifests
 // under deploy.
-var pinnedSpec = Spec{Provider: "fake", Object: k8s.Object{Kind: "Pod", Namespace: "prod"}, Pinned: &core.Where{Files: []string{"deploy/*"}}}
+var pinnedSpec = Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod", Namespace: "prod"}), Pinned: &core.Where{Files: []string{"deploy/*"}}}
 
 // runPinned extracts pinnedSpec from c in a repository of files.
 func runPinned(t *testing.T, c cluster, files map[string]string) ([]check.Value, error) {
@@ -355,20 +354,20 @@ func TestBuildRefusesAPinnedEntryOfAnotherShape(t *testing.T) {
 		s    Spec
 		want string
 	}{
-		{Spec{Provider: "fake", Object: k8s.Object{Kind: "Pod"}, Path: "a", Pinned: &core.Where{File: "a.yaml"}}, "leave out path, container, port and volume"},
-		{Spec{Provider: "fake", Object: k8s.Object{Kind: "Pod"}, Container: "a", Pinned: &core.Where{File: "a.yaml"}}, "leave out path"},
-		{Spec{Provider: "fake", Object: k8s.Object{Kind: "Deployment"}, Pinned: &core.Where{File: "a.yaml"}}, "pinned reads pods"},
-		{Spec{Provider: "fake", Object: k8s.Object{APIVersion: "apps/v1", Kind: "Pod"}, Pinned: &core.Where{File: "a.yaml"}}, "pinned reads pods"},
-		{Spec{Provider: "fake", Object: k8s.Object{Kind: "Pod"}, Pinned: &core.Where{}}, "live: pinned: k8s:"},
+		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Path: "a", Pinned: &core.Where{File: "a.yaml"}}, "leave out path, container, port and volume"},
+		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Container: "a", Pinned: &core.Where{File: "a.yaml"}}, "leave out path"},
+		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Deployment"}), Pinned: &core.Where{File: "a.yaml"}}, "pinned reads pods"},
+		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{APIVersion: "apps/v1", Kind: "Pod"}), Pinned: &core.Where{File: "a.yaml"}}, "pinned reads pods"},
+		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Pinned: &core.Where{}}, "live: pinned: k8s:"},
 	} {
 		if _, err := Build(c.s, cluster{}); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%+v: %v, want %q", c.s, err, c.want)
 		}
 	}
-	if _, err := Build(Spec{Provider: "fake", Object: k8s.Object{APIVersion: "v1", Kind: "Pod"}, Pinned: &core.Where{File: "a.yaml"}}, cluster{}); err != nil {
+	if _, err := Build(Spec{Provider: Kubernetes, Object: obj(k8s.Object{APIVersion: "v1", Kind: "Pod"}), Pinned: &core.Where{File: "a.yaml"}}, cluster{}); err != nil {
 		t.Errorf("v1 Pod: %v", err)
 	}
-	s := Spec{Provider: "fake", Object: k8s.Object{Kind: "Pod"}, Pinned: &core.Where{Files: []string{"b/*.yaml", "./a/*.yaml"}, MaxBytes: 7}}
+	s := Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Pinned: &core.Where{Files: []string{"b/*.yaml", "./a/*.yaml"}, MaxBytes: 7}}
 	if p := Place(s); p.Pinned.MaxBytes != 0 || strings.Join(p.Pinned.Files, ",") != "a/*.yaml,b/*.yaml" {
 		t.Errorf("Place %+v", p.Pinned)
 	}

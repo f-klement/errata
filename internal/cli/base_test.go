@@ -406,12 +406,17 @@ func TestDiffBase(t *testing.T) {
 }
 
 // The base and the config's providers reach the engine that runs the
-// checks. Planted breaks: Base left unset; the providers dropped.
+// checks, and so does each flag that makes a run fail, apart from the
+// other. Planted breaks: Base left unset; the providers dropped;
+// PendingFails taken from --fail-on-skip.
 func TestNewEngineTakesTheBase(t *testing.T) {
 	providers := make([]provider.Provider, 1)
-	e := newEngine("/r", providers, true, shaA)
-	if e.Root != "/r" || !e.SkipsFail || e.Base != shaA || e.Run == nil || len(e.Providers) != 1 {
+	e := newEngine("/r", providers, fails{skips: true}, shaA)
+	if e.Root != "/r" || !e.SkipsFail || e.PendingFails || e.Base != shaA || e.Run == nil || len(e.Providers) != 1 {
 		t.Fatalf("newEngine = %+v", e)
+	}
+	if e := newEngine("/r", providers, fails{pending: true}, ""); e.SkipsFail || !e.PendingFails {
+		t.Fatalf("newEngine under --fail-on-pending = %+v", e)
 	}
 }
 

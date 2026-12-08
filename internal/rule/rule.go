@@ -44,6 +44,10 @@ func Run(ctx context.Context, root string, c check.Check) (res check.Result) {
 		// the rule is false, whatever the others returned (check.Refused).
 		return check.Result{Check: c, Verdict: check.VerdictFalse, Message: h.refused, Extracted: res.Extracted}
 	}
+	h.settle(ctx, *r, &res)
+	if h.awaitsAlone(res.Verdict) {
+		res.Awaits = check.AwaitsOf(ctx)
+	}
 	switch counted := check.LeftOutCount(res.Extracted); {
 	case counted == "":
 	case res.Message == "":
@@ -98,11 +102,13 @@ func extractAll(ctx context.Context, root string, r check.Rule, names []string, 
 			return extracted, problems, cancelMessage(ctx, fmt.Sprintf("extractor %q ran", name))
 		}
 		values, why, err := runExtractor(ctx, root, byName[name], read)
+		values, err = h.unsettled(byName[name], values, err)
 		if why := stopAfter(ctx, name, err, h); why != "" {
 			return extracted, problems, why
 		}
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("extractor %q: %v", name, err))
+			h.await(ctx, err)
 			continue
 		}
 		x, problem := notLiteralOf(r, name, values)
@@ -125,6 +131,250 @@ func extractAll(ctx context.Context, root string, r check.Rule, names []string, 
 // (check.Refused).
 type halt struct {
 	gap, refused string
+	// pending is the state of each extractor whose reconciler has not
+	// settled what it read (check.Unsettled), in the order they ran. It
+	// stops no run: the rule compares the values, and settle reads it.
+	pending []unsettledState
+	// aside is what settle may set aside of each such extractor, and of
+	// each extractor that read the values of one, by its name.
+	aside map[string]unsettledRead
+	// problems is how many problems made the rule unknown before it
+	// compared, and awaiting how many of them an extractor's
+	// check.Awaiting gave; unknownAwaits is set when settle made the rule
+	// unknown on drifts that each await their reconciler (awaitsAlone).
+	problems, awaiting int
+	unknownAwaits      bool
+}
+
+// await counts err, the error of an extractor, in h's awaiting when it is
+// a check.Awaiting that names a reconciler and a commit, and tells the
+// check of ctx what it awaits (check.Await). One that names neither waits
+// on no one, and is a problem like any other.
+func (h *halt) await(ctx context.Context, err error) {
+	a := (*check.Awaiting)(nil)
+	if errors.As(err, &a) && a.Awaited.Names() {
+		check.Await(ctx, a.Awaited)
+		h.awaiting++
+	}
+}
+
+// awaitsAlone reports whether a rule of verdict, which h stopped or
+// settled, is unknown only until reconcilers compare the checked commit:
+// every problem that made it unknown is an extractor's check.Awaiting, or
+// settle made it unknown on drifts that each await theirs. A rule unknown
+// for any other reason, a cancelled run or a failed read among them, is
+// final.
+func (h *halt) awaitsAlone(verdict check.Verdict) bool {
+	if verdict != check.VerdictUnknown {
+		return false
+	}
+	return h.problems > 0 && h.awaiting == h.problems || h.unknownAwaits
+}
+
+// unsettledRead is what settle may set aside of one extractor's values:
+// becomes, the furthest from false of their drifts (check.Drift); objects,
+// the drift of each object the reconciler has not settled, by the file of
+// its values, or nil to set every value aside at becomes; and kept, that
+// the read holds an object whose drift is an erratum (check.Unsettled).
+type unsettledRead struct {
+	becomes check.Drift
+	objects map[string]check.Drift
+	kept    bool
+}
+
+// unsettled is the values the extractor e returned and its error, err,
+// with a check.Unsettled taken out: its values become the extractor's, its
+// state is put in h's pending and what settle may set aside of it in h's
+// aside. An extractor that read the values of one in h's aside whose
+// every object is unsettled goes in it too, whole, since its values came
+// from an unsettled read; one whose every unsettled read it reads holds a
+// settled object stays, as an erratum may have given its values.
+func (h *halt) unsettled(e check.NamedExtractor, values []check.Value, err error) ([]check.Value, error) {
+	if h.aside == nil {
+		h.aside = map[string]unsettledRead{}
+	}
+	read, derived := h.reads(e)
+	u := (*check.Unsettled)(nil)
+	if !errors.As(err, &u) {
+		if derived {
+			h.aside[e.Name] = read
+		}
+		return values, err
+	}
+	h.pending = append(h.pending, unsettledState{e.Name, u.State, u.Becomes, u.Awaits})
+	if derived {
+		h.aside[e.Name] = unsettledRead{becomes: max(read.becomes, u.Becomes)}
+	} else {
+		h.aside[e.Name] = unsettledRead{becomes: u.Becomes, objects: u.Objects, kept: u.Settled}
+	}
+	return u.Values, nil
+}
+
+// reads is the whole read e is set aside as when it reads the values of an
+// extractor in h's aside whose every object is unsettled, at the furthest
+// drift of those it reads, and whether it reads one.
+func (h *halt) reads(e check.NamedExtractor) (unsettledRead, bool) {
+	var out unsettledRead
+	derived := false
+	for _, n := range e.Description.Reads {
+		if a, ok := h.aside[n]; ok && !a.kept {
+			out.becomes = max(out.becomes, a.becomes)
+			derived = true
+		}
+	}
+	return out, derived
+}
+
+// unsettledState is the state of one extractor's unsettled read, and
+// becomes, the furthest from false of its objects' drifts.
+type unsettledState struct {
+	extractor, state string
+	becomes          check.Drift
+	awaits           bool
+}
+
+// lines are the lines of h's pending for a false that becomes becomes,
+// each joined by sep. Each says why its extractor's drift is no erratum:
+// its own drift, or becomes when that is nearer false, since an object
+// whose drift is further from false than the verdict did not decide it.
+func (h *halt) lines(becomes check.Drift, sep string) string {
+	out := make([]string, len(h.pending))
+	for i, p := range h.pending {
+		out[i] = fmt.Sprintf("extractor %q read drift %s: %s", p.extractor, drifts[min(p.becomes, becomes)], p.state)
+	}
+	return strings.Join(out, sep)
+}
+
+// drifts say, in the line of each extractor that read unsettled values,
+// why its drift is no erratum.
+var drifts = map[check.Drift]string{
+	check.DriftPending: "the reconciler has not settled",
+	check.DriftSkipped: "this run cannot judge",
+	check.DriftUnknown: "errata cannot judge",
+}
+
+// settle makes res, the result of r, pending when it is a live rule's
+// false that rests on values whose drift the reconciler has not settled
+// (ADR 0032), and a skip, with the lines as its gap, or an unknown when the
+// drift it rests on is one the reconciler's state cannot judge (ADR 0034):
+// what restsOn says. A false that the settled values give alone stays
+// false, an erratum the reconciler will not repair. The reconciler's state
+// goes first in a pending or unknown rule's message, then the rule's
+// account of the values. A true or an unknown stays as it is, and so does
+// a false of any other scope, since only a live rule reads a reconciler's
+// state.
+func (h *halt) settle(ctx context.Context, r check.Rule, res *check.Result) {
+	if len(h.pending) == 0 || res.Verdict != check.VerdictFalse || res.Check.Scope != check.ScopeLive {
+		return
+	}
+	becomes, unsettled := h.restsOn(ctx, r, res.Extracted)
+	if !unsettled {
+		return
+	}
+	switch becomes {
+	case check.DriftSkipped:
+		*res = check.Result{Check: res.Check, Gap: h.lines(becomes, "; ")}
+		return
+	case check.DriftUnknown:
+		res.Verdict = check.VerdictUnknown
+		h.unknownAwaits = h.unknownsAwait()
+	default:
+		res.Verdict = check.VerdictPending
+	}
+	res.Message = h.lines(becomes, "\n") + "\n" + res.Message
+}
+
+// unknownsAwait reports whether every unsettled read of h whose drift is
+// unknown awaits its reconciler (check.Unsettled), and there is one.
+func (h *halt) unknownsAwait() bool {
+	n := 0
+	for _, p := range h.pending {
+		if p.becomes != check.DriftUnknown {
+			continue
+		}
+		if !p.awaits {
+			return false
+		}
+		n++
+	}
+	return n > 0
+}
+
+// restsOn is what r's false over extracted becomes, and whether it is
+// anything but false. Each unsettled value has its object's drift, and the
+// rule is judged as each object would be alone, then combined: a false the
+// settled values give with every unsettled one set aside is false; else
+// one they give with the unknown values kept is unknown; else one they
+// give with the skipped values kept too is a skip; else it is pending. So
+// a false rests on the drifts nearest false that give it, and an object
+// that agrees, whatever its drift, decides nothing.
+func (h *halt) restsOn(ctx context.Context, r check.Rule, extracted []check.Extracted) (check.Drift, bool) {
+	switch {
+	case falseAside(ctx, r, extracted, h.aside, check.DriftUnknown):
+		return 0, false
+	case falseAside(ctx, r, extracted, h.aside, check.DriftSkipped):
+		return check.DriftUnknown, true
+	case falseAside(ctx, r, extracted, h.aside, check.DriftPending):
+		return check.DriftSkipped, true
+	}
+	return check.DriftPending, true
+}
+
+// falseAside reports whether r is false over extracted, what its
+// extractors returned, with the unsettled values aside holds whose drift
+// is at most upTo set aside. An agree sets aside each such value alone
+// (keptAt) and compares the rest, so one left with no value or with one
+// is not false. An assert is evaluated with each extractor whose values
+// are all set aside unknown (falseWithout): CEL cannot set aside some of
+// a list, so an extractor whose read holds a settled object stays whole.
+// An assert this package did not compile cannot set values aside, and is
+// not false so.
+func falseAside(ctx context.Context, r check.Rule, extracted []check.Extracted, aside map[string]unsettledRead, upTo check.Drift) bool {
+	if strings.TrimSpace(r.Assert) != "" {
+		a, ok := r.Compiled.(*assertion)
+		return ok && a.falseWithout(ctx, normalized(r, extracted), wholeAt(aside, upTo))
+	}
+	verdict, _, _, _ := compared(r, keptAt(r, extracted, aside, upTo), nil)
+	return verdict == check.VerdictFalse
+}
+
+// wholeAt names each extractor of aside with no settled object whose
+// furthest drift is at most upTo, sorted.
+func wholeAt(aside map[string]unsettledRead, upTo check.Drift) []string {
+	var out []string
+	for name, a := range aside {
+		if !a.kept && a.becomes <= upTo {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// keptAt is extracted with the values aside sets aside at upTo taken out:
+// every value of an extractor aside holds whole at a drift of at most
+// upTo, and each value of one judged by object whose object's drift is at
+// most upTo. A value whose file aside does not name came from a settled
+// object and stays.
+func keptAt(r check.Rule, extracted []check.Extracted, aside map[string]unsettledRead, upTo check.Drift) []check.Extracted {
+	out := make([]check.Extracted, 0, len(extracted))
+	for _, x := range extracted {
+		on, _, _ := r.AgreeOn(x.Extractor)
+		a, ok := aside[on.Name]
+		switch {
+		case !ok:
+			out = append(out, x)
+		case a.objects == nil && a.becomes > upTo:
+			out = append(out, x)
+		case a.objects != nil:
+			x.Values = slices.DeleteFunc(slices.Clone(x.Values), func(v check.Value) bool {
+				d, unsettled := a.objects[v.At.File]
+				return unsettled && d <= upTo
+			})
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // stopAfter is why the rule's extractors stop after name returned err, or
@@ -226,11 +476,20 @@ func shown(r check.Rule, values []check.Value) []check.Value {
 // fails for it.
 func extractOne(ctx context.Context, root string, e check.NamedExtractor, read map[string][]check.Value) ([]check.Value, error) {
 	values, err := extractWith(ctx, root, e, read)
+	u := (*check.Unsettled)(nil)
+	if errors.As(err, &u) {
+		// The values of an extractor whose reconciler has not settled
+		// meet the bounds as any other's do.
+		values, err = u.Values, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	if err := bounded(e.Description, values); err != nil {
 		return nil, err
+	}
+	if u != nil {
+		return nil, u
 	}
 	return values, nil
 }
@@ -363,6 +622,7 @@ func assert(ctx context.Context, root string, r check.Rule, h *halt) (check.Verd
 	case cancelled != "":
 		return check.VerdictUnknown, cancelled, nil, extracted
 	case len(problems) > 0:
+		h.problems = len(problems)
 		return check.VerdictUnknown, strings.Join(problems, "\n"), nil, extracted
 	}
 	verdict, message, blamed := evaluate(ctx, r, extracted)
@@ -769,23 +1029,33 @@ func agree(ctx context.Context, root string, r check.Rule, h *halt) (check.Verdi
 		return check.VerdictUnknown, cancelled, "", nil, extracted
 	}
 	extracted, problems = onFields(r, extracted, problems)
+	// compared makes any problem unknown before it compares.
+	h.problems = len(problems)
+	verdict, message, note, blamed := compared(r, extracted, problems)
+	return verdict, message, note, blamed, extracted
+}
+
+// compared is agree's verdict over extracted, one entry for each of
+// r.Agree (onFields), its message, its note and the value it blames. A
+// problem, or too few values to compare, makes it unknown.
+func compared(r check.Rule, extracted []check.Extracted, problems []string) (check.Verdict, string, string, *check.Blame) {
 	all, listedNone := agreeValues(r, extracted)
 	if message := nothingToCompare(problems, all, listedNone); message != "" {
-		return check.VerdictUnknown, message, "", nil, extracted
+		return check.VerdictUnknown, message, "", nil
 	}
 	groups := group(all, r)
 	if r.Comparison() == check.CompareImage {
 		verdict, message, blamed := agreeImage(groups)
-		return verdict, message, "", groups.blame(blamed), extracted
+		return verdict, message, "", groups.blame(blamed)
 	}
 	if r.Comparison() == check.CompareSemver {
 		verdict, message, note, blamed := agreeSemver(groups, semver.Syntax(r.Syntax))
-		return verdict, message, note, groups.blame(blamed), extracted
+		return verdict, message, note, groups.blame(blamed)
 	}
 	if len(groups) == 1 {
-		return check.VerdictTrue, "", "", nil, extracted
+		return check.VerdictTrue, "", "", nil
 	}
-	return check.VerdictFalse, differ(groups), "", groups.blame(groups.outsideMajority()), extracted
+	return check.VerdictFalse, differ(groups), "", groups.blame(groups.outsideMajority())
 }
 
 // agreeValues is every value agree compares, each with where it came

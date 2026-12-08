@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -25,15 +26,16 @@ import (
 // Exit codes. CI reads only these, so they are part of the public contract.
 const (
 	ExitOK     = 0 // every check that ran found its claim true
-	ExitErrata = 1 // at least one erratum or unknown, or a skip under --fail-on-skip
+	ExitErrata = 1 // at least one erratum or unknown, a skip under --fail-on-skip, or a pending rule under --fail-on-pending
 	ExitUsage  = 2 // bad flags, a config that does not load, or an --output file errata cannot write
 )
 
 // Version is set at build time with -ldflags "-X .../cli.Version=v0.1.0".
 var Version = "dev"
 
-// errErrata marks a run that completed and failed on an erratum, an unknown
-// or a skip under --fail-on-skip, so Execute can tell it apart from a usage error.
+// errErrata marks a run that completed and failed on an erratum, an
+// unknown, a skip under --fail-on-skip or a pending rule under
+// --fail-on-pending, so Execute can tell it apart from a usage error.
 var errErrata = errors.New("errata found")
 
 // Execute runs the CLI with args and returns the process exit code. It takes
@@ -169,12 +171,14 @@ func loadConfig(ctx context.Context, load loader, f configFlags) (string, config
 
 func newCheckCmd(load loader) *cobra.Command {
 	var (
-		flags      configFlags
-		format     string
-		outputs    []string
-		failOnSkip bool
-		allValues  bool
-		base       string
+		flags         configFlags
+		format        string
+		outputs       []string
+		failOnSkip    bool
+		failOnPending bool
+		allValues     bool
+		base          string
+		waitFor       wait
 	)
 	cmd := &cobra.Command{
 		Use:     "check",
@@ -206,8 +210,9 @@ func newCheckCmd(load loader) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			e := newEngine(absRoot, cfg.Providers, failOnSkip, commit)
-			rep := e.Execute(runContext(cmd.Context(), allValues), cfg.Checks)
+			e := newEngine(absRoot, cfg.Providers, fails{skips: failOnSkip, pending: failOnPending}, commit)
+			run := runContext(cmd.Context(), allValues, cfg.FluxSubstitutes)
+			rep := awaitReconcilers(run, e, e.Execute(run, cfg.Checks), time.Duration(waitFor), cmd.ErrOrStderr())
 			var errs []error
 			if err := newReporter(version).Write(cmd.OutOrStdout(), rep); err != nil {
 				errs = append(errs, err)
@@ -226,26 +231,95 @@ func newCheckCmd(load loader) *cobra.Command {
 	cmd.Flags().StringVarP(&format, "format", "f", "text", "the `NAME` of the format on stdout: "+strings.Join(report.FormatNames(), ", "))
 	cmd.Flags().StringArrayVarP(&outputs, "output", "o", nil, "also write the report in FORMAT to the file PATH, as `FORMAT=PATH`; repeatable")
 	cmd.Flags().BoolVar(&failOnSkip, "fail-on-skip", false, "exit 1 when a check was skipped, as on an unknown")
+	cmd.Flags().BoolVar(&failOnPending, "fail-on-pending", false, "exit 1 when a live rule is pending, as on an unknown")
 	cmd.Flags().BoolVar(&allValues, "all-values", false, "a false assert prints every value its rule read, not only those its all found false")
 	cmd.Flags().StringVar(&base, "base", "", "the `REV` the change starts from, the diff base (default detected in CI)")
+	cmd.Flags().Var(&waitFor, "wait-for-reconciler", "read pending live rules again for up to `DURATION` until the reconciler settles them")
 	return cmd
 }
 
+// wait is the value of --wait-for-reconciler: a duration, such as 5m, that
+// is not negative. A negative one is refused as the flag is parsed, which
+// exits 2 before any check runs.
+type wait time.Duration
+
+func (w *wait) String() string { return time.Duration(*w).String() }
+
+func (w *wait) Type() string { return "duration" }
+
+func (w *wait) Set(s string) error {
+	d, err := time.ParseDuration(s)
+	switch {
+	case err != nil:
+		return err
+	case d < 0:
+		return errors.New("a wait cannot be negative; 0s, the default, reads once")
+	}
+	*w = wait(d)
+	return nil
+}
+
+// pollEvery is how often errata check --wait-for-reconciler reads the
+// pending rules again. Argo CD's own refresh is minutes apart unless a
+// webhook starts it, and each read is a request to the cluster per
+// pending rule.
+const pollEvery = 10 * time.Second
+
+// awaitReconcilers is rep, the report of errata check's run by e, once
+// the rules it holds awaiting a reconciler, pending or unknown until one
+// compares the checked commit, have been read again every pollEvery for
+// up to bound (engine.Wait), with what it waits on printed to w: the
+// interval and the bound once, and each reconciler it waits on with the
+// checked commit, once. A bound of 0, --wait-for-reconciler's default, or
+// a report with no such rule, waits for nothing and prints nothing.
+func awaitReconcilers(ctx context.Context, e *engine.Engine, rep check.Report, bound time.Duration, w io.Writer) check.Report {
+	awaiting := len(rep.Awaiting())
+	if bound == 0 || awaiting == 0 {
+		return rep
+	}
+	counts := fmt.Sprintf("pending rules: %d", len(rep.Pending()))
+	if unknown := awaiting - len(rep.Pending()); unknown > 0 {
+		counts += fmt.Sprintf("; rules unknown until a reconciler compares the checked commit: %d", unknown)
+	}
+	fmt.Fprintf(w, "errata: %s; reading them again every %s for up to %s\n", counts, pollEvery, bound)
+	ticker := time.NewTicker(pollEvery)
+	defer ticker.Stop()
+	timer := time.NewTimer(bound)
+	defer timer.Stop()
+	return e.Wait(ctx, rep, engine.Waiting{Ticks: ticker.C, Bound: timer.C, Awaiting: printAwaited(w)})
+}
+
+// printAwaited prints to w each reconciler the wait waits on, with the
+// checked commit.
+func printAwaited(w io.Writer) func(check.Awaited) {
+	return func(a check.Awaited) {
+		fmt.Fprintf(w, "errata: waiting on %s for the checked commit %s\n", report.QuoteControls(a.Reconciler), a.Commit)
+	}
+}
+
+// fails is what errata check's flags make fail the run beside an erratum
+// and an unknown: skips is --fail-on-skip, pending --fail-on-pending.
+type fails struct{ skips, pending bool }
+
 // newEngine is the engine of errata check's run in root over the config's
-// providers: skipsFail is --fail-on-skip, and base the commit diffBase took,
-// "" for none.
-func newEngine(root string, providers []provider.Provider, skipsFail bool, base string) *engine.Engine {
+// providers: f is what the flags make fail it, and base the commit
+// diffBase took, "" for none.
+func newEngine(root string, providers []provider.Provider, f fails, base string) *engine.Engine {
 	e := engine.New(root, providers)
-	e.SkipsFail = skipsFail
+	e.SkipsFail, e.PendingFails = f.skips, f.pending
 	e.Base = base
 	return e
 }
 
 // runContext is ctx for errata check's run, with check.WithAllValues when
-// --all-values is set.
-func runContext(ctx context.Context, allValues bool) context.Context {
+// --all-values is set, and check.WithFluxSubstitutes when the config sets
+// flux.substitutes.
+func runContext(ctx context.Context, allValues, fluxSubstitutes bool) context.Context {
 	if allValues {
-		return check.WithAllValues(ctx)
+		ctx = check.WithAllValues(ctx)
+	}
+	if fluxSubstitutes {
+		ctx = check.WithFluxSubstitutes(ctx)
 	}
 	return ctx
 }

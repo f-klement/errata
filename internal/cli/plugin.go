@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -23,8 +26,112 @@ func newPluginCmd() *cobra.Command {
 		Example: pluginExample,
 		Args:    cobra.NoArgs,
 	}
-	cmd.AddCommand(newPluginInstallCmd())
+	cmd.AddCommand(newPluginInstallCmd(), newPluginSudoCmd())
 	return cmd
+}
+
+func newPluginSudoCmd() *cobra.Command {
+	var f sudoFlags
+	cmd := &cobra.Command{
+		Use:     "sudo",
+		Short:   "Record in errata.lock the paths the config reads as root",
+		Long:    pluginSudoLong,
+		Example: pluginSudoExample,
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return recordSudo(f, cmd)
+		},
+	}
+	fl := cmd.Flags()
+	fl.StringVar(&f.root, "root", ".", "the repository root `DIR`")
+	fl.StringArrayVarP(&f.configs, "config", "c", nil, "a config `FILE`, once for each config errata runs over; with none, <root>/"+config.DefaultFile)
+	fl.BoolVar(&f.check, "check", false, "change nothing, and exit 1 naming each difference when the lock does not record exactly the configs' paths")
+	return cmd
+}
+
+// sudoFlags are the flags of errata plugin sudo.
+type sudoFlags struct {
+	root    string
+	configs []string
+	check   bool
+}
+
+// recordSudo is errata plugin sudo: it sets the paths errata.lock in root
+// records for each plugin's reads as root to those each plugin declares
+// the configs' live entries read as root, all the configs together
+// (rootReads), writes the lock when that changes it, and prints each path
+// it recorded or dropped. With --check it writes nothing, and fails naming
+// each difference instead.
+func recordSudo(f sudoFlags, cmd *cobra.Command) error {
+	paths, err := rootReads(cmd.Context(), f)
+	if err != nil {
+		return err
+	}
+	lock, err := plugin.ReadLock(f.root)
+	if err != nil {
+		return err
+	}
+	if f.check {
+		return checkSudo(lock, paths, cmd)
+	}
+	said, err := lock.RecordSudo(paths)
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	if len(said) == 0 {
+		_, err := fmt.Fprintln(out, sudoAgrees)
+		return err
+	}
+	if err := plugin.WriteLock(f.root, lock); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, strings.Join(said, "\n"))
+	return err
+}
+
+// sudoAgrees is what errata plugin sudo says of a lock that records
+// exactly the configs' paths.
+const sudoAgrees = plugin.LockFile + " records every path the configs read as root, and no other"
+
+// checkSudo is errata plugin sudo --check: it says each difference
+// between lock and paths and fails with errErrata when there is one,
+// so a CI job that runs it fails on a lock that drifted from the config
+// in either direction.
+func checkSudo(lock plugin.Lock, paths map[string][]string, cmd *cobra.Command) error {
+	said, err := lock.CheckSudo(paths)
+	if err != nil {
+		return err
+	}
+	if len(said) == 0 {
+		_, err := fmt.Fprintln(cmd.OutOrStdout(), sudoAgrees)
+		return err
+	}
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), strings.Join(said, "\n")+"\nerrata plugin sudo records the configs' paths; commit the lock it writes"); err != nil {
+		return err
+	}
+	return errErrata
+}
+
+// rootReads are the paths every config of f reads as root, by provider,
+// all of them together (config.RootReads): the config at <root>/errata.yaml
+// when f names none.
+func rootReads(ctx context.Context, f sudoFlags) (map[string][]string, error) {
+	configs := f.configs
+	if len(configs) == 0 {
+		configs = []string{filepath.Join(f.root, config.DefaultFile)}
+	}
+	paths := map[string][]string{}
+	for _, c := range configs {
+		some, err := config.RootReads(ctx, f.root, c)
+		if err != nil {
+			return nil, err
+		}
+		for name, p := range some {
+			paths[name] = append(paths[name], p...)
+		}
+	}
+	return paths, nil
 }
 
 // installFlags are the flags of errata plugin install.

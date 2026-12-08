@@ -41,6 +41,11 @@ linters:
           msg: read a named zone with rule's zone(), from the embedded database, never the machine's
         - pattern: ^time\.Local$
           msg: Local is the machine's zone; a verdict must not depend on where errata runs
+        # time.Parse looks a numeric offset such as +02:00 up in Local, which reads TZ and opens
+        # /etc/localtime, so a plugin that opens no file would open one. Scoped to the plugins,
+        # internal/ext and cmd/errata-ext-*, by the exclusion below that names time.Parse.
+        - pattern: ^time\.Parse$
+          msg: parse with time.ParseInLocation and time.UTC; Parse reads the machine's zone file for an offset such as +02:00
         # archive/zip is on internal/rule's allow list for the embedded zones; OpenReader would
         # read a zip from the disk.
         - pattern: ^zip\.OpenReader$
@@ -156,7 +161,11 @@ linters:
             - "**/internal/extract/core/lineend/*.go"
             - "**/internal/extract/core/xmlparse/*.go"
             - "**/internal/extract/core/clip/*.go"
+            - "**/internal/repourl/*.go"
             - "!**/internal/ext/jsonl/*.go"
+            - "!**/internal/ext/istio/*.go"
+            - "!**/internal/ext/encrypted/*.go"
+            - "!**/internal/ext/baremetal/*.go"
             - "!**/internal/ext/kubernetes/*.go"
             - "!**/internal/ext/kubernetes/cluster/*.go"
             - "!**/internal/ext/kubernetes/cluster/**/*.go"
@@ -183,6 +192,9 @@ linters:
             - github.com/f-klement/errata/internal/extract/core/lineend$
             - github.com/f-klement/errata/internal/extract/core/xmlparse$
             - github.com/f-klement/errata/internal/extract/core/clip$
+            # internal/ext/alertmanager holds only the alertmanager plugin's release and main;
+            # its kind lives here, beside the prometheus kind, which this same rule holds.
+            - github.com/f-klement/errata/internal/ext/prometheus$
             - github.com/hashicorp/hcl/v2$
             - github.com/hashicorp/hcl/v2/hclsyntax$
             - github.com/zclconf/go-cty/cty$
@@ -251,7 +263,9 @@ linters:
         # network. It is held to this allow list, and the render package may
         # not link it: a test of cmd/errata-ext-kubernetes fails when it does
         # (ADR 0025). Its clustertest is a fake API server on the loopback for
-        # the tests, linked by no binary.
+        # the tests, linked by no binary. It imports repourl to compare an Argo
+        # CD source's repository as internal/live does, and plugin-is-offline
+        # holds repourl.
         kubernetes-reads:
           list-mode: strict
           files:
@@ -272,6 +286,7 @@ linters:
             - strings$
             - time$
             - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/repourl$
             - k8s.io/apimachinery/pkg/api/errors$
             - k8s.io/apimachinery/pkg/api/meta$
             - k8s.io/apimachinery/pkg/apis/meta/v1$
@@ -285,6 +300,35 @@ linters:
             - k8s.io/client-go/rest$
             - k8s.io/client-go/restmapper$
             - k8s.io/client-go/tools/clientcmd$
+        # The bare metal plugin's read starts the system's ssh, which is its purpose
+        # (ADR 0023), so its package imports os/exec and cannot be held to
+        # plugin-is-offline. It is held to this allow list: os for the system root where
+        # Windows keeps ssh, os/exec for ssh alone, path to judge a path as a string. It
+        # never runs text the config writes: the remote command is one fixed script, the
+        # path its quoted argument. A test of cmd/errata-ext-baremetal holds every package
+        # the plugin links to the imports testdata/beyond-offline.txt lists.
+        baremetal-reads:
+          list-mode: strict
+          files:
+            - "**/internal/ext/baremetal/*.go"
+            - "!$test"
+          allow:
+            - bytes$
+            - context$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - os$
+            - os/exec$
+            - path$
+            - regexp$
+            - runtime$
+            - slices$
+            - strconv$
+            - strings$
+            - time$
+            - github.com/f-klement/errata/internal/plugin/wire$
         # The jsonl plugin reads each line with errata's own JSON reader: the json kind's
         # parser and core's path reading, which check's values carry. core also holds the
         # reads of files a built in reader makes, so it imports os and path/filepath; the
@@ -314,6 +358,66 @@ linters:
             - github.com/f-klement/errata/internal/check$
             - github.com/f-klement/errata/internal/extract/core$
             - github.com/f-klement/errata/internal/extract/json$
+        # The istio plugin reads Kubernetes manifests as the k8s kind does: core/workload's
+        # parse of a manifest, with the yaml and json readers' parsers, core's path reading and
+        # template marks, and check for the values they return. It links what jsonl links
+        # from core and yaml.v3 besides, and a test of cmd/errata-ext-istio holds the functions
+        # the executable links to a baseline program's, as jsonl's test does.
+        istio-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/istio/*.go"
+            - "!$test"
+          allow:
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/check$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/core/workload$
+            - github.com/f-klement/errata/internal/extract/json$
+            - github.com/f-klement/errata/internal/extract/yaml$
+        # The encrypted plugin reads YAML and JSON with errata's own readers, the yaml and json
+        # kinds' parsers, a manifest's objects and pod specs with core/workload, and a path with
+        # core's path reading, which check's values carry. core also holds the reads of files a
+        # built in reader makes, so it imports os and path/filepath; the plugin calls none of
+        # them, and the linker leaves each out. This rule holds the plugin's own package to
+        # plugin-is-offline's list and those packages, and a test of cmd/errata-ext-encrypted
+        # holds every function it links from os, syscall, golang.org/x/sys, io/fs,
+        # path/filepath, net and the packages below them to what a baseline program built
+        # beside it links, as jsonl-is-offline's test does.
+        encrypted-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/encrypted/*.go"
+            - "!$test"
+          allow:
+            - bytes$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - maps$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - time$
+            - unicode$
+            - unicode/utf8$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/check$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/core/lineend$
+            - github.com/f-klement/errata/internal/extract/core/workload$
+            - github.com/f-klement/errata/internal/extract/json$
+            - github.com/f-klement/errata/internal/extract/yaml$
         # errata plugin install fetches, and a run never does (ADR 0021), so one package of
         # errata's binary reaches the network: internal/plugin/install. Every other package of
         # internal and cmd is held off the packages that open a connection (net, net/http,
@@ -398,6 +502,11 @@ linters:
       - path-except: internal/ext/kubernetes/
         linters: [forbidigo]
         text: "^use of `(ignore\\.ParseFile|loader\\.(Load|DirLoader|FileLoader)|common\\.ReadValuesFile|chartutil\\.|archive\\.(EnsureArchive|NewBudgetedReader|BudgetedReader)|util\\.(ToRenderValues|ValidateAgainst|HTTPURLLoader)|engine\\.(New|Render))"
+      # time.Parse is refused only in the plugins, each of which opens no file
+      # (docs/plugin-protocol.md, How errata runs a plugin).
+      - path-except: (internal/ext/|cmd/errata-ext-)
+        linters: [forbidigo]
+        text: "^use of `time\\.Parse`"
 
 formatters:
   enable: [gofmt, goimports]

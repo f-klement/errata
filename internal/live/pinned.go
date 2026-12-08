@@ -16,23 +16,25 @@ import (
 // buildPinned is the extractor of a spec with pinned: the pods its object
 // selects, each container's running image compared with the image the
 // manifests pinned names pin for it (ADR 0028).
-func buildPinned(s Spec) (*pinnedExtractor, error) {
+func buildPinned(s Spec, sel k8s.Object) (*pinnedExtractor, error) {
 	switch {
 	case s.Path != "" || s.Container != "" || s.Port != "" || s.Volume != "":
 		return nil, fmt.Errorf("%s: pinned compares each container's image itself; leave out path, container, port and volume", Key)
-	case s.Object.Kind != "Pod" || s.Object.APIVersion != "" && s.Object.APIVersion != "v1":
+	case sel.Kind != "Pod" || sel.APIVersion != "" && sel.APIVersion != "v1":
 		return nil, fmt.Errorf("%s: pinned reads pods; write object.kind: Pod, and apiVersion v1 or none", Key)
 	}
 	pins, err := k8s.NewPins(*s.Pinned, extract.Parsers())
 	if err != nil {
 		return nil, fmt.Errorf("%s: pinned: %w", Key, err)
 	}
-	return &pinnedExtractor{s: s, pins: pins}, nil
+	return &pinnedExtractor{s: s, sel: sel, pins: pins}, nil
 }
 
-// pinnedExtractor runs one entry with pinned. provider is set by Build.
+// pinnedExtractor runs one entry with pinned, whose object selects sel.
+// provider is set by Build.
 type pinnedExtractor struct {
 	s        Spec
+	sel      k8s.Object
 	pins     k8s.Pins
 	provider provider.Provider
 }
@@ -56,8 +58,8 @@ func (x *pinnedExtractor) ExtractWith(ctx context.Context, root string, _ map[st
 	if why != "" {
 		return nil, fmt.Errorf("%s: %s", Key, why)
 	}
-	rd := reads{r: r, name: x.provider.Name(), namespace: x.s.Object.Namespace, maxBytes: core.MaxBytes(x.s.MaxBytes)}
-	objs, err := rd.selected(ctx, x.s.Object)
+	rd := reads{r: r, name: x.provider.Name(), namespace: x.sel.Namespace, maxBytes: core.MaxBytes(x.s.MaxBytes)}
+	objs, err := rd.selected(ctx, x.sel)
 	if err != nil {
 		return nil, err
 	}

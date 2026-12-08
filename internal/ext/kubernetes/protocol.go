@@ -26,7 +26,8 @@ type Online struct {
 }
 
 // Operation answers one read or predict request, already decoded and in
-// protocol 2, with its reply: files, an error or a gap.
+// protocol 2 or 4, with its reply: files, an error or a gap. A read
+// reply names the reconcilers of its objects in protocol 4 alone.
 type Operation func(ctx context.Context, req wire.ProviderRequest) wire.ProviderReply
 
 // Main runs the plugin: it reads one request from stdin, writes the reply
@@ -142,7 +143,7 @@ func respondWatched(request []byte, online Online, limit uint64) ([]byte, <-chan
 }
 
 // Respond reads one request and returns the reply to write. The plugin
-// speaks protocol 2 and provides render, and each operation of online that
+// speaks protocols 2 and 4 and provides render, and each operation of online that
 // is set (docs/plugin-protocol.md). An error is a request the plugin
 // cannot answer, such as one that breaks the protocol or asks for an
 // operation it does not provide; a chart or kustomization it cannot
@@ -190,18 +191,30 @@ func (o Online) operations() []string {
 	return ops
 }
 
-// describe replies to a describe request: protocol 2 with the operations
-// the plugin provides, and the variables online's need when it provides
-// one, when errata offers 2; else the versions the plugin speaks.
+// speaks are the versions of the protocol the plugin speaks, lowest
+// first: 2, and 4, whose read reply adds the reconciler of each object.
+var speaks = []int{wire.Protocol2, wire.Protocol4}
+
+// describe replies to a describe request: the newest version of speaks
+// that errata offers, with the operations the plugin provides, and the
+// variables online's need when it provides one; else the versions the
+// plugin speaks. An errata that does not offer 4 reads no reconciler, so
+// the plugin sends none (ADR 0034).
 func describe(request []byte, online Online) ([]byte, error) {
 	var req wire.DescribeRequest
 	if err := wire.Decode(request, &req); err != nil {
 		return nil, err
 	}
-	if !slices.Contains(req.Protocols, wire.Protocol2) {
-		return json.Marshal(wire.Version{Protocols: []int{wire.Protocol2}, Name: Name, Version: Version})
+	chosen := 0
+	for _, v := range speaks {
+		if slices.Contains(req.Protocols, v) {
+			chosen = v
+		}
 	}
-	reply := wire.DescribeReply{Protocol: wire.Protocol2, Name: Name, Version: Version, Operations: online.operations()}
+	if chosen == 0 {
+		return json.Marshal(wire.Version{Protocols: speaks, Name: Name, Version: Version})
+	}
+	reply := wire.DescribeReply{Protocol: chosen, Name: Name, Version: Version, Operations: online.operations()}
 	if len(reply.Operations) > 1 {
 		reply.Env = online.Env
 	}
@@ -237,14 +250,14 @@ func renderReply(request []byte) ([]byte, error) {
 }
 
 // providerRequest decodes a render, read or predict request, and refuses
-// one in another protocol than 2.
+// one in a protocol the plugin does not speak.
 func providerRequest(request []byte) (wire.ProviderRequest, error) {
 	var req wire.ProviderRequest
 	if err := wire.Decode(request, &req); err != nil {
 		return req, err
 	}
-	if req.Protocol != wire.Protocol2 {
-		return req, fmt.Errorf("the request is written in protocol %d, and errata-ext-kubernetes speaks %d", req.Protocol, wire.Protocol2)
+	if !slices.Contains(speaks, req.Protocol) {
+		return req, fmt.Errorf("the request is written in protocol %d, and errata-ext-kubernetes speaks 2 and 4", req.Protocol)
 	}
 	return req, nil
 }

@@ -94,7 +94,7 @@ func mustRangeT(t *rapid.T, s string) Range {
 }
 
 // FuzzParse reads any text as a value, in the unset syntax or one of the
-// five, chosen by syn. It never panics, a version reads back from its
+// others, chosen by syn. It never panics, a version reads back from its
 // String in its syntax when that is within MaxLength, and a range overlaps
 // with itself exactly when it overlaps alone. Each syntax is seeded with
 // its own forms, so the scanners of PEP 440 and RubyGems and the readers
@@ -111,6 +111,7 @@ func FuzzParse(f *testing.F) {
 		"", "1.*.3", "^0.0.x", "~>1.2", "1.35, <1.40", "=1.2.3-alpha.3", "1.0RC1", "1.0-1", "1.0a.1",
 		"1.2.post-2", "1.0+Ubuntu-1", ">1.0a1", "==1.1.*", "!=1.0+abc", "<=2.1.0+cpu", "1.0.0.pre.1",
 		"1.0.0-rc-1", "2.0.0.racecar1", "~> 2.2.0", "1.21", "1.20", "v1.21", "1.21rc1", ">=1.21.4",
+		"0:1:2", "1:2.38.1-5+deb12u3", "1.0~rc1-1", ">= 1.0~, << 2.0", "1.0^git1-1.el9_4", "> 1.0", "<= 1:1.0-1",
 	} {
 		for i := range syntaxes {
 			f.Add(seed, "1.2.3", uint8(i))

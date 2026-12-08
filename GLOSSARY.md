@@ -15,8 +15,8 @@ git that is supposed to be absent from the live system.
 one. A check without a reason does not load. Its author writes it. Why a check was skipped is a
 gap, not a reason.
 
-**Verdict.** The result of a check that ran: true, false or unknown. A verdict says whether the
-claim holds. It is not the same as an observation, which only says that a difference exists.
+**Verdict.** The result of a check that ran: true, false, unknown or pending. A verdict says whether
+the claim holds. It is not the same as an observation, which only says that a difference exists.
 
 **Unknown.** The verdict of a check that could not evaluate. A program check is unknown when its
 program crashed, did not finish in time, or could not be found. A generated check is unknown when
@@ -31,6 +31,14 @@ agree rule is also unknown when it has no value at all, or one value while no ex
 decide: an error anywhere in the expression while it ran, or its cost or time limit reached. The
 claim was not shown false, so an unknown is not an erratum. It still fails the run, because a suite
 that passes on what it could not test passes on a subset. Do not call it an error.
+
+**Pending.** The verdict of a live rule that values the reconciler has not settled make false,
+such as those of an object Argo CD has not yet synced to the checked commit. The state the provider
+reports for the object's reconciler says when it has not settled them (ADR 0032). The claim was not
+shown false, since the reconciler may still repair the drift, so a pending rule is not an erratum,
+and it passes the run unless `errata check` is given `--fail-on-pending`. A rule that is still
+false with those values set aside stays false, a rule its values make true stays true, and only a
+live rule can be pending. Do not call it a warning.
 
 **Required list.** The ids a config lists under its top-level `required` key: the checks it must
 hold. A config whose checks are not exactly those ids does not load, so a check deleted from the
@@ -90,12 +98,28 @@ in a vendor's web interface.
 **Reconciler.** A program that reads git and changes the live system to match it. Argo CD and Flux
 are reconcilers.
 
-**Reconciler model.** The four facts errata stores about a provider's reconciler: whether one
-exists, how often it runs, whether it deletes objects absent from git, and whether it repairs a
-change made by hand. These four facts turn an observation into a verdict.
+**Reconciler model.** The facts a provider's read reports about the reconciler of each object it
+returns, and the one verdict table errata applies to them (ADR 0034). The facts are the reconciler's
+kind and name; the repositories it applies, each with the revision it last applied from there (for
+Argo CD, its newest completed sync's), the revision its last operation ran for and the one it last
+compared; whether it syncs
+on its own, whether it self-heals and whether it prunes; the object's own sync status, Synced or
+OutOfSync; the phase of its last operation; and how often it reconciles, where the provider can read
+it. An object no reconciler applies has none, and one whose reconciler the provider cannot read says
+why. These facts turn drift into a verdict: false, pending, skipped or unknown.
+
+**Checked commit.** The commit a live rule compares a reconciler's revision with: the diff base
+when the run has one, from `--base` or a merge request or pull request pipeline, and HEAD
+otherwise. A merge request's HEAD is a merge commit no reconciler applies.
 
 **Drift.** The live system differs from the files. Drift alone is an observation. It becomes a
 verdict only after the reconciler model is applied to it.
+
+**Orphan.** An object a reconciler tracks in the live system that the checked commit no longer
+holds. A reconciler that prunes deletes it at its next sync; one that does not leaves it running.
+A `live` entry with `orphans` lists those of an Argo CD Application, from the entries of its
+`status.resources` that require pruning, and only when the Application compared the checked
+commit.
 
 **Competing writer.** A second party that writes the same fact as git. Git can lose to it silently.
 In Kubernetes it is another field manager. In Terraform it is a change made outside Terraform. On a
@@ -241,10 +265,12 @@ key keeps one of them.
 **Precision.** How many numbers a version states. A version of one or two numbers, such as `20` or
 `20.11`, stands for every release that starts with them, so under `compare: semver` it agrees with
 any version that starts with the same numbers. A version of three numbers or more, or with a
-pre-release, stands for itself, and under `syntax: go` every version does.
+pre-release, stands for itself, and under `syntax: go` every version does. Under `syntax: deb`
+every version stands for itself too; under `syntax: rpm` a version stands for itself only with its
+release, and `1.2.3` stands for every release of 1.2.3.
 
 **Syntax.** The ecosystem whose rules an agree rule with `compare: semver` reads its values by:
-npm, Cargo, PEP 440, Go or RubyGems. A rule that names none reads the syntax of all five, npm's
+npm, Cargo, PEP 440, Go, RubyGems, dpkg or rpm. A rule that names none reads the syntax of the first five, npm's
 rules winning where they differ, so `>1.2` starts at 1.3.0; under `syntax: pep440` it admits
 1.2.1, as pip does.
 

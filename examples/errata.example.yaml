@@ -95,6 +95,12 @@ required:
 defaults:
   run: [sh, checks/<errata.id>.sh]
 
+# flux.substitutes says Flux's post-build substitution reaches this repository's manifests from
+# Kustomizations kept in the fleet's own repository, so a ${name} in a manifest is not literal.
+# See docs/reference.md#flux.
+flux:
+  substitutes: true
+
 checks:
   # Claim: every place a person or a tool reads the API's port from names 8080. A marker in the
   # operations guide tags the sentence with this check's id, so the docs name the check rather

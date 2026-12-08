@@ -44,6 +44,7 @@ type file struct {
 	Checks   []json.RawMessage `json:"checks"`
 	Required json.RawMessage   `json:"required"`
 	Defaults json.RawMessage   `json:"defaults"`
+	Flux     json.RawMessage   `json:"flux"`
 }
 
 // Config is what a config file loads into: its checks, in the order the file
@@ -57,6 +58,10 @@ type Config struct {
 	// that are installed (plugin.Set.Providers), for the engine to reach
 	// each check's scope with.
 	Providers []provider.Provider
+	// FluxSubstitutes is flux.substitutes: Flux's post-build substitution
+	// reaches every manifest of the repository, whatever Kustomization the
+	// repository holds (check.WithFluxSubstitutes).
+	FluxSubstitutes bool
 }
 
 type checkEntry struct {
@@ -127,17 +132,24 @@ func BuiltIn(s extract.Spec) (check.Extractor, check.Description, error) {
 // builder that wraps BuiltIn in a reader that marks values holding $( or
 // ${ not literal, and describes them so.
 func LoadWith(ctx context.Context, root, path string, build Builder) (Config, error) {
+	cfg, _, err := load(ctx, root, path, build)
+	return cfg, err
+}
+
+// load is LoadWith, with the plugin set it opened, which holds what each
+// plugin said at load.
+func load(ctx context.Context, root, path string, build Builder) (Config, *plugin.Set, error) {
 	raw, err := readConfig(path)
 	if err != nil {
-		return Config{}, err
+		return Config{}, nil, err
 	}
 	plugins, err := plugin.Open(root, Keys())
 	if err != nil {
-		return Config{}, err
+		return Config{}, nil, err
 	}
 	cfg, err := parseWith(ctx, raw, build, plugins)
 	if err != nil {
-		return Config{}, err
+		return Config{}, nil, err
 	}
 	at := place(root, path)
 	var names []string
@@ -147,7 +159,7 @@ func LoadWith(ctx context.Context, root, path string, build Builder) (Config, er
 	}
 	// A repo check names none, "", which no lock pins.
 	cfg.Providers = plugins.Providers(ctx, names)
-	return cfg, nil
+	return cfg, plugins, nil
 }
 
 // MaxConfigBytes is the largest config errata reads. The largest real one
@@ -250,6 +262,10 @@ func parseWith(ctx context.Context, raw []byte, newExtractor Builder, plugins *p
 	b := checksBuild{def: def, newExtractor: newExtractor, seen: map[string]bool{}, at: lines(first), plain: plainStrings(first),
 		plugins: readPlugins(ctx, plugins, f.Checks, first)}
 	checks, ids, errs := b.checks(f.Checks)
+	substitutes, err := parseFlux(f.Flux)
+	if err != nil {
+		errs = append(errs, err)
+	}
 	// The built-in check is no entry of the file, so required does not
 	// list it.
 	checks, err = withUnboundMarkers(checks)
@@ -262,7 +278,7 @@ func parseWith(ctx context.Context, raw []byte, newExtractor Builder, plugins *p
 	if len(errs) > 0 {
 		return Config{}, errors.Join(errs...)
 	}
-	return Config{Checks: checks, Required: required}, nil
+	return Config{Checks: checks, Required: required, FluxSubstitutes: substitutes}, nil
 }
 
 // decodeFile decodes raw strictly into a file, and returns with it the
@@ -799,7 +815,7 @@ func blankRuleKeys(e checkEntry) []blankKey {
 	return []blankKey{
 		{"assert", strings.TrimSpace(e.Assert) == "", "assert is blank: write the expression or remove the key"},
 		{"compare", e.Compare == "", "compare is blank: write text, semver or image, or remove the key for text"},
-		{"syntax", e.Syntax == "", "syntax is blank: write " + strings.Join(check.Syntaxes, ", ") + ", or remove the key for the reading of all five"},
+		{"syntax", e.Syntax == "", "syntax is blank: write " + strings.Join(check.Syntaxes, ", ") + ", or remove the key for the reading of the first five"},
 		{"normalize", len(e.Normalize) == 0, "normalize lists no option: name trim, lower or both, or remove the key"},
 		{"allow_empty", len(e.AllowEmpty) == 0, "allow_empty lists no extractor: name the extractors that may find no value, or remove the key"},
 		{"skip_not_literal", len(e.SkipNotLiteral) == 0, "skip_not_literal lists no extractor: name the extractors whose not literal values to leave out, or remove the key"},

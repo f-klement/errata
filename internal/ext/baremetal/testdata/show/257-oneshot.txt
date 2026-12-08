@@ -1,0 +1,6 @@
+ExecStart={ path=/bin/true ; argv[]=/bin/true two ; ignore_errors=no ; start_time=[Mon 2026-12-07 15:08:38 CET] ; stop_time=[Mon 2026-12-07 15:08:38 CET] ; pid=2480865 ; code=exited ; status=0 }
+ExecStart={ path=/bin/true ; argv[]=/bin/true three ; ignore_errors=no ; start_time=[Mon 2026-12-07 15:08:38 CET] ; stop_time=[Mon 2026-12-07 15:08:38 CET] ; pid=2480867 ; code=exited ; status=0 }
+Environment="A=b c" D=e "Q=x\\y"
+LoadState=loaded
+ActiveState=active
+UnitFileState=transient

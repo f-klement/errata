@@ -15,12 +15,16 @@ import (
 // extractor reads one manifest file. inSet marks a file of a set, where a
 // file with no object the selector matches adds no value rather than being
 // refused: a glob over every manifest holds the kind in some of them.
+// substitutes marks a read in a repository where Flux substitutes the
+// ${name} of its manifests (scoped), whose values Flux replaces are not
+// literal (markSubstituted).
 type extractor struct {
 	core.Source
-	spec    Spec
-	path    core.Path
-	parsers core.Parsers
-	inSet   bool
+	spec        Spec
+	path        core.Path
+	parsers     core.Parsers
+	inSet       bool
+	substitutes bool
 }
 
 // ExtractWith is Extract: the extractor reads no other extractor's values.
@@ -31,6 +35,10 @@ func (e extractor) ExtractWith(ctx context.Context, root string, _ map[string][]
 // Extract reads the file under root and returns the values the path
 // selects in the objects, containers, ports or volumes the spec selects.
 func (e extractor) Extract(ctx context.Context, root string) ([]check.Value, error) {
+	e, err := e.scoped(ctx, root)
+	if err != nil {
+		return nil, err
+	}
 	return core.ExtractOne(ctx, root, e.Source, e)
 }
 
@@ -44,7 +52,9 @@ func (e extractor) FromShared(data []byte, spent *core.Spent) ([]check.Value, er
 	if err := workload.Hidden(docs); err != nil {
 		return nil, fmt.Errorf("%s: %w", e.File, err)
 	}
-	objs := e.selected(markExpanded(docs))
+	all := markExpanded(docs)
+	e.markSubstituted(all)
+	objs := e.selected(all)
 	if len(objs) == 0 && !e.inSet {
 		return nil, fmt.Errorf("%s: no object is %s", e.File, e.spec.Object)
 	}
@@ -191,13 +201,19 @@ func (o Object) String() string {
 // volume, and whether one was chosen by a name that is not literal
 // (namedComputed). A container, port or volume obj does not hold is an
 // error, naming what it holds, since the object the rule meant is there.
-// So is a pod spec that obj's computed kind or apiVersion leaves in doubt
+// So is a pod spec that obj's computed kind or apiVersion leaves in doubt,
+// or that the file only computes where the roots are read: the containers
+// when the spec names one, the volumes when it names a volume alone
 // (workload.Uncertain).
 func (e extractor) roots(obj *core.Node) ([]*core.Node, bool, error) {
 	if e.spec.Container == "" && e.spec.Volume == "" {
 		return []*core.Node{obj}, false, nil
 	}
-	if err := workload.Uncertain(obj); err != nil {
+	read := workload.Containers
+	if e.spec.Container == "" {
+		read = workload.Volumes
+	}
+	if err := workload.Uncertain(obj, read); err != nil {
 		return nil, false, err
 	}
 	at := fmt.Sprintf("the object %s at line %d", e.spec.Object, obj.Line)

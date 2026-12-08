@@ -305,14 +305,17 @@ func checkFloat(s string) error {
 var dateLayouts = []string{"2006-01-02", "15:04:05.999999999", "2006-01-02T15:04:05.999999999", time.RFC3339Nano}
 
 // checkDate refuses a date or a time that does not exist, such as
-// 2026-02-30 or 25:00:00, which go-toml's parser leaves to the decode.
+// 2026-02-30 or 25:00:00, which go-toml's parser leaves to the decode. It
+// parses in UTC: time.Parse looks an offset such as +02:00 up in
+// time.Local, which reads $TZ and opens /etc/localtime, and the plugin
+// opens no file.
 func checkDate(s string) error {
 	s = strings.ToUpper(s) // a t or a z reads as T or Z
 	if len(s) > 10 && s[10] == ' ' {
 		s = s[:10] + "T" + s[11:]
 	}
 	for _, layout := range dateLayouts {
-		if _, err := time.Parse(layout, s); err == nil {
+		if _, err := time.ParseInLocation(layout, s, time.UTC); err == nil {
 			return nil
 		}
 	}

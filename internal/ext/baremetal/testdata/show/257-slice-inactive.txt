@@ -1,0 +1,4 @@
+LoadState=loaded
+ActiveState=inactive
+FragmentPath=/usr/lib/systemd/system/machine.slice
+DropInPaths=

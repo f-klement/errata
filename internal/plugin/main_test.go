@@ -74,7 +74,7 @@ func pinLine(name, sum string) string {
 
 // fakeEnv is the env field of the lock line of each name the fake
 // describes with an env (describe2), which an install would record.
-var fakeEnv = map[string]string{"kube": " env=FAKE_KUBE,FAKE_ABSENT"}
+var fakeEnv = map[string]string{"kube": " env=FAKE_KUBE,FAKE_ABSENT", "argo": " env=FAKE_KUBE,FAKE_ABSENT"}
 
 // newRepo is a repository holding files, with the fake vendored under
 // each of names and a lock that pins it.

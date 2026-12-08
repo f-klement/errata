@@ -1,0 +1,6 @@
+ExecStart={ path=/bin/sleep ; argv[]=/bin/sleep 600 ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }
+Environment=A=1 "B=two words" C=3
+LoadState=loaded
+ActiveState=active
+UnitFileState=enabled
+rc=0

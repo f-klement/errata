@@ -104,9 +104,9 @@ var offline = map[string]bool{
 // excused are the imports outside offline a linked package may make, each
 // with what it uses: hclsyntax's filepath.Separator shortens a file name
 // in a trace that only a debug build of hcl prints, and the cfn,
-// python-tool, maven, editorconfig and msbuild plugins clean and join the
-// names of the files a request carries with path, which reads a string
-// and opens nothing. A plugin's main may import os besides, for its stdin,
+// python-tool, maven, editorconfig, msbuild and prometheus plugins clean,
+// join and match the names of the files a request carries with path, which
+// reads a string and opens nothing. A plugin's main may import os besides, for its stdin,
 // stdout and exit status (mainOf).
 var excused = map[string]string{
 	"github.com/hashicorp/hcl/v2/hclsyntax":                 "path/filepath",
@@ -115,19 +115,28 @@ var excused = map[string]string{
 	"github.com/f-klement/errata/internal/ext/maven":        "path",
 	"github.com/f-klement/errata/internal/ext/editorconfig": "path",
 	"github.com/f-klement/errata/internal/ext/msbuild":      "path",
+	"github.com/f-klement/errata/internal/ext/prometheus":   "path",
 }
 
 // beyondOffline are the plugins this test does not hold, each with the
 // test that holds it instead: errata-ext-kubernetes links Helm and
 // Kustomize, which open files, start programs and use the network, so its
-// own test holds each such import to a reviewed list (ADR 0024); and
+// own test holds each such import to a reviewed list (ADR 0024);
+// errata-ext-baremetal starts ssh for its read, so it imports os/exec, and
+// its own test holds what it links to a list the same way; and
 // errata-ext-jsonl reads with errata's own JSON reader through
 // extract/core, which holds the reads of files a built in reader makes,
 // so its own test holds every function the executable links to what a
-// baseline program links.
+// baseline program links. errata-ext-istio reads manifests through
+// extract/core and core/workload, and its own test holds it the same way;
+// errata-ext-encrypted reads with errata's own YAML and JSON readers and
+// core/workload through extract/core, and is held the same way too.
 var beyondOffline = map[string]string{
 	"errata-ext-kubernetes": "cmd/errata-ext-kubernetes's TestNoLinkedPackageReachesBeyondTheList",
+	"errata-ext-baremetal":  "cmd/errata-ext-baremetal's TestNoLinkedPackageReachesBeyondTheList",
 	"errata-ext-jsonl":      "cmd/errata-ext-jsonl's TestTheExecutableLinksNothingThatReachesOut",
+	"errata-ext-istio":      "cmd/errata-ext-istio's TestTheExecutableLinksNothingThatReachesOut",
+	"errata-ext-encrypted":  "cmd/errata-ext-encrypted's TestTheExecutableLinksNothingThatReachesOut",
 }
 
 // mainOf is the import path of the main of the plugin in dir, a

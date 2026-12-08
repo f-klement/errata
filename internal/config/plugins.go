@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/f-klement/errata/internal/check"
+	"github.com/f-klement/errata/internal/live"
 	"github.com/f-klement/errata/internal/plugin"
 )
 
@@ -59,6 +60,7 @@ func readPlugins(ctx context.Context, set *plugin.Set, checks []json.RawMessage,
 		}
 	}
 	plugin.Build(ctx, r.built)
+	set.CheckSpecs(ctx, r.reads)
 	return r.out
 }
 
@@ -71,6 +73,9 @@ type pluginReader struct {
 	own   map[string]*check.ExtractorKind
 	out   pluginSpecs
 	built []any
+	// reads are the live entries that read their provider's own object,
+	// which go to the providers' spec requests.
+	reads []plugin.OwnRead
 }
 
 // entry decodes each extractor of the entry name in check i, whose rule is
@@ -91,10 +96,21 @@ func (r *pluginReader) entry(i int, id, name string, entry map[string]json.RawMe
 			spec = kind.ForRule(spec, id)
 			r.built = append(r.built, spec)
 		}
+		if s, ok := spec.(live.Spec); ok && err == nil {
+			r.ownRead(s)
+		}
 		if r.out[i] == nil {
 			r.out[i] = entryPlugins{}
 		}
 		r.out[i][name] = append(r.out[i][name], pluginSpec{kind, spec, err})
+	}
+}
+
+// ownRead adds s, a live entry, to the reads sent to providers' spec
+// requests when it reads its provider's own object (live.OwnReader).
+func (r *pluginReader) ownRead(s live.Spec) {
+	if reader, ok := live.OwnReader(s); ok {
+		r.reads = append(r.reads, plugin.OwnRead{Provider: s.Provider, Reader: reader, Object: s.Object})
 	}
 }
 
@@ -120,7 +136,9 @@ func pluginJSON(n *yaml.Node, t reflect.Type, path string) (json.RawMessage, err
 	if err != nil {
 		return nil, err
 	}
-	raw, err := toJSONAs(y, t)
+	// asWritten: a live entry's read holds an extract.Spec, whose kind's
+	// string field written 5 would reach its decode as a number without.
+	raw, err := toJSONAs(y, asWritten(t))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -148,12 +166,14 @@ func expand(n *yaml.Node) *yaml.Node {
 }
 
 // inNodeOrder is raw, a JSON value, with the keys of each object in the
-// order the mapping n writes them, as merge keys bring them in (pairs).
-// The YAML library writes an object's keys sorted.
+// order the mapping n writes them, as merge keys bring them in (pairs),
+// and so for each object in an array. The YAML library writes an object's
+// keys sorted. A null is no object, though encoding/json reads it into a
+// map without an error.
 func inNodeOrder(raw json.RawMessage, n *yaml.Node) json.RawMessage {
 	var obj map[string]json.RawMessage
-	if json.Unmarshal(raw, &obj) != nil {
-		return raw
+	if json.Unmarshal(raw, &obj) != nil || obj == nil {
+		return itemsInNodeOrder(raw, n)
 	}
 	var b bytes.Buffer
 	b.WriteByte('{')
@@ -176,6 +196,27 @@ func inNodeOrder(raw json.RawMessage, n *yaml.Node) json.RawMessage {
 		return raw // a key the document does not write as written: keep the JSON's order
 	}
 	b.WriteByte('}')
+	return b.Bytes()
+}
+
+// itemsInNodeOrder is inNodeOrder of raw, a JSON array, each item in the
+// order the item of the sequence n at its index writes it, or raw as it is
+// when it is no array of n's length.
+func itemsInNodeOrder(raw json.RawMessage, n *yaml.Node) json.RawMessage {
+	var items []json.RawMessage
+	n = resolve(n)
+	if json.Unmarshal(raw, &items) != nil || n.Kind != yaml.SequenceNode || len(items) != len(n.Content) {
+		return raw
+	}
+	var b bytes.Buffer
+	b.WriteByte('[')
+	for i, item := range items {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.Write(inNodeOrder(item, n.Content[i]))
+	}
+	b.WriteByte(']')
 	return b.Bytes()
 }
 

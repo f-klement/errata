@@ -15,7 +15,9 @@ import (
 
 // SARIF writes SARIF 2.1.0, which GitHub code scanning turns into inline
 // annotations. Each check is a rule in tool.driver.rules, and each erratum is
-// a result. An unknown and a skipped check are notifications of the
+// a result, and so is a pending rule, at level note, or error when the
+// report's pending rules fail the run, with the property verdict: pending.
+// An unknown and a skipped check are notifications of the
 // invocation, not results: neither showed a claim false, and code scanning
 // would open an alert for any result. So is a rule that holds with values
 // that skip_not_literal left out, since it held on what was left. A skip is a
@@ -165,6 +167,14 @@ type sarifResult struct {
 	Message   sarifMessage    `json:"message"`
 	Locations []sarifLocation `json:"locations"`
 	Related   []sarifLocation `json:"relatedLocations,omitempty"`
+	// Properties is set on a pending rule's result alone.
+	Properties *sarifResultProps `json:"properties,omitempty"`
+}
+
+// sarifResultProps is the property bag of a result: its verdict, written
+// for a pending rule, whose level alone would not tell it from a note.
+type sarifResultProps struct {
+	Verdict string `json:"verdict"`
 }
 
 type sarifLocation struct {
@@ -275,9 +285,15 @@ type pieces struct {
 	rules, shortRules []sarifRule
 	notes, shortNotes []sarifNotification
 	results           []sarifResult
-	// overCount is the errata past maxResults.
-	overCount int
-	budget    budget
+	// overErrata and overPending are the errata and the pending rules past
+	// maxResults. Results keep the report's order, so a pending rule can
+	// take a slot under the cap that a later erratum would have had; at
+	// 25,000 results errata accepts that rather than reorder the file.
+	overErrata, overPending int
+	budget                  budget
+	// pendingLevel is the level of a pending rule's result: note, or error
+	// when pending rules fail the run.
+	pendingLevel string
 }
 
 // cuts says how much of pieces a file holds: the first results results and
@@ -385,10 +401,15 @@ func build(r check.Report) pieces {
 		Tool:        sarifTool{Driver: sarifDriver{Name: "errata", InformationURI: "https://github.com/f-klement/errata"}},
 		Invocations: []sarifInvocation{{ExecutionSuccessful: len(r.Unknowns())+r.FailingSkips() == 0}},
 	}}
-	// A skip that fails the run is an error, as an unknown is.
+	// A skip that fails the run is an error, as an unknown is, and so is
+	// a pending rule's result.
 	skipLevel := "note"
 	if r.SkipsFail {
 		skipLevel = "error"
+	}
+	p.pendingLevel = "note"
+	if r.PendingFails {
+		p.pendingLevel = "error"
 	}
 	index := map[string]int{}
 	for _, res := range r.Results {
@@ -426,11 +447,40 @@ func (p *pieces) add(res check.Result, i int, skipLevel string) {
 		p.addNote(unknownNotes(res, ref))
 	case res.Verdict == check.VerdictTrue && len(leftOut(res)) > 0:
 		p.addNote(heldNotes(res, ref))
-	case res.Verdict == check.VerdictFalse && len(p.results) == maxResults:
-		p.overCount++
-	case res.Verdict == check.VerdictFalse:
-		p.results = append(p.results, sarifResultOf(res, i))
+	case isResult(res):
+		p.addResult(res, i)
 	}
+}
+
+// addResult adds res, an erratum or a pending rule of the rule at i, as a
+// result, or counts it, each kind apart, once the file holds maxResults.
+func (p *pieces) addResult(res check.Result, i int) {
+	switch {
+	case len(p.results) < maxResults:
+		p.results = append(p.results, p.resultOf(res, i))
+	case res.Verdict == check.VerdictPending:
+		p.overPending++
+	default:
+		p.overErrata++
+	}
+}
+
+// isResult reports whether res is a result of the file: an erratum, or a
+// pending rule.
+func isResult(res check.Result) bool {
+	return res.Verdict == check.VerdictFalse || res.Verdict == check.VerdictPending
+}
+
+// resultOf is the result of res, of the rule at i. A pending rule's is at
+// pendingLevel and says pending in its properties, so a reader of the file
+// tells it from an erratum.
+func (p *pieces) resultOf(res check.Result, i int) sarifResult {
+	out := sarifResultOf(res, i)
+	if res.Verdict == check.VerdictPending {
+		out.Level = p.pendingLevel
+		out.Properties = &sarifResultProps{Verdict: string(check.VerdictPending)}
+	}
+	return out
 }
 
 // addNote adds a notification, whole and in its short form.
@@ -518,8 +568,8 @@ func (p pieces) warning(c cuts) string {
 // cutsSaid is what the file c describes leaves out or cuts, a phrase each.
 func (p pieces) cutsSaid(c cuts) []string {
 	var said []string
-	if n := p.overCount + len(p.results) - c.results; n > 0 {
-		said = append(said, errataCount(n)+" left out of this file")
+	if left := p.leftOutSaid(c); left != "" {
+		said = append(said, left+" left out of this file")
 	}
 	if n := len(p.notes) - c.notes; n == 1 {
 		said = append(said, "1 notification left out")
@@ -532,11 +582,35 @@ func (p pieces) cutsSaid(c cuts) []string {
 	return said
 }
 
+// leftOutSaid counts the results the file c describes leaves out, errata
+// and pending rules apart, such as "2 errata and 1 pending rule", or is
+// empty when it leaves none out.
+func (p pieces) leftOutSaid(c cuts) string {
+	errata, pending := p.overErrata, p.overPending
+	for _, r := range p.results[c.results:] {
+		if r.Properties != nil && r.Properties.Verdict == string(check.VerdictPending) {
+			pending++
+		} else {
+			errata++
+		}
+	}
+	var said []string
+	if errata > 0 {
+		said = append(said, errataCount(errata))
+	}
+	if pending == 1 {
+		said = append(said, "1 pending rule")
+	} else if pending > 0 {
+		said = append(said, fmt.Sprintf("%d pending rules", pending))
+	}
+	return strings.Join(said, " and ")
+}
+
 // cutsWhy is why the file c describes leaves out or cuts anything: the
 // results past code scanning's count, and the bound on the upload's size.
 func (p pieces) cutsWhy(c cuts) []string {
 	var why []string
-	if p.overCount > 0 {
+	if p.overErrata+p.overPending > 0 {
 		why = append(why, fmt.Sprintf("code scanning rejects a run with more than %d results", maxResults))
 	}
 	if c.results < len(p.results) || c.notes < len(p.notes) || c.short {

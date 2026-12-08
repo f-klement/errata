@@ -181,8 +181,9 @@ var yamlBools = map[string]bool{"yes": true, "no": true, "true": true, "false": 
 // isDate reports whether text is a date both loaders read under
 // !!timestamp: a day of a year from 1, written YYYY-MM-DD. Python's date
 // refuses a month or a day out of range and the year 0, and errata refuses
-// a time of day with it.
+// a time of day with it. It parses in UTC, as every date read of a plugin
+// does, so no layout can reach the machine's zone (.golangci.yml).
 func isDate(text string) bool {
-	t, err := time.Parse("2006-01-02", text)
+	t, err := time.ParseInLocation("2006-01-02", text, time.UTC)
 	return err == nil && t.Year() >= 1
 }

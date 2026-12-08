@@ -99,7 +99,8 @@ func PodSpec(obj *core.Node) *core.Node {
 	if isList(obj) {
 		return nil
 	}
-	return mapping(obj, specPath(obj)...)
+	keys, _ := specPath(obj)
+	return mapping(obj, keys...)
 }
 
 // PodSpecs is every mapping of obj that may be its pod spec: PodSpec's, or,
@@ -134,18 +135,36 @@ var specPaths = [...][]string{
 	{"spec", "template", "spec"},
 }
 
-// specPath is the keys from obj to its pod spec, by its kind and group.
-func specPath(obj *core.Node) []string {
-	kind, group := text(obj, "kind"), apiGroup(text(obj, "apiVersion"))
-	switch {
-	case kind == "Pod" && group == "":
-		return specPaths[0]
-	case kind == "PodTemplate" && group == "":
-		return specPaths[1]
-	case kind == "CronJob" && group == "batch":
-		return specPaths[2]
+// podKinds are the built-in kinds whose pod spec the API server requires,
+// by kind: the group of their apiVersion, and the keys from the object to
+// the pod spec. Each step of the keys must be there, and so must the pod
+// spec's containers, so a file that writes such an object without one has
+// a program fill it in. ReplicationController is left out, since the API
+// server takes one with no spec.template, and so is a kind of another
+// group, a custom resource, whose shape errata cannot know.
+var podKinds = map[string]struct {
+	group string
+	keys  []string
+}{
+	"Pod":         {"", specPaths[0]},
+	"PodTemplate": {"", specPaths[1]},
+	"CronJob":     {"batch", specPaths[2]},
+	"Deployment":  {"apps", specPaths[3]},
+	"StatefulSet": {"apps", specPaths[3]},
+	"DaemonSet":   {"apps", specPaths[3]},
+	"ReplicaSet":  {"apps", specPaths[3]},
+	"Job":         {"batch", specPaths[3]},
+}
+
+// specPath is the keys from obj to its pod spec, by its kind and group,
+// and whether obj is of a kind of podKinds, whose steps the API server
+// requires. An object that writes no apiVersion is of the core group.
+func specPath(obj *core.Node) ([]string, bool) {
+	k, ok := podKinds[text(obj, "kind")]
+	if ok && k.group == apiGroup(text(obj, "apiVersion")) {
+		return k.keys, true
 	}
-	return specPaths[3]
+	return specPaths[3], false
 }
 
 // computed reports whether the file only computes the kind or the
@@ -165,26 +184,183 @@ func kindComputed(obj *core.Node) bool {
 // notLiteral reports whether n is a node the file only computes.
 func notLiteral(n *core.Node) bool { return n != nil && n.NotLiteral }
 
+// Lists are the lists of a pod spec a reader reads, which HiddenSpec
+// checks: a list the reader never reads may be computed without leaving
+// out anything it reads.
+type Lists uint8
+
+// The lists of a pod spec.
+const (
+	Containers Lists = 1 << iota // every group of containers
+	Volumes                      // the volumes
+)
+
+// keys are the keys of a pod spec the lists of l are written under.
+func (l Lists) keys() []string {
+	var out []string
+	if l&Containers != 0 {
+		out = append(out, groups[:]...)
+	}
+	if l&Volumes != 0 {
+		out = append(out, "volumes")
+	}
+	return out
+}
+
 // Uncertain is a refusal of obj when the file only computes its kind or
 // apiVersion (computed) and a place of some kind's pod spec in it holds a
 // list of containers or of volumes: errata cannot tell which of them, if
 // any, is its pod's, so reading by the tag's text could pass over the
-// containers or volumes the object has, or read another kind's. nil for any
-// other obj.
-func Uncertain(obj *core.Node) error {
+// containers or volumes the object has, or read another kind's. Both
+// lists count here whatever read is, since either shows where the pod
+// spec is. It is HiddenSpec's refusal of obj and read for any other obj,
+// so a reader that calls Uncertain need not call both.
+func Uncertain(obj *core.Node, read Lists) error {
 	if !computed(obj) {
+		return HiddenSpec(obj, read)
+	}
+	if p := guessed(obj); p != nil {
+		return fmt.Errorf("the object at line %d holds containers or volumes at %s, but the file only computes its kind or apiVersion, which choose where Kubernetes reads a pod spec; errata cannot tell whether they are its pod's, so it refuses", obj.Line, strings.Join(p, "."))
+	}
+	return HiddenSpec(obj, read)
+}
+
+// HiddenSpec is a refusal of obj when the file only computes a node on the
+// way to its pod spec, or in the lists of it that read names, that Of
+// would pass over as absent, since the program that loads the file may put
+// containers or volumes there and reading none would pass a rule over a
+// pod errata never read. Such a node is one of these:
+//
+//   - a node under a tag errata does not know and no mapping, such as
+//     spec: !Ref s or template: !Include t.yaml, at a step to the pod spec;
+//   - for a kind of podKinds, a mapping under such a tag that lacks the
+//     next step, such as spec: !Foo {replicas: 1} in a Deployment, or a
+//     pod spec under one that lacks its containers: the API server
+//     requires them, so the program writes them;
+//   - a list of read under such a tag that is no sequence or holds no
+//     item, or an item of one that is no mapping.
+//
+// A kind outside podKinds, such as a Service or a custom resource, may
+// have no pod spec, so a tagged spec of one is read as before: only
+// spec.template on is checked, where a pod template shows. When the file
+// only computes obj's kind or apiVersion (computed), every kind's steps
+// are checked, a node that is no mapping on any of them refused. A tagged
+// mapping on the way that holds the next step is read, its fields marked.
+// nil for any other obj, and for a List, which has no pod spec.
+func HiddenSpec(obj *core.Node, read Lists) error {
+	if computed(obj) {
+		for _, p := range specPaths {
+			if err := hiddenOnPath(obj, walk{keys: p}, read); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
-	p := guessed(obj)
-	if p == nil {
+	if isList(obj) {
 		return nil
 	}
-	return fmt.Errorf("the object at line %d holds containers or volumes at %s, but the file only computes its kind or apiVersion, which choose where Kubernetes reads a pod spec; errata cannot tell whether they are its pod's, so it refuses", obj.Line, strings.Join(p, "."))
+	keys, required := specPath(obj)
+	w := walk{keys: keys, required: required, from: 1}
+	if required {
+		w.from = 0
+	}
+	return hiddenOnPath(obj, w, read)
+}
+
+// walk is how HiddenSpec walks keys to a pod spec: from is the first
+// step at which a node that is no mapping refuses, and required is
+// whether a tagged mapping must hold each next step and the pod spec its
+// containers, as for a kind of podKinds.
+type walk struct {
+	keys     []string
+	from     int
+	required bool
+}
+
+// hiddenOnPath is HiddenSpec's refusal of obj on the steps of w, or in the
+// lists read names of the pod spec at their end; nil when there is none.
+func hiddenOnPath(obj *core.Node, w walk, read Lists) error {
+	spec, err := w.along(obj)
+	if err != nil || spec == nil {
+		return err
+	}
+	if w.required && spec.NotLiteral && spec.Field["containers"] == nil {
+		return lacking(obj, spec, w.keys, "containers")
+	}
+	for _, k := range read.keys() {
+		if h := hiddenList(spec.Field[k]); h != nil {
+			return hidden(obj, h, strings.Join(append(slices.Clone(w.keys), k), "."))
+		}
+	}
+	return nil
+}
+
+// along walks w's keys from obj: the mapping at their end, or nil when a
+// step is missing or no mapping, or the refusal of the first step that
+// hides what is beyond it.
+func (w walk) along(obj *core.Node) (*core.Node, error) {
+	n := obj
+	for i, k := range w.keys {
+		if n == nil || n.Shape != core.Mapping {
+			return nil, nil
+		}
+		next := n.Field[k]
+		if err := w.step(obj, n, next, i); err != nil {
+			return nil, err
+		}
+		n = next
+	}
+	if n == nil || n.Shape != core.Mapping {
+		return nil, nil
+	}
+	return n, nil
+}
+
+// step is the refusal of next, the node at the i-th of w's keys under n,
+// a mapping on the way from obj: a node that is no mapping from w.from on,
+// or, when w.required, none under a mapping the file only computes.
+func (w walk) step(obj, n, next *core.Node, i int) error {
+	switch {
+	case next == nil && w.required && n.NotLiteral:
+		return lacking(obj, n, w.keys[:i], w.keys[i])
+	case next != nil && i >= w.from && opaque(next):
+		return hidden(obj, next, strings.Join(w.keys[:i+1], "."))
+	}
+	return nil
+}
+
+// hidden is HiddenSpec's refusal of n, a node the file only computes at
+// at in obj.
+func hidden(obj, n *core.Node, at string) error {
+	return fmt.Errorf("the object at line %d holds %s at %s (line %d), a node the file only computes on the way to the containers or volumes errata reads; it cannot read the ones it may hold, so it refuses rather than read none", obj.Line, describe(n), at, n.Line)
+}
+
+// lacking is HiddenSpec's refusal of n, a mapping the file only computes
+// at keys in obj, of a kind of podKinds, that writes no key, a step the
+// kind requires.
+func lacking(obj, n *core.Node, keys []string, key string) error {
+	return fmt.Errorf("the object at line %d holds a mapping at %s (line %d) that the file only computes and that writes no %s, which a %s must have; the program that loads the file writes it, with containers or volumes errata cannot read, so it refuses rather than read none", obj.Line, strings.Join(keys, "."), n.Line, key, text(obj, "kind"))
+}
+
+// hiddenList is list, a pod spec's list of containers or volumes, when the
+// file only computes it and it is no sequence or holds no item, or else the
+// first of its items that is opaque; nil for any other list.
+func hiddenList(list *core.Node) *core.Node {
+	if list == nil {
+		return nil
+	}
+	if list.NotLiteral && (list.Shape != core.Sequence || len(list.Items) == 0) {
+		return list
+	}
+	if i := slices.IndexFunc(list.Items, opaque); i >= 0 {
+		return list.Items[i]
+	}
+	return nil
 }
 
 // podKeys are the keys of a pod spec whose lists a reader selects from:
 // each group of containers, and the volumes.
-var podKeys = slices.Concat(groups[:], []string{"volumes"})
+var podKeys = (Containers | Volumes).keys()
 
 // guessed is the first path of specPaths at which obj holds a mapping with
 // a list of containers of some group or of volumes, or nil for none.
@@ -391,11 +567,15 @@ func hiddenIn(obj *core.Node) error {
 // computedNode is Hidden's refusal of n, a node the file only computes that
 // is no object errata can read.
 func computedNode(n *core.Node) error {
-	what := "the value " + core.Quote(n.Text)
+	return fmt.Errorf("%s at line %d is a node the file only computes, which the program that loads the file may read as an object; errata cannot tell, so it refuses rather than leave it out", describe(n), n.Line)
+}
+
+// describe names n for a refusal: the value it holds, quoted, or its shape.
+func describe(n *core.Node) string {
 	if n.Shape != core.Scalar {
-		what = n.Shape.String()
+		return n.Shape.String()
 	}
-	return fmt.Errorf("%s at line %d is a node the file only computes, which the program that loads the file may read as an object; errata cannot tell, so it refuses rather than leave it out", what, n.Line)
+	return "the value " + core.Quote(n.Text)
 }
 
 // hiddenItem is the items of obj, an object whose kind ends in List, when

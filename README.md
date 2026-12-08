@@ -93,8 +93,11 @@ Ruby or Vite reads it, `python-tool` the setting a Python tool such as ruff, myp
 use, from the file among `pyproject.toml`, `setup.cfg`, `tox.ini` and its own that the tool reads,
 `maven` the effective value of a pom.xml across its parents and BOMs, `gemspec` the literals a Ruby
 gemspec assigns, `proto` what a Protocol Buffers file declares, `jsonl` a path in each document of a
-JSON Lines file, `editorconfig` the value EditorConfig gives a key for a path, and `msbuild` the
-properties and package versions of .NET projects ([Plugins](docs/reference.md#plugins)). Install one
+JSON Lines file, `istio` what the routes of Istio's VirtualServices name and what answers each,
+`encrypted` the keys and master keys of SOPS files and SealedSecrets, never decrypted,
+`editorconfig` the value EditorConfig gives a key for a path, `msbuild` the properties and package
+versions of .NET projects, and `prometheus` and `alertmanager` the scrape jobs, rules, receivers
+and routes of Prometheus and Alertmanager ([Plugins](docs/reference.md#plugins)). Install one
 before the first check that reads with it:
 
 ```bash
@@ -128,7 +131,9 @@ and what it checks.
   read, for `live`, or predict, for `applied`, and otherwise skips it with the gap. A live rule
   reads an object's field from the cluster with a [`live`](docs/reference.md#live) entry and can
   compare it with the chart in the repository; no cluster, or no permission to read it, skips the
-  rule with the gap. errata never applies anything: an applied check's predict is a server-side
+  rule with the gap. `errata-ext-baremetal` reads a host over the system's `ssh`: a file by its
+  absolute path, a sysctl, `/proc/cmdline` or `/proc/modules`, through one fixed script and never
+  a command the config writes. errata never applies anything: an applied check's predict is a server-side
   apply with `dryRun=All` under the reconciler's field manager, which the entry names
   (`argocd-controller` for Argo CD, `kustomize-controller` or `helm-controller` for Flux), sent
   only to a kind the API server serves itself, which Kubernetes holds to the dry run. The

@@ -530,7 +530,7 @@ func TestPartialsStayPartial(t *testing.T) {
 }
 
 // Every syntax refuses a value past MaxLength and an empty one, and a
-// syntax that is none of the five is refused by name.
+// syntax that is none of Syntaxes is refused by name.
 func TestSyntaxBounds(t *testing.T) {
 	for _, syn := range append([]Syntax{Any}, Syntaxes...) {
 		for _, s := range []string{"", " ", strings.Repeat("1", MaxLength+1), ">=" + strings.Repeat("1", MaxLength), strings.Repeat(" ", MaxLength+1)} {
@@ -546,7 +546,7 @@ func TestSyntaxBounds(t *testing.T) {
 			t.Errorf("NPM.Parse(%q) = %v, %v, want the range *", s, v, err)
 		}
 	}
-	if _, err := ParseSyntax("maven"); err == nil || err.Error() != `the syntax "maven" is none of npm, cargo, pep440, go, rubygems` {
+	if _, err := ParseSyntax("maven"); err == nil || err.Error() != `the syntax "maven" is none of npm, cargo, pep440, go, rubygems, deb, rpm` {
 		t.Errorf("ParseSyntax(maven): %v", err)
 	}
 	for _, s := range Syntaxes {

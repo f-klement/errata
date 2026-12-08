@@ -175,7 +175,7 @@ func (x *applied) ExtractWith(ctx context.Context, root string, _ map[string][]c
 	case x.s.Kept:
 		return keptValues(files, objs, x.s.Object)
 	}
-	return valuesIn(AppliedKey, x.reader, objs)
+	return valuesIn(ctx, root, AppliedKey, x.reader, objs)
 }
 
 // predict sends p to the provider's predict and holds what it returns to

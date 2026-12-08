@@ -262,6 +262,61 @@ type Unreached struct {
 
 func (e *Unreached) Error() string { return e.Gap }
 
+// Unsettled is the error of an extractor that read its values from a live
+// system whose reconciler has not settled what it reads, such as an object
+// Argo CD has not yet synced to the checked commit. Values are what the
+// extractor read, and the rule compares them as it compares any other
+// extractor's; State is the reconciler's state that leaves the drift
+// unsettled, as the provider gave it. A live rule those values make false
+// is pending instead, with State in its message, unless it is still false
+// with them set aside; one they make true or unknown keeps that verdict,
+// and a rule of any other scope ignores State (ADR 0032). Becomes is what
+// such a false becomes: pending, its zero, or for a reconciler whose state
+// cannot judge the drift a skip or an unknown (ADR 0034).
+//
+// Objects, set by an extractor that judges each object of its read alone,
+// is the drift of each object whose reconciler has not settled it, by the
+// file its values are at (Value.At.File); Becomes is then the furthest of
+// them. A value at a file Objects does not name came from an object whose
+// drift is an erratum, and the rule never sets it aside. Settled says the
+// read holds such an object, which may have given no value at all. An
+// Unsettled without Objects sets every value aside, at Becomes (ADR 0034,
+// A read of several objects).
+//
+// Awaits says that every object whose drift is unknown is unknown only
+// until its reconciler compares the checked commit, which the extractor
+// has told the check of (Await): a rule unknown for those drifts alone
+// waits on them (Awaiting).
+type Unsettled struct {
+	Values  []Value
+	State   string
+	Becomes Drift
+	Objects map[string]Drift
+	Settled bool
+	Awaits  bool
+}
+
+// Drift is what a live rule becomes when values its reconciler has not
+// settled make it false (Unsettled).
+type Drift int
+
+const (
+	// DriftPending makes the rule pending: the reconciler will apply the
+	// checked commit, or repair the drift, on its own.
+	DriftPending Drift = iota
+	// DriftSkipped skips the rule with State as its gap: the reconciler
+	// runs a commit that is not the checked one or an ancestor of it, or
+	// applies no repository that is this one, so the run cannot test the
+	// claim.
+	DriftSkipped
+	// DriftUnknown makes the rule unknown: the object names a reconciler
+	// errata could not read, so it cannot tell whether the drift will be
+	// repaired.
+	DriftUnknown
+)
+
+func (e *Unsettled) Error() string { return e.State }
+
 // Refused is the error of an extractor whose live system refuses what the
 // repository would have it do, such as an apply the API server refuses on
 // a dry run, for a reason every retry meets again: Why is the system's

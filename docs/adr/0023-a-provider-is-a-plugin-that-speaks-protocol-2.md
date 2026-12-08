@@ -28,7 +28,8 @@ predict's predicted objects are documents errata's readers can read as they read
 files, so a rule over rendered, live or predicted objects reuses the readers and adds none.
 The spec's members are not declared in protocol 2, as an extract entry's are: their first caller,
 the Kubernetes provider, shapes them, and a later version can declare them when a second provider
-shows what they share.
+shows what they share. Protocol 4's spec request lets a provider check an object's members at load
+([ADR 0034](0034-the-read-reply-names-each-objects-reconciler-and-one-table-judges-the-drift.md#protocol-4-also-asks-a-provider-at-load)).
 
 ## Read and predict get the variables their plugin names, and nothing else does
 

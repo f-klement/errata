@@ -1,0 +1,7 @@
+# Each import outside the offline set (tree_test.go) of a package errata-ext-baremetal
+# links: <package> <standard import>, or <package> assembly or cgo. A row joins only after a
+# person has read why the package imports it. go test -run
+# TestNoLinkedPackageReachesBeyondTheList -update rewrites it for that reading.
+github.com/f-klement/errata/cmd/errata-ext-baremetal os
+github.com/f-klement/errata/internal/ext/baremetal os
+github.com/f-klement/errata/internal/ext/baremetal os/exec

@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -84,16 +85,20 @@ func TestCheckSearches(t *testing.T) {
 	}
 }
 
-// Protocol 3's describe reply is protocol 2's, and errata offers 1, 2
-// and 3. Planted break: versionMembers without the case of protocol 3,
-// which refused the reply.
+// The describe reply of protocols 3 and 4 is protocol 2's, and errata
+// offers 1 to 4. Planted breaks: versionMembers without the case of
+// protocol 3 or of protocol 4, which refused the reply.
 func TestProtocol3DescribesAsProtocol2(t *testing.T) {
-	raw := `{"protocol": 3, "name": "py", "version": "0.1.0", "operations": ["extract"], "where": "files", "fields": []}`
-	var d DescribeReply
-	if err := Decode([]byte(raw), &d); err != nil || d.Check() != nil || !d.Provides(OpExtract) || d.Provides(OpRead) {
-		t.Fatalf("%+v, %v", d, err)
+	for _, raw := range []string{
+		`{"protocol": 3, "name": "py", "version": "0.1.0", "operations": ["extract"], "where": "files", "fields": []}`,
+		`{"protocol": 4, "name": "py", "version": "0.1.0", "operations": ["extract"], "where": "files", "fields": []}`,
+	} {
+		var d DescribeReply
+		if err := Decode([]byte(raw), &d); err != nil || d.Check() != nil || !d.Provides(OpExtract) || d.Provides(OpRead) {
+			t.Fatalf("%s: %+v, %v", raw, d, err)
+		}
 	}
-	if len(Protocols) != 3 || Protocols[2] != Protocol3 {
+	if !slices.Equal(Protocols, []int{Protocol, Protocol2, Protocol3, Protocol4}) {
 		t.Fatalf("Protocols is %v", Protocols)
 	}
 }
