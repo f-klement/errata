@@ -8,7 +8,7 @@
 # or a toolchain that differs from the CI image's, so the two recipes cannot
 # drift apart.
 
-FROM golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d AS build
+FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

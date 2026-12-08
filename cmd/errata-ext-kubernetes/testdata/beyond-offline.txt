@@ -38,6 +38,7 @@ github.com/go-openapi/swag/loading os
 github.com/go-openapi/swag/loading path/filepath
 github.com/go-openapi/swag/mangling unsafe
 github.com/go-openapi/swag/netutils net
+github.com/gobwas/glob unsafe
 github.com/google/gnostic-models/compiler io/ioutil
 github.com/google/gnostic-models/compiler net/http
 github.com/google/gnostic-models/compiler os/exec

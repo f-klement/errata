@@ -13,11 +13,11 @@ LDFLAGS   := -s -w -X github.com/f-klement/errata/internal/cli.Version=$(VERSION
 GOLANGCI_LINT_VERSION := v2.15.0
 GREMLINS_VERSION      := v0.6.0
 GOVULNCHECK_VERSION   := v1.10.0
-GORELEASER_VERSION    := v2.20.3
+GORELEASER_VERSION    := v2.20.4
 SYFT_VERSION          := v1.57.2
 KO_VERSION            := v0.19.1
 JQ_VERSION            := 1.8.2
-COSIGN_VERSION        := v3.1.4
+COSIGN_VERSION        := v3.1.6
 
 # The identity each signature must carry, from the publisher's own release workflow or install
 # docs. syft (release.yaml, run from main) and goreleaser (release.yml, run on the tag) sign
@@ -39,10 +39,10 @@ KO_SIGNER            := ^https://github\.com/slsa-framework/slsa-github-generato
 # each binary, from cosign's own checksums file at that version. After a bump, `make
 # tool-sums` rewrites them and checks that file's signature with the cosign already in BIN
 # (ci/README.md, Tool archives and their signatures). Until then the download fails its check.
-COSIGN_SHA256_linux_amd64  := 424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa
-COSIGN_SHA256_linux_arm64  := ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2
-COSIGN_SHA256_darwin_amd64 := 9d1e4abe2b6be279ed0d2ff706fde1ccd738747c834e3e6d44039c238867334f
-COSIGN_SHA256_darwin_arm64 := 9f9b8cd557cf2e5b3df3373a00baa005a86b02391e3e06dd0ce37b3a1533d3a4
+COSIGN_SHA256_linux_amd64  := 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+COSIGN_SHA256_linux_arm64  := bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334
+COSIGN_SHA256_darwin_amd64 := a91eebd5824c1d40a2f3fb730a65f470ec0acf99e5c63dc7b79c322eeb9b5549
+COSIGN_SHA256_darwin_arm64 := 0ce6045c42e9f21427b3a8b70d54b130ca35cdd88a38358cc303fc6fec7366ba
 
 COVERAGE_MIN := 90
 FUZZTIME     ?= 15s
