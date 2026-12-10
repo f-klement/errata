@@ -321,7 +321,10 @@ without a failure:
   reference says how to keep the list where the author's change cannot reach it.
 - **A skipped check.** A check whose scope the run cannot reach, such as a `live` check in a job
   with no cluster, is skipped, and a skip passes. [`--fail-on-skip`](cli.md#errata-check) makes a
-  skip fail the run as an unknown does.
+  skip fail the run as an unknown does. A job with no cluster runs `errata check --scope repo
+  --fail-on-skip`, and a job that reaches the cluster runs `--scope live --fail-on-skip`, so one
+  config holds both and one `required` list names them all
+  ([Running part of a config](reference.md#running-part-of-a-config)).
 - **A check that cannot fail.** A [`witness`](reference.md#witness) names a fixture with a break
   planted in it, and every run runs the check on it too. A check that holds on its witness is an
   erratum.

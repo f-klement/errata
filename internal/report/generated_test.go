@@ -35,7 +35,7 @@ func TestListGenerated(t *testing.T) {
 
 	checks := listChecks()
 	var b bytes.Buffer
-	if err := (ListText{}).WriteList(&b, checks, nil); err != nil {
+	if err := (ListText{}).WriteList(&b, Listing{Checks: checks}); err != nil {
 		t.Fatal(err)
 	}
 	want := "g (repo) generated check\n  why: r\n  file: architecture.md\n  run: python3 `scripts/build architecture.py` --stdout\n  max_bytes: 1048576\n  timeout: 30s\n\n" +

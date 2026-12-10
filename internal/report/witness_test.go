@@ -100,7 +100,7 @@ func TestListWitnesses(t *testing.T) {
 		t.Errorf("JSON witness %v of a check with none, want []", got)
 	}
 	var b bytes.Buffer
-	if err := (ListText{}).WriteList(&b, checks, nil); err != nil {
+	if err := (ListText{}).WriteList(&b, Listing{Checks: checks}); err != nil {
 		t.Fatal(err)
 	}
 	if n := strings.Count(b.String(), "  witness: "); n != 1 || !strings.Contains(b.String(), "  witness: a, b\n") {

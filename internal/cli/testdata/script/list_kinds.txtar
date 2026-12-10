@@ -116,7 +116,8 @@ checks:
       "witness": []
     }
   ],
-  "required": []
+  "required": [],
+  "not_selected": []
 }
 -- agree.yaml --
 checks:
@@ -204,7 +205,8 @@ checks:
       "witness": []
     }
   ],
-  "required": []
+  "required": [],
+  "not_selected": []
 }
 -- assert.yaml --
 checks:
@@ -504,7 +506,8 @@ checks:
       "witness": []
     }
   ],
-  "required": []
+  "required": [],
+  "not_selected": []
 }
 -- agree.txt --
 version-agrees (repo) rule
@@ -587,7 +590,8 @@ checks:
       "witness": []
     }
   ],
-  "required": []
+  "required": [],
+  "not_selected": []
 }
 -- env.yaml --
 checks:
@@ -644,7 +648,8 @@ checks:
       "witness": []
     }
   ],
-  "required": []
+  "required": [],
+  "not_selected": []
 }
 -- image.yaml --
 checks:
@@ -699,5 +704,6 @@ checks:
       "witness": []
     }
   ],
-  "required": []
+  "required": [],
+  "not_selected": []
 }

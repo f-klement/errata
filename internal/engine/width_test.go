@@ -28,7 +28,8 @@ func host(cgroup string, cpuMax map[string]string) fstest.MapFS {
 // the process's own cgroup read, which missed its parent's limit; a
 // GOMAXPROCS in env ignored, which lowered the width the user set; the
 // env read with Atoi, which took a value past 32 bits that Go ignores; a
-// path with ".." cleaned, which read the quota of another cgroup.
+// path with ".." cleaned, which read the quota of another cgroup; the
+// root's quota read with no cgroup v2 line.
 func TestTheDefaultWidthIsTheCPUQuotaRoundedDown(t *testing.T) {
 	const kube = "0::/kubepods/pod1/ctr\n"
 	for _, tc := range []struct {
@@ -52,7 +53,7 @@ func TestTheDefaultWidthIsTheCPUQuotaRoundedDown(t *testing.T) {
 		{"an env GOMAXPROCS of 32 bits", 2, "2147483647", host("0::/\n", map[string]string{"": "100000 100000"}), 2},
 		{"a path out of the namespace's root", 4, "", host("0::/../x\n", map[string]string{"/x": "100000 100000"}), 4},
 		{"a .. inside the path", 4, "", host("0::/a/../x\n", map[string]string{"/x": "100000 100000"}), 4},
-		{"cgroup v1 only", 4, "", host("4:cpu,cpuacct:/a\n", map[string]string{"/a": "100000 100000"}), 4},
+		{"cgroup v1 only", 4, "", host("4:cpu,cpuacct:/a\n", map[string]string{"/a": "100000 100000", "": "100000 100000"}), 4},
 		{"v1 lines before the v2 one", 4, "", host("4:cpu:/a\n0::/b\n", map[string]string{"/b": "200000 100000"}), 2},
 		{"no /proc", 4, "", fstest.MapFS{}, 4},
 		{"no cpu.max", 4, "", host("0::/\n", nil), 4},

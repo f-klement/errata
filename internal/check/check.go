@@ -223,6 +223,14 @@ type Report struct {
 	// must not pass while the reconciler has not settled. errata check sets
 	// it with --fail-on-pending. Without it a pending rule passes.
 	PendingFails bool
+	// Selection names the flags that chose which of the config's checks
+	// run, such as "--scope repo", and is "" when none did. NotSelected
+	// holds the checks the selection left out, in the config's order. They
+	// did not run and were not skipped, so Coverage does not count them and
+	// SkipsFail never fails the run on one; each output names them, so a
+	// run of a subset never reads as a run of the whole config.
+	Selection   string
+	NotSelected []Check
 }
 
 // FailingSkips counts the skipped checks that fail the run: every skip when

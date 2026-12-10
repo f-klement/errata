@@ -60,7 +60,7 @@ func TestListJSONExampleIsWhatListPrints(t *testing.T) {
 		t.Fatalf("the reference's errata.yaml does not load: %v", err)
 	}
 	var buf bytes.Buffer
-	if err := (ListJSON{}).WriteList(&buf, cfg.Checks, cfg.Required); err != nil {
+	if err := (ListJSON{}).WriteList(&buf, Listing{Checks: cfg.Checks, Required: cfg.Required}); err != nil {
 		t.Fatal(err)
 	}
 	var got, want any
@@ -112,7 +112,7 @@ func TestListJSONKeysAreDocumented(t *testing.T) {
 	checks := listChecks()
 	checks[1].Rule().Compare = check.CompareSemver
 	checks = append(checks, check.Check{ID: "l", Reason: "r", Scope: check.ScopeLive, Provider: "kube", Kind: &check.Program{Run: []string{"true"}}})
-	if err := (ListJSON{}).WriteList(&buf, checks, nil); err != nil {
+	if err := (ListJSON{}).WriteList(&buf, Listing{Checks: checks}); err != nil {
 		t.Fatal(err)
 	}
 	var doc map[string]any

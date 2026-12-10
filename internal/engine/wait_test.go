@@ -5,11 +5,41 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/f-klement/errata/internal/check"
 )
+
+// rounds is a Waiting with n ticks, for a wait that ends once nothing
+// awaits a reconciler. It sends the ticks one at a time, and when the
+// wait takes one past them it closes the bound, so a wait that goes on
+// with nothing left to read ends there, and ranOn then reports true. A
+// bound that never fires would hold such a wait until the test binary's
+// timeout. The sender stops with the test.
+func rounds(t *testing.T, n int, awaiting func(check.Awaited)) (w Waiting, ranOn func() bool) {
+	t.Helper()
+	ticks, bound, done := make(chan time.Time), make(chan time.Time), make(chan struct{})
+	var past atomic.Bool
+	t.Cleanup(func() { close(done) })
+	go func() {
+		for range n {
+			select {
+			case ticks <- time.Time{}:
+			case <-done:
+				return
+			}
+		}
+		select {
+		case ticks <- time.Time{}:
+			past.Store(true)
+			close(bound)
+		case <-done:
+		}
+	}()
+	return Waiting{Ticks: ticks, Bound: bound, Awaiting: awaiting}, past.Load
+}
 
 // verdicts is a Runner that answers each check's runs with the verdicts
 // listed for its id, one a run, the last for every run after it, counting
@@ -35,9 +65,10 @@ func verdicts(ran map[string]int, mu *sync.Mutex, by map[string][]check.Verdict)
 // stops once none is: a true rule is never read again, and a rule that
 // turns false or unknown is final. A skip in a round leaves the rule
 // pending and read again. Each pending reconciler is told once. A pending
-// result names what its reads awaited, and no other result does. Planted
-// breaks: again running every result; again taking a skip's place; runAt
-// setting Awaits on any verdict.
+// result names what its reads awaited, and no other result does, and the
+// wait ends once nothing is pending. Planted breaks: again running every
+// result; again taking a skip's place; runAt setting Awaits on any
+// verdict; Wait's loop going on while none is pending.
 func TestWaitReadsOnlyWhatIsPending(t *testing.T) {
 	ran, mu := map[string]int{}, &sync.Mutex{}
 	e := &Engine{workers: 2, Run: verdicts(ran, mu, map[string][]check.Verdict{
@@ -51,11 +82,12 @@ func TestWaitReadsOnlyWhatIsPending(t *testing.T) {
 	if rep.Results[0].Awaits != nil || len(rep.Results[1].Awaits) != 1 {
 		t.Fatalf("awaits %v and %v, want none for the true rule and one for the pending", rep.Results[0].Awaits, rep.Results[1].Awaits)
 	}
-	ticks, bound := make(chan time.Time, 2), make(chan time.Time)
-	ticks <- time.Time{}
-	ticks <- time.Time{}
 	var told []string
-	rep = e.Wait(t.Context(), rep, Waiting{Ticks: ticks, Bound: bound, Awaiting: func(a check.Awaited) { told = append(told, a.Reconciler) }})
+	w, ranOn := rounds(t, 2, func(a check.Awaited) { told = append(told, a.Reconciler) })
+	rep = e.Wait(t.Context(), rep, w)
+	if ranOn() {
+		t.Error("the wait took a tick past its 2 rounds, want it to end once nothing is pending")
+	}
 	want := map[string]check.Verdict{"held": check.VerdictTrue, "repairs": check.VerdictTrue, "fails": check.VerdictUnknown, "lost": check.VerdictFalse}
 	for _, r := range rep.Results {
 		if r.Verdict != want[r.Check.ID] {
@@ -136,10 +168,11 @@ func TestEachRoundIsARunOfItsOwn(t *testing.T) {
 		return check.Result{Check: c, Verdict: check.VerdictTrue}
 	}}
 	rep := e.Execute(t.Context(), []check.Check{{ID: "a", Scope: check.ScopeRepo}})
-	ticks := make(chan time.Time, 2)
-	ticks <- time.Time{}
-	ticks <- time.Time{}
-	rep = e.Wait(t.Context(), rep, Waiting{Ticks: ticks, Bound: make(chan time.Time), Awaiting: func(check.Awaited) {}})
+	w, ranOn := rounds(t, 2, func(check.Awaited) {})
+	rep = e.Wait(t.Context(), rep, w)
+	if ranOn() {
+		t.Error("the wait took a tick past its 2 rounds, want it to end once nothing is pending")
+	}
 	if rep.Results[0].Verdict != check.VerdictTrue || computed != 3 || len(bases) != 3 || bases[2] != "1a2b" {
 		t.Errorf("verdict %q, computed %d times, bases %v; want true, 3 and 1a2b each round", rep.Results[0].Verdict, computed, bases)
 	}

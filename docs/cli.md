@@ -147,15 +147,22 @@ Flags
       Read the pending live rules again every 10 seconds, for up to
       DURATION, such as 5m, until the reconciler settles them. 0s reads
       once.
+  --scope SCOPE (default none, repeatable)
+      Run only the checks of SCOPE: repo, live or applied. Without it,
+      the checks of every scope run.
+  --only ID (default none, repeatable)
+      Run only the check ID, and its witnesses. Without it, every check
+      runs.
 
 Exit codes
   0  every check that ran found its claim true.
   1  at least one erratum (a claim shown false) or unknown (a check that
      could not evaluate), or, with --fail-on-skip, at least one skip, or,
      with --fail-on-pending, at least one pending rule.
-  2  bad flags, a config that does not load, a --base that names no
-     commit the checkout has, or an --output file errata cannot write.
-     errata runs no check when it exits 2 before the run.
+  2  bad flags, a config that does not load, a --scope or --only that
+     chooses no check of it, a --base that names no commit the checkout
+     has, or an --output file errata cannot write. errata runs no check
+     when it exits 2 before the run.
 
 --fail-on-skip
   A CI gate that must not pass on checks that never ran, such as live
@@ -166,6 +173,26 @@ Exit codes
   line ends "A skip fails this run.", JUnit writes the skip as an <error>
   whose message is "skipped: " and the gap, and SARIF writes its
   notification at level error and sets executionSuccessful to false.
+
+--scope and --only
+  One config holds every check, and --scope and --only run part of it. A
+  CI job with no credentials runs errata check --scope repo
+  --fail-on-skip, and a job that reaches the cluster runs the live checks
+  with errata check --scope live --fail-on-skip. --only runs the checks it
+  names, each with its witnesses, for work on one rule. Both flags
+  repeat, and a check runs when it is of a scope --scope names and has an
+  id --only names, each when the flag is given.
+  A check the flags leave out is not run and not skipped: --fail-on-skip
+  does not count it, and required is not held against it, since the
+  config still holds it. The text coverage line counts such checks after
+  the skips and names the flags, as "Coverage: ran 3, skipped 0, not
+  selected 2 by --scope repo.", and a line under it names them for each
+  scope, as "not selected (live): pinned-image, synced". SARIF names them
+  in a note, and JUnit holds only the checks that ran and names the
+  selection in its properties.
+  These exit 2 before any check runs, naming what the config holds: a
+  scope that is no scope, a scope no check of the config is of, an id no
+  check has, and an id whose check --scope leaves out.
 
 --fail-on-pending
   A live rule is pending when the live system differs from the files and
@@ -302,6 +329,13 @@ Examples:
   # Name the diff base, rather than take the one CI names.
   errata check --base origin/main
 
+  # In a job with no cluster: run the repo checks of a config that also
+  # holds live ones.
+  errata check --scope repo --fail-on-skip
+
+  # Run one check and its witnesses while working on it.
+  errata check --only version-agrees
+
 Flags:
       --all-values                     a false assert prints every value
                                        its rule read, not only those its
@@ -317,10 +351,14 @@ Flags:
   -f, --format NAME                    the NAME of the format on stdout:
                                        junit, sarif, text (default "text")
   -h, --help                           help for check
+      --only ID                        run only the check ID, with its
+                                       witnesses; repeatable
   -o, --output FORMAT=PATH             also write the report in FORMAT to
                                        the file PATH, as FORMAT=PATH;
                                        repeatable
       --root DIR                       the repository root DIR (default ".")
+      --scope SCOPE                    run only the checks of SCOPE: repo,
+                                       live or applied; repeatable
       --wait-for-reconciler DURATION   read pending live rules again for
                                        up to DURATION until the reconciler
                                        settles them (default 0s)
@@ -555,10 +593,21 @@ Flags
       not from --root.
   --format NAME, -f NAME (default text)
       What goes to stdout: json or text.
+  --scope SCOPE (default none, repeatable)
+      List only the checks of SCOPE: repo, live or applied. Without it,
+      the checks of every scope are listed.
+  --only ID (default none, repeatable)
+      List only the check ID. Without it, every check is listed.
+
+--scope and --only choose the checks errata check runs with the same
+flags, refused in the same cases. The listing then holds those checks, its
+required list only their ids, and it counts and names the checks the flags
+leave out; the JSON names them under not_selected.
 
 Exit codes
   0  the config loaded, and errata printed its checks.
-  2  bad flags, or a config that does not load.
+  2  bad flags, a config that does not load, or a --scope or --only that
+     chooses no check of it.
 
 Control characters
   The text format writes control characters, bytes that are not UTF-8 and
@@ -576,12 +625,21 @@ Examples:
   # The checks of another config, as JSON for a program.
   errata list --root ../infra -c infra-errata.yaml --format json
 
+  # The checks errata check --scope live would run.
+  errata list --scope live
+
+  # One check as JSON, to read the values errata resolved for it.
+  errata list --only version-agrees --format json
+
 Flags:
   -c, --config FILE   the config FILE (default <root>/errata.yaml)
   -f, --format NAME   the NAME of the format on stdout: json, text
                       (default "text")
   -h, --help          help for list
+      --only ID       list only the check ID; repeatable
       --root DIR      the repository root DIR (default ".")
+      --scope SCOPE   list only the checks of SCOPE: repo, live or
+                      applied; repeatable
 ```
 
 ## errata plugin

@@ -104,6 +104,7 @@ new user needs it, with four checks worked through from the files to the fix, an
 - [Scopes](#scopes)
   - [The reconciler model](#the-reconciler-model)
 - [Command line](#command-line)
+  - [Running part of a config](#running-part-of-a-config)
   - [The diff base](#the-diff-base)
 - [Listing the checks](#listing-the-checks)
 - [Output formats](#output-formats)
@@ -162,7 +163,9 @@ stop the load: `errata check` exits 2 before it runs anything, and the message n
 id. An empty or null `required`, and an id listed twice, do not load either. An id under
 `required` is held to the quoting rule above, as `id` is. A config without the key loads any
 number of checks. `required` says which checks the config holds, not which ones run:
-a check whose scope the run cannot reach is still skipped, with its gap in the coverage.
+a check whose scope the run cannot reach is still skipped, with its gap in the coverage, and a
+check that `--scope` or `--only` leaves out is neither missing nor extra
+([Running part of a config](#running-part-of-a-config)).
 
 The list sits in `errata.yaml` itself. Written as above, one id a line, the change that deletes a
 check deletes its id's line under `required` in the same file and the same diff, and the change that
@@ -10413,6 +10416,42 @@ the run, and fails it under `--fail-on-pending`
 ([ADR 0005](adr/0005-output-writes-a-format-to-a-file-beside-the-text-report.md), which has the
 reasons and the rest of the rules).
 
+### Running part of a config
+
+`errata check --scope SCOPE` runs only the checks of that scope, and `--only ID` only the check of
+that id, with its witnesses. Both repeat, and a check runs when it is of a scope `--scope` names and
+has an id `--only` names, each when the flag is given. So one config holds the checks of every
+scope, under one `required` list, and each CI job runs the part it can reach:
+
+```sh
+errata check --scope repo --fail-on-skip   # a job with no credentials
+errata check --scope live --fail-on-skip   # a job that reaches the cluster
+errata check --only version-agrees         # work on one rule
+```
+
+A check the flags leave out is not run and not skipped. `--fail-on-skip` does not count it, and
+[`required`](#required) is not held against it: the loader compares `required` with every check of
+the file before the flags choose, so a `required` list that names a live check loads and passes
+under `--scope repo`. The text coverage line counts such checks after the skips and names the
+flags, and a line under it names them for each scope:
+
+```text
+0 errata, 0 unknown. Coverage: ran 2, skipped 0, not selected 2 by --scope repo.
+  not selected (live): pinned-image, synced
+```
+
+The line says `not selected 0` when the flags choose every check, so a run of part of a config
+never reads as a run of all of it. SARIF names the flags and the checks they left out in a note,
+and JUnit holds only the checks that ran and names the selection in its properties. `errata list`
+takes both flags and lists what `errata check` would run with them
+([Listing the checks](#listing-the-checks)).
+
+These exit 2 before any check runs, and the message names what the config holds: a `--scope` that
+is no scope, a `--scope` that no check of the config is of, an `--only` id no check has (the message
+lists every id), and an `--only` id whose check is of a scope `--scope` does not name. So a
+selection always chooses a check. It may still run none: a `live` check skips where its provider
+is not installed, and a skip passes unless `--fail-on-skip` is given.
+
 ### The diff base
 
 The diff base is the commit the change under check starts from. The range is `base...HEAD`, what
@@ -10482,7 +10521,9 @@ on `actions/checkout`, or `GIT_DEPTH: 0` in GitLab.
 
 ## Listing the checks
 
-`errata list` prints the checks a config holds, as `errata check` loads them, and runs none. It
+`errata list` prints the checks a config holds, as `errata check` loads them, and runs none.
+With `--scope` or `--only` it prints the checks `errata check` would run with the same flags
+([Running part of a config](#running-part-of-a-config)), and counts and names the rest. It
 reads the config with the loader `check` uses, so a config that `check` refuses, `list` refuses
 with the same message and exit code 2. It reads none of the files the checks name. A program
 that needs to know what errata will run reads `errata list --format json` instead of parsing
@@ -10604,14 +10645,15 @@ required:
       "witness": []
     }
   ],
-  "required": ["lint-passes", "version-agrees", "replicas-fit", "api-docs-current"]
+  "required": ["lint-passes", "version-agrees", "replicas-fit", "api-docs-current"],
+  "not_selected": []
 }
 ```
 
 | Key | Meaning |
 |---|---|
 | `version` | the version of this shape, now `1` |
-| `checks` | every check, in the order the config holds them |
+| `checks` | every check, in the order the config holds them; under `--scope` or `--only`, the checks they choose |
 | `id`, `reason`, `scope` | as the config writes them; a reason in a block keeps its last line break |
 | `provider` | live or applied check: the plugin it names (see [Scopes](#scopes)); left out for a repo check |
 | `at` | where the check is written |
@@ -10634,7 +10676,8 @@ required:
 | `relation.assert` | the expression as written |
 | `normalize`, `allow_empty`, `skip_not_literal` | rule: as the config lists them |
 | `witness` | every check: the fixtures it names, in order; an empty list when it names none (see [`witness`](#witness)) |
-| `required` | the ids `required` lists, in its order; an empty list when the config has no `required` (see [`required`](#required)) |
+| `required` | the ids `required` lists, in its order; an empty list when the config has no `required` (see [`required`](#required)); under `--scope` or `--only`, only the ids of the checks they choose |
+| `not_selected` | the ids of the checks `--scope` or `--only` leave out, in the order the config holds them; an empty list without either flag (see [Running part of a config](#running-part-of-a-config)) |
 
 Values print as the config writes them, but for the defaults above. A file path, an ini section
 and a key are not cleaned or folded, so `./f` and `f`, or git's `Remote.Origin` and
@@ -10671,8 +10714,8 @@ file or a program's output holds, as [`errata check`](cli.md#errata-check) says.
 | Part | What it holds |
 |---|---|
 | a block for each erratum, each unknown and each pending rule | `FALSE`, `UNKNOWN` or `PENDING`, the check's id (`id [witness name]` for a witness) and its scope, then `why:` with the reason and `said:` with the message, which is a program's output or a rule's account of its values; a pending rule's starts with the reconciler's state |
-| the coverage line, on every run | the errata and unknowns counted, and the pending rules when one is (`0 errata, 0 unknown, 1 pending.`), then `Coverage: ran N, skipped M.`; then `N witnesses held.` when a check names witnesses, `A skip fails this run.` under `--fail-on-skip` with a check skipped, and `A pending rule fails this run.` under `--fail-on-pending` with a rule pending |
-| under the coverage line | `skipped id (scope): gap` for each skipped check, `left out of id (scope), not literal:` for each value `skip_not_literal` left out, whatever the verdict, and `note on id (scope):` for a rule that held with a note, such as an agree over ranges alone |
+| the coverage line, on every run | the errata and unknowns counted, and the pending rules when one is (`0 errata, 0 unknown, 1 pending.`), then `Coverage: ran N, skipped M.`, which under `--scope` or `--only` reads `Coverage: ran N, skipped M, not selected K by --scope repo.`; then `N witnesses held.` when a check names witnesses, `A skip fails this run.` under `--fail-on-skip` with a check skipped, and `A pending rule fails this run.` under `--fail-on-pending` with a rule pending |
+| under the coverage line | `skipped id (scope): gap` for each skipped check, `not selected (scope): id, id` for each scope of the checks `--scope` or `--only` left out, `left out of id (scope), not literal:` for each value `skip_not_literal` left out, whatever the verdict, and `note on id (scope):` for a rule that held with a note, such as an agree over ranges alone |
 
 A check whose claim holds prints nothing above the coverage line. The layout may change from one
 release to the next; a program reads JUnit, SARIF or the JSON of `errata list`.
@@ -10692,7 +10735,11 @@ each witness, which GitLab, GitHub Actions and Jenkins render per check without 
 | a value `skip_not_literal` left out | a line in the testcase's `<system-out>`, whatever the verdict |
 | a check whose claim holds | a `<testcase>` with no `<failure>`, `<error>` or `<skipped>` |
 
-The suite's `tests`, `failures`, `errors` and `skipped` count the testcases of each kind.
+The suite's `tests`, `failures`, `errors` and `skipped` count the testcases of each kind. A check
+that `--scope` or `--only` left out has no testcase; the suite's `<properties>` names the flags as
+`errata.selection` and the checks left out as `errata.not_selected`. GitLab's test report does not
+show properties, so in GitLab a selection shows in the job's log, which holds the text coverage line
+when the job writes JUnit with `--output junit=FILE`, as the [handbook's job](handbook.md#ci) does.
 
 ### SARIF
 
@@ -10711,6 +10758,7 @@ What goes where in the file:
 | a pending rule | a result at level `note`, placed as an erratum's is, whose `properties` hold `"verdict": "pending"`; under `--fail-on-pending` the result is at level `error` |
 | a check whose claim holds | its rule, and no result |
 | a check whose claim holds with values left out | its rule, no result, and a `note` notification that counts the values `skip_not_literal` left out and lists each as a location |
+| checks `--scope` or `--only` left out | a `note` notification with no rule that names the flags, counts the checks and names them by scope; they have no rule in the file |
 | errata itself | `tool.driver`, with errata's version as `version` |
 
 Code scanning does not display notifications. An unknown or a skip shows on GitHub only as the

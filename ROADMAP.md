@@ -349,9 +349,11 @@ The feature no other tool ships.
   paths through `sudo -n`. It reports no reconciler, so drift on a host is an erratum, with the
   operating system vendor as the competing writer.
 
-## v0.8.0: refactor and hardening
+## v0.8.0: refactor, hardening, and the gaps a survey found
 
-No new features. Deepen what the earlier releases have bent, and harden what CI users depend on.
+Deepen what the earlier releases have bent, and harden what CI users depend on. The release
+also takes the features a survey of one repository's invariant suite and host checks found
+missing, chosen by how many of the surveyed rules each unblocks.
 
 A rule run does less repeated work, with no value changed. A regex extractor over many files
 compiles its pattern once rather than once per file, and a pattern that can only match at the
@@ -360,6 +362,12 @@ from about 4.3 s to 2.5 s on a two core machine. git's index is read once for ea
 the run rather than for every glob and every witness, which cuts a small config's rule time by
 about 40 percent. The index is read again after every check that runs in the repository, so no
 rule reads an index older than the files it reads.
+
+One config holds every check. `errata check --scope` runs the checks of one scope and `--only`
+the checks it names, each with its witnesses, so a job with no credentials runs `--scope repo
+--fail-on-skip` and a job that reaches the cluster runs `--scope live --fail-on-skip`. The checks
+a selection leaves out are neither run nor skipped, and every report names them. `errata list`
+takes the same flags.
 
 ## Plugins
 

@@ -383,4 +383,6 @@ fail the run unless `errata check` is given `--fail-on-skip`.
 
 **Coverage.** The count of checks that ran and the count that were skipped, with the gap for each
 skip, and, when a check names witnesses, the count of witnesses that held. A witness is not
-counted as a check that ran. errata prints coverage on every run.
+counted as a check that ran. When `--scope` or `--only` chose the checks, it also counts the checks
+they left out, which are neither run nor skipped, and names them. errata prints coverage on every
+run.

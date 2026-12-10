@@ -169,6 +169,29 @@ func loadConfig(ctx context.Context, load loader, f configFlags) (string, config
 	return absRoot, cfg, nil
 }
 
+// loaded is a config loadConfig read, from the absolute root, and the
+// checks of it a selection chose and left out.
+type loaded struct {
+	root                string
+	cfg                 config.Config
+	checks, notSelected []check.Check
+}
+
+// loadChosen is loadConfig, then s's choice of the config's checks. A
+// selection that chooses nothing is an error, as a config that does not
+// load is, so check and list exit 2 on it before anything runs.
+func loadChosen(ctx context.Context, load loader, f configFlags, s selection) (loaded, error) {
+	root, cfg, err := loadConfig(ctx, load, f)
+	if err != nil {
+		return loaded{}, err
+	}
+	in, out, err := s.chosen(cfg.Checks)
+	if err != nil {
+		return loaded{}, err
+	}
+	return loaded{root: root, cfg: cfg, checks: in, notSelected: out}, nil
+}
+
 func newCheckCmd(load loader) *cobra.Command {
 	var (
 		flags         configFlags
@@ -179,6 +202,7 @@ func newCheckCmd(load loader) *cobra.Command {
 		allValues     bool
 		base          string
 		waitFor       wait
+		chosen        selection
 	)
 	cmd := &cobra.Command{
 		Use:     "check",
@@ -196,10 +220,11 @@ func newCheckCmd(load loader) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			absRoot, cfg, err := loadConfig(cmd.Context(), load, flags)
+			l, err := loadChosen(cmd.Context(), load, flags, chosen)
 			if err != nil {
 				return err
 			}
+			absRoot, cfg := l.root, l.cfg
 			pending, err := prepareOutputs(outs, flags.file(absRoot))
 			if err != nil {
 				return err
@@ -212,7 +237,8 @@ func newCheckCmd(load loader) *cobra.Command {
 			}
 			e := newEngine(absRoot, cfg.Providers, fails{skips: failOnSkip, pending: failOnPending}, commit)
 			run := runContext(cmd.Context(), allValues, cfg.FluxSubstitutes)
-			rep := awaitReconcilers(run, e, e.Execute(run, cfg.Checks), time.Duration(waitFor), cmd.ErrOrStderr())
+			rep := awaitReconcilers(run, e, e.Execute(run, l.checks), time.Duration(waitFor), cmd.ErrOrStderr())
+			rep.Selection, rep.NotSelected = chosen.String(), l.notSelected
 			var errs []error
 			if err := newReporter(version).Write(cmd.OutOrStdout(), rep); err != nil {
 				errs = append(errs, err)
@@ -235,6 +261,7 @@ func newCheckCmd(load loader) *cobra.Command {
 	cmd.Flags().BoolVar(&allValues, "all-values", false, "a false assert prints every value its rule read, not only those its all found false")
 	cmd.Flags().StringVar(&base, "base", "", "the `REV` the change starts from, the diff base (default detected in CI)")
 	cmd.Flags().Var(&waitFor, "wait-for-reconciler", "read pending live rules again for up to `DURATION` until the reconciler settles them")
+	chosen.add(cmd, "run", ", with its witnesses")
 	return cmd
 }
 
@@ -328,6 +355,7 @@ func newListCmd(load loader) *cobra.Command {
 	var (
 		flags  configFlags
 		format string
+		chosen selection
 	)
 	cmd := &cobra.Command{
 		Use:     "list",
@@ -340,14 +368,16 @@ func newListCmd(load loader) *cobra.Command {
 			if !ok {
 				return fmt.Errorf("unknown --format %q, want one of %s", format, strings.Join(report.ListFormatNames(), ", "))
 			}
-			_, cfg, err := loadConfig(cmd.Context(), load, flags)
+			l, err := loadChosen(cmd.Context(), load, flags, chosen)
 			if err != nil {
 				return err
 			}
-			return lister.WriteList(cmd.OutOrStdout(), cfg.Checks, cfg.Required)
+			return lister.WriteList(cmd.OutOrStdout(), report.Listing{Checks: l.checks, Required: requiredOf(l.cfg.Required, l.checks),
+				Selection: chosen.String(), NotSelected: l.notSelected})
 		},
 	}
 	flags.add(cmd)
 	cmd.Flags().StringVarP(&format, "format", "f", "text", "the `NAME` of the format on stdout: "+strings.Join(report.ListFormatNames(), ", "))
+	chosen.add(cmd, "list", "")
 	return cmd
 }

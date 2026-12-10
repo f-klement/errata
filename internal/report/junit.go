@@ -21,17 +21,49 @@ import (
 // it is an <error> with that message.
 // A rule that left not literal values out names each in <system-out>,
 // whatever its verdict. A witness is a testcase of its own, id [witness
-// name], which fails when the check held on it.
+// name], which fails when the check held on it. A check that --scope or
+// --only left out has no testcase; the suite's <properties> names the
+// flags as errata.selection and the checks left out, in the config's
+// order, as errata.not_selected, and a run of every check has no
+// <properties>.
 type JUnit struct{}
 
 type junitSuite struct {
-	XMLName  xml.Name    `xml:"testsuite"`
-	Name     string      `xml:"name,attr"`
-	Tests    int         `xml:"tests,attr"`
-	Failures int         `xml:"failures,attr"`
-	Errors   int         `xml:"errors,attr"`
-	Skipped  int         `xml:"skipped,attr"`
-	Cases    []junitCase `xml:"testcase"`
+	XMLName  xml.Name `xml:"testsuite"`
+	Name     string   `xml:"name,attr"`
+	Tests    int      `xml:"tests,attr"`
+	Failures int      `xml:"failures,attr"`
+	Errors   int      `xml:"errors,attr"`
+	Skipped  int      `xml:"skipped,attr"`
+	// Properties comes before Cases, where the JUnit schemas of Ant and
+	// Jenkins place it.
+	Properties *junitProperties `xml:"properties,omitempty"`
+	Cases      []junitCase      `xml:"testcase"`
+}
+
+type junitProperties struct {
+	Property []junitProperty `xml:"property"`
+}
+
+type junitProperty struct {
+	Name  string `xml:"name,attr"`
+	Value string `xml:"value,attr"`
+}
+
+// selectionProperties is the suite's properties for r's selection, nil
+// when r has none.
+func selectionProperties(r check.Report) *junitProperties {
+	if r.Selection == "" {
+		return nil
+	}
+	ids := make([]string, len(r.NotSelected))
+	for i, c := range r.NotSelected {
+		ids[i] = c.ID
+	}
+	return &junitProperties{Property: []junitProperty{
+		{Name: "errata.selection", Value: r.Selection},
+		{Name: "errata.not_selected", Value: strings.Join(ids, ", ")},
+	}}
 }
 
 type junitCase struct {
@@ -50,7 +82,7 @@ type junitProblem struct {
 }
 
 func (JUnit) Write(w io.Writer, r check.Report) error {
-	s := junitSuite{Name: "errata", Tests: len(r.Results)}
+	s := junitSuite{Name: "errata", Tests: len(r.Results), Properties: selectionProperties(r)}
 	for _, res := range r.Results {
 		s.add(res, r.SkipsFail, r.PendingFails)
 	}

@@ -21,10 +21,21 @@ import (
 // a check that changed. docs/reference.md#listing-the-checks says the same.
 const ListVersion = 1
 
-// Lister writes the checks a config loads, as errata list prints them, and
-// required, the ids its required key lists, nil when it has none.
+// Lister writes a Listing, as errata list prints it.
 type Lister interface {
-	WriteList(w io.Writer, checks []check.Check, required []string) error
+	WriteList(w io.Writer, l Listing) error
+}
+
+// Listing is what errata list prints: the checks a config loads, or those
+// a selection chose (errata list --scope or --only), and Required, the ids
+// the config's required key lists of them, nil when it has none. Selection
+// names the flags that chose, "" when none did, and NotSelected holds the
+// checks they left out, in the config's order.
+type Listing struct {
+	Checks      []check.Check
+	Required    []string
+	Selection   string
+	NotSelected []check.Check
 }
 
 // ListFormats lists the listers by the name errata list's --format flag
@@ -50,9 +61,10 @@ func ListFormatNames() []string {
 type ListJSON struct{}
 
 type listDoc struct {
-	Version  int         `json:"version"`
-	Checks   []listCheck `json:"checks"`
-	Required []string    `json:"required"`
+	Version     int         `json:"version"`
+	Checks      []listCheck `json:"checks"`
+	Required    []string    `json:"required"`
+	NotSelected []string    `json:"not_selected"`
 }
 
 // listCheck is one check of the JSON: its id, reason, scope, the provider
@@ -84,12 +96,18 @@ type listAt struct {
 	Outside bool   `json:"outside"`
 }
 
-// WriteList writes checks and required as one JSON object of version
-// ListVersion, required as an empty list when the config has none.
-func (ListJSON) WriteList(w io.Writer, checks []check.Check, required []string) error {
-	doc := listDoc{Version: ListVersion, Checks: make([]listCheck, 0, len(checks)), Required: check.OrEmpty(required)}
-	for _, c := range checks {
+// WriteList writes l as one JSON object of version ListVersion: required as
+// an empty list when the config has none, and not_selected, the ids of the
+// checks a selection left out, as an empty list when it left none or no
+// selection was made.
+func (ListJSON) WriteList(w io.Writer, l Listing) error {
+	doc := listDoc{Version: ListVersion, Checks: make([]listCheck, 0, len(l.Checks)), Required: check.OrEmpty(l.Required),
+		NotSelected: make([]string, 0, len(l.NotSelected))}
+	for _, c := range l.Checks {
 		doc.Checks = append(doc.Checks, listCheck(c))
+	}
+	for _, c := range l.NotSelected {
+		doc.NotSelected = append(doc.NotSelected, c.ID)
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -117,12 +135,14 @@ type ListText struct{}
 // the order the checks first hold it, once a check is of it.
 var countedFirst = []check.Kind{&check.Rule{}, &check.Program{}}
 
-// WriteList writes each of checks with its labels, then the count, which
-// says when the config requires every one of them.
-func (ListText) WriteList(w io.Writer, checks []check.Check, required []string) error {
+// WriteList writes each check of l with its labels, then the count, which
+// says when the config requires every one of them and, when a selection
+// chose them, how many it left out, then a line naming those for each scope.
+func (ListText) WriteList(w io.Writer, l Listing) error {
 	var b strings.Builder
 	kinds := slices.Clone(countedFirst)
 	count := map[string]int{}
+	checks := l.Checks
 	for _, c := range checks {
 		if !slices.ContainsFunc(kinds, func(k check.Kind) bool { return k.Name() == c.Kind.Name() }) {
 			kinds = append(kinds, c.Kind)
@@ -131,11 +151,16 @@ func (ListText) WriteList(w io.Writer, checks []check.Check, required []string) 
 		writeListEntry(&b, c)
 	}
 	fmt.Fprintf(&b, "%s: %s", plural(len(checks), "check", "checks"), kindCounts(kinds, count))
-	if len(required) > 0 {
-		// The loader refuses a required list that is not the checks' ids.
+	if len(l.Required) > 0 {
+		// The loader refuses a required list that is not the checks' ids,
+		// and errata list passes the ids of the checks it selected.
 		b.WriteString("; required lists every one")
 	}
+	if l.Selection != "" {
+		fmt.Fprintf(&b, "; not selected %d by %s", len(l.NotSelected), l.Selection)
+	}
 	b.WriteString(".\n")
+	writeNotSelected(&b, l.NotSelected)
 	_, err := io.WriteString(w, QuoteControls(b.String()))
 	return err
 }

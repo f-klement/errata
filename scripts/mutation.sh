@@ -468,7 +468,14 @@ export TMPDIR
 # in the test's own directory, which goes with it.
 GOCACHE=${MUTATION_GOCACHE:-$work/go-build}
 export GOCACHE
-GOFLAGS="${GOFLAGS:+$GOFLAGS }-vet=off -count=1"
+# -trimpath keeps the directory a package is built in out of Go's cache key, so each worker's
+# copy of the tree (gremlins gives each worker a directory of its own) finds the packages its
+# mutant leaves alone built, as the timed mutant below assumes. Without it a worker's first
+# builds compiled every package of the test binary again: internal/engine's links 73 of the
+# module, and a second directory built them in 31.2 s on a workstation, 2.9 s with -trimpath.
+# On the weekly pass of 2026-12-08, two workers on 2 CPUs, the first 4 to 6 mutants of engine
+# and of internal/live timed out on their build alone, over the cap (#347).
+GOFLAGS="${GOFLAGS:+$GOFLAGS }-vet=off -count=1 -trimpath"
 export GOFLAGS
 
 # Floors per package, judged here from the counts gremlins prints, not by gremlins. Each pass
@@ -635,8 +642,8 @@ LIMIT_AIM=15
 #
 # The coverage pass times the tests alone, on a warm build. A mutant also rebuilds its package,
 # links the test binary, and builds beside the other workers; and when the mutation changes the
-# package's export data (an inlinable function), or on a worker's first mutant, it rebuilds
-# every package of the test binary that imports it too. For internal/extract/core that is 19
+# package's export data (an inlinable function), it rebuilds every package of the test binary
+# that imports it too. For internal/extract/core that is 19
 # more packages, every reader and the facade, since core's tests read files through
 # extract.Build. On a CI node with an i7-6500U,
 # the job held to 2 CPUs, on 2026-10-28, core's pass measured 3.156 s, so the limit was 15.8 s,

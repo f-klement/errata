@@ -52,11 +52,17 @@ func cpuQuota(root fs.FS) (cpus int, ok bool) {
 		return 0, false
 	}
 	dir, found := unifiedCgroup(string(b))
-	for found {
+	if !found {
+		return 0, false
+	}
+	// One level for each element of the path, then the root. The levels are
+	// counted, not walked until path.Dir reaches the root, so the loop ends
+	// whatever it reads: a walk's test of the root, negated, looped on the
+	// root cgroup a pod sees, and hung every test that runs a pool.
+	for range strings.Count(strings.TrimSuffix(dir, "/"), "/") + 1 {
 		if n, limited := cpuMax(root, path.Join("sys/fs/cgroup", dir, "cpu.max")); limited && (!ok || n < cpus) {
 			cpus, ok = n, true
 		}
-		found = dir != "/"
 		dir = path.Dir(dir)
 	}
 	return cpus, ok

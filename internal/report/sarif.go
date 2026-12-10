@@ -22,7 +22,9 @@ import (
 // would open an alert for any result. So is a rule that holds with values
 // that skip_not_literal left out, since it held on what was left. A skip is a
 // note, or, when the report's skips fail the run, an error that sets
-// executionSuccessful false, as an unknown does.
+// executionSuccessful false, as an unknown does. When a selection chose the
+// checks, a note names the flags and the checks they left out, which have
+// no rule in the file.
 type SARIF struct {
 	// Version is errata's version, written as the driver's version so a
 	// reader knows which errata wrote the file.
@@ -411,11 +413,32 @@ func build(r check.Report) pieces {
 	if r.PendingFails {
 		p.pendingLevel = "error"
 	}
+	if r.Selection != "" {
+		// First, so a file cut to fit keeps it longest.
+		p.addNote(selectionNotes(r))
+	}
 	index := map[string]int{}
 	for _, res := range r.Results {
 		p.add(res, p.ruleIndex(index, res.Check), skipLevel)
 	}
 	return p
+}
+
+// selectionNotes is the notification of a run whose checks a selection
+// chose, whole and short: the flags, how many checks they left out, and
+// the ids of those checks by scope. The checks left out have no rule in
+// the file, so it names no rule.
+func selectionNotes(r check.Report) (whole, short sarifNotification) {
+	head := fmt.Sprintf("%s left %s of the config out of the run", plain(r.Selection), plural(len(r.NotSelected), "check", "checks"))
+	names := strings.Join(notSelectedLines(r.NotSelected), "; ")
+	note := func(limit int) sarifNotification {
+		text := head
+		if names != "" {
+			text += ": " + cut(names, "list", limit)
+		}
+		return sarifNotification{Level: "note", Message: sarifMessage{text}}
+	}
+	return note(-1), note(shortLimit)
 }
 
 // ruleIndex is the index of c's rule, added when no check before had its

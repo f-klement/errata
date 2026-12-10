@@ -1,0 +1,109 @@
+# --scope and --only run part of a config that holds every check, and errata
+# list --scope and --only print that part. A check the selection leaves out
+# is not skipped: --fail-on-skip does not count it, and the coverage line
+# counts it and names the flags, with a line under it naming each such
+# check by scope. A selection that chooses nothing exits 2 and runs nothing.
+env GIT_CONFIG_NOSYSTEM=1
+env GIT_CONFIG_GLOBAL=/dev/null
+exec git init -q
+exec git add .errata/witness/broken
+
+# 1. A selection that chooses nothing, or names what the config does not
+# hold, exits 2, names what the config holds, and runs nothing: the check
+# always writes a file. Planted breaks: each refusal removed, which runs
+# zero checks and passes, or runs the rest.
+! exec errata check --only nope --only also-nope
+stderr '^errata: --only names no check the config holds: "nope", "also-nope"; the config''s checks are always, reads-root, pinned-image, synced$'
+! stdout .
+! exists ran
+! exec errata check --scope applied
+stderr '^errata: --scope applied chooses no check: the config''s checks are of scope repo and live$'
+! exec errata check --scope bogus
+stderr '^errata: --scope "bogus" is no scope: the scopes are repo, live and applied$'
+! exec errata check --scope repo --only synced
+stderr '^errata: --only synced is a check of scope live, which --scope repo leaves out$'
+! exists ran
+exec sh -c 'errata check --only nope >/dev/null 2>&1; echo code=$?'
+stdout code=2
+
+# 2. A job with no credentials runs the repo checks under --fail-on-skip and
+# passes, though required names the live checks. Planted breaks: the
+# checks left out counted as skips; the coverage line without them.
+exec errata check --scope repo --fail-on-skip
+stdout '^0 errata, 0 unknown\. Coverage: ran 2, skipped 0, not selected 2 by --scope repo\. 1 witness held\.$'
+stdout '^  not selected \(live\): pinned-image, synced$'
+! stdout 'skipped pinned-image'
+! stdout 'A skip fails'
+
+# The whole config under --fail-on-skip still fails on the live skips.
+! exec errata check --fail-on-skip
+stdout '^0 errata, 0 unknown\. Coverage: ran 2, skipped 2\. 1 witness held\. A skip fails this run\.$'
+
+# A selection of each scope the config holds runs it all, and still says it
+# was a selection.
+! exec errata check --scope repo --scope live --fail-on-skip
+stdout 'Coverage: ran 2, skipped 2, not selected 0 by --scope repo --scope live\. 1 witness held\. A skip fails this run\.$'
+! stdout 'not selected \('
+
+# 3. --only runs the named check and its witnesses, and nothing else, and
+# JUnit names the selection in its properties. Planted break: the
+# witnesses dropped with the checks left out.
+exec errata check --only reads-root --format junit
+stdout '<testsuite name="errata" tests="2" failures="0" errors="0" skipped="0">'
+stdout '<property name="errata.selection" value="--only reads-root"></property>'
+stdout '<property name="errata.not_selected" value="always, pinned-image, synced"></property>'
+stdout '<testcase name="reads-root" classname="errata.repo"'
+stdout '<testcase name="reads-root \[witness broken\]" classname="errata.repo"'
+! stdout 'name="always"'
+! stdout 'name="pinned-image"'
+exec errata check --only reads-root --only synced
+stdout '^0 errata, 0 unknown\. Coverage: ran 1, skipped 1, not selected 2 by --only reads-root --only synced\. 1 witness held\.$'
+stdout '^  not selected \(repo\): always$'
+stdout '^  not selected \(live\): pinned-image$'
+
+# --only and --scope together run the checks that meet both.
+exec errata check --scope live --only synced
+stdout 'Coverage: ran 0, skipped 1, not selected 3 by --scope live --only synced\.$'
+
+# SARIF says what the selection left out in a note.
+exec errata check --scope repo --format sarif
+stdout '"text": "--scope repo left 2 checks of the config out of the run: not selected \(live\): pinned-image, synced"'
+
+# The --output files name the selection as stdout does. Planted break: the
+# files written from a report without it.
+exec errata check --scope repo --output sarif=out.sarif --output junit=out.xml
+grep '"text": "--scope repo left 2 checks of the config out of the run' out.sarif
+grep 'name="errata.selection" value="--scope repo"' out.xml
+
+# 4. errata list prints what the selection runs: the checks it chooses,
+# required cut to them, and the rest counted and named.
+exec errata list --scope live
+stdout '^pinned-image \(live\) program check$'
+! stdout '^always'
+stdout '^2 checks: 0 rules, 2 program checks; required lists every one; not selected 2 by --scope live\.$'
+stdout '^  not selected \(repo\): always, reads-root$'
+exec errata list --only always -f json
+stdout '"required": \[\n    "always"\n  \],\n  "not_selected": \[\n    "reads-root",\n    "pinned-image",\n    "synced"\n  \]\n}\n$'
+exec errata list -f json
+stdout '"not_selected": \[\]\n}\n$'
+! exec errata list --only nope
+stderr 'errata: --only names no check the config holds: "nope"'
+! stdout .
+
+-- errata.yaml --
+required:
+  - always
+  - reads-root
+  - pinned-image
+  - synced
+checks:
+  - {id: always, reason: r, scope: repo, run: [touch, ran]}
+  - id: reads-root
+    reason: r
+    scope: repo
+    run: [sh, -c, 'test ! -e "${ERRATA_ROOT:-.}/broken.txt"']
+    witness: [broken]
+  - {id: pinned-image, reason: r, scope: live, provider: kube, run: ['true']}
+  - {id: synced, reason: r, scope: live, provider: kube, run: ['true']}
+-- .errata/witness/broken/broken.txt --
+broken

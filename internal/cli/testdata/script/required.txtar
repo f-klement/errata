@@ -26,7 +26,7 @@ exec errata check -c matching.yaml
 exists first
 exists second
 exec errata list -c matching.yaml -f json
-stdout '"required": \[\n    "second-ran",\n    "first-ran"\n  \]\n}\n$'
+stdout '"required": \[\n    "second-ran",\n    "first-ran"\n  \],\n  "not_selected": \[\]\n}\n$'
 exec errata list -c matching.yaml
 stdout '^2 checks: 0 rules, 2 program checks; required lists every one\.$'
 

@@ -41,7 +41,7 @@ func TestListAKindFromTheKind(t *testing.T) {
 		t.Errorf("JSON of a fake check = %v, want type fake, probe <a b> and the five keys every check has", got)
 	}
 	var b bytes.Buffer
-	if err := (ListText{}).WriteList(&b, checks, nil); err != nil {
+	if err := (ListText{}).WriteList(&b, Listing{Checks: checks}); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"f (live) fake check\n", "  probe: `<a b>`\n", "2 checks: 0 rules, 0 program checks, 2 fake checks.\n"} {

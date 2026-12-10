@@ -46,6 +46,9 @@ func FormatNames() []string {
 // When a check names witnesses, the coverage line counts those that held,
 // and a witness that did not is printed as id [witness name], an erratum or
 // an unknown of its own.
+// When a selection (errata check --scope or --only) chose the checks, the
+// coverage line counts the checks it left out and names the flags, and a
+// line under it names those checks for each scope.
 // Under the coverage line it names each skipped check with its gap, each
 // value that skip_not_literal left out, whatever the check's verdict (a rule
 // that holds held on the values that were left), and the note of each rule
@@ -62,6 +65,7 @@ func (Text) Write(w io.Writer, r check.Report) error {
 	writeFailures(&b, r.Results)
 	writeSummary(&b, r)
 	writeSkips(&b, r.Results)
+	writeNotSelected(&b, r.NotSelected)
 	writeLeftOut(&b, r.Results)
 	writeNotes(&b, r.Results)
 	_, err := io.WriteString(w, QuoteControls(b.String()))
@@ -87,15 +91,20 @@ func writeFailures(b *strings.Builder, results []check.Result) {
 }
 
 // writeSummary writes the run's counts on one line: errata, unknowns, the
-// pending rules when any is, coverage, the witnesses held when any ran, and
-// whether a skip or a pending rule fails it.
+// pending rules when any is, coverage, with the checks a selection left out
+// when one chose them, the witnesses held when any ran, and whether a skip or
+// a pending rule fails it.
 func writeSummary(b *strings.Builder, r check.Report) {
 	ran, skipped := r.Coverage()
 	fmt.Fprintf(b, "%s, %d unknown", errataCount(len(r.Errata())), len(r.Unknowns()))
 	if n := len(r.Pending()); n > 0 {
 		fmt.Fprintf(b, ", %d pending", n)
 	}
-	fmt.Fprintf(b, ". Coverage: ran %d, skipped %d.", ran, skipped)
+	fmt.Fprintf(b, ". Coverage: ran %d, skipped %d", ran, skipped)
+	if r.Selection != "" {
+		fmt.Fprintf(b, ", not selected %d by %s", len(r.NotSelected), r.Selection)
+	}
+	b.WriteString(".")
 	if held, ran := r.WitnessesHeld(); ran > 0 {
 		fmt.Fprintf(b, " %s held.", plural(held, "witness", "witnesses"))
 	}
@@ -115,6 +124,34 @@ func writeSkips(b *strings.Builder, results []check.Result) {
 			fmt.Fprintf(b, "  skipped %s (%s): %s\n", res.Check.ID, res.Check.Scope, res.Gap)
 		}
 	}
+}
+
+// writeNotSelected writes a line for each scope of the checks a selection
+// left out, naming each of them.
+func writeNotSelected(b *strings.Builder, checks []check.Check) {
+	for _, l := range notSelectedLines(checks) {
+		fmt.Fprintf(b, "  %s\n", l)
+	}
+}
+
+// notSelectedLines is a line for each scope of checks, in the order of
+// check.Scopes, that names the checks of that scope: "not selected (live):
+// a, b". An id is lower-case words and digits, so a line holds no text of
+// the config but its ids.
+func notSelectedLines(checks []check.Check) []string {
+	var lines []string
+	for _, s := range check.Scopes {
+		var ids []string
+		for _, c := range checks {
+			if c.Scope == s {
+				ids = append(ids, c.ID)
+			}
+		}
+		if len(ids) > 0 {
+			lines = append(lines, fmt.Sprintf("not selected (%s): %s", s, strings.Join(ids, ", ")))
+		}
+	}
+	return lines
 }
 
 // writeLeftOut writes a line for each value skip_not_literal left out.

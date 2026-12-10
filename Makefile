@@ -60,7 +60,7 @@ FUZZ_TARGETS = $(shell find internal -name testdata -prune -o -name '*_test.go' 
 	| xargs grep -HE '^func Fuzz[A-Za-z0-9_]*[(][A-Za-z_][A-Za-z0-9_]* \*testing\.F[)]' \
 	| sed 's|^\(.*\)/[^/]*_test\.go:func \(Fuzz[A-Za-z0-9_]*\).*|./\1:\2|' | LC_ALL=C sort -u)
 
-.PHONY: check gate precheck guards seat-check seat-tree build tools lint fmt test cover slow fuzz fuzz-first fuzz-rest mutation vuln dogfood public-dry release-dry plugin-release-dry image-dry ci-local ci-test tool-sums hooks cli-doc cli-doc-check loc clean
+.PHONY: check gate precheck guards seat-check seat-tree build tools lint fmt test test-reports cover slow fuzz fuzz-first fuzz-rest mutation vuln dogfood public-dry release-dry plugin-release-dry image-dry ci-local ci-test tool-sums hooks cli-doc cli-doc-check loc clean
 
 # ci/ is stripped from the public mirror, so a public clone runs the gate
 # without the publish and autopatch targets. CI's test job passes CI_TEST=apart
@@ -394,6 +394,18 @@ else
 	@$(call over_bound,.cache/test.out); exit "$$(cat .cache/test.rc 2>/dev/null || echo 1)"
 endif
 
+# make test's run with go test's -json events kept as a test report beside coverage.out, both
+# packed into .cache/test-reports.tar for a code analysis to fetch back from the runner's pod. The
+# events go to the file, not the log, so each failed test and build is named after the run. The
+# archive is written whatever the status, which is go test's.
+test-reports:
+	@echo '==> reach test: $(call reach_of,$(TEST_RUN)); $(TEST_WHY)'
+	@mkdir -p .cache && rm -f .cache/test-report.json .cache/test-reports.tar
+	@rc=0; $(TEST_CMD) -json >.cache/test-report.json || rc=$$?; \
+	grep -E '"Action":"(fail|build-fail)"' .cache/test-report.json | sed -E 's/.*"Action":"([a-z-]+)"(,"ImportPath":"([^"]*)")?(,"Package":"([^"]*)")?(,"Test":"([^"]*)")?.*/==> \1 \3\5 \7/'; \
+	tar -cf .cache/test-reports.tar coverage.out .cache/test-report.json; \
+	echo "==> go test exited $$rc; the reports are in .cache/test-reports.tar"; exit $$rc
+
 # Tests too slow for the race detector or for a rerun per mutant: each calls
 # slowOnly, which skips under -race, -short and the mutation tag (except
 # internal/minimatch's, which keeps running under mutation since its slow
@@ -535,8 +547,17 @@ MUTATION_REDUNDANT ?=
 # budget each target keeps its time, however many run: on 2026-12-04 a train's push put 97 targets
 # in scope, and both CI's test job (25 minutes) and the gate's fuzz part (the runner's 3300 s)
 # ran out of time in fuzz. Only a command-line value counts, as for MUTATION_SCOPE.
+#
+# FUZZ_DEADLINE, seconds since the epoch, is when the last target may start. A target whose turn
+# comes after it is not fuzzed: the step names every such target on a line `==> fuzz: LEFT OUT
+# for time, not fuzzed: <targets>` and exits 3, so a job that ran long says what it did not fuzz
+# where its timeout would cut it off unnamed. weekly:fuzz sets it 600 s inside its job's timeout
+# (ci/README.md, The weekly pass). Only a command-line value counts.
 ifneq ($(origin FUZZ_BUDGET),command line)
 override FUZZ_BUDGET :=
+endif
+ifneq ($(origin FUZZ_DEADLINE),command line)
+override FUZZ_DEADLINE :=
 endif
 ifneq ($(origin FUZZ_COUNT_SCOPE),command line)
 override FUZZ_COUNT_SCOPE = $(MUTATION_SCOPE)
@@ -552,16 +573,17 @@ fuzz_in = $(or $(filter all,$(2)),$(filter $(call fuzz_pkg,$(1)),$(2)))
 FUZZ_RUN_COUNT = $(words $(foreach t,$(FUZZ_TARGETS),$(if $(and $(call fuzz_in,$(t),$(FUZZ_COUNT_SCOPE)),$(or $(filter $(call fuzz_pkg,$(t)),$(SCOPE_FUZZ_NEAR)),$(call fuzz_in,$(t),$(SCOPE_FUZZ_FAR)))),$(t))))
 fuzz:
 	@[ -n "$(strip $(FUZZ_TARGETS))" ] || { echo "make fuzz: REFUSED: FUZZ_TARGETS is empty, so no fuzz target would run" >&2; exit 2; }
-	@case "$(FUZZ_BUDGET)$(FUZZ_OVERHEAD)$(FUZZ_FLOOR)" in *[!0-9]*) echo "make fuzz: REFUSED: FUZZ_BUDGET, FUZZ_OVERHEAD and FUZZ_FLOOR are whole seconds, not '$(FUZZ_BUDGET)', '$(FUZZ_OVERHEAD)', '$(FUZZ_FLOOR)'" >&2; exit 2 ;; esac
-	@ran=0; near=0; skip=0; seeds=0; share=; n=$(FUZZ_RUN_COUNT); \
+	@case "$(FUZZ_BUDGET)$(FUZZ_OVERHEAD)$(FUZZ_FLOOR)$(FUZZ_DEADLINE)" in *[!0-9]*) echo "make fuzz: REFUSED: FUZZ_BUDGET, FUZZ_OVERHEAD, FUZZ_FLOOR and FUZZ_DEADLINE are whole seconds, not '$(FUZZ_BUDGET)', '$(FUZZ_OVERHEAD)', '$(FUZZ_FLOOR)', '$(FUZZ_DEADLINE)'" >&2; exit 2 ;; esac
+	@ran=0; near=0; skip=0; seeds=0; share=; left=; n=$(FUZZ_RUN_COUNT); \
 	if [ -n "$(FUZZ_BUDGET)" ] && [ "$$n" -gt 0 ]; then share=$$(($(FUZZ_BUDGET) / n - $(FUZZ_OVERHEAD))); fi; \
 	for t in $(FUZZ_TARGETS); do \
 		pkg=$${t%%:*}; name=$${t##*:}; \
 		case " $(MUTATION_SCOPE) " in *" all "*|*" $${pkg#./} "*) ;; *) continue ;; esac; \
 		case " $(FUZZ_SKIP) " in *" $${pkg#./} "*) continue ;; esac; \
-		case " $(SCOPE_FUZZ_NEAR) " in *" $${pkg#./} "*) ft=$(FUZZTIME_NEAR); near=$$((near + 1)) ;; \
+		is_near=0; case " $(SCOPE_FUZZ_NEAR) " in *" $${pkg#./} "*) ft=$(FUZZTIME_NEAR); is_near=1 ;; \
 		*) case " $(SCOPE_FUZZ_FAR) " in *" all "*|*" $${pkg#./} "*) ft=$(SCOPE_FUZZTIME_FAR) ;; *) skip=$$((skip + 1)); continue ;; esac ;; esac; \
-		ran=$$((ran + 1)); \
+		if [ -n "$(FUZZ_DEADLINE)" ] && [ "$$(date +%s)" -gt "$(FUZZ_DEADLINE)" ]; then left="$$left $$name"; continue; fi; \
+		ran=$$((ran + 1)); near=$$((near + is_near)); \
 		if [ -n "$$share" ] && [ "$$share" -lt $(FUZZ_FLOOR) ]; then \
 			echo "fuzz $$name: its seeds alone, since its share of the budget, $$share s, is under $(FUZZ_FLOOR) s"; seeds=$$((seeds + 1)); \
 			sh scripts/fuzz-input.sh run $$pkg $$name $(GO) test -run "^$$name$$" $(FUZZ_FLAGS) $$pkg || exit 1; \
@@ -576,7 +598,8 @@ fuzz:
 		sh scripts/fuzz-input.sh run $$pkg $$name $(GO) test -run '^$$' -fuzz "^$$name$$" -fuzztime $$ft -fuzzminimizetime $(FUZZMINIMIZETIME) $(FUZZ_FLAGS) $$pkg || exit 1; \
 	done; echo "fuzz: $$ran targets in scope ($(MUTATION_SCOPE))"; \
 	echo "==> reach fuzz: $$near targets of changed packages for $(FUZZTIME_NEAR), $$((ran - near)) for $(SCOPE_FUZZTIME_FAR), $$skip that cannot reach the change not run"; \
-	[ -z "$$share" ] || echo "==> reach fuzz budget: $(FUZZ_BUDGET) s over $$n targets, at most $$share s each, $$seeds of them their seeds alone"
+	[ -z "$$share" ] || echo "==> reach fuzz budget: $(FUZZ_BUDGET) s over $$n targets, at most $$share s each, $$seeds of them their seeds alone"; \
+	[ -z "$$left" ] || { echo "==> fuzz: LEFT OUT for time, not fuzzed:$$left"; exit 3; }
 
 # The gate's two fuzz passes (#279). FUZZ_FIRST, package directories, is what fuzz-first fuzzes
 # before test, and fuzz-rest fuzzes the rest of MUTATION_SCOPE at the end, so each target runs
