@@ -77,7 +77,13 @@ its gap under it.
 A witness (ADR [0015](adr/0015-a-check-names-witnesses-on-which-it-must-report-false.md)) is a
 fixture under `.errata/witness/` on which its check must report false. The engine runs the check
 again with the fixture as its root (`engine.witness`, `core.OnFixture`): false holds the witness,
-true is an erratum, and unknown stays unknown.
+true is an erratum, and unknown stays unknown. It plans a check's witnesses whether the check ran or
+was skipped: on a witness a `live` entry reads the reply the fixture records for it below
+`_live/<provider>/<entry>/` (`check.ReplyDir`), found by the name `rule` puts in its context
+(`check.WithEntry`), and never asks its provider (ADR
+[0037](adr/0037-a-witness-of-a-live-rule-reads-the-replies-its-fixture-records.md)).
+`errata plugin record` runs a live rule with a `check.Recorder` in its context, which each `live`
+entry hands its reply, and writes them into a fixture.
 
 ## The components
 
@@ -803,7 +809,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/extract/extracttest`, `internal/extract/coretest` | what the extractors' tests share; only test files import them, and Gremlins and the `make cover` total leave them alone | any reader: `coretest` imports `core` alone, and `extracttest` nothing of errata's but `check` and `core/lineend`, since `core`'s own tests import it |
 | `internal/provider` | the provider interface, capabilities, the reconciler facts a read reports of each object, scope gating and the gap it names, what a render reads and returns, the render a plugin entry names (`RenderSource`) and the interfaces of reading it | any concrete live system and how a plugin is run |
 | `internal/rendered` | the rendered and applied kinds: the files an entry names read under errata's bounds, handed to a provider's `Render`, or to its `Predict`, after a render for an applied entry with a dir, and a path read in the objects with the `k8s` reader, each value at its object's file, and not literal where Flux substitutes it (core/gitopsres); a plugin entry's render (`CheckSource`), its objects as the files the plugin is sent and what is literal in them | rendering and predicting themselves, which the provider does; the plugin protocol |
-| `internal/live` | the live kind: an entry's selector handed to a provider's read, a path read in the objects with the `k8s` reader, each value at its object's reply path, a provider not reached as `check.Unreached`, no object as an error, the reconciler model's verdict table over the facts the read reports, against the checked commit and the remotes git gives, with `pinned` each running container's digest against its manifest's pin, and with `orphans` each object an Argo CD Application tracks that the checked commit no longer holds, read only when the Application compared the checked commit | reaching the system, which the provider does; the plugin protocol |
+| `internal/live` | the live kind: an entry's selector handed to a provider's read, a path read in the objects with the `k8s` reader, each value at its object's reply path, a provider not reached as `check.Unreached`, no object as an error, the reconciler model's verdict table over the facts the read reports, against the checked commit and the remotes git gives, with `pinned` each running container's digest against its manifest's pin, and with `orphans` each object an Argo CD Application tracks that the checked commit no longer holds, read only when the Application compared the checked commit; on a witness the reply its fixture records in place of the provider's, and on a record each reply handed to the run's recorder | reaching the system, which the provider does; the plugin protocol |
 | `internal/report` | output formats: `text`, `junit` and `sarif` for a run, `text` and `json` for `errata list` | where the results came from |
 | `internal/heapcap` | the heap watchdog that every package's tests link under the `mutation` tag only | errata's own code: only test files built with the tag import it |
 | `internal/check` | the domain types: `Check`, `Rule`, `Extractor`, `Assertion`, `Value`, `Location`, `Extracted`, `Scope`, `Verdict`, `Result`, `Report`, and `ExtractorKind` with the `Description` and `Shape` it gives of what an extractor returns | every other package |

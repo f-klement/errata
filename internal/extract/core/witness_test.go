@@ -604,3 +604,92 @@ func TestAWitnessWalkRefusesWhatASparseCheckoutLeavesOut(t *testing.T) {
 		t.Errorf("the walk visited %v, want it refused", walked)
 	}
 }
+
+// On a live rule's witness the fixture's _live/ holds the replies its
+// entries read (check.LiveDir), and a read of the repository's files
+// passes over it: a glob, a walk and a listing name none of it, and a read
+// of a file in it, by its path or through a committed link, is refused,
+// never read as not there, so exists cannot read false. A read of the
+// replies (OnReplies) lists and reads them, and a repo check's witness
+// reads the fixture whole. Planted breaks: HideReplies holding the whole
+// index; hiddenLive passing every path; Without keeping the directory's
+// entries; OnFixture hiding _live/ on every witness.
+func TestAWitnessHidesItsRecordedReplies(t *testing.T) {
+	root := extracttest.Tracked(t, map[string]string{
+		".errata/witness/w/a.json": "{}",
+		".errata/witness/w/_live/kubernetes/running/apps/v1/Deployment/prod/api.json": "{}",
+		".errata/witness/w/_live/metal4/gone.none":                                    "",
+	})
+	fixture := filepath.Join(root, ".errata", "witness", "w")
+	extracttest.Symlink(t, "_live/metal4/gone.none", filepath.Join(fixture, "l.none"))
+	git(t, root, "add", ".errata/witness/w/l.none")
+	extracttest.Symlink(t, "_live/metal4/absent", filepath.Join(fixture, "m.none"))
+	git(t, root, "add", ".errata/witness/w/m.none")
+	held, err := os.OpenRoot(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	repo, err := OnFixture(check.OnWitness(t.Context(), root), fixture, held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := HideReplies(repo)
+	set, err := CheckFiles("json", []string{"**/*"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := func(ctx context.Context) []string {
+		named, err := set.List(ctx, fixture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, n := range named {
+			out = append(out, n.File)
+		}
+		return out
+	}
+	if got, want := listed(ctx), []string{"a.json", "l.none", "m.none"}; !slices.Equal(got, want) {
+		t.Errorf("a glob on the witness lists %q, want %q", got, want)
+	}
+	var walked []string
+	err = Walk(ctx, fixture, DefaultWalk, func(string, string) bool { return true }, func(dir string, names []string) error {
+		walked = append(walked, dir+":"+strings.Join(names, ","))
+		return nil
+	})
+	if want := []string{".:a.json,l.none,m.none"}; err != nil || !slices.Equal(walked, want) {
+		t.Errorf("Walk on the witness: %q, %v; want %q", walked, err, want)
+	}
+	d, err := OpenDir(ctx, fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := d.ReadDir(0)
+	_ = d.Close()
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if want := []string{"a.json", "l.none", "m.none"}; err != nil || !slices.Equal(names, want) {
+		t.Errorf("OpenDir on the witness: %q, %v; want %q", names, err, want)
+	}
+	for _, f := range []string{"_live/metal4/gone.none", "_live/metal4/absent", "./_live/metal4/absent", "_live/../_live/metal4/absent", "l.none", "m.none"} {
+		_, err := Source{File: f}.Read(ctx, fixture)
+		extracttest.WantError(t, err, Quote(f)+" is in _live/, where the fixture of a witness records the replies of a live rule's entries")
+		if errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("the read of %s on the witness is not there: %v; want it refused", f, err)
+		}
+	}
+	whole := []string{"_live/kubernetes/running/apps/v1/Deployment/prod/api.json", "_live/metal4/gone.none", "a.json", "l.none", "m.none"}
+	replies := OnReplies(ctx)
+	if got := listed(replies); !slices.Equal(got, whole) {
+		t.Errorf("a glob of the replies lists %q, want %q", got, whole)
+	}
+	if got := listed(repo); !slices.Equal(got, whole) {
+		t.Errorf("a glob on a repo check's witness lists %q, want %q", got, whole)
+	}
+	if _, err := (Source{File: "_live/metal4/gone.none"}).Read(replies, fixture); err != nil {
+		t.Errorf("the read of a reply: %v", err)
+	}
+}

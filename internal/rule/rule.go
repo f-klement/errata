@@ -594,7 +594,9 @@ func extractWith(ctx context.Context, root string, e check.NamedExtractor, read 
 		}
 		values[n] = got
 	}
-	return e.Extractor.ExtractWith(ctx, root, values)
+	// A live entry finds its recorded reply on a witness by its name
+	// (check.ReplyDir), and a record files the reply under it.
+	return e.Extractor.ExtractWith(check.WithEntry(ctx, e.Name), root, values)
 }
 
 // literal is values without the not literal ones, which a rule never

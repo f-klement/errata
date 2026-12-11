@@ -419,6 +419,32 @@ func (ix Index) Within(dir string) (Index, error) {
 	return Index{entries: within, left: left, links: cutPaths(ix.links, prefix), sorted: ix.sorted}, nil
 }
 
+// Without is ix without dir, a directory at ix's root, and every path at
+// or below it: its entries, what a sparse checkout leaves out there and
+// the submodules' gitlinks. On a witness of a live rule the fixture's
+// recorded replies sit in such a directory (check.LiveDir), and a read of
+// the repository's files there lists and finds none of them. The order is
+// kept, so an index in git's order stays in it.
+func (ix Index) Without(dir string) Index {
+	out := Index{entries: make([]Entry, 0, len(ix.entries)), sorted: ix.sorted}
+	for _, e := range ix.entries {
+		if !atOrBelow(e.Path, dir) {
+			out.entries = append(out.entries, e)
+		}
+	}
+	keep := func(list []string) []string {
+		return slices.DeleteFunc(slices.Clone(list), func(p string) bool { return atOrBelow(strings.TrimSuffix(p, "/"), dir) })
+	}
+	out.left, out.links = keep(ix.left), keep(ix.links)
+	return out
+}
+
+// atOrBelow reports whether p is dir or a path below it.
+func atOrBelow(p, dir string) bool {
+	rest, ok := strings.CutPrefix(p, dir)
+	return ok && (rest == "" || rest[0] == '/')
+}
+
 // sparseRoot refuses the root dir when it is in, or is, a directory a
 // sparse index lists as one entry.
 func (ix Index) sparseRoot(dir string) error {

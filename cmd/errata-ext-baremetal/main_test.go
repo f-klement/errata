@@ -57,7 +57,10 @@ func TestMain(m *testing.M) {
 // cmdline for a command that reads /proc/cmdline, the file shadow as sudo
 // cat reads it for a read of /etc/shadow through sudo, the file gone for
 // systemctl show of gone.service and the file unit for any other unit,
-// behind the unit mark, and replies as the plugin's script does for
+// behind the unit mark, the file mountinfo behind the mounts mark for the
+// mount table, or the hidden mark where there is no such file, the file
+// listening, marks and all, for the sockets, and
+// replies as the plugin's script does for
 // nothing at the path to any other, each behind the script's mark. For the
 // package nginx it answers as dpkg-query with the file package, and for
 // telnetd as dpkg-query knowing no such package. errata passes the plugin
@@ -68,6 +71,7 @@ printf '%s\0' "$@" > DIR/args.$$
 if [ "$(/bin/cat DIR/mode)" = unresolved ]; then echo 'ssh: Could not resolve hostname nas1: Name or service not known' >&2; exit 255; fi
 for last; do :; done
 case "$last" in *"systemctl show"*"'gone.service'"*) echo errata-baremetal:unit; exec /bin/cat DIR/gone;; *"systemctl show"*) echo errata-baremetal:unit; exec /bin/cat DIR/unit;; esac
+case "$last" in *"/proc/1/mountinfo"*) [ -e DIR/mountinfo ] || { echo errata-baremetal:hidden; exit 0; }; echo errata-baremetal:mounts; exec /bin/cat DIR/mountinfo;; *"/proc/net/"*) exec /bin/cat DIR/listening;; esac
 case "$last" in *" 'read' '/proc/cmdline'") echo errata-baremetal:file; exec /bin/cat DIR/cmdline;; esac
 case "$last" in *" 'sudo' '/etc/shadow'") echo errata-baremetal:sudo; exec /bin/cat DIR/shadow;; esac
 case "$last" in *" sh 'nginx' '"*) echo errata-baremetal:dpkg 0; exec /bin/cat DIR/package;; *" sh 'telnetd' '"*) echo errata-baremetal:dpkg 1; exit 0;; esac

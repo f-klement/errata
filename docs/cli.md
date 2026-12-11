@@ -17,6 +17,7 @@ The help of errata and of each of its commands, as `errata --help` and
 - [errata list](#errata-list)
 - [errata plugin](#errata-plugin)
 - [errata plugin install](#errata-plugin-install)
+- [errata plugin record](#errata-plugin-record)
 - [errata plugin sudo](#errata-plugin-sudo)
 - [errata version](#errata-version)
 
@@ -650,7 +651,8 @@ reads one more kind of file for errata, such as CSV. errata installs one
 from errata's own GitHub releases, checks it against the checksums its
 release published, and pins it in errata.lock; every run checks the plugin
 against the lock before it starts it, and a run never downloads anything.
-errata plugin sudo records in the lock the paths a provider reads as root.
+errata plugin sudo records in the lock the paths a provider reads as root,
+and errata plugin record writes a live rule's replies into a witness.
 
 errata plugin with no command prints this help.
 
@@ -670,6 +672,7 @@ Examples:
 
 Available Commands:
   install     Install plugins into the cache and pin them in errata.lock
+  record      Record a live rule's replies into the fixture of a witness
   sudo        Record in errata.lock the paths the config reads as root
 
 Flags:
@@ -811,6 +814,71 @@ Flags:
                            against --sha256
       --vendor             also write every platform's build into
                            .errata/plugins
+```
+
+## errata plugin record
+
+```text
+Record a live rule's replies into the fixture of a witness.
+
+A witness of a live rule reads, in place of its provider, the replies its
+fixture records: below .errata/witness/<name>/_live/<provider>/<entry>/,
+each file of the reply the provider sends the live entry <entry> at the
+path the provider gives it, or the empty file <entry>.none beside it for
+a reply of no file. errata check then runs the witness with no plugin
+asked to read and no system reached.
+
+errata plugin record runs the rule <check-id> once against the live
+system, with its plugin installed and its credentials, and writes the
+reply each of its live entries read into the fixture of --witness. It
+replaces what the fixture recorded for those entries and leaves its other
+files. Unedited, the fixture holds the live system as it is, so plant in
+the replies the break the rule must report false on, and copy beside them
+the files of the repository the rule reads.
+
+A fixture is committed, and a reply holds what the system held: review it
+before you commit. errata refuses to record a Kubernetes Secret, whose
+data would be committed with it. An entry with pinned or orphans reads
+more than one reply and cannot be recorded. A rule that is skipped or
+unknown on the live system records nothing.
+
+Flags
+  --root DIR (default .)
+      The repository root, which holds .errata/witness.
+  --config FILE, -c FILE (default <root>/errata.yaml)
+      The config that holds the rule.
+  --witness NAME (default none)
+      The witness, whose fixture is .errata/witness/NAME; required.
+
+Exit codes
+  0  errata wrote the replies and printed each file.
+  2  bad flags, a config that does not load, no live rule of that id, a
+     rule skipped or unknown on the live system, or a reply errata
+     refuses to write, such as a Secret or a symlink on the way into the
+     fixture; nothing is written. A write that fails part way leaves the
+     entries before it recorded anew, the one it failed on cleared or part
+     written, and the rest as they were.
+
+Usage:
+  errata plugin record <check-id> --witness <name> [flags]
+
+Examples:
+  # Record what the rule replicas-match reads into the witness drift.
+  errata plugin record replicas-match --witness drift
+
+  # Then plant the break in the reply, and commit the fixture.
+  git add .errata/witness/drift
+
+  # Record a rule of another config, in another repository.
+  errata plugin record nas-arc --witness arc-drifts --root ../infra \
+    --config ../infra/hosts.yaml
+
+Flags:
+  -c, --config FILE    the config FILE (default <root>/errata.yaml)
+  -h, --help           help for record
+      --root DIR       the repository root DIR (default ".")
+      --witness NAME   the NAME of the witness whose fixture,
+                       .errata/witness/NAME, takes the replies
 ```
 
 ## errata plugin sudo

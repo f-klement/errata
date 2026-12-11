@@ -194,11 +194,14 @@ func TestAHostAddedToTheSourceIsRead(t *testing.T) {
 // A host that cannot be reached, errs, or replies no file is reported by
 // name and the rule is unknown, never true on the hosts that answered,
 // whose values the result still shows. When no host can be reached the
-// rule is skipped, as one host's gap skips it. Planted breaks: a host
-// with a gap left out of the values, which passed the rule on the
-// others; the gaps counted over the hosts that answered too, which
-// skipped it; Incomplete's values dropped from the result; a read with
-// no empty host still naming hosts with no value (len(empty) >= 0).
+// rule is skipped, as one host's gap skips it. A host that replied no
+// file is named with the object sent to it, which writes the host.
+// Planted breaks: a host with a gap left out of the values, which passed
+// the rule on the others; the gaps counted over the hosts that answered
+// too, which skipped it; Incomplete's values dropped from the result; a
+// read with no empty host still naming hosts with no value
+// (len(empty) >= 0); noFile handed the entry's object rather than the
+// host's.
 func TestAHostThatDidNotAnswerIsNamedAndTheRuleIsNotTrue(t *testing.T) {
 	s := fleetSpec(t, Hosts{List: []string{"web1", "web2", "web3"}})
 	for name, f := range map[string]fleet{
@@ -223,6 +226,9 @@ func TestAHostThatDidNotAnswerIsNamedAndTheRuleIsNotTrue(t *testing.T) {
 		}
 		if i := slices.IndexFunc(res.Extracted, func(x check.Extracted) bool { return x.Extractor == "bouncer" }); i < 0 || len(res.Extracted[i].Values) != 2 {
 			t.Errorf("%s: extracted %+v, want the two hosts that answered", name, res.Extracted)
+		}
+		if want := `replied with no file for {"host":"web2",` + unit[1:]; name == "no file" && !strings.Contains(res.Message, want) {
+			t.Errorf("no file: %s, want it to name the object on web2, %s", res.Message, want)
 		}
 	}
 	down := newFleet(nil)

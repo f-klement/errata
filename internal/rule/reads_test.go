@@ -186,3 +186,32 @@ func TestCompileLetsEveryExtractorGoUnnamedBesideOneThatReadsAny(t *testing.T) {
 		t.Fatalf("Compile: %v, want other refused", err)
 	}
 }
+
+// ownName returns one value, the name of the entry its context holds, or
+// "none".
+type ownName struct{}
+
+func (n ownName) Extract(ctx context.Context, root string) ([]check.Value, error) {
+	return n.ExtractWith(ctx, root, nil)
+}
+
+func (ownName) ExtractWith(ctx context.Context, _ string, _ map[string][]check.Value) ([]check.Value, error) {
+	name, ok := check.EntryOf(ctx)
+	if !ok {
+		name = "none"
+	}
+	return []check.Value{at(name, "f", 1)}, nil
+}
+
+// Each extractor runs with its own name in its context, which a live entry
+// finds its recorded reply by on a witness (check.ReplyDir). The planted
+// break: extractWith handing the extractor the rule's context as it is.
+func TestEachExtractorRunsWithItsName(t *testing.T) {
+	c := compiledRule(t, "running == ['running'] && wanted == ['wanted']",
+		check.NamedExtractor{Name: "running", Extractor: ownName{}},
+		check.NamedExtractor{Name: "wanted", Extractor: ownName{}},
+	)
+	if res := Run(context.Background(), "/repo", c); res.Verdict != check.VerdictTrue {
+		t.Fatalf("verdict %s: %s, want each extractor to read its own name", res.Verdict, res.Message)
+	}
+}

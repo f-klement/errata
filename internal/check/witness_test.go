@@ -7,9 +7,10 @@ import (
 )
 
 // The witness key loads one to eight names, each an id, none twice, on a
-// check of scope repo, and refuses each other case by name. The planted
+// check of scope repo or a live rule, and refuses each other case by name:
+// a live program check and an applied check among them. The planted
 // breaks: each refusal removed in turn, the scope's, the name's, the
-// count's and the repeat's.
+// count's and the repeat's; every live check refused, as before ADR 0037.
 func TestValidateWitnesses(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -23,13 +24,21 @@ func TestValidateWitnesses(t *testing.T) {
 		{"dots", func(c *Check) { c.Witness = []string{".."} }, `witness ".." must be lower-case words`},
 		{"empty name", func(c *Check) { c.Witness = []string{""} }, `witness "" must be lower-case words`},
 		{"twice", func(c *Check) { c.Witness = []string{"a", "a"} }, `witness names "a" twice`},
-		{"live", func(c *Check) { c.Scope, c.Witness = ScopeLive, []string{"a"} }, `witness on scope "live"`},
+		{"live program", func(c *Check) { c.Scope, c.Witness = ScopeLive, []string{"a"} }, `witness on scope "live": a program check reaches the live system itself`},
+		{"live rule", func(c *Check) {
+			c.Scope, c.Provider, c.Kind, c.Witness = ScopeLive, "kubernetes", &Rule{}, []string{"a"}
+		}, ""},
+		{"applied rule", func(c *Check) {
+			c.Scope, c.Provider, c.Kind, c.Witness = ScopeApplied, "kubernetes", &Rule{}, []string{"a"}
+		}, `witness on scope "applied": a predict's reply depends on what errata sends it`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c := valid()
 			tc.mutate(&c)
-			err := c.Validate()
+			// ValidateKeys leaves out the kind's own problems, which an
+			// empty rule has.
+			err := c.ValidateKeys()
 			if tc.wantErr == "" {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)

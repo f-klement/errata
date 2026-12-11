@@ -49,18 +49,22 @@ func (e *Engine) witness(ctx context.Context, root string, c check.Check, name s
 	fixture := filepath.Join(root, filepath.FromSlash(check.Fixture(name)))
 	// Every kind of check needs the fixture in git's index, as a clone in
 	// CI holds only what the index lists (core.OnFixture).
-	on, err := core.OnFixture(check.OnWitness(ctx, root), fixture, dir)
+	on, err := onFixture(check.OnWitness(ctx, root), fixture, dir, c)
 	if err != nil {
 		out.Verdict = check.VerdictUnknown
 		out.Message = err.Error()
 		return out
 	}
 	res := e.Run(on, fixture, c)
-	switch res.Verdict {
-	case check.VerdictFalse:
+	switch {
+	case res.Gap != "":
+		// A skip on the fixture ran nothing there, so it is no false.
+		out.Verdict = check.VerdictUnknown
+		out.Message = fmt.Sprintf("%s was skipped on its witness %s, so it was not shown to fail: %s", c.ID, name, res.Gap)
+	case res.Verdict == check.VerdictFalse:
 		out.Verdict = check.VerdictTrue
 		out.Message = fmt.Sprintf("%s is false on its witness %s, as it must be", c.ID, name)
-	case check.VerdictTrue:
+	case res.Verdict == check.VerdictTrue:
 		out.Verdict = check.VerdictFalse
 		out.Message = fmt.Sprintf("%s held on its witness %s, so it could not be shown to fail", c.ID, name)
 	default:
@@ -154,4 +158,17 @@ func unwrapPath(err error) error {
 		return pe.Err
 	}
 	return err
+}
+
+// onFixture is ctx for a run of c on its witness's fixture, held open as
+// dir (core.OnFixture). A live rule's witness reads the replies of its
+// live entries below the fixture's check.LiveDir, and its other reads, of
+// the repository's files, pass over that directory (core.HideReplies), so
+// a glob cannot read a reply as a repository file (ADR 0037).
+func onFixture(ctx context.Context, fixture string, dir *os.Root, c check.Check) (context.Context, error) {
+	on, err := core.OnFixture(ctx, fixture, dir)
+	if err != nil || c.Scope != check.ScopeLive {
+		return on, err
+	}
+	return core.HideReplies(on), nil
 }

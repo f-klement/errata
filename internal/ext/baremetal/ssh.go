@@ -202,16 +202,26 @@ func (r run) pastMaxBytes(maxBytes int64) error {
 	return fmt.Errorf("%s on %s holds more than max_bytes, %d, with its path; raise max_bytes to read it", r.spec.subject(), r.spec.Host, maxBytes)
 }
 
-// answer is the reply of a run that exited 0, by the script's mark: the
+// answer is the reply of a run that exited 0: for a unit or a kernel
+// table, its own (unitAnswer, tableAnswer); else, by the script's mark, the
 // file under name, no file, a gap or an error. A run whose stdout does
 // not open on one of the marks, or holds more than the mark where only
 // a mark is due, did not run the script, and its answer is not taken. A
 // file past r.limit is an error, since the bound leaves room for the
 // script's longest mark, which is longer than the file's (Spec.asked).
 func (r run) answer(name string, maxBytes int64) ([]wire.File, string, error) {
-	if r.spec.Unit != "" {
+	switch r.spec.kind() {
+	case kindUnit:
 		return r.unitAnswer(name)
+	case kindTable:
+		return r.tableAnswer(name, maxBytes)
+	case kindFile, kindPackage:
 	}
+	return r.fileAnswer(name, maxBytes)
+}
+
+// fileAnswer is answer's reply for a file kind, by the script's mark.
+func (r run) fileAnswer(name string, maxBytes int64) ([]wire.File, string, error) {
 	if data, ok := bytes.CutPrefix(r.out, []byte(mark+r.spec.fileWord()+"\n")); ok {
 		return r.file(name, data, maxBytes)
 	}

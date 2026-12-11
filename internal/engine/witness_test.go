@@ -165,26 +165,68 @@ func TestExecuteGivesAWitnessAnAbsoluteRoot(t *testing.T) {
 	}
 }
 
-// A skipped check runs no witness, and a witness takes a duration. The
-// planted breaks: witnesses run before the skip's continue; the duration's
-// defer dropped.
+// A live rule that is skipped, since its provider is not installed, or
+// unknown, since errata cannot run it, still runs its witness, which reads
+// the replies its fixture records and never the provider (ADR 0037); a
+// witness takes a duration. The planted breaks: witnesses planned only
+// after the skip's and the fault's continue, as before ADR 0037; the
+// duration's defer dropped.
 func TestExecuteWitnessesOfASkipAndTheirDuration(t *testing.T) {
 	root := fixtures(t, "w")
 	var calls []call
 	slow := func(ctx context.Context, r string, c check.Check) check.Result {
 		time.Sleep(time.Millisecond)
-		return byRoot(&calls, nil)(ctx, r, c)
+		return byRoot(&calls, map[string]check.Verdict{"w": check.VerdictFalse})(ctx, r, c)
 	}
-	e := &Engine{Root: root, Run: slow, Providers: []provider.Provider{}}
+	e := &Engine{Root: root, Run: slow, Providers: []provider.Provider{faulty{}}}
 	rep := e.Execute(context.Background(), []check.Check{
-		{ID: "live", Scope: check.ScopeLive, Witness: []string{"w"}},
+		{ID: "live", Scope: check.ScopeLive, Provider: "absent", Witness: []string{"w"}},
+		{ID: "broken", Scope: check.ScopeLive, Provider: "faulty", Witness: []string{"w"}},
 		{ID: "repo", Scope: check.ScopeRepo, Witness: []string{"w"}},
 	})
-	if len(rep.Results) != 3 || len(calls) != 2 {
-		t.Fatalf("results %+v, calls %v", rep.Results, calls)
+	var got []string
+	for _, r := range rep.Results {
+		got = append(got, r.Name()+" "+string(r.Verdict)+" "+r.Gap)
 	}
-	if d := rep.Results[2].Duration; d < time.Millisecond {
+	want := []string{
+		"live  no installed plugin provides read: no provider named absent was loaded",
+		"live [witness w] true ",
+		"broken unknown ",
+		"broken [witness w] true ",
+		"repo true ",
+		"repo [witness w] true ",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") || len(calls) != 4 {
+		t.Fatalf("results:\n%s\nwant:\n%s\ncalls %v", strings.Join(got, "\n"), strings.Join(want, "\n"), calls)
+	}
+	if d := rep.Results[1].Duration; d < time.Millisecond {
 		t.Errorf("the witness took %s, want at least 1ms", d)
+	}
+}
+
+// faulty is a provider errata found and cannot run, as a plugin whose
+// build differs from its pin is.
+type faulty struct{ fakeProvider }
+
+func (faulty) Name() string        { return "faulty" }
+func (faulty) Fault() error        { return errors.New("its build differs from the pin") }
+func (faulty) Lacks(string) string { return "" }
+
+// A witness whose check was skipped there, as a live rule's rendered entry
+// is when its plugin is not installed, is unknown, naming the gap: the
+// check did not run on the fixture, so it was not shown to fail. The
+// planted break: the gap's result left to the switch's default, which
+// gave an unknown with no message.
+func TestAWitnessSkippedOnItsFixtureIsUnknown(t *testing.T) {
+	root := fixtures(t, "w")
+	skips := func(_ context.Context, _ string, c check.Check) check.Result {
+		return check.Result{Check: c, Gap: "no installed plugin provides render"}
+	}
+	e := &Engine{Root: root, Run: skips}
+	rep := e.Execute(context.Background(), []check.Check{{ID: "c", Scope: check.ScopeRepo, Witness: []string{"w"}}})
+	w := rep.Results[1]
+	if w.Verdict != check.VerdictUnknown || w.Gap != "" || w.Message != "c was skipped on its witness w, so it was not shown to fail: no installed plugin provides render" {
+		t.Fatalf("witness %+v, want unknown naming the gap", w)
 	}
 }
 
@@ -461,4 +503,50 @@ func said(err error) string {
 		return "<nil>"
 	}
 	return err.Error()
+}
+
+// A live rule's witness reads the repository's files with the replies its
+// fixture records hidden (core.HideReplies), and a repo rule's witness
+// reads its fixture whole. The planted breaks: onFixture's two tests of
+// the scope negated, each of which hides the replies from the wrong
+// witness.
+func TestOnlyALiveRulesWitnessHidesItsReplies(t *testing.T) {
+	root := fixtures(t, "w")
+	reply := filepath.Join(root, ".errata", "witness", "w", check.LiveDir, "p", "r.json")
+	if err := os.MkdirAll(filepath.Dir(reply), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(reply, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	track(t, root)
+	set, err := core.CheckFiles("json", []string{"**/*.json"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string][]string{}
+	lists := func(ctx context.Context, r string, c check.Check) check.Result {
+		if _, ok := check.RealRoot(ctx); ok {
+			named, err := set.List(ctx, r)
+			if err != nil {
+				t.Errorf("%s: %v", c.ID, err)
+			}
+			for _, n := range named {
+				listed[c.ID] = append(listed[c.ID], n.File)
+			}
+		}
+		return check.Result{Check: c, Verdict: check.VerdictFalse}
+	}
+	e := &Engine{Root: root, Run: lists}
+	e.Execute(context.Background(), []check.Check{
+		{ID: "live", Scope: check.ScopeLive, Provider: "absent", Witness: []string{"w"}},
+		{ID: "repo", Scope: check.ScopeRepo, Witness: []string{"w"}},
+	})
+	want := check.LiveDir + "/p/r.json"
+	if got := listed["live"]; len(got) != 0 {
+		t.Errorf("the live rule's witness lists %q, want no reply", got)
+	}
+	if got := listed["repo"]; len(got) != 1 || got[0] != want {
+		t.Errorf("the repo rule's witness lists %q, want [%s]", got, want)
+	}
 }

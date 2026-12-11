@@ -303,7 +303,8 @@ linters:
         # The bare metal plugin's read starts the system's ssh, which is its purpose
         # (ADR 0023), so its package imports os/exec and cannot be held to
         # plugin-is-offline. It is held to this allow list: os for the system root where
-        # Windows keeps ssh, os/exec for ssh alone, path to judge a path as a string. It
+        # Windows keeps ssh, os/exec for ssh alone, path to judge a path as a string,
+        # net/netip to write an address of /proc/net/tcp, a value type that opens nothing. It
         # never runs text the config writes: the remote command is one fixed script, the
         # path its quoted argument. A test of cmd/errata-ext-baremetal holds every package
         # the plugin links to the imports testdata/beyond-offline.txt lists.
@@ -319,6 +320,7 @@ linters:
             - errors$
             - fmt$
             - io$
+            - net/netip$
             - os$
             - os/exec$
             - path$

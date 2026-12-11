@@ -38,7 +38,7 @@ func TestASpecThePluginWouldNotSendIsRefusedBeforeSSHRuns(t *testing.T) {
 		`{"host":"nas1","stat":"/etc/a;id"}`:                                   "a character a shell reads as syntax",
 		`{"host":"nas1"}`:                                                      "exactly one of file",
 		`{"host":"nas1","file":"/etc/a","kernel":"cmdline"}`:                   "exactly one of file",
-		`{"host":"nas1","kernel":"version"}`:                                   `kernel "version" is neither cmdline nor modules`,
+		`{"host":"nas1","kernel":"version"}`:                                   `kernel "version" is none of cmdline, modules, mounts and listening`,
 		`{"host":"nas1","path":"/etc/a"}`:                                      "path",
 		`{"host":"nas1","file":"etc/fstab"}`:                                   "is not an absolute path",
 		`{"host":"nas1","file":"/etc/../root/x"}`:                              "holds ..",

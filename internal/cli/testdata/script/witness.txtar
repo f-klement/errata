@@ -60,10 +60,10 @@ stdout '1 witness held.$'
 stdout '^UNKNOWN sleeps \[witness drift\] \(repo\)$'
 stdout 'did not finish within 200ms'
 
-# 9. A witness on a live check, a name that is not one segment, an empty
+# 9. A witness on a live program check, a name that is not one segment, an empty
 # list and nine names do not load. Planted break: each refusal removed.
 ! exec errata check -c refused.yaml
-stderr 'check "on-live": .*witness on scope "live": a witness is a tree of files'
+stderr 'check "on-live": .*witness on scope "live": a program check reaches the live system itself'
 stderr 'check "slash": .*witness "a/b" must be lower-case words joined by single hyphens'
 stderr 'check "dots": .*witness "\.\." must be lower-case words joined by single hyphens'
 stderr 'check "empty": .*witness lists no fixture'

@@ -131,20 +131,23 @@ type job struct {
 }
 
 // plan is the jobs of checks, in the order of their results in the report,
-// with ps the providers installed (provider.Reach).
+// with ps the providers installed (provider.Reach): each check, then each
+// of its witnesses.
 func plan(ps []provider.Provider, checks []check.Check) []job {
 	var jobs []job
 	for _, c := range checks {
 		gap, fault := provider.Reach(ps, c.Provider, c.Scope)
-		if fault != nil {
+		switch {
+		case fault != nil:
 			jobs = append(jobs, job{c: c, fault: fault.Error()})
-			continue
-		}
-		if gap != "" {
+		case gap != "":
 			jobs = append(jobs, job{c: c, gap: gap})
-			continue
+		default:
+			jobs = append(jobs, job{c: c})
 		}
-		jobs = append(jobs, job{c: c})
+		// A witness runs whether or not the check could: a live rule's
+		// reads the replies its fixture records and never its provider
+		// (ADR 0037), so CI, which reaches no live system, runs it.
 		for _, w := range c.Witness {
 			jobs = append(jobs, job{c: c, witness: w})
 		}

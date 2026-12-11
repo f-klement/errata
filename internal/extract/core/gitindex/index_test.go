@@ -682,3 +682,24 @@ func TestSubmodule(t *testing.T) {
 		t.Errorf("no links: Submodule(.) = %q", got)
 	}
 }
+
+// Without drops the directory whole, its entries, what a sparse checkout
+// leaves out there and its gitlinks, and keeps a sibling whose name only
+// starts with the directory's. The planted break: the left out paths and
+// the gitlinks kept.
+func TestWithoutDropsTheDirectoryWhole(t *testing.T) {
+	ix := Index{
+		entries: []Entry{{Path: "_live/a"}, {Path: "_lived"}, {Path: "b"}},
+		left:    []string{"_live/s/", "c/"},
+		links:   []string{"_live/m", "d"},
+		sorted:  true,
+	}
+	got := ix.Without("_live")
+	var paths []string
+	for _, e := range got.entries {
+		paths = append(paths, e.Path)
+	}
+	if !slices.Equal(paths, []string{"_lived", "b"}) || !slices.Equal(got.left, []string{"c/"}) || !slices.Equal(got.links, []string{"d"}) {
+		t.Errorf("Without(_live) = %q, left %q, links %q", paths, got.left, got.links)
+	}
+}

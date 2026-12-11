@@ -183,15 +183,27 @@ func (x *extractor) Extract(ctx context.Context, root string) ([]check.Value, er
 // allow_empty says: the check names an object the system should hold, and
 // the claim was not tested. The values come with check.Unsettled when the
 // reconciler of the objects, judged against the checked commit of the
-// repository at root, has not settled them (reconcile, ADR 0034).
+// repository at root, has not settled them (reconcile, ADR 0034). On a
+// witness the objects are the fixture's recorded reply (onWitness) and the
+// provider is not asked; on a record the recorder of ctx gets them.
 func (x *extractor) ExtractWith(ctx context.Context, root string, _ map[string][]check.Value) ([]check.Value, error) {
-	r, why := readerOf(x.provider)
-	if why != "" {
-		return nil, fmt.Errorf("%s: %s", Key, why)
+	r, settle := provider.Reader(nil), x.settle
+	if recorded, ok := onWitness(ctx, root, x.provider.Name()); ok {
+		// A recorded reply holds no reconciler's state, so the witness
+		// judges the objects as they stand and is never pending.
+		r, settle = recorded, nil
+	} else {
+		var why string
+		if r, why = readerOf(x.provider); why != "" {
+			return nil, fmt.Errorf("%s: %s", Key, why)
+		}
 	}
 	rd := reads{r: r, name: x.provider.Name(), namespace: x.sel.Namespace, maxBytes: core.MaxBytes(x.s.MaxBytes)}
 	objs, err := rd.selected(ctx, x.sel)
 	if err != nil {
+		return nil, err
+	}
+	if err := recordObjects(ctx, x.provider.Name(), objs); err != nil {
 		return nil, err
 	}
 	text, err := documents(objs)
@@ -202,7 +214,7 @@ func (x *extractor) ExtractWith(ctx context.Context, root string, _ map[string][
 	if err != nil {
 		return nil, err
 	}
-	return settled(ctx, root, x.settle, placed(vs, objs), objs)
+	return settled(ctx, root, settle, placed(vs, objs), objs)
 }
 
 // where is the rest of o's selector after its kind, for a message.

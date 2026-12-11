@@ -2,8 +2,10 @@ package baremetal
 
 import (
 	"encoding/json"
+	"net/netip"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -177,5 +179,79 @@ func grantsOnlyThePath(t *testing.T, raw string, s Spec) {
 	_, cmnd, ok := strings.Cut(line, " NOPASSWD: ")
 	if !ok || !slices.Equal(strings.Fields(cmnd), []string{"/usr/bin/cat", "--", s.path}) || strings.ContainsAny(s.path, ",:#\\*?[]") || strings.HasPrefix(line, "ALL ") {
 		t.Errorf("ParseSpec(%s) gives the sudoers line %q, which grants more than cat on %q", raw, line, s.path)
+	}
+}
+
+// Whatever the script's answer holds, a kernel table the plugin replies is
+// JSON with a record for every line of the kernel's table, never fewer:
+// every line of mountinfo is a mount whose mount point is an absolute path
+// and whose propagation says at least one thing, and every socket has a
+// protocol, a family, an address netip reads and a decimal port. Anything
+// else is an error.
+func FuzzTableAnswer(f *testing.F) {
+	for _, s := range []struct{ kernel, out string }{
+		{kernelMounts, mark + "mounts\n61 1 0:52 / / rw shared:1 master:2 - zfs pool rw\n"},
+		{kernelMounts, mark + "mounts\n63 61 0:53 /data /mnt/my\\040disk rw,noatime - ext4 /dev/sd\\134a rw\n"},
+		{kernelMounts, mark + "mounts\n65 61 0:54 / /mnt/u rw unbindable - tmpfs  rw\n"},
+		{kernelMounts, mark + "hidden\n"},
+		{kernelListening, mark + "order 4241\n" + mark + "table tcp\n  sl  local_address\n   0: 00000000:08AE 00000000:0000 0A\n" + mark + "absent tcp6\n" + mark + "table udp\n  sl\n  1: 00000000:0035 00000000:0000 07\n" + mark + "table udp6\n  sl\n"},
+		{kernelListening, mark + "order 4241\n" + mark + "table tcp\n  sl\n" + mark + "table tcp6\n  sl\n   0: B80D0120000000000000000001000000:08AE 00000000000000000000000000000000:0000 0A\n" + mark + "table udp\n  sl\n" + mark + "absent udp6\n"},
+	} {
+		f.Add(s.kernel == kernelMounts, s.out)
+	}
+	f.Fuzz(func(t *testing.T, mounts bool, out string) {
+		s := Spec{Host: "nas1", Kernel: kernelListening}
+		if mounts {
+			s.Kernel = kernelMounts
+		}
+		files, gap, err := run{spec: s, limit: 1 << 20, out: []byte(out)}.tableAnswer("kernel/x.json", 1<<20)
+		if err != nil || gap != "" {
+			return
+		}
+		if len(files) != 1 || !json.Valid(files[0].Data) {
+			t.Fatalf("answered %q with %+v, no one JSON file", out, files)
+		}
+		if mounts {
+			checkMounts(t, out, files[0].Data)
+			return
+		}
+		checkSockets(t, out, files[0].Data)
+	})
+}
+
+// checkMounts fails t unless data, the reply to out, holds a record for
+// each line after the mark, each with an absolute mount point and a
+// propagation.
+func checkMounts(t *testing.T, out string, data []byte) {
+	t.Helper()
+	var doc struct{ Mounts []mount }
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Count(out, "\n") - 1; len(doc.Mounts) != want {
+		t.Errorf("answered %q with %d mounts, want %d, one for each line", out, len(doc.Mounts), want)
+	}
+	for _, m := range doc.Mounts {
+		if !strings.HasPrefix(m.MountPoint, "/") || len(m.Propagation) == 0 {
+			t.Errorf("answered %q with the mount %+v", out, m)
+		}
+	}
+}
+
+// checkSockets fails t unless every socket of data, the reply to out, is
+// tcp or udp of ipv4 or ipv6, at an address of its family and a decimal
+// port.
+func checkSockets(t *testing.T, out string, data []byte) {
+	t.Helper()
+	var doc struct{ Sockets []socket }
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range doc.Sockets {
+		a, err := netip.ParseAddr(s.Address)
+		port, perr := strconv.ParseUint(s.Port, 10, 16)
+		if err != nil || perr != nil || strconv.FormatUint(port, 10) != s.Port || a.Is4() != (s.Family == "ipv4") || s.Protocol != "tcp" && s.Protocol != "udp" {
+			t.Errorf("answered %q with the socket %+v", out, s)
+		}
 	}
 }

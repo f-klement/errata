@@ -55,8 +55,10 @@ check on each of its witnesses: one on which the check reports false holds, one 
 is an erratum of that check, and one on which it is unknown, or whose fixture is not there, is an
 unknown, as is a generated check's witness whose fixture holds no generated file. A rule reads
 the fixture as its root; a program check and a generator start in the repository root with
-`ERRATA_ROOT` at the fixture. A witness is not a test fixture of errata's own; those live in
-`testdata`.
+`ERRATA_ROOT` at the fixture. A live rule's fixture also records, below `_live/`, the **reply**
+each live entry's provider would send, which the entry reads there in place of the provider: a
+witness never asks a provider to read. A witness is not a test fixture of errata's own; those live
+in `testdata`.
 
 ## Scopes
 

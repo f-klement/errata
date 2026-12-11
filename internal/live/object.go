@@ -304,25 +304,41 @@ func (x *ownExtractor) Extract(ctx context.Context, root string) ([]check.Value,
 // repository. A gap is check.Unreached, which skips the rule. A reply of
 // no file says nothing is at what the object names: exists reads it as
 // false (ADR 0006), and any other reader fails, whatever allow_empty says,
-// since it was asked for a value in a file that is not there.
+// since it was asked for a value in a file that is not there. On a witness
+// the reply is the fixture's recorded one (onWitness) and the provider is
+// not asked; on a record the recorder of ctx gets the reply.
 //
 // An entry with hosts reads its object on each host (readHosts), after
 // asking the provider about hosts another extractor gave (asked), and
-// each value carries the host it was read on.
-func (x *ownExtractor) ExtractWith(ctx context.Context, _ string, values map[string][]check.Value) ([]check.Value, error) {
+// each value carries the host it was read on. No fixture records a reply
+// for each host yet, so such an entry is unknown on a witness and refused
+// on a record (unwitnessed).
+func (x *ownExtractor) ExtractWith(ctx context.Context, root string, values map[string][]check.Value) ([]check.Value, error) {
 	if x.failed != nil {
 		return nil, fmt.Errorf("%s: %w", Key, x.failed)
 	}
-	r, why := readsAs[provider.FilesReader](x.provider)
-	if why != "" {
-		return nil, fmt.Errorf("%s: %s", Key, why)
+	if x.s.Hosts != nil {
+		return x.extractHosts(ctx, root, values)
 	}
-	if x.s.Hosts == nil {
-		vs, gap, err := x.readOn(ctx, r, x.s.Object)
-		if gap != "" {
-			return nil, &check.Unreached{Gap: gap}
-		}
-		return vs, err
+	r, err := x.filesReader(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	vs, gap, err := x.readOn(ctx, r, x.s.Object)
+	if gap != "" {
+		return nil, &check.Unreached{Gap: gap}
+	}
+	return vs, err
+}
+
+// extractHosts is ExtractWith for an entry with hosts.
+func (x *ownExtractor) extractHosts(ctx context.Context, root string, values map[string][]check.Value) ([]check.Value, error) {
+	if err := unwitnessed(ctx, "hosts"); err != nil {
+		return nil, err
+	}
+	r, err := x.filesReader(ctx, root)
+	if err != nil {
+		return nil, err
 	}
 	hosts, err := x.hostsOf(values)
 	if err != nil {
@@ -346,13 +362,44 @@ func (x *ownExtractor) readOn(ctx context.Context, r provider.FilesReader, objec
 		return nil, gap, nil
 	case err != nil:
 		return nil, "", fmt.Errorf("%s: %s could not read %s: %w", Key, x.provider.Name(), object, err)
+	}
+	if err := record(ctx, x.provider.Name(), files); err != nil {
+		return nil, "", err
+	}
+	switch {
 	case x.reader.exists():
 		return x.existence(files, object), "", nil
 	case len(files) == 0:
-		return nil, "", fmt.Errorf("%s: %s replied with no file for %s, so nothing is there; a live check names what the system should hold, so allow_empty does not apply, and exists under read makes no file false", Key, x.provider.Name(), object)
+		return nil, "", x.noFile(ctx, object)
 	}
 	vs, err := x.readAll(files, maxBytes)
 	return vs, "", err
+}
+
+// noFile is the error of a reply of no file to object for a reader
+// other than exists. On a witness the reply is the fixture's
+// check.NoFile, which the message names, since no provider was asked.
+func (x *ownExtractor) noFile(ctx context.Context, object json.RawMessage) error {
+	if _, ok := check.RealRoot(ctx); ok {
+		entry, _ := check.EntryOf(ctx)
+		dir := check.ReplyDir(x.provider.Name(), entry)
+		return fmt.Errorf("%s: the witness records %s%s, a reply of no file, and only exists under read takes one; commit the file the rule reads below %s/ instead", Key, dir, check.NoFile, dir)
+	}
+	return fmt.Errorf("%s: %s replied with no file for %s, so nothing is there; a live check names what the system should hold, so allow_empty does not apply, and exists under read makes no file false", Key, x.provider.Name(), object)
+}
+
+// filesReader is what the entry reads its reply through: on a witness the
+// reply the fixture at root records, and otherwise the provider, or why it
+// cannot read.
+func (x *ownExtractor) filesReader(ctx context.Context, root string) (provider.FilesReader, error) {
+	if recorded, ok := onWitness(ctx, root, x.provider.Name()); ok {
+		return recorded, nil
+	}
+	r, why := readsAs[provider.FilesReader](x.provider)
+	if why != "" {
+		return nil, fmt.Errorf("%s: %s", Key, why)
+	}
+	return r, nil
 }
 
 // existence is exists' values over files, the reply to object: true at

@@ -97,6 +97,9 @@ func (x *orphansExtractor) Extract(ctx context.Context, root string) ([]check.Va
 // skipped or unknown as the reconciler model's table says (ADR 0034), and
 // the check awaits the Application while it is pending (check.Await).
 func (x *orphansExtractor) ExtractWith(ctx context.Context, root string, _ map[string][]check.Value) ([]check.Value, error) {
+	if err := unwitnessed(ctx, "orphans"); err != nil {
+		return nil, err
+	}
 	if x.flux != "" {
 		return nil, &check.Unreached{Gap: x.flux + " is Flux's, which deletes an orphan at its next apply when it prunes and otherwise drops it from its inventory, so no list errata can read names it; errata lists the orphans of an Argo CD Application alone"}
 	}

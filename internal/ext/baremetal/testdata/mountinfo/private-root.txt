@@ -1,0 +1,5 @@
+61 1 0:52 / / rw,relatime - zfs boot-pool/ROOT/25.10 rw,xattr,posixacl
+62 61 0:5 / /dev rw,nosuid shared:2 - devtmpfs udev rw,size=1000k,mode=755
+63 61 0:53 /data /mnt/my\040disk rw,noatime shared:3 master:1 - ext4 /dev/sd\134a rw
+64 61 0:4 net:[4026531840] /run/netns/a rw master:5 propagate_from:2 - nsfs nsfs rw
+65 61 0:54 / /mnt/u rw unbindable - tmpfs  rw

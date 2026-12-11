@@ -374,8 +374,11 @@ checks:
 
 A fixture holds only the files the check reads, laid out as in the repository. `witness` lists
 one to eight fixture names, each lower-case words joined by single hyphens, so a check with three
-branches can plant a break in each; checks may share a fixture. It loads only on a check of scope
-`repo`, since files cannot stand in for a live system.
+branches can plant a break in each; checks may share a fixture. It loads on a check of scope
+`repo` and on a rule of scope `live`, whose fixture records what its provider replies as well
+([A witness of a live rule](#a-witness-of-a-live-rule)). A program check of scope `live` reaches
+the system itself and an `applied` check's predict replies to what errata sends it, so no fixture
+stands in for either, and neither loads with `witness`.
 
 Each witness runs after its check, whatever the check's verdict, and adds a result of its own,
 named `id [witness name]` in the text report and in JUnit:
@@ -385,6 +388,7 @@ named `id [witness name]` in the text report and in JUnit:
 | false | holds; the coverage line counts it, as `1 witness held.` |
 | true | an erratum: `go-toolchain-agrees held on its witness toolchain-drifts, so it could not be shown to fail`. SARIF puts it at the check in the config |
 | unknown, or the fixture is not a directory, or is reached through a symlink, wherever it leads, or git's index lists no file below it, or lists one below its path spelt in another case | unknown, which fails the run |
+| skipped, as a `rendered` entry is when its plugin is not installed | unknown, naming the gap: the check did not run on the fixture |
 
 The exit codes do not change. A clone in CI holds only the files git's index lists, so every kind
 of check needs the repository's git index on a witness, a program check's included: a fixture the
@@ -441,6 +445,64 @@ fixture as in the repository, and can bump both sides of a planted break into ag
 `.errata/witness/` among the paths it ignores.
 [ADR 0015](adr/0015-a-check-names-witnesses-on-which-it-must-report-false.md) says why the
 witnesses run on every `errata check` and why a fixture is a tree of the repository.
+
+#### A witness of a live rule
+
+A rule of scope `live` takes `witness` as a repo check does. Its fixture holds the files of the
+repository the rule reads, as any fixture does, and below `_live/` the replies its provider would
+send each [`live`](#live) entry, which the witness reads in place of the provider:
+
+```text
+.errata/witness/<name>/_live/<provider>/<entry>/<reply path>
+.errata/witness/<name>/_live/<provider>/<entry>.none
+```
+
+`<entry>` is the entry's name under `extract`, and each file of the reply sits below its
+directory at the path the provider gives it: for `baremetal`, the path read without its leading
+`/`, such as `proc/cmdline`; for `kubernetes`, each object as one JSON object at
+`<apiVersion>/<kind>/<namespace>/<name>.json`, without the namespace for a cluster scoped object,
+such as `apps/v1/Deployment/prod/api.json`. The empty file `<entry>.none` records a reply of no
+file, which `read: {exists: {}}` reads as `false`, since git commits no empty directory. The
+witness's reads of the repository's files pass over `_live/` at the fixture's top: a glob, a walk
+and a listing name nothing there, and a read of a file there is unknown, so a glob such as
+`**/*.json` cannot read a reply as a repository file. A repo check's witness reads its fixture
+whole. This witness holds the rule `acpi-lax` above to its claim, since the host boots with the
+setting removed:
+
+```text
+.errata/witness/acpi-dropped/_live/baremetal/cmdline/proc/cmdline    BOOT_IMAGE=/boot/vmlinuz quiet
+```
+
+On the witness no `live` entry asks its plugin: each reads its recorded reply through the
+reader the entry names, as it reads a provider's, and every other entry reads the fixture's
+files. The witness runs whether or not the plugin is installed and whether or not the system
+can be reached, so a CI job with no ssh key and no kubeconfig, which skips the live rule, runs
+its witness and requires the rule false. A plugin that is installed is still not asked to read. An
+entry that renders, `rendered`, still asks its plugin on the witness, since a render reads files
+and no system.
+
+| The fixture | The witness |
+|---|---|
+| holds no reply of an entry: neither its directory nor its `.none` | unknown, naming the entry and the directory its reply goes in |
+| holds both an entry's directory and its `.none` | unknown |
+| holds a symlink below an entry's directory, or files past the entry's `max_bytes` | unknown |
+| holds a kubernetes object at another path than its reply path, a file that is not one JSON object, or an object the entry does not select | unknown |
+| holds a `.none` for an entry whose reader is not `exists` | unknown, as an empty reply of the system is |
+
+A recorded reply holds no reconciler's state, so the witness judges the objects as they stand
+and is never [pending](#scopes): a fixture shows that the rule can be false, which a pending
+verdict leaves open. An entry with `pinned`, `orphans` or `hosts` makes several reads of one
+entry, which one directory does not record, so its witness is unknown and `errata plugin record`
+refuses it.
+
+`errata plugin record <check-id> --witness <name>` writes the replies for you: it runs the rule
+once against the live system and writes the reply each `live` entry read into the fixture,
+replacing what the fixture recorded for those entries. Unedited, the fixture holds the system
+as it is, so plant the break in a reply, copy beside it the repository files the rule reads, and
+commit. A fixture is committed, so a reply in it is published with the repository: `record`
+refuses a Kubernetes `Secret`, whose data the reply holds, and you review every other reply, such
+as a file read with `sudo: true`, before you commit it. A rule that is skipped or unknown on the
+live system records nothing.
 
 ### `in_place`
 
@@ -5612,7 +5674,9 @@ replies with ([A provider's own object](#a-providers-own-object)). Only a rule o
 [scope](#scopes) `live` that names the same `provider` holds a `live` entry, and a rule of scope
 `live` holds at least one. Its other entries read the repository as usual, so a rule can compare the
 cluster with the chart that should describe it
-([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a-package-render-cannot-link.md)).
+([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a-package-render-cannot-link.md)). A
+[witness](#a-witness-of-a-live-rule) shows that such a rule can fail, on replies its fixture
+records.
 
 ```yaml
 - id: replicas-match
@@ -8417,7 +8481,7 @@ takes `host`, one of six keys, and `sudo` beside `file`:
 | `file` | the bytes of the file at this absolute path |
 | `stat` | whether a regular file is at this absolute path, read as `exists` reads a file of the repository: an empty file when one is there, which needs no read permission on it, and no file when nothing is. It goes with `read: {exists: {}}` alone, since any other reader finds no value in the empty file it replies |
 | `sysctl` | the effective value of this key, as `sysctl` writes it, from `/proc/sys`: `vm.swappiness` reads `/proc/sys/vm/swappiness`, and `net.ipv4.conf.eth0/100.forwarding` reads `/proc/sys/net/ipv4/conf/eth0.100/forwarding` |
-| `kernel` | `cmdline`, the line the kernel booted with, from `/proc/cmdline`; or `modules`, the modules loaded, from `/proc/modules` |
+| `kernel` | `cmdline`, the line the kernel booted with, from `/proc/cmdline`; `modules`, the modules loaded, from `/proc/modules`; `mounts`, the mount table of init's mount namespace, from `/proc/1/mountinfo`; or `listening`, the sockets that listen in the ssh session's network namespace, from `/proc/net/tcp`, `tcp6`, `udp` and `udp6`. The last two reply JSON records ([Mounts and listening sockets](#mounts-and-listening-sockets)) |
 | `unit` | the properties of this systemd unit that `properties` names, as `systemctl show` writes them, after the unit's drop-ins ([A systemd unit](#a-systemd-unit)) |
 | `package` | the installed version of the package of this name, as `dpkg-query` or `rpm` gives it ([A package](#a-package)) |
 | `sudo` | `true` reads `file` as root, through `sudo -n cat -- <file>` ([Reading as root](#reading-as-root)); it goes with `file` alone |
@@ -8495,7 +8559,8 @@ To say that a file stays off a host, or is there, ask with `stat` and `read: {ex
 ```
 
 `exists` goes with `stat`, `unit` and `package` alone, and the config does not load with `exists`
-over `file`, `sysctl` or `kernel`: those read the file's bytes, so a file the ssh user may not read
+over `file`, `sysctl` or `kernel` (a kernel table is always there, so the refusal names `json` to
+write): those read the file's bytes, so a file the ssh user may not read
 would skip the rule, and one past `max_bytes` would make it unknown, where `stat` gives `true` for
 both. The refusal names the `stat` to write, such as `stat: /proc/sys/vm/swappiness` for a `sysctl`
 key. A `unit` asks `systemctl`, which needs no permission on the unit's file, and a `package` asks
@@ -8512,6 +8577,7 @@ database the ssh user may not read makes the rule unknown.
 | a link on the way cannot be followed, since the host has no readlink | unknown |
 | the name does not resolve, the host refuses the connection, or it refuses the key | skipped, with `ssh`'s message |
 | `file` names a file the ssh user may not read | skipped: `sudo: true` reads it as root, and `stat` asks only whether it is there |
+| `kernel: mounts`, where the ssh user may not read `/proc/1/mountinfo` | skipped, with the reason |
 | the ssh user may not search the directory that would hold the file | skipped |
 | what answered wrote no mark of the script's | unknown, with the start of what it wrote |
 | a directory or another file that is no regular file is at the path | unknown |
@@ -8521,6 +8587,73 @@ database the ssh user may not read makes the rule unknown.
 
 A host key that `known_hosts` does not hold is unknown, not skipped: a key that changed may be
 another host, and a check over it must not pass in silence.
+
+#### Mounts and listening sockets
+
+`kernel: mounts` and `kernel: listening` read two tables of the kernel that a regex cannot read
+well: `mountinfo` writes a space in a path as `\040`, and `/proc/net/tcp` writes an address and
+port in hex. The plugin parses each table and replies one JSON document, `kernel/mounts.json` or
+`kernel/listening.json`, which `json` reads with `as: record`:
+
+```yaml
+- id: root-shared
+  reason: the CSI node plugin needs / mounted rshared on the node
+  scope: live
+  provider: baremetal
+  extract:
+    mounts: {live: {provider: baremetal, object: {host: nas1, kernel: mounts}, read: {json: {path: 'mounts[*]', as: record, fields: {mount_point: mount_point, propagation: propagation}}}}}
+  assert: mounts.exists(m, m.mount_point == '/' && 'shared' in m.propagation)
+- id: sshd-listens
+  reason: the firewall opens 2222 for sshd, and socket activation can make sshd listen elsewhere
+  scope: live
+  provider: baremetal
+  extract:
+    sockets: {live: {provider: baremetal, object: {host: nas1, kernel: listening}, read: {json: {path: 'sockets[*]', as: record, fields: {protocol: protocol, port: port}}}}}
+  assert: sockets.exists(s, s.protocol == 'tcp' && s.port == '2222')
+```
+
+`mounts` holds a record for each line of the mount table, in the kernel's order. Every field is a
+string except `propagation`:
+
+| Field | What it holds |
+|---|---|
+| `id`, `parent` | the mount's id and its parent's. A mount point that another mount covers has a later record at the same `mount_point` whose `parent` is its `id` |
+| `root` | the directory of the file system mounted there, such as `/` or `/data` |
+| `mount_point` | the mount point, an absolute path |
+| `options` | the mount's options, such as `rw,relatime`, as the kernel writes them |
+| `propagation` | a list: `shared`, `slave`, both, or `unbindable`; `private` when the mount carries none of them |
+| `peer_group` | the peer group of a `shared` mount, empty for any other |
+| `master` | the peer group a `slave` mount receives from, empty for any other |
+| `fs_type` | the file system type, such as `ext4` or `fuse.sshfs` |
+| `source` | the source, such as `/dev/sda1` or a dataset's name, empty when it was mounted with none |
+| `super_options` | the file system's own options, as the kernel writes them |
+
+The plugin reads init's table from `/proc/1/mountinfo`, the mount namespace a host's services and
+its kubelet see. The kernel lets any user read it unless `/proc` is mounted with `hidepid` or a
+security module refuses it; where the ssh user may not, the rule is skipped with the reason, as for
+a `file` the ssh user may not read. In the paths, the type and the source,
+the plugin reads each of the kernel's escapes, `\` and three octal digits, as the byte it stands
+for; it leaves `options` and `super_options` as written, since an escaped comma read there would
+split an option in two.
+
+`listening` holds a record for each socket that listens in the ssh session's network namespace,
+which for an ordinary login is the host's. A login that
+lands in a container or another network namespace reads that namespace's sockets. Its fields
+are `protocol`, `tcp` or `udp`; `family`, `ipv4` or `ipv6`; `address`, such as `0.0.0.0`,
+`198.51.100.10`, `::` or `::ffff:198.51.100.10`; and `port` in decimal, such as `22`. A TCP socket
+listens in state `0A` (`LISTEN`). A UDP socket has no listen state, so the plugin counts one in
+state `07` whose remote address and port are all zero, a socket bound and not connected. A socket
+on `::` that does not set `IPV6_V6ONLY` also takes IPv4, and has only its IPv6 record. The kernel
+writes an address as the host's 32-bit words lie in memory, and the plugin reads them as a
+little-endian host, x86, Arm or RISC-V, writes them. The script asks the host its byte order with
+`od` first, so a big-endian host, such as s390x, is unknown, and so is a host with no `od`.
+
+Every line of either table must parse, or the rule is unknown with the line and the reason: an
+empty mount table, a line cut short, an escape or an optional field the kernel does not write, a
+path that is not UTF-8, a socket table with no header, or an address that is not hex. A host with
+IPv6 off has no `tcp6` and no `udp6`, and the reply holds its IPv4 sockets; a host with no
+`/proc/net/tcp` or `udp`, or no `/proc/self/mountinfo`, is unknown. The kernel's tables and the
+document with its path each come to at most `max_bytes`.
 
 #### A systemd unit
 

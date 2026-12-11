@@ -26,7 +26,7 @@ func newPluginCmd() *cobra.Command {
 		Example: pluginExample,
 		Args:    cobra.NoArgs,
 	}
-	cmd.AddCommand(newPluginInstallCmd(), newPluginSudoCmd())
+	cmd.AddCommand(newPluginInstallCmd(), newPluginRecordCmd(), newPluginSudoCmd())
 	return cmd
 }
 

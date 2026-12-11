@@ -50,16 +50,16 @@ func Fixture(name string) string { return path.Join(WitnessDir, name) }
 
 // validateWitnesses returns every problem with c's witness key: at most
 // MaxWitnesses names, each an id as ValidID takes it, so it is one segment
-// with no dot, slash or space, none named twice, on a check of scope repo.
-// An empty key is the loader's to refuse, since a check cannot tell it
+// with no dot, slash or space, none named twice, on a check of scope repo
+// or a live rule (witnessScope). An empty key is the loader's to refuse, since a check cannot tell it
 // from one that names none.
 func validateWitnesses(c Check) []error {
 	if len(c.Witness) == 0 {
 		return nil
 	}
 	var errs []error
-	if c.Scope != ScopeRepo {
-		errs = append(errs, fmt.Errorf("witness on scope %q: a witness is a tree of files, which cannot stand in for a live system, so only a check of scope repo names one", c.Scope))
+	if err := witnessScope(c); err != nil {
+		errs = append(errs, err)
 	}
 	if len(c.Witness) > MaxWitnesses {
 		errs = append(errs, fmt.Errorf("witness names %d fixtures, over the limit of %d; a fixture may plant more than one break", len(c.Witness), MaxWitnesses))
@@ -76,6 +76,23 @@ func validateWitnesses(c Check) []error {
 		named[w] = true
 	}
 	return errs
+}
+
+// witnessScope refuses a witness on c unless c is of scope repo or a rule
+// of scope live. A fixture stands in for a live system only through the
+// replies a live rule's entries read (ReplyDir): a program check of scope
+// live reaches the system itself, and an applied check asks a predict,
+// whose reply depends on what it is sent, so no recorded reply stands in
+// for either (ADR 0037).
+func witnessScope(c Check) error {
+	_, rule := c.Kind.(*Rule)
+	switch {
+	case c.Scope == ScopeRepo, c.Scope == ScopeLive && rule:
+		return nil
+	case c.Scope == ScopeLive:
+		return fmt.Errorf("witness on scope %q: a program check reaches the live system itself, so no fixture can stand in for it; only a rule of scope live, whose live entries read a reply a fixture records, or a check of scope repo names one", c.Scope)
+	}
+	return fmt.Errorf("witness on scope %q: a predict's reply depends on what errata sends it, so no fixture can stand in for it; only a rule of scope live, whose live entries read a reply a fixture records, or a check of scope repo names one", c.Scope)
 }
 
 // realRootKey is the context key of a witness's run.

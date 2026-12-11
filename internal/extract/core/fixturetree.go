@@ -42,6 +42,9 @@ type tree struct {
 	dirs  *chain          // the directories below the root open now
 	index *gitindex.Index // on a witness, git's index below the fixture
 	git   *gitIndexOnce   // on another run, git's index once a read misses (leftOut)
+	// hidesLive marks a witness's read of the repository's files, which
+	// finds nothing in the fixture's check.LiveDir (OnReplies).
+	hidesLive bool
 }
 
 // chain is the directories a tree holds open below its root, each opened
@@ -147,11 +150,42 @@ type fixtureKey struct{}
 // is given it as its root, and that path relative to the repository's
 // root, its directory, held open, and git's index below it
 // (fixtureIndex), which the tree the run reads (openTree) consults in
-// each of its reads, listings and globs.
+// each of its reads, listings and globs. On a live rule's witness
+// (HideReplies) index leaves out the fixture's check.LiveDir, which
+// hidesLive marks and only a read of the recorded replies (OnReplies)
+// lists, from whole; on any other it is whole.
 type heldFixture struct {
-	path, rel string
-	dir       *os.Root
-	index     gitindex.Index
+	path, rel    string
+	dir          *os.Root
+	index, whole gitindex.Index
+	hidesLive    bool
+}
+
+// repliesKey is the context key of a read of a witness's recorded replies.
+type repliesKey struct{}
+
+// HideReplies is ctx, the context of a run of a live rule's witness
+// (OnFixture), in which every read of the repository's files finds, lists
+// and globs nothing in the fixture's check.LiveDir, where the replies of
+// its live entries are recorded (ADR 0037): a glob such as **/*.json would
+// read a recorded reply as a repository file, and the witness would hold
+// on it rather than on what the live entry read. Only a read of the
+// replies (OnReplies) reaches them. A repo check's witness reads its
+// fixture whole, check.LiveDir too.
+func HideReplies(ctx context.Context) context.Context {
+	held, ok := ctx.Value(fixtureKey{}).(heldFixture)
+	if !ok {
+		return ctx
+	}
+	held.index, held.hidesLive = held.whole.Without(check.LiveDir), true
+	return context.WithValue(ctx, fixtureKey{}, held)
+}
+
+// OnReplies is ctx, the context of a run of a live rule's witness
+// (HideReplies), for a read of the replies its fixture records below
+// check.LiveDir, which a live entry reads there in place of its provider.
+func OnReplies(ctx context.Context) context.Context {
+	return context.WithValue(ctx, repliesKey{}, true)
 }
 
 // OnFixture is ctx, the context of a run of a witness (check.OnWitness),
@@ -184,7 +218,7 @@ func OnFixture(ctx context.Context, fixture string, dir *os.Root) (context.Conte
 	if err != nil {
 		return nil, err
 	}
-	return context.WithValue(ctx, fixtureKey{}, heldFixture{path: fixture, rel: rel, dir: dir, index: index}), nil
+	return context.WithValue(ctx, fixtureKey{}, heldFixture{path: fixture, rel: rel, dir: dir, index: index, whole: index}), nil
 }
 
 // notIndexed is the error of a read on a witness of a file git's index
@@ -355,7 +389,9 @@ func (t tree) linked(file, rel string) error {
 // heldAt is the fixture a run at root reads on a witness (OnFixture), and
 // whether the run is a witness's. A witness whose fixture is not held, or
 // is held at another path, is refused: the directory and the index held
-// are the fixture's, and of no other root.
+// are the fixture's, and of no other root. Its index is the whole
+// fixture's for a read of the recorded replies (OnReplies), and else the
+// one OnFixture or HideReplies held.
 func heldAt(ctx context.Context, root string) (heldFixture, bool, error) {
 	if _, witness := check.RealRoot(ctx); !witness {
 		return heldFixture{}, false, nil
@@ -363,6 +399,9 @@ func heldAt(ctx context.Context, root string) (heldFixture, bool, error) {
 	held, _ := ctx.Value(fixtureKey{}).(heldFixture)
 	if held.dir == nil || filepath.Clean(root) != filepath.Clean(held.path) {
 		return heldFixture{}, true, fmt.Errorf("the witness at %s is not a fixture opened inside the repository root", Quote(root))
+	}
+	if replies, _ := ctx.Value(repliesKey{}).(bool); replies {
+		held.index, held.hidesLive = held.whole, false
 	}
 	return held, true, nil
 }
@@ -407,7 +446,7 @@ func openTree(ctx context.Context, root string) (tree, error) {
 		if err != nil {
 			return tree{}, fmt.Errorf("open the repository root: %w", bare(err))
 		}
-		return tree{Root: held.dir, real: filepath.Join(realReal, held.rel), held: true, dirs: &chain{}, index: &held.index}, nil
+		return tree{Root: held.dir, real: filepath.Join(realReal, held.rel), held: true, dirs: &chain{}, index: &held.index, hidesLive: held.hidesLive}, nil
 	}
 	realRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -457,10 +496,24 @@ func (t tree) close() {
 // there as Lstat gives it. On a witness a file there must be one git's
 // index lists below the fixture, and not as a symlink (indexed), and a
 // directory one it lists a path below (holdsBelow), so every read, stat
-// and resolution on a witness finds what a clone holds. On any other run
-// it passes what resolve finds.
+// and resolution on a witness finds what a clone holds. A read of the
+// repository's files on a witness that names or reaches the fixture's
+// check.LiveDir is refused (hiddenLive). On any other run it passes what
+// resolve finds.
 func (t tree) find(file string) (string, fs.FileMode, error) {
+	if err := t.hiddenLive(file, file); err != nil {
+		return "", 0, err
+	}
 	rel, mode, err := t.resolve(file)
+	var miss missedAt
+	switch {
+	case err == nil:
+		err = t.hiddenLive(file, rel)
+	case errors.As(err, &miss):
+		if hidden := t.hiddenLive(file, miss.at); hidden != nil {
+			err = hidden
+		}
+	}
 	switch {
 	case err != nil:
 	case mode.IsDir():
@@ -472,6 +525,22 @@ func (t tree) find(file string) (string, fs.FileMode, error) {
 		return "", 0, t.leftOut(file, err)
 	}
 	return rel, mode, nil
+}
+
+// hiddenLive refuses at, the path a read of file names or reaches relative
+// to t's root, when it is in the fixture's check.LiveDir on a read of the
+// repository's files on a live rule's witness (HideReplies). The read is
+// unknown, not of a file that is not there: the fixture records replies
+// there, and a clone holds them, so exists must not read false.
+func (t tree) hiddenLive(file, at string) error {
+	if !t.hidesLive {
+		return nil
+	}
+	first, _, _ := strings.Cut(filepath.ToSlash(filepath.Clean(at)), "/")
+	if first != check.LiveDir {
+		return nil
+	}
+	return fmt.Errorf("%s is in %s/, where the fixture of a witness records the replies of a live rule's entries, so no read of the repository's files on the witness reaches it", Quote(file), check.LiveDir)
 }
 
 // leftOut is err, the error of a read of file that found nothing at the

@@ -26,6 +26,9 @@ from the real root with `ERRATA_ROOT` at the fixture. Globs and walks of a real 
   lists one to eight names, each lower-case words joined by single hyphens, as an id is, so a name
   is one segment with no dot, slash or space. A name listed twice, an empty list, a bare string and
   a ninth name do not load. It loads only on scope `repo`: files cannot stand in for a live system.
+  **Amended 2026-12-10: it loads on a rule of scope `live` too**, whose fixture records the replies
+  its provider would send
+  ([ADR 0037](0037-a-witness-of-a-live-rule-reads-the-replies-its-fixture-records.md)).
 - A fixture is the directory `.errata/witness/<name>/` of the repository, which holds the files
   the check reads, laid out as in the repository. errata reads no `.git` in it. A fixture that is
   not a directory, or is reached through a symlink, wherever the symlink leads, makes the witness

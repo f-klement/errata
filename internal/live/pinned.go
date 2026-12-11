@@ -54,6 +54,9 @@ func (x *pinnedExtractor) Extract(ctx context.Context, root string) ([]check.Val
 // no pinned pod matches and a pod above which a manifest writes an object
 // with no namespace.
 func (x *pinnedExtractor) ExtractWith(ctx context.Context, root string, _ map[string][]check.Value) ([]check.Value, error) {
+	if err := unwitnessed(ctx, "pinned"); err != nil {
+		return nil, err
+	}
 	r, why := readerOf(x.provider)
 	if why != "" {
 		return nil, fmt.Errorf("%s: %s", Key, why)

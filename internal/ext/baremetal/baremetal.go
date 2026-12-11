@@ -2,7 +2,8 @@
 // Its one operation, read, reaches a host over ssh and returns what the
 // read's spec names: the bytes of a file by its absolute path, whether a
 // regular file is at a path without reading it, an effective sysctl from
-// /proc/sys, /proc/cmdline or /proc/modules, a systemd unit's properties
+// /proc/sys, /proc/cmdline or /proc/modules, the mount table or the
+// listening sockets parsed into JSON (table.go), a systemd unit's properties
 // as systemctl show writes them (unit.go), or the version of a package
 // that dpkg or rpm says is installed. It has
 // no render and no predict, since a host has no source to render and no

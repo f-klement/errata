@@ -14,7 +14,8 @@ import (
 // Spec is what one read names, as a live entry's object writes it: Host,
 // the ssh destination, and one of File, an absolute path on the host,
 // Stat, an absolute path whose file is asked after and not read, Sysctl,
-// a key as sysctl(8) writes it, Kernel, cmdline or modules, Unit, a
+// a key as sysctl(8) writes it, Kernel, cmdline or modules, or mounts or
+// listening, a table the plugin parses (table.go), Unit, a
 // systemd unit whose Properties systemctl show writes (unit.go), and
 // Package, a package whose installed version the read asks dpkg or rpm
 // for. Sudo reads File as root, through exactly sudo -n cat -- <File>
@@ -105,7 +106,8 @@ func checkSudo(s Spec) error {
 const existsReader = "exists"
 
 // readBy refuses s under reader, the key of the reader that reads its
-// reply, where the two do not go together: stat replies an empty file,
+// reply, where the two do not go together: a kernel table is always
+// there, so exists would read it as true whatever it holds; stat replies an empty file,
 // which only exists reads, and any other reader would find no value in
 // it; and exists asks only whether the file is there, which stat asks
 // without reading it, where file, sysctl and kernel read its bytes, so a
@@ -119,6 +121,8 @@ const existsReader = "exists"
 // not, so only the load refuses these.
 func (s Spec) readBy(reader string) error {
 	switch {
+	case kernelTables[s.Kernel] != "" && reader == existsReader:
+		return fmt.Errorf("kernel %s always replies its table, which exists would read as true whatever it holds; read it with json, such as json: {path: '%s[*]', as: record, fields: {...}}", s.Kernel, tableArray(s.Kernel))
 	case s.Stat != "" && reader != existsReader:
 		return fmt.Errorf("stat %q asks only whether a regular file is there and replies an empty file, which %s would find no value in; read it with exists, or read its bytes with file", s.Stat, reader)
 	case s.Stat == "" && s.Unit == "" && s.Package == "" && reader == existsReader:
@@ -187,7 +191,7 @@ func checkParts(h string) error {
 // (unitPath, packagePath).
 func target(s Spec) (string, error) {
 	if keys(s) != 1 {
-		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, sysctl, a key such as vm.swappiness, kernel, cmdline or modules, unit, a systemd unit with its properties, and package, a package's name")
+		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, and package, a package's name")
 	}
 	switch {
 	case s.File != "":
@@ -201,11 +205,13 @@ func target(s Spec) (string, error) {
 	case s.Package != "":
 		return packagePath(s.Package), checkPackage(s.Package)
 	}
-	p, ok := kernelFiles[s.Kernel]
-	if !ok {
-		return "", fmt.Errorf("kernel %q is neither cmdline nor modules", s.Kernel)
+	if p, ok := kernelFiles[s.Kernel]; ok {
+		return p, nil
 	}
-	return p, nil
+	if p, ok := kernelTables[s.Kernel]; ok {
+		return p, nil
+	}
+	return "", fmt.Errorf("kernel %q is none of cmdline, modules, mounts and listening", s.Kernel)
 }
 
 // keys is how many of the keys that name what a read asks s sets.
@@ -364,9 +370,10 @@ const longestFileMark = "noreadlink\n"
 type kind int
 
 const (
-	kindFile    kind = iota // file, stat, sysctl and kernel, and file with sudo: script
+	kindFile    kind = iota // file, stat, sysctl, kernel cmdline and modules, and file with sudo: script
 	kindUnit                // unit: unitScript (unit.go)
 	kindPackage             // package: packageScript (package.go)
+	kindTable               // kernel mounts and listening: mountsScript and listeningScript (table.go)
 )
 
 // kind is the kind of read s names. ParseSpec takes exactly one key, so
@@ -377,6 +384,8 @@ func (s Spec) kind() kind {
 		return kindPackage
 	case s.Unit != "":
 		return kindUnit
+	case kernelTables[s.Kernel] != "":
+		return kindTable
 	}
 	return kindFile
 }
@@ -409,6 +418,8 @@ func (s Spec) asked(maxBytes, limit int64, name string) ask {
 		}}
 	case kindUnit:
 		return ask{unitCommand(s.Unit, s.Properties), int64(len(mark+"unit\n")) + limit, outcome}
+	case kindTable:
+		return ask{tableCommand(s.Kernel), tableBound(limit), outcome}
 	case kindFile:
 		return ask{remoteCommand(s.mode(), s.path), int64(len(mark)) + max(int64(len(longestFileMark)), int64(len(s.fileWord()+"\n"))+limit), outcome}
 	}
@@ -416,7 +427,8 @@ func (s Spec) asked(maxBytes, limit int64, name string) ask {
 }
 
 // subject is what s reads, as an error names it: the unit for a unit and
-// the package for a package, whose reply paths are no file on the host,
+// the package for a package and the kernel value for a table, whose reply
+// paths are no file on the host,
 // else the path.
 func (s Spec) subject() string {
 	switch s.kind() {
@@ -424,6 +436,8 @@ func (s Spec) subject() string {
 		return "package " + s.Package
 	case kindUnit:
 		return "unit " + s.Unit
+	case kindTable:
+		return "kernel " + s.Kernel
 	case kindFile:
 	}
 	return s.path
