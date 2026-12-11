@@ -12,7 +12,7 @@ import "bytes"
 // leave the line feed the pre's start tag's. A Markdown file's HTML block,
 // which a site renders inside its body, takes no frameset.
 //
-// x/net v0.63.0, the browser tests' oracle, sets the flag back to ok at a
+// x/net v0.64.0, the browser tests' oracle, sets the flag back to ok at a
 // body it implies (parse.go, afterHeadIM), where the standard keeps it, so
 // a template in the head clears it for the standard alone. notOK holds
 // the standard's flag first and x/net's second; where the two decide a

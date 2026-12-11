@@ -76,6 +76,16 @@ func TestValidateRule(t *testing.T) {
 			c.Rule().Extractors[1].Description.NotLiteral = false
 			c.Rule().SkipNotLiteral = []string{"service", "secret"}
 		}, `skip_not_literal names "service", whose extractor returns only literal values, so it has nothing to leave out`},
+		{"skip not literal names the hosts of a live entry", func(c *Check) {
+			computing(c)
+			c.Rule().Extractors[0].Description.Hosts, c.Rule().Extractors[0].Description.Reads = true, []string{"service"}
+			c.Rule().SkipNotLiteral = []string{"service"}
+		}, `skip_not_literal names "service", whose values extractor "secret" reads as its hosts; a host left out would not be read`},
+		{"valid skip not literal beside a live entry's hosts", func(c *Check) {
+			computing(c)
+			c.Rule().Extractors[0].Description.Hosts, c.Rule().Extractors[0].Description.Reads = true, []string{"service"}
+			c.Rule().SkipNotLiteral = []string{"secret"}
+		}, ""},
 		{"live rule that reads no live system", func(c *Check) { c.Scope, c.Provider = ScopeLive, "kubernetes" }, "a live rule reads the live system: give it an extractor that does"},
 		{"valid live rule", func(c *Check) { c.Scope, c.Provider = ScopeLive, "kubernetes"; live(c) }, ""},
 		{"live extractor in a repo rule", func(c *Check) { live(c) }, `extractor "secret" reads a live system, so the rule's scope is live, not repo`},

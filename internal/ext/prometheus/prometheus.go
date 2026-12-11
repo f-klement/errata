@@ -9,7 +9,8 @@
 // alertmanager reads an Alertmanager configuration, alertmanager.yml, by
 // receiver, by the routes a label set reaches, or from its top. Each speaks
 // plugin protocol 1 (docs/plugin-protocol.md) through package wire, one
-// request a run.
+// request a run, and prometheus speaks 5 too, in which an entry may read
+// the PrometheusRule objects a provider renders.
 //
 // A job's scrape_interval and scrape_timeout come from global when the job
 // sets none, as Prometheus applies them, and a route's receiver, group_by
@@ -33,6 +34,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
@@ -52,10 +54,15 @@ type kind struct {
 	version string
 	fields  []wire.Field
 	parse   func(raw json.RawMessage) (spec, error)
+	// speaks are the versions of the protocol the plugin speaks, lowest
+	// first: 1, and for a kind that reads Kubernetes objects 5, in which
+	// it says so and an entry may read a render.
+	speaks []int
 }
 
-// prometheusKind is errata-ext-prometheus's kind.
-var prometheusKind = kind{name: "prometheus", parse: parsePrometheus, fields: []wire.Field{
+// prometheusKind is errata-ext-prometheus's kind, which reads the
+// PrometheusRule objects of a render too.
+var prometheusKind = kind{name: "prometheus", parse: parsePrometheus, speaks: []int{wire.Protocol, wire.Protocol5}, fields: []wire.Field{
 	{Name: "job", Type: wire.TypeString},
 	{Name: "group", Type: wire.TypeString},
 	{Name: "alert", Type: wire.TypeString},
@@ -66,7 +73,7 @@ var prometheusKind = kind{name: "prometheus", parse: parsePrometheus, fields: []
 }}
 
 // alertmanagerKind is errata-ext-alertmanager's kind.
-var alertmanagerKind = kind{name: "alertmanager", parse: parseAlertmanager, fields: []wire.Field{
+var alertmanagerKind = kind{name: "alertmanager", parse: parseAlertmanager, speaks: []int{wire.Protocol}, fields: []wire.Field{
 	{Name: "receiver", Type: wire.TypeString},
 	{Name: "route", Type: wire.TypeMap},
 	{Name: "key", Type: wire.TypeString},
@@ -129,25 +136,47 @@ func (k kind) respond(request []byte) ([]byte, error) {
 	return nil, fmt.Errorf("the request's op is %s, none of describe, build and extract", strconv.Quote(head.Op))
 }
 
-// describe replies to a describe request: protocol 1 when errata offers it,
-// else the versions the plugin speaks.
+// describe replies to a describe request: the newest version of the
+// kind's speaks that errata offers, else the versions it speaks. In
+// protocol 5 the reply names extract as its operation and says the plugin
+// reads rendered objects.
 func (k kind) describe(request []byte) ([]byte, error) {
 	var req wire.DescribeRequest
 	if err := wire.Decode(request, &req); err != nil {
 		return nil, err
 	}
-	if !slices.Contains(req.Protocols, wire.Protocol) {
-		return json.Marshal(wire.Version{Protocols: []int{wire.Protocol}, Name: k.name, Version: k.version})
+	chosen := 0
+	for _, v := range k.speaks {
+		if slices.Contains(req.Protocols, v) {
+			chosen = v
+		}
 	}
-	return json.Marshal(wire.DescribeReply{Protocol: wire.Protocol, Name: k.name, Version: k.version, Where: wire.WhereFiles, Fields: k.fields})
+	if chosen == 0 {
+		return json.Marshal(wire.Version{Protocols: k.speaks, Name: k.name, Version: k.version})
+	}
+	d := wire.DescribeReply{Protocol: chosen, Name: k.name, Version: k.version, Where: wire.WhereFiles, Fields: k.fields}
+	if chosen == wire.Protocol5 {
+		d.Operations, d.Rendered = []string{wire.OpExtract}, true
+	}
+	return json.Marshal(d)
 }
 
-// checkProtocol refuses a request written in a version other than 1.
+// checkProtocol refuses a request written in a version the kind does not
+// speak.
 func (k kind) checkProtocol(version int) error {
-	if version != wire.Protocol {
-		return fmt.Errorf("the request is written in protocol %d, and errata-ext-%s speaks %d", version, k.name, wire.Protocol)
+	if !slices.Contains(k.speaks, version) {
+		return fmt.Errorf("the request is written in protocol %d, and errata-ext-%s speaks %s", version, k.name, versions(k.speaks))
 	}
 	return nil
+}
+
+// versions are vs as a message names them: 1, or 1 and 5.
+func versions(vs []int) string {
+	out := make([]string, len(vs))
+	for i, v := range vs {
+		out[i] = strconv.Itoa(v)
+	}
+	return strings.Join(out, " and ")
 }
 
 // build replies to a build request with one result for each entry, in

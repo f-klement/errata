@@ -25,6 +25,16 @@ function fenced(line,   s, c, n, rest) {
     return 1
 }
 function fence_reset() { fence_c = ""; fence_n = 0 }
+# unclosed(line): 1 when line, inside an open fence, is a run that would close it but for the
+# text after it, such as "``` `x` is a kind": CommonMark keeps the block open, and the prose
+# after it renders as code. Call before fenced(line).
+function unclosed(line,   s, n) {
+    if (fence_c == "") return 0
+    s = line; sub(/^[ \t]*/, "", s)
+    n = 0
+    while (substr(s, n + 1, 1) == fence_c) n++
+    return n >= fence_n && substr(s, n + 1) !~ /^[ \t]*$/
+}
 
 # heading(line): the level of an ATX heading, or 0. A setext heading, text underlined with = or
 # -, is not read: no file here writes one, and its anchor would be refused, never passed.

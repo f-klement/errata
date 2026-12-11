@@ -3,6 +3,7 @@ package live
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -89,19 +90,59 @@ func buildOwn(s Spec, p provider.Provider) (check.Extractor, error) {
 	case s.Read == nil:
 		return nil, fmt.Errorf("%s: read names no reader; %s", Key, form)
 	}
+	if err := checkHosts(s); err != nil {
+		return nil, err
+	}
 	r, err := newReplyReader(*s.Read)
 	if err != nil {
 		return nil, err
 	}
 	x := &ownExtractor{s: s, reader: r, provider: p}
-	if c, ok := p.(provider.SpecChecker); ok {
-		refused, failed := c.Checked(s.Object, r.kind)
-		if refused != nil {
-			return nil, fmt.Errorf("%s: %w", Key, refused)
-		}
-		x.failed = failed
+	if err := x.checked(); err != nil {
+		return nil, err
 	}
 	return x, nil
+}
+
+// checked asks x's provider, when it checks specs, what it said at load of
+// x's object, or of it on each host its list names (checkedOn): a refusal
+// is the entry's config error, and a failure to ask makes the entry, or
+// that host's read, fail when it runs.
+func (x *ownExtractor) checked() error {
+	c, ok := x.provider.(provider.SpecChecker)
+	switch {
+	case !ok:
+		return nil
+	case x.s.Hosts != nil:
+		return x.checkedOn(c)
+	}
+	refused, failed := c.Checked(x.s.Object, x.reader.kind)
+	if refused != nil {
+		return fmt.Errorf("%s: %w", Key, refused)
+	}
+	x.failed = failed
+	return nil
+}
+
+// checkedOn asks c what it said at load of x's object on each host its
+// list names: a host it refuses is the entry's config error, naming the
+// host, and one errata could not ask about fails that host's read when
+// the entry runs. Hosts another extractor gives are asked about then.
+func (x *ownExtractor) checkedOn(c provider.SpecChecker) error {
+	var errs []error
+	for _, h := range x.s.Hosts.List {
+		refused, failed := c.Checked(objectOn(x.s.Object, h), x.reader.kind)
+		switch {
+		case refused != nil:
+			errs = append(errs, fmt.Errorf("%s: host %q: %w", Key, h, refused))
+		case failed != nil:
+			if x.failedOn == nil {
+				x.failedOn = map[string]error{}
+			}
+			x.failedOn[h] = failed
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // OwnReader is the key of the reader s reads its provider's own object
@@ -244,8 +285,11 @@ type ownExtractor struct {
 	reader   replyReader
 	provider provider.Provider
 	// failed is why errata could not ask the provider at load whether it
-	// reads the object, which makes the entry unknown.
-	failed error
+	// reads the object, which makes the entry unknown; failedOn is that
+	// for each host of a list errata could not ask about, which makes the
+	// host's read fail.
+	failed   error
+	failedOn map[string]error
 }
 
 // Extract is ExtractWith: the extractor reads no other extractor's values.
@@ -261,7 +305,11 @@ func (x *ownExtractor) Extract(ctx context.Context, root string) ([]check.Value,
 // no file says nothing is at what the object names: exists reads it as
 // false (ADR 0006), and any other reader fails, whatever allow_empty says,
 // since it was asked for a value in a file that is not there.
-func (x *ownExtractor) ExtractWith(ctx context.Context, _ string, _ map[string][]check.Value) ([]check.Value, error) {
+//
+// An entry with hosts reads its object on each host (readHosts), after
+// asking the provider about hosts another extractor gave (asked), and
+// each value carries the host it was read on.
+func (x *ownExtractor) ExtractWith(ctx context.Context, _ string, values map[string][]check.Value) ([]check.Value, error) {
 	if x.failed != nil {
 		return nil, fmt.Errorf("%s: %w", Key, x.failed)
 	}
@@ -269,28 +317,51 @@ func (x *ownExtractor) ExtractWith(ctx context.Context, _ string, _ map[string][
 	if why != "" {
 		return nil, fmt.Errorf("%s: %s", Key, why)
 	}
-	maxBytes := core.MaxBytes(x.s.MaxBytes)
-	files, gap, err := r.ReadFiles(ctx, x.s.Object, maxBytes)
-	switch {
-	case gap != "":
-		return nil, &check.Unreached{Gap: gap}
-	case err != nil:
-		return nil, fmt.Errorf("%s: %s could not read %s: %w", Key, x.provider.Name(), x.s.Object, err)
-	case x.reader.exists():
-		return x.existence(files), nil
-	case len(files) == 0:
-		return nil, fmt.Errorf("%s: %s replied with no file for %s, so nothing is there; a live check names what the system should hold, so allow_empty does not apply, and exists under read makes no file false", Key, x.provider.Name(), x.s.Object)
+	if x.s.Hosts == nil {
+		vs, gap, err := x.readOn(ctx, r, x.s.Object)
+		if gap != "" {
+			return nil, &check.Unreached{Gap: gap}
+		}
+		return vs, err
 	}
-	return x.readAll(files, maxBytes)
+	hosts, err := x.hostsOf(values)
+	if err != nil {
+		return nil, err
+	}
+	if x.s.Hosts.From != "" {
+		if err := x.asked(ctx, hosts); err != nil {
+			return nil, err
+		}
+	}
+	return x.readHosts(ctx, r, hosts)
 }
 
-// existence is exists' values over files, the reply: true at each file's
-// path, or false for a reply of none, at the provider's name and the
-// object, which name what is not there, since no reply path does. Each is
-// marked as no file of the repository.
-func (x *ownExtractor) existence(files []provider.File) []check.Value {
+// readOn sends the provider object and reads each file of its reply, or
+// returns its gap.
+func (x *ownExtractor) readOn(ctx context.Context, r provider.FilesReader, object json.RawMessage) ([]check.Value, string, error) {
+	maxBytes := core.MaxBytes(x.s.MaxBytes)
+	files, gap, err := r.ReadFiles(ctx, object, maxBytes)
+	switch {
+	case gap != "":
+		return nil, gap, nil
+	case err != nil:
+		return nil, "", fmt.Errorf("%s: %s could not read %s: %w", Key, x.provider.Name(), object, err)
+	case x.reader.exists():
+		return x.existence(files, object), "", nil
+	case len(files) == 0:
+		return nil, "", fmt.Errorf("%s: %s replied with no file for %s, so nothing is there; a live check names what the system should hold, so allow_empty does not apply, and exists under read makes no file false", Key, x.provider.Name(), object)
+	}
+	vs, err := x.readAll(files, maxBytes)
+	return vs, "", err
+}
+
+// existence is exists' values over files, the reply to object: true at
+// each file's path, or false for a reply of none, at the provider's name
+// and the object, which name what is not there, since no reply path does.
+// Each is marked as no file of the repository.
+func (x *ownExtractor) existence(files []provider.File, object json.RawMessage) []check.Value {
 	if len(files) == 0 {
-		return []check.Value{{Text: "false", At: check.Location{File: x.provider.Name() + " " + string(x.s.Object), Missing: true}}}
+		return []check.Value{{Text: "false", At: check.Location{File: x.provider.Name() + " " + string(object), Missing: true}}}
 	}
 	out := make([]check.Value, len(files))
 	for i, f := range files {

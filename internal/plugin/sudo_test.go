@@ -119,6 +119,30 @@ func TestARunRefusesARootReadTheLockDoesNotRecord(t *testing.T) {
 	}
 }
 
+// A root read of an object only a rule asked about while it ran, as on a
+// host another extractor gives, that the lock does not record is refused
+// with a message that says to list the hosts in the entry, since errata
+// plugin sudo records only what the load asks; an object the load asked
+// about keeps the message that names errata plugin sudo. Planted break:
+// the load's message for every object.
+func TestARootReadOfAnObjectAskedWhileARuleRanSaysToListTheHosts(t *testing.T) {
+	root := newRepo(t, nil, "metal4")
+	listed := json.RawMessage(`{"host":"nas1","file":"/etc/shadow","root":["/etc/shadow"]}`)
+	computed := json.RawMessage(`{"host":"nas2","file":"/etc/shadow","root":["/etc/shadow"]}`)
+	set := openSet(t, root)
+	set.CheckSpecs(t.Context(), []OwnRead{ownRead("metal4", "ini", string(listed))})
+	v := set.Providers(context.Background(), []string{"metal4"})[0].(*Provider)
+	if refused, failed := v.Ask(t.Context(), []json.RawMessage{computed, listed}, "ini"); failed != nil || refused[0] != nil || refused[1] != nil {
+		t.Fatalf("Ask = %v, %v", refused, failed)
+	}
+	if _, _, err := v.ReadFiles(t.Context(), computed, 1000); err == nil || !strings.Contains(err.Error(), "so list the hosts in the entry's hosts to read as root on them") || strings.Contains(err.Error(), "errata plugin sudo records every path") {
+		t.Errorf("a root read of an object asked about at run: %v", err)
+	}
+	if _, _, err := v.ReadFiles(t.Context(), listed, 1000); err == nil || !strings.Contains(err.Error(), "errata plugin sudo records every path the config reads as root") {
+		t.Errorf("a root read of an object the load asked about: %v", err)
+	}
+}
+
 // RecordSudo sets each plugin's paths to those the config reads as root,
 // sorted and each once, says each path it adds and drops, and refuses a
 // plugin the lock does not pin, leaving the lock as it was. Planted

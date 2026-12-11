@@ -35,7 +35,7 @@ func TestRebuiltIn(t *testing.T) {
 	}
 }
 
-// XNetDropsTemplate holds where x/net v0.63.0 makes no element of a
+// XNetDropsTemplate holds where x/net v0.64.0 makes no element of a
 // template start tag: below an svg's or a math's integration point, a
 // textarea the tokenizer alone reads raw before it included, and not a
 // template outside svg and math, nor one of svg's (foreign delta review,
@@ -56,7 +56,7 @@ func TestXNetDropsTemplate(t *testing.T) {
 	}
 }
 
-// XNetClearsToForeign holds where x/net v0.63.0 clears the stack back to
+// XNetClearsToForeign holds where x/net v0.64.0 clears the stack back to
 // a table context at a foreign element of a table part's name, as the
 // standard does not: the td in the svg's tr, where the standard opens it
 // in the HTML row (FuzzBrowser's find on e50c2c83). It does not hold for
@@ -79,7 +79,7 @@ func TestXNetClearsToForeign(t *testing.T) {
 	}
 }
 
-// XNetFoldsName holds where x/net v0.63.0 matches an end tag in foreign
+// XNetFoldsName holds where x/net v0.64.0 matches an end tag in foreign
 // content by Unicode case folding (strings.EqualFold), where the standard
 // folds ASCII alone: a tag name with a byte of 0x80 or above, valid UTF-8
 // or not, which the switch's first child then is, or is not, in x/net's

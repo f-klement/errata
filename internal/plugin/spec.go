@@ -12,6 +12,7 @@ import (
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/plugin/wire"
+	"github.com/f-klement/errata/internal/provider"
 )
 
 // Spec is one entry of a plugin's kind: errata's keys, file, files and
@@ -23,6 +24,10 @@ import (
 type Spec struct {
 	plugin *Plugin
 	where  core.Where
+	// render is the render the entry reads in place of its files, nil for
+	// an entry that names none, as one whose plugin does not declare
+	// rendered never does (ADR 0036).
+	render *provider.RenderSource
 	fields []fieldValue
 	raw    json.RawMessage
 	rule   string
@@ -80,6 +85,10 @@ func (s *Spec) MarshalJSON() ([]byte, error) {
 	}
 	if s.where.MaxBytes != 0 {
 		member("max_bytes", []byte(strconv.FormatInt(s.where.MaxBytes, 10)))
+	}
+	if s.render != nil {
+		v, _ := json.Marshal(s.render)
+		member(wire.RenderField, v)
 	}
 	for _, f := range s.fields {
 		member(f.name, listForm(s.plugin.field(f.name).Type, f.value))
@@ -173,6 +182,8 @@ func (s *Spec) set(name string, value json.RawMessage) error {
 		return json.Unmarshal(value, &s.where.Files)
 	case name == "max_bytes":
 		return json.Unmarshal(value, &s.where.MaxBytes)
+	case name == wire.RenderField && s.plugin.desc.Rendered:
+		return decodeRender(value, &s.render)
 	}
 	f := s.plugin.field(name)
 	if f == nil {
@@ -183,6 +194,19 @@ func (s *Spec) set(name string, value json.RawMessage) error {
 		return err
 	}
 	s.fields = append(s.fields, fieldValue{name, v})
+	return nil
+}
+
+// decodeRender reads value, the render an entry names, into *render,
+// refusing a key a render does not take.
+func decodeRender(value json.RawMessage, render **provider.RenderSource) error {
+	d := json.NewDecoder(bytes.NewReader(value))
+	d.DisallowUnknownFields()
+	var src provider.RenderSource
+	if err := d.Decode(&src); err != nil {
+		return err
+	}
+	*render = &src
 	return nil
 }
 

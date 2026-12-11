@@ -4,7 +4,7 @@ import "slices"
 
 // adoptPasses is how many times the adoption agency runs its outer loop
 // for one end tag at most (the HTML standard's "adoption agency
-// algorithm", step 4.1; x/net's inBodyEndTagFormatting, v0.63.0).
+// algorithm", step 4.1; x/net's inBodyEndTagFormatting, v0.64.0).
 const adoptPasses = 8
 
 // adopt follows the HTML standard's adoption agency for the end tag of the
@@ -118,7 +118,7 @@ func (a *agency) clearBetween(fe, fb int) (int, int) {
 		id := a.els[k].id
 		if count > 3 && id >= 0 {
 			// The standard takes it off the list and then, as it is off
-			// the list, off the stack; x/net v0.63.0 leaves it on the
+			// the list, off the stack; x/net v0.64.0 leaves it on the
 			// stack (parse.go, inBodyEndTagFormatting), and errata
 			// follows the standard, as browsers do.
 			a.unlist(id)

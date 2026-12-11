@@ -12,8 +12,10 @@ import (
 // (oldProtocol); an object no spec reply took at load (declared); or a
 // path the reply declares the read reads as root that the lock does not
 // record for p (Lock.Sudo), naming the path and the command that records
-// it. A plugin errata cannot run, or one that provides no read, is left
-// to the read, which says why.
+// it; for an object only a rule asked about while it ran (askedAtRun),
+// which that command never records, it says to list the hosts in the
+// entry instead. A plugin errata cannot run, or one that provides no
+// read, is left to the read, which says why.
 func (p *Plugin) rootRecorded(spec json.RawMessage) error {
 	if err := p.oldProtocol(); err != nil {
 		return err
@@ -26,7 +28,11 @@ func (p *Plugin) rootRecorded(spec json.RawMessage) error {
 		return err
 	}
 	for _, path := range paths {
-		if !slices.Contains(p.sudo, path) {
+		switch {
+		case slices.Contains(p.sudo, path):
+		case p.askedAtRun(spec):
+			return fmt.Errorf("plugin %s would read %s as root, which its spec reply declares for the object %s, and %s does not record that path for it: the rule asked about the object while it ran, as it does on a host another extractor gives, and errata plugin sudo records only the paths of the objects a config writes, so list the hosts in the entry's hosts to read as root on them", p.exe.label, path, spec, LockFile)
+		default:
 			return fmt.Errorf("plugin %s would read %s as root, which its spec reply declares for the object %s, and %s does not record that path for it: errata plugin sudo records every path the config reads as root, and the lock's review then shows it", p.exe.label, path, spec, LockFile)
 		}
 	}

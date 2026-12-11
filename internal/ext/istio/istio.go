@@ -8,8 +8,9 @@
 // subsets and the DestinationRule that defines each, the ports and the
 // Service port that exposes each, and the gateways a VirtualService binds
 // next to the Gateways that exist. A rule then holds the two lists to
-// each other. It speaks plugin protocol 1 (docs/plugin-protocol.md)
-// through package wire, one request a run.
+// each other. It speaks plugin protocols 1 and 5 (docs/plugin-protocol.md)
+// through package wire, one request a run; in 5 an entry may read the
+// objects a provider renders from a chart or a kustomization.
 //
 // It parses a manifest as the k8s kind does, through core/workload: the
 // same documents, JSON objects and List items, the same refusals of a node
@@ -99,23 +100,41 @@ func Respond(request []byte) ([]byte, error) {
 	return nil, fmt.Errorf("the request's op is %s, none of describe, build and extract", strconv.Quote(head.Op))
 }
 
-// describe replies to a describe request: protocol 1 when errata offers it,
-// else the versions the plugin speaks.
+// speaks are the versions of the protocol the plugin speaks, lowest
+// first: 1, and 5, in which it says it reads rendered objects, so an entry
+// of its kind may read a chart's or a kustomization's render.
+var speaks = []int{wire.Protocol, wire.Protocol5}
+
+// describe replies to a describe request: the newest version of speaks
+// that errata offers, else the versions the plugin speaks. In protocol 5
+// the reply names extract as its operation and says the plugin reads
+// rendered objects.
 func describe(request []byte) ([]byte, error) {
 	var req wire.DescribeRequest
 	if err := wire.Decode(request, &req); err != nil {
 		return nil, err
 	}
-	if !slices.Contains(req.Protocols, wire.Protocol) {
-		return json.Marshal(wire.Version{Protocols: []int{wire.Protocol}, Name: Name, Version: Version})
+	chosen := 0
+	for _, v := range speaks {
+		if slices.Contains(req.Protocols, v) {
+			chosen = v
+		}
 	}
-	return json.Marshal(wire.DescribeReply{Protocol: wire.Protocol, Name: Name, Version: Version, Where: wire.WhereFiles, Fields: fields})
+	if chosen == 0 {
+		return json.Marshal(wire.Version{Protocols: speaks, Name: Name, Version: Version})
+	}
+	d := wire.DescribeReply{Protocol: chosen, Name: Name, Version: Version, Where: wire.WhereFiles, Fields: fields}
+	if chosen == wire.Protocol5 {
+		d.Operations, d.Rendered = []string{wire.OpExtract}, true
+	}
+	return json.Marshal(d)
 }
 
-// checkProtocol refuses a request written in a version other than 1.
+// checkProtocol refuses a request written in a version the plugin does not
+// speak.
 func checkProtocol(version int) error {
-	if version != wire.Protocol {
-		return fmt.Errorf("the request is written in protocol %d, and errata-ext-istio speaks %d", version, wire.Protocol)
+	if !slices.Contains(speaks, version) {
+		return fmt.Errorf("the request is written in protocol %d, and errata-ext-istio speaks 1 and 5", version)
 	}
 	return nil
 }

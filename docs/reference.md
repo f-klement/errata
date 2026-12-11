@@ -80,6 +80,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [`errata.lock`](#erratalock)
   - [Where errata looks for a plugin](#where-errata-looks-for-a-plugin)
   - [How a plugin runs](#how-a-plugin-runs)
+  - [A plugin that reads a render](#a-plugin-that-reads-a-render)
   - [The `autotools` plugin](#the-autotools-plugin)
   - [The `cron` plugin](#the-cron-plugin)
   - [The `csv` plugin](#the-csv-plugin)
@@ -870,6 +871,7 @@ or a timestamp does not load (see [Mappings whole](#mappings-whole)).
 | `semver_satisfies(v, r, s)` | the same, reading `v` and `r` in the syntax `s`, one of `'npm'`, `'cargo'`, `'pep440'`, `'go'`, `'rubygems'`, `'deb'` and `'rpm'`, as `compare: semver` with that `syntax` does; any other `s` is an error |
 | `image_ref(s)` | the container image reference `s` as a map with `registry`, `repository`, `name` (the registry and the repository joined by `/`), `tag` and `digest`, read as `compare: image` reads it: `image_ref('nginx')` is `docker.io`, `library/nginx`, `docker.io/library/nginx`, `latest` and `''`; the tag is `''` for a reference that writes a digest alone; a value that is no reference is an error; each call costs 1 and the bytes it reads |
 | `by_file(x)` | the values of the extractor `x` grouped by the file each came from, as a map from file to list (see [A set of files](#a-set-of-files)) |
+| `by_host(x)` | the values of the `live` entry `x` grouped by the host each was read on, as a map from host to list; only an entry with `hosts` has it (see [On each host of a list](#on-each-host-of-a-list)) |
 | `renovate_match(s, p)` | true when Renovate matches the string `s` with the pattern `p`, as it reads one entry of `managerFilePatterns` or `matchPackageNames` (see [Renovate's patterns](#renovates-patterns)) |
 | `s.split(sep)`, `s.split(sep, n)` | the parts of `s` between each `sep`, as a list; with `n`, at most `n` parts, the last holding the rest, and none for `n` of 0 |
 | `list.join()`, `list.join(sep)` | the members of a list of strings, with `sep` between them |
@@ -974,10 +976,11 @@ FALSE staleness-threshold (repo)
           threshold[0] = "13h" at monitoring/backup-rules.yaml:14
 ```
 
-An expression whose value is an `all` over an extractor, as `x.all(v, ...)` or
-`by_file(x).all(f, ...)`, perhaps inside `cel.bind`, is false because of the members its predicate
-is false for. Its message shows only their values: each value of `x` the predicate is false for,
-or, over `by_file(x)`, every value of every extractor in each file it is false for. A line then
+An expression whose value is an `all` over an extractor, as `x.all(v, ...)`,
+`by_file(x).all(f, ...)` or `by_host(x).all(h, ...)`, perhaps inside `cel.bind`, is false because of
+the members its predicate is false for. Its message shows only their values: each value of `x` the
+predicate is false for, or, over `by_file(x)`, every value of every extractor in each file it is
+false for, and over `by_host(x)`, every value read on each host it is false for. A line then
 counts the values left out, and `errata check --all-values` prints every value after them. A SARIF
 result points at the first value the message shows and links every other value (see [SARIF](#sarif)). A member
 whose predicate fails, such as `int()` of a word, makes the rule unknown, whose message shows
@@ -5550,7 +5553,8 @@ each naming the object and the container.
 a path in the objects it returns, by the selectors of [`k8s`](#k8s): `object`, `container`, `port`,
 `volume` and `path` mean what they mean there. The plugin renders from the bytes errata reads and
 sends it, with no cluster and no network; the [`kubernetes` plugin](#the-kubernetes-plugin) is
-the one errata ships.
+the one errata ships. A plugin that reads Kubernetes objects, such as `istio`, can read a render
+whole, every object together ([A plugin that reads a render](#a-plugin-that-reads-a-render)).
 
 ```yaml
 extract:
@@ -5629,6 +5633,7 @@ cluster with the chart that should describe it
 | `read` | mapping | for a provider other than `kubernetes` alone, and required there: one reader and its keys, such as `{ini: {key: options}}` |
 | `max_bytes` | number | the most bytes the read returns, 32 MiB when left out |
 | `pinned` | mapping | for `kubernetes` alone: `file` or `files`, and `max_bytes`, as for [`k8s`](#k8s): the manifests that pin the images of the pods `object` selects, in place of `path` (see [A pod whose spec names another digest than git pins](#a-pod-whose-spec-names-another-digest-than-git-pins)) |
+| `hosts` | list or mapping | for a provider other than `kubernetes` alone: the hosts the entry reads `object` on, once each, as a list such as `[nas1, nas2]`, or `{from: <extractor>}`, an extractor of the rule whose values are the hosts (see [On each host of a list](#on-each-host-of-a-list)) |
 | `orphans` | mapping | for `kubernetes` alone: `application`, an Argo CD Application as `<namespace>/<name>`: the entry returns each object the Application tracks that the checked commit no longer holds, in place of `object` and `path` (see [Orphans: live objects git no longer holds](#orphans-live-objects-git-no-longer-holds)) |
 
 Each value is at the path of the object in the plugin's reply, such as
@@ -5785,6 +5790,61 @@ compares as follows, with G the pinned digest:
 
 These make the rule unknown too: a selector of pods none of which any manifest pins, so a glob
 over the wrong files is no pass, and a container two manifests pin, naming both.
+
+#### On each host of a list
+
+A fact that holds on every host of a fleet, such as an enabled unit or a sysctl, is one entry with
+`hosts`, not one entry for each host. `hosts` lists the hosts, or names with `from` another
+extractor of the rule whose values are the hosts, such as an inventory's list, so a host added
+there is read without any change to the rule. errata writes each host as the object's `host` key
+and reads the object once on each, so `object` writes no `host` of its own. Each value carries the
+host it was read on, and a report names it beside the reply's path, such as
+`"failed" at systemctl/bouncer.service/show:1 on host "node2"`. In `assert`, `by_host(x)` groups the
+entry's values by host, as `by_file(x)` groups them by file:
+
+```yaml
+- id: bouncer-runs-on-every-node
+  reason: every node drops banned addresses, so each runs the firewall bouncer
+  scope: live
+  provider: baremetal
+  extract:
+    nodes: {yaml: {file: inventory.yaml, path: 'nodes[*]'}}
+    bouncer: {live: {provider: baremetal, hosts: {from: nodes}, object: {unit: firewall-bouncer.service, properties: [ActiveState]}, read: {ini: {key: ActiveState}}}}
+  assert: by_host(bouncer).all(h, by_host(bouncer)[h] == ['active'])
+```
+
+The rule is false when a host breaks the fact, and its message shows that host's values and no
+other's. No host is left out in silence so that the rule holds on the rest, and one that gave no
+value is left out only when `allow_empty` lists the entry:
+
+| What happens on one host | The rule |
+|---|---|
+| it gaps, as `ssh` that cannot reach it does, while another host answers | unknown, naming the host and the gap, with the other hosts' values shown |
+| its read fails, or it replies no file and `read` is not `exists` | unknown, naming the host and why, with the other hosts' values shown |
+| it replies a file in which `read` finds no value, such as an `ini` key the file lacks | unknown, naming the host, unless `allow_empty` lists the entry, as for an entry on that host alone; with it, the rule holds or fails on the hosts that gave a value |
+| every host of the list gaps | skipped, naming each host and its gap, as one host's gap skips the rule |
+
+A name that does not resolve is a gap to `baremetal`, so a list whose every host is gone skips
+the rule rather than making it unknown.
+
+errata asks the plugin about the object on each listed host when the config loads, so a listed host
+the plugin refuses does not load, and the message names the host. Hosts from an extractor are known
+only when the rule runs: errata asks the plugin about each of them then, before any read starts,
+and a host it refuses makes the rule unknown, naming the host, with no host read. `errata plugin
+sudo` records the paths that the objects a config writes read as root, so it records none for a
+host from an extractor, and a read that would read as root there fails; to read as root on a host,
+list it in the entry's `hosts`. A list of no
+host does not load, nor does one that names a host twice. An extractor that finds no host makes
+the rule unknown, whatever `allow_empty` says of it, and one that finds a host twice reads it once.
+`skip_not_literal` may not list the extractor the hosts come from, since a host it left out would
+not be read; a host it finds not literal makes the rule unknown, as any not literal value does. A
+value of that extractor is one host, so a shell variable that holds `a b c` is one host `a b c`,
+which the plugin refuses.
+
+An entry reads on at most 64 hosts, 8 at a time, each read a request of its own within the
+plugin's time limit and within `max_bytes`. The values of all of them together are held to
+`max_bytes` too, as any extractor's are: once they pass it, the reads still running stop and the
+rule is unknown.
 
 #### Orphans: live objects git no longer holds
 
@@ -7458,6 +7518,48 @@ plugin's message quoted. A rule is unknown when its plugin fails an extract or r
 the protocol does not allow. errata counts each value's text toward `max_bytes`, as it does for a
 built in kind, and for a plugin the key and the condition too.
 
+### A plugin that reads a render
+
+A plugin that speaks protocol 5 and reads Kubernetes objects says so
+([Protocol 5](plugin-protocol.md#protocol-5)), as the [`istio`](#the-istio-plugin) and
+[`prometheus`](#the-prometheus-and-alertmanager-plugins) plugins do. An entry of its kind may then
+hold `render`, and the plugin reads what a provider renders from a Helm chart or a kustomization
+in place of the files as committed, so its answers across objects hold on what the reconciler
+applies ([ADR
+0036](adr/0036-a-plugin-reads-a-providers-render-as-files-under-the-paths-the-objects-came-from.md)):
+
+```yaml
+extract:
+  named:
+    istio:
+      files: ["mesh/**", deploy/prod.yaml]
+      render: {provider: kubernetes, dir: mesh, settings: {release: shop, namespace: shop, values: deploy/prod.yaml}}
+      names: route_subsets
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `render` | mapping | `provider`, `dir` and `settings`, as for [`rendered`](#rendered): the plugin that renders, the chart's or the kustomization's directory, and the provider's settings |
+| `files`, `max_bytes` | list, required; number | every file the render may read, with the checks of a `rendered` entry's `files` (`file` is refused), and the most bytes they hold together; the objects the render returns are held to `max_bytes` too |
+
+errata reads `files`, sends them to the provider's render, and sends the plugin the objects it
+returns, each under the path of the template or the resource it came from. A value is at that
+file's line 0, as a [`rendered`](#rendered) value is, so a message names the file and no line:
+`"shop/reviews.shop.svc.cluster.local subset v3" at mesh/templates/vs.yaml`. The entry's label
+is the plugin's with `, rendered` after it, such as `istio, rendered`. A value a values file sets is literal, since the reconciler applies what the
+chart computes from it. It is not literal where the plugin marks it, where the provider marks its
+object as one it cannot vouch for, and where Flux substitutes a variable it holds, as for
+`rendered`. A render that fails, one that needs the network, such as a remote base or a chart
+dependency that is not vendored, a provider that does not render and one that is not installed make
+the rule unknown, never true or false. Globs that match no file render nothing, and a render that
+returns no object, such as a chart whose values turn every template off, returns no value; in both
+the plugin is not started, so `allow_empty` decides. errata renders once for each extract of each
+entry and keeps no render between them. `render` is errata's key only for a plugin that reads
+rendered objects; under any other kind it is the plugin's field, or a key the kind does not take. A
+release of `istio` or `prometheus` that speaks protocol 1 alone refuses it the same way,
+`istio.render: the kind takes no such key`; install a release that speaks 5. An entry whose plugin
+searches for its tool's files may not name a render.
+
 ### The `autotools` plugin
 
 `errata-ext-autotools` provides the kind `autotools`, which reads an argument of each call of an
@@ -8363,6 +8465,23 @@ command in `authorized_keys`, or a login shell that writes a banner, answers in 
 and the rule is unknown with the start of what it wrote. `ssh` gives up on a host that does not
 answer within 10 s (`ConnectTimeout`), a fifth of the read's 50 s.
 
+One rule covers a fleet with `hosts` ([On each host of a list](#on-each-host-of-a-list)). This one
+holds while every node of a cluster keeps its kernel from swapping, with the nodes listed in the
+rule, each reached through `~/.ssh/config`:
+
+```yaml
+- id: no-swap-on-nodes
+  reason: the kubelet expects no swap, so every node keeps vm.swappiness at 0
+  scope: live
+  provider: baremetal
+  extract:
+    swappiness: {live: {provider: baremetal, hosts: [node1, node2, node3, node4, nas1], object: {sysctl: vm.swappiness}, read: {regex: {pattern: '(\d+)'}}}}
+  assert: by_host(swappiness).all(h, by_host(swappiness)[h] == ['0'])
+```
+
+A node that is down makes the rule unknown and names it, while the others are still shown; a node
+added to the list is read on the next run.
+
 To say that a file stays off a host, or is there, ask with `stat` and `read: {exists: {}}`:
 
 ```yaml
@@ -8636,6 +8755,22 @@ name is not written out, a `tpl` over a string that is not written out, such as
 `tpl .Values.x .`, and the root of the values, `.Release` or `.Subcharts` handed whole to a
 function, written out or branched on, since each holds the Capabilities and the release.
 
+errata follows the root into a named template by what the template reads of it. A helper handed
+the root, as in `include "x.host-users" $`, or a dict that holds it, as in
+`include "x.volume" (dict "root" $ "claim" "data")`, reaches what it reads: `.root.Values.mode`
+reaches the values alone, and `.claim` writes out a string, so neither marks the template. A
+helper that writes out `.root` or `.root.Release`, ranges or branches over it, hands it to a
+function such as `toYaml`, `get` or `merge`, or reads `.root.Capabilities` marks it as the
+template itself would. A dict whose key is not written out, such as `(dict .Values.k $)`, may
+hold the root under any key, and so may a value a variable takes from both the root and a dict;
+each counts as the root whole. The checksum idiom
+`{{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}` names one template
+of the chart, which errata reads in its place: the annotation reaches only what that template
+reaches. The name must be `print` of the root's `.Template.BasePath` and a path written out; any
+other computed name, `printf` among them, may name any template and marks it. A template that
+changes its `.Template`, by `set`, `merge` or a helper it hands the root to, marks it too, since
+the base path then names another template.
+
 A template that reads the chart's own files through `.Files` counts as reaching them too, unless
 errata can hold the read to the files it was sent. Helm renders `""` for a file the chart does
 not hold, while the chart on the cluster's side may hold it. So `.Files.Get`, `.Files.GetBytes`
@@ -8644,19 +8779,18 @@ not written out and `.Files` read any other way, such as `.Files.AsConfig`. Ever
 marks the template, so the ConfigMap idiom `(.Files.Glob "conf/*").AsConfig` from Helm's own
 docs is not literal: the chart on the cluster's side may hold a file the pattern matches that git
 does not track, such as a dependency's archive, and errata cannot tell from the files it was sent
-whether a pattern matched them all. A named template that reads a file is held to every chart of
-the render, since any of them may include it.
+whether a pattern matched them all. A named template that reads a file is held to the files of the
+chart whose root it is handed.
 
 errata does not read for a value that prints as a memory address, which differs on every render:
 `printf "%p"`, or `.Chart` written out whole when the chart names maintainers or dependencies.
 `toYaml .Chart` writes the values, not the addresses.
 
-The mark is wide, and that is its cost. It falls on every object of the template, not only on the
+The mark's grain is the template file: it falls on every object of the template, not only on the
 one that holds the value, so the `rollme: {{ randAlphaNum 5 | quote }}` annotation that rolls a
-Deployment on each upgrade makes that Deployment's image tag not literal too. A chart that writes
-its values through `tpl`, as many library charts do, is not literal wherever it does. And a named
-template handed the root inside a dict, as in `include "x" (dict "context" $ "v" .Values.v)`, is
-read as if every key of its dot might hold the root, so writing `.v` out there marks the template.
+Deployment on each upgrade makes that Deployment's image tag not literal too, and so does a
+checksum of a template that reaches one of these. A chart that writes its values through `tpl`
+over a string it does not write out, as many library charts do, is not literal wherever it does.
 Split a value you want literal into a template of its own that reaches none of these.
 
 errata adds the annotation `errata/not-literal: "true"` to each such object in the plugin's reply
@@ -9297,6 +9431,7 @@ extract:
 | Key | Type | What it does |
 |---|---|---|
 | `file`, `files`, `max_bytes` | | errata's, as for any kind: the manifests, every object of every file read together |
+| `render` | map | errata's: the chart or kustomization whose render the entry reads in place of `files` ([A plugin that reads a render](#a-plugin-that-reads-a-render)) |
 | `virtualservice`, `destinationrule`, `gateway`, `serviceentry` | map | the objects of that kind to read `key` in, by `namespace` and `name`, and for a `DestinationRule` by `host` too; a key left out matches every object, and `{}` selects them all. An object that writes no namespace is in `default`, as the `k8s` kind reads it. An entry sets one of these, or `names` |
 | `route` | string | with `virtualservice`: read `key` in each destination of the routes, each item of a route's `route` list, rather than in `spec`. `"*"` reads every `http`, `tcp` and `tls` route; another value the `http` routes of that `name` |
 | `key` | string | with a selector, the path to read, in the [path grammar](#paths), from `spec` or from each destination: `hosts[*]`, `destination.subset`, `subsets[*].name` |
@@ -9362,12 +9497,16 @@ The references are read as Istio's pilot reads them:
 
 The kind reads `route` lists alone: a route's `mirror`, `mirrors` and `delegate`, a `Sidecar`'s
 egress hosts and the Kubernetes Gateway API's routes are not read, and of a `workloadSelector` only
-whether a `DestinationRule` has one. It reads the files as they are committed, as the `k8s` kind
-does, and never what a Helm chart or a kustomization renders: a plugin gets files, and no plugin's
-render reaches it. [`rendered`](#rendered) reads one field of a rendered object, without the
-answers this kind gives across objects. So point `files` at committed manifests. A chart's
-`templates` read as written, and a value in them that holds `{{` is not literal; a kustomization's
-patches are not applied, and nothing in the files says which objects they change.
+whether a `DestinationRule` has one. Without `render` it reads the files as they are committed, as
+the `k8s` kind does: a chart's `templates` read as written, and a value in them that holds `{{` is
+not literal; a kustomization's patches are not applied, and nothing in the files says which objects
+they change. With `render` it reads what the chart or the kustomization renders, every object of
+the render together, so the ready-made rules below hold on what the reconciler applies
+([A plugin that reads a render](#a-plugin-that-reads-a-render)):
+
+```yaml
+named: {istio: {files: ["mesh/**", deploy/prod.yaml], render: {provider: kubernetes, dir: mesh, settings: {release: shop, namespace: shop, values: deploy/prod.yaml}}, names: route_subsets}}
+```
 
 A value whose field the file only computes is not literal (see [Values a file only
 computes](#values-a-file-only-computes)): under a tag errata does not know, one that holds `{{` in a
@@ -9908,7 +10047,16 @@ projects, `packages.lock.json` and `packages.config`.
 `errata-ext-prometheus` provides the kind `prometheus`, which reads a Prometheus configuration,
 `prometheus.yml`, by scrape job or from its top, and a rule file by group and rule. It reads the
 `spec` of a `PrometheusRule` object in a manifest with the same reader, since the Prometheus
-Operator writes that spec out as a rule file. `errata-ext-alertmanager` provides the kind
+Operator writes that spec out as a rule file. An entry with `render` reads the `PrometheusRule`
+objects a chart or a kustomization renders, such as an overlay that patches a rule's `for`
+([A plugin that reads a render](#a-plugin-that-reads-a-render)):
+
+```yaml
+extract:
+  wait: {prometheus: {files: ["base/**", "overlay/**"], render: {provider: kubernetes, dir: overlay}, alert: Down, key: for}}
+```
+
+`errata-ext-alertmanager` provides the kind
 `alertmanager`, which reads an Alertmanager configuration, `alertmanager.yml`, by receiver, by the
 routes a label set reaches, or from its top. Both parse with `yaml.v3` and run neither tool.
 
@@ -9929,6 +10077,7 @@ extract:
 | Key | Type | What it does |
 |---|---|---|
 | `file`, `files`, `max_bytes` | | errata's, as for any kind: one file, or a list or glob of files |
+| `render` | map | `prometheus`: errata's, the chart or kustomization whose render the entry reads in place of `files` |
 | `job` | string | `prometheus`: the `job_name` of the scrape config the key starts from; `"*"` for every one |
 | `group` | string | `prometheus`: the name of the rule group the key starts from, or that `alert` and `record` look in; `"*"` for every one |
 | `alert`, `record` | string | `prometheus`: the alerting or recording rule the key starts from; `"*"` for every one. An entry sets at most one of them, and neither with `job` |

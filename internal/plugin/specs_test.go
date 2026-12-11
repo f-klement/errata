@@ -229,3 +229,48 @@ func TestAReadOfProtocol4NeedsTheSpecChecked(t *testing.T) {
 		t.Errorf("a read of protocol 3: %v, %v; want it refused", files, err)
 	}
 }
+
+// Ask, while a rule runs, sends one spec request with the objects no
+// request asked about before, each once, and keeps each result: an object
+// it took then reads as one the load took, and one it refused is refused
+// with the plugin's words. A plugin of protocol 2 refuses every object,
+// as Checked does. Planted breaks: the results not kept, so the read was
+// refused; an object asked about twice; the refusal dropped.
+func TestAskChecksObjectsWhileARuleRuns(t *testing.T) {
+	set := openSet(t, newRepo(t, nil, "metal4", "baremetal"))
+	log := filepath.Join(t.TempDir(), "metal4")
+	a := `{"host":"web1","file":"/etc/x","log":` + quoteJSON(log) + `}`
+	b := `{"host":"-x","refuse":"starts with -","log":` + quoteJSON(log) + `}`
+	v := set.Providers(t.Context(), []string{"metal4"})[0].(*Provider)
+	refused, failed := v.Ask(t.Context(), []json.RawMessage{json.RawMessage(a), json.RawMessage(b), json.RawMessage(a)}, "ini")
+	if failed != nil || len(refused) != 3 || refused[0] != nil || refused[2] != nil || refused[1] == nil || !strings.Contains(refused[1].Error(), `"starts with - under ini"`) {
+		t.Errorf("Ask = %v, %v; want b refused alone", refused, failed)
+	}
+	if _, _, err := v.ReadFiles(t.Context(), json.RawMessage(a), 1000); err != nil {
+		t.Errorf("a read of the object Ask took: %v", err)
+	}
+	if refused, failed := v.Ask(t.Context(), []json.RawMessage{json.RawMessage(a)}, "ini"); failed != nil || refused[0] != nil {
+		t.Errorf("asked again: %v, %v", refused, failed)
+	}
+	if data, err := os.ReadFile(log); err != nil || string(data) != "ini ini \n" {
+		t.Errorf("the requests metal4 got: %q, %v; want one carrying a and b once each", data, err)
+	}
+	old := set.Providers(t.Context(), []string{"baremetal"})[0].(*Provider)
+	if refused, failed := old.Ask(t.Context(), []json.RawMessage{json.RawMessage(a)}, "ini"); failed != nil || refused[0] == nil || !strings.Contains(refused[0].Error(), "speaks protocol 2") {
+		t.Errorf("a plugin of protocol 2: %v, %v", refused, failed)
+	}
+}
+
+// Ask fails whole when the plugin's spec reply cannot be read, as one
+// that holds fewer results than the request's entries, naming why, and
+// refuses no object on its own. Planted break: the failure of one object
+// ignored, which let every object through.
+func TestAskFailsWhenTheSpecReplyHoldsTooFewResults(t *testing.T) {
+	set := openSet(t, newRepo(t, nil, "metal4"))
+	short := `{"host":"web1","spec":"{\"specs\":[]}"}`
+	v := set.Providers(t.Context(), []string{"metal4"})[0].(*Provider)
+	refused, failed := v.Ask(t.Context(), []json.RawMessage{json.RawMessage(short), json.RawMessage(`{"host":"web2"}`)}, "ini")
+	if failed == nil || !strings.Contains(failed.Error(), "it holds 0 results for 2 entries") || refused != nil {
+		t.Errorf("Ask = %v, %v; want it failed naming the count", refused, failed)
+	}
+}

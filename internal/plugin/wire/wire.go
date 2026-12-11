@@ -52,9 +52,20 @@ const Protocol3 = 3
 // (docs/plugin-protocol.md, Protocol 4).
 const Protocol4 = 4
 
+// Protocol5 is version 5, which adds rendered to a describe reply: an
+// extractor plugin that reads Kubernetes objects says so, and an entry of
+// its kind may then name a render, whose objects errata sends it in place
+// of the files the render read (docs/plugin-protocol.md, Protocol 5).
+const Protocol5 = 5
+
 // Protocols are the versions a describe request offers, lowest first:
 // every version this package speaks.
-var Protocols = []int{Protocol, Protocol2, Protocol3, Protocol4}
+var Protocols = []int{Protocol, Protocol2, Protocol3, Protocol4, Protocol5}
+
+// RenderField is the key of errata's under which an entry of a kind whose
+// plugin reads rendered objects names the render it reads, so a plugin
+// that declares rendered may declare no field of that name.
+const RenderField = "render"
 
 // MaxCandidates is the most paths an entry's searches may name: the names,
 // patterns and stop names of every search together, and the paths a walk
@@ -374,7 +385,9 @@ func ReadVersion(data []byte) (Version, error) {
 // provides and the environment variables its read and predict requests
 // need. Where an entry of its kind reads, and the fields an entry takes
 // besides errata's, are set when it provides extract, which a protocol 1
-// plugin always does.
+// plugin always does. Rendered, from protocol 5 on and with extract alone,
+// says the plugin reads Kubernetes objects, so an entry of its kind may
+// read the objects a provider renders.
 type DescribeReply struct {
 	Protocol   int      `json:"protocol"`
 	Name       string   `json:"name"`
@@ -383,6 +396,7 @@ type DescribeReply struct {
 	Env        []string `json:"env,omitempty"`
 	Where      string   `json:"where,omitempty"`
 	Fields     []Field  `json:"fields,omitempty"`
+	Rendered   bool     `json:"rendered,omitempty"`
 }
 
 // UnmarshalJSON reads a describe reply strictly, with every member its
@@ -401,29 +415,40 @@ func (r *DescribeReply) UnmarshalJSON(data []byte) error {
 
 // versionMembers refuses a reply, whose members are m, that leaves out a
 // member its version requires or holds one its version does not define:
-// protocol 1 has no operations and no env, and in protocol 2 where and
-// fields come with extract alone. The describe reply of protocols 3 and 4
-// is protocol 2's.
+// protocol 1 has no operations and no env, in protocol 2 where and fields
+// come with extract alone, and rendered is protocol 5's. The describe
+// reply of protocols 3 and 4 is protocol 2's, and protocol 5's is theirs
+// with rendered.
 func (r *DescribeReply) versionMembers(data []byte, m map[string]bool) error {
+	if m["rendered"] && r.Protocol < Protocol5 {
+		return fmt.Errorf("protocol %d has no member rendered", r.Protocol)
+	}
 	switch r.Protocol {
 	case Protocol:
 		if m["operations"] || m["env"] {
 			return errors.New("protocol 1 has no member operations or env")
 		}
 		return present(data, "where", "fields")
-	case Protocol2, Protocol3, Protocol4:
-		if err := present(data, "operations"); err != nil {
-			return err
-		}
-		if slices.Contains(r.Operations, OpExtract) {
-			return present(data, "where", "fields")
-		}
-		if m["where"] || m["fields"] {
-			return errors.New("where and fields are for a plugin that provides extract")
-		}
-		return nil
+	case Protocol2, Protocol3, Protocol4, Protocol5:
+		return r.operationMembers(data, m)
 	}
 	return fmt.Errorf("protocol %d is not one this errata speaks", r.Protocol)
+}
+
+// operationMembers refuses a reply of protocol 2 on, whose members are m,
+// that leaves out operations, or that holds where, fields or rendered
+// without extract among its operations.
+func (r *DescribeReply) operationMembers(data []byte, m map[string]bool) error {
+	if err := present(data, "operations"); err != nil {
+		return err
+	}
+	if slices.Contains(r.Operations, OpExtract) {
+		return present(data, "where", "fields")
+	}
+	if m["where"] || m["fields"] || m["rendered"] {
+		return errors.New("where, fields and rendered are for a plugin that provides extract")
+	}
+	return nil
 }
 
 // MarshalJSON writes r as its version writes it: where and fields, even
@@ -455,14 +480,17 @@ func (r DescribeReply) Provides(op string) bool {
 	return slices.Contains(r.Operations, op)
 }
 
-// Check refuses a describe reply whose operations, env, where or fields its
-// version does not allow. errata checks every reply with it, and a
-// plugin's tests can check the reply the plugin writes.
+// Check refuses a describe reply whose operations, env, where, fields or
+// rendered its version does not allow. errata checks every reply with it,
+// and a plugin's tests can check the reply the plugin writes.
 func (r DescribeReply) Check() error {
 	if r.Protocol >= Protocol2 {
 		if err := r.checkOperations(); err != nil {
 			return err
 		}
+	}
+	if err := r.checkRendered(); err != nil {
+		return err
 	}
 	if !r.Provides(OpExtract) {
 		return nil
@@ -476,6 +504,26 @@ func (r DescribeReply) Check() error {
 			return err
 		}
 		seen[f.Name] = true
+	}
+	return nil
+}
+
+// checkRendered refuses rendered in a reply of a protocol below 5, of a
+// plugin that does not provide extract or whose where is not files, since
+// a render returns the objects of many files, and beside a field named
+// RenderField, the key errata reads the render from.
+func (r DescribeReply) checkRendered() error {
+	switch {
+	case !r.Rendered:
+		return nil
+	case r.Protocol < Protocol5:
+		return fmt.Errorf("protocol %d has no member rendered", r.Protocol)
+	case !r.Provides(OpExtract):
+		return errors.New("rendered is for a plugin that provides extract")
+	case r.Where != WhereFiles:
+		return errors.New("rendered is for a plugin whose where is files, since a render returns the objects of many files")
+	case slices.ContainsFunc(r.Fields, func(f Field) bool { return f.Name == RenderField }):
+		return fmt.Errorf("the field %s is errata's in a plugin that reads rendered objects", RenderField)
 	}
 	return nil
 }

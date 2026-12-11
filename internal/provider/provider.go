@@ -282,6 +282,17 @@ type SpecChecker interface {
 	Checked(object json.RawMessage, reader string) (refused, failed error)
 }
 
+// SpecAsker is a provider that can be asked while a rule runs whether it
+// reads objects no load could carry: a live entry's object on each host
+// another extractor of the rule gave. Ask sends the objects it was not
+// asked about before in one spec request, keeps each result, so a read of
+// an object it took runs as one the load took, and returns what it said:
+// refused, its refusal of each object in order, nil for one it takes; and
+// failed, why errata could not ask, which leaves refused nil.
+type SpecAsker interface {
+	Ask(ctx context.Context, objects []json.RawMessage, reader string) (refused []error, failed error)
+}
+
 // Check holds the objects a read returned to q: each names its kind and
 // name, and those q names are q's. With Orphans, q names the first alone,
 // and the orphans after it are of any kind (checkOrphans).

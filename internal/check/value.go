@@ -170,6 +170,10 @@ type Value struct {
 	// quotes the file's text in it, so a report writes it as it is
 	// (OriginNote).
 	Origin string
+	// Host is the host a live entry read the value on, for an entry that
+	// reads each host of a list (by_host); "" for any other. A report
+	// names it beside the location (HostNote).
+	Host string
 	// Data is the value whole, for an extractor that hands assert each
 	// mapping its path selects (as: map); nil for a flat value. Text is
 	// then Data's Show, cut at ShownBytes, for a message and a report.
@@ -205,7 +209,19 @@ func (v Value) KeyNote() string {
 
 // Notes are what a report writes after a value's location: its key, its
 // origin and its condition, each "" when the value has none.
-func (v Value) Notes() string { return v.KeyNote() + v.OriginNote() + v.ConditionNote() }
+func (v Value) Notes() string {
+	return v.HostNote() + v.KeyNote() + v.OriginNote() + v.ConditionNote()
+}
+
+// HostNote is what a report writes after a value's location to name the
+// host it was read on, such as ` on host "nas1"`, cut as note says. It is
+// "" for a value read on no host of a list.
+func (v Value) HostNote() string {
+	if v.Host == "" {
+		return ""
+	}
+	return note(" on host ", v.Host)
+}
 
 // OriginNote is what a report writes after a value's location to name the
 // reader and the part of the file it came from, such as
@@ -261,6 +277,32 @@ type Unreached struct {
 }
 
 func (e *Unreached) Error() string { return e.Gap }
+
+// Incomplete is the error of an extractor that read some of what it reads
+// and not the rest, such as a live entry over a list of hosts that one of
+// them did not answer: Values are what it read, each with its host, and
+// Why names each part it could not read, or is "" when it read every
+// part. Empty names the parts it read that gave no value, such as
+// `1 of the 3 hosts: host "web2"`, or is "". The rule shows the values and
+// is unknown with Why, never true, since the claim was not tested where
+// the read failed; a part with no value makes it unknown as well, unless
+// allow_empty lists the extractor, as an extractor that found no value at
+// all does.
+type Incomplete struct {
+	Values []Value
+	Why    string
+	Empty  string
+}
+
+func (e *Incomplete) Error() string {
+	switch {
+	case e.Empty == "":
+		return e.Why
+	case e.Why == "":
+		return "no value on " + e.Empty
+	}
+	return e.Why + "; no value on " + e.Empty
+}
 
 // Unsettled is the error of an extractor that read its values from a live
 // system whose reconciler has not settled what it reads, such as an object

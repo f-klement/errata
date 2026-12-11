@@ -742,13 +742,13 @@ func (s *Scanner) BreaksLine() bool {
 }
 
 // StandardOnly reports whether the scan has followed a rule of the HTML
-// standard that golang.org/x/net/html v0.63.0, the browser tests' oracle,
+// standard that golang.org/x/net/html v0.64.0, the browser tests' oracle,
 // does not: the adoption agency took a fourth formatting element below a
 // block off the stack (adopt), or the two decide a frameset apart
 // (frameset.go). The browser tests compare no such page with the oracle.
 func (s *Scanner) StandardOnly() bool { return s.nest.standardOnly || s.frames.standardOnly }
 
-// FollowXNetAdoption has the scan follow golang.org/x/net/html v0.63.0,
+// FollowXNetAdoption has the scan follow golang.org/x/net/html v0.64.0,
 // the browser tests' oracle, in the rules where StandardOnly says it is
 // not the standard: the adoption agency takes a fourth formatting element
 // below a block off the list, and x/net leaves it on the stack, where the

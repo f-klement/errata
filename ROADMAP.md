@@ -353,7 +353,8 @@ The feature no other tool ships.
 
 Deepen what the earlier releases have bent, and harden what CI users depend on. The release
 also takes the features a survey of one repository's invariant suite and host checks found
-missing, chosen by how many of the surveyed rules each unblocks.
+missing, chosen by how many of the surveyed rules each unblocks, and one feature the owner added
+on 2026-12-09 (#345).
 
 A rule run does less repeated work, with no value changed. A regex extractor over many files
 compiles its pattern once rather than once per file, and a pattern that can only match at the
@@ -368,6 +369,11 @@ the checks it names, each with its witnesses, so a job with no credentials runs 
 --fail-on-skip` and a job that reaches the cluster runs `--scope live --fail-on-skip`. The checks
 a selection leaves out are neither run nor skipped, and every report names them. `errata list`
 takes the same flags.
+
+A manifest plugin reads what a chart or a kustomization renders. Plugin protocol 5 lets an
+extractor plugin that reads Kubernetes objects say so, and an entry of its kind then names a
+render, whose objects errata sends it in place of the committed files. The istio plugin's subset
+rule and the prometheus plugin's rules then hold on what the reconciler applies.
 
 ## Plugins
 

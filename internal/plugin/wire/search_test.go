@@ -86,7 +86,7 @@ func TestCheckSearches(t *testing.T) {
 }
 
 // The describe reply of protocols 3 and 4 is protocol 2's, and errata
-// offers 1 to 4. Planted breaks: versionMembers without the case of
+// offers 1 to 5. Planted breaks: versionMembers without the case of
 // protocol 3 or of protocol 4, which refused the reply.
 func TestProtocol3DescribesAsProtocol2(t *testing.T) {
 	for _, raw := range []string{
@@ -98,7 +98,7 @@ func TestProtocol3DescribesAsProtocol2(t *testing.T) {
 			t.Fatalf("%s: %+v, %v", raw, d, err)
 		}
 	}
-	if !slices.Equal(Protocols, []int{Protocol, Protocol2, Protocol3, Protocol4}) {
+	if !slices.Equal(Protocols, []int{Protocol, Protocol2, Protocol3, Protocol4, Protocol5}) {
 		t.Fatalf("Protocols is %v", Protocols)
 	}
 }

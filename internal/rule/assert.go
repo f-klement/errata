@@ -116,6 +116,15 @@ const (
 	byFilePrefix = "@errata_by_file_"
 )
 
+// by_host(x) is the values of the extractor x grouped by the host each was
+// read on, as by_file groups them by file: a map from each host that gave
+// x a value to its values. Only an extractor that reads each host of a
+// list has it (check.Description.Hosts), so a host is never "".
+const (
+	byHost       = "by_host"
+	byHostPrefix = "@errata_by_host_"
+)
+
 // The types an extractor's variable and its by_file have: a list of
 // strings, or for an extractor with as: map a list of maps, each from a key
 // to a string, a list or a map again, which CEL types dyn.
@@ -134,6 +143,24 @@ func byFileMacro(extractors []string) cel.EnvOption {
 			return eh.NewIdent(byFilePrefix + arg.AsIdent()), nil
 		}
 		return nil, eh.NewError(arg.ID(), "by_file takes the name of one of the rule's extractors, such as by_file(apps)")
+	}))
+}
+
+// byHostMacro rewrites by_host(x), for x one of hosts, the extractors that
+// read each host of a list, as x's hidden variable. Any other argument is
+// a load error, at the argument: one of extractors that reads no list of
+// hosts says so.
+func byHostMacro(extractors, hosts []string) cel.EnvOption {
+	return cel.Macros(cel.GlobalMacro(byHost, 1, func(eh cel.MacroExprFactory, _ celast.Expr, args []celast.Expr) (celast.Expr, *common.Error) {
+		arg := args[0]
+		switch {
+		case arg.Kind() != celast.IdentKind:
+		case slices.Contains(hosts, arg.AsIdent()):
+			return eh.NewIdent(byHostPrefix + arg.AsIdent()), nil
+		case slices.Contains(extractors, arg.AsIdent()):
+			return nil, eh.NewError(arg.ID(), fmt.Sprintf("by_host takes an extractor that reads each host of a list, a live entry with hosts, and %s reads on no list of hosts", arg.AsIdent()))
+		}
+		return nil, eh.NewError(arg.ID(), "by_host takes the name of one of the rule's extractors that reads each host of a list, such as by_host(bouncer)")
 	}))
 }
 
@@ -179,7 +206,7 @@ func compileWith(expr string, extractors []check.NamedExtractor, lim limits, ext
 	if err := traceChecks(expr, ast, lim, set.fields); err != nil {
 		return nil, err
 	}
-	grouped, err := usedExtractors(set, free(ast.NativeRep()))
+	grouped, byHosts, err := usedExtractors(set, free(ast.NativeRep()))
 	if err != nil {
 		return nil, err
 	}
@@ -187,15 +214,17 @@ func compileWith(expr string, extractors []check.NamedExtractor, lim limits, ext
 	if err != nil {
 		return nil, err
 	}
-	return &assertion{program: program, limits: lim, grouped: grouped, maps: set.whole, top: topPopulation(ast.NativeRep().Expr(), set.names)}, nil
+	return &assertion{program: program, limits: lim, grouped: grouped, byHost: byHosts, maps: set.whole, top: topPopulation(ast.NativeRep().Expr(), set.names)}, nil
 }
 
 // extractorSet is what compileWith reads of a rule's extractors: their
 // names, those read as lists of maps, those another extractor reads, and
 // each record extractor's declared fields.
 type extractorSet struct {
-	names, whole, read []string
-	fields             map[string][]string
+	// hosts are the extractors that read each host of a list
+	// (check.Description.Hosts), which by_host takes.
+	names, whole, read, hosts []string
+	fields                    map[string][]string
 	// readsAny is whether an extractor may read any of the others
 	// (check.Description.ReadsAny).
 	readsAny bool
@@ -211,6 +240,9 @@ func readExtractors(extractors []check.NamedExtractor) extractorSet {
 		}
 		if x.Description.Whole() {
 			set.whole = append(set.whole, x.Name)
+		}
+		if x.Description.Hosts {
+			set.hosts = append(set.hosts, x.Name)
 		}
 		if x.Extractor != nil {
 			// One that did not build reads nothing: its own error says why.
@@ -233,7 +265,7 @@ func assertEnv(set extractorSet, lim limits, extra []cel.EnvOption) (*cel.Env, e
 	if err != nil {
 		return nil, err
 	}
-	vars = append(vars, byFileMacro(set.names))
+	vars = append(vars, byFileMacro(set.names), byHostMacro(set.names, set.hosts))
 	// The string functions' guards take their bounds from this rule's cost
 	// limit, which a test may lower, and not from CostLimit.
 	strs, err := stringsUnder(lim.cost, stringFunctions)
@@ -260,11 +292,14 @@ func extractorVariables(set extractorSet) ([]cel.EnvOption, error) {
 			errs = append(errs, err)
 			continue
 		}
+		list, grouped := cel.ListType(cel.StringType), byFileType
 		if slices.Contains(set.whole, name) {
-			vars = append(vars, cel.Variable(name, cel.ListType(mapType)), cel.Variable(byFilePrefix+name, byFileMapType))
-			continue
+			list, grouped = cel.ListType(mapType), byFileMapType
 		}
-		vars = append(vars, cel.Variable(name, cel.ListType(cel.StringType)), cel.Variable(byFilePrefix+name, byFileType))
+		vars = append(vars, cel.Variable(name, list), cel.Variable(byFilePrefix+name, grouped))
+		if slices.Contains(set.hosts, name) {
+			vars = append(vars, cel.Variable(byHostPrefix+name, grouped))
+		}
 	}
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
@@ -308,28 +343,35 @@ func traceChecks(expr string, ast *cel.Ast, lim limits, fields map[string][]stri
 	return errors.Join(errs...)
 }
 
-// usedExtractors is the extractors the expression reads through by_file. It
-// refuses an extractor of set that the expression, whose free variables are
-// used, does not use, and that no other extractor reads or may read.
-func usedExtractors(set extractorSet, used map[string]bool) ([]string, error) {
-	var (
-		grouped []string
-		errs    []error
-	)
+// usedExtractors is the extractors the expression reads through by_file,
+// and those it reads through by_host. It refuses an extractor of set that
+// the expression, whose free variables are used, does not use, and that no
+// other extractor reads or may read.
+func usedExtractors(set extractorSet, used map[string]bool) (grouped, byHosts []string, err error) {
+	var errs []error
 	for _, name := range set.names {
 		if used[byFilePrefix+name] {
 			grouped = append(grouped, name)
 		}
-		if !used[name] && !used[byFilePrefix+name] && !set.readsAny && !slices.Contains(set.read, name) {
+		if used[byHostPrefix+name] {
+			byHosts = append(byHosts, name)
+		}
+		if !reads(used, name) && !set.readsAny && !slices.Contains(set.read, name) {
 			// It would still run, but the relation would hold or fail without
 			// testing the place the author added it for.
 			errs = append(errs, fmt.Errorf("extractor %q is declared but assert does not use it", name))
 		}
 	}
 	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
+		return nil, nil, errors.Join(errs...)
 	}
-	return grouped, nil
+	return grouped, byHosts, nil
+}
+
+// reads reports whether an expression whose free variables are used reads
+// the extractor name: itself, its by_file or its by_host.
+func reads(used map[string]bool, name string) bool {
+	return used[name] || used[byFilePrefix+name] || used[byHostPrefix+name]
 }
 
 // assertProgram is the program of the checked ast: its operands noted for
@@ -1007,10 +1049,11 @@ func topAll(e celast.Expr, extractors []string) (c celast.ComprehensionExpr, p p
 		return nil, population{}, false
 	}
 	name, grouped := strings.CutPrefix(over.AsIdent(), byFilePrefix)
+	name, hosts := strings.CutPrefix(name, byHostPrefix)
 	if !slices.Contains(extractors, name) {
 		return nil, population{}, false
 	}
-	return c, population{extractor: name, byFile: grouped}, true
+	return c, population{extractor: name, byFile: grouped, byHost: hosts}, true
 }
 
 // isBind reports whether c is cel.bind(name, value, result) as the
@@ -1203,8 +1246,9 @@ func located(expr string, loc common.Location, msg string) error {
 type assertion struct {
 	program cel.Program
 	limits  limits
-	// grouped are the extractors the expression reads by_file of.
-	grouped []string
+	// grouped are the extractors the expression reads by_file of, and
+	// byHost those it reads by_host of.
+	grouped, byHost []string
 	// maps are the extractors it reads as lists of maps.
 	maps []string
 	// top is what the all the expression's value is runs over, nil when
@@ -1214,10 +1258,10 @@ type assertion struct {
 
 // population is what an assert's top level all runs over: the values of
 // extractor, or with byFile the files of its values, as by_file groups
-// them.
+// them, or with byHost their hosts, as by_host does.
 type population struct {
-	extractor string
-	byFile    bool
+	extractor      string
+	byFile, byHost bool
 }
 
 // offending is a false top level all's account of its members: what it
@@ -1305,9 +1349,9 @@ func (a *assertion) falseWithout(parent context.Context, extracted []check.Extra
 	if err != nil {
 		return false
 	}
-	unknown := make([]*cel.AttributePatternType, 0, 2*len(aside))
+	unknown := make([]*cel.AttributePatternType, 0, 3*len(aside))
 	for _, name := range aside {
-		unknown = append(unknown, cel.AttributePattern(name), cel.AttributePattern(byFilePrefix+name))
+		unknown = append(unknown, cel.AttributePattern(name), cel.AttributePattern(byFilePrefix+name), cel.AttributePattern(byHostPrefix+name))
 	}
 	v, err := a.value(parent, vars, &errorLog{}, unknown...)
 	return err == nil && v == types.False
@@ -1353,7 +1397,10 @@ func (a *assertion) bindings(extracted []check.Extracted) (map[string]any, error
 		vars[x.Extractor], members[x.Extractor] = listOf(x.Values, whole)
 	}
 	for _, name := range a.grouped {
-		vars[byFilePrefix+name] = groupByFile(members[name])
+		vars[byFilePrefix+name] = groupBy(members[name], func(f filed) string { return f.file })
+	}
+	for _, name := range a.byHost {
+		vars[byHostPrefix+name] = groupBy(members[name], func(f filed) string { return f.host })
 	}
 	return vars, nil
 }
@@ -1369,7 +1416,7 @@ func listOf(values []check.Value, whole bool) (any, []filed) {
 		if whole {
 			list[i] = toCEL(v.Data)
 		}
-		each[i] = filed{file: v.At.File, member: list[i]}
+		each[i] = filed{file: v.At.File, host: v.Host, member: list[i]}
 	}
 	if whole {
 		return types.NewRefValList(types.DefaultTypeAdapter, list), each
@@ -1431,10 +1478,10 @@ func (a *assertion) overCost(log *errorLog) error {
 }
 
 // filed is a member of an extractor's list in assert, with the file of
-// the value it came from.
+// the value it came from and the host it was read on.
 type filed struct {
-	file   string
-	member ref.Val
+	file, host string
+	member     ref.Val
 }
 
 // countData is how many of values come whole, with their Data.
@@ -1448,23 +1495,24 @@ func countData(values []check.Value) int {
 	return n
 }
 
-// groupByFile is members grouped by the file of each, as a CEL map whose
-// keys come in the order of each file's first member, so a comprehension
-// over it, and the first error one meets, is the same on every run. Each
-// member carries its own file, so none is grouped under a file that did
-// not give it.
-func groupByFile(members []filed) ref.Val {
+// groupBy is members grouped by the key of each, its file for by_file or
+// its host for by_host, as a CEL map whose keys come in the order of each
+// key's first member, so a comprehension over it, and the first error one
+// meets, is the same on every run. Each member carries its own file and
+// host, so none is grouped under a key that did not give it.
+func groupBy(members []filed, key func(filed) string) ref.Val {
 	groups := map[string][]ref.Val{}
 	var order []string
 	for _, f := range members {
-		if _, ok := groups[f.file]; !ok {
-			order = append(order, f.file)
+		k := key(f)
+		if _, ok := groups[k]; !ok {
+			order = append(order, k)
 		}
-		groups[f.file] = append(groups[f.file], f.member)
+		groups[k] = append(groups[k], f.member)
 	}
 	m := map[ref.Val]ref.Val{}
-	for file, group := range groups {
-		m[types.String(file)] = types.NewRefValList(types.DefaultTypeAdapter, group)
+	for k, group := range groups {
+		m[types.String(k)] = types.NewRefValList(types.DefaultTypeAdapter, group)
 	}
 	return orderedMap{Mapper: types.NewRefValMap(types.DefaultTypeAdapter, m), keys: order}
 }

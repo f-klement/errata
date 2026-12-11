@@ -1,6 +1,6 @@
 # The plugin protocol
 
-This is versions 1 to 4 of the protocol errata speaks with a plugin: an executable that provides
+This is versions 1 to 5 of the protocol errata speaks with a plugin: an executable that provides
 one extractor kind, the provider operations of one kind of live system, or both, released on tags of
 its own. errata has run plugins since v0.5.0. [ADR
 0020](adr/0020-a-plugin-is-an-executable-errata-speaks-to-over-stdin-and-stdout.md) says why a
@@ -19,10 +19,14 @@ adds to a read reply the reconciler of each object it returns, such as the Argo 
 applies it ([ADR
 0034](adr/0034-the-read-reply-names-each-objects-reconciler-and-one-table-judges-the-drift.md)),
 and a spec request at load, which asks a provider whether it reads each object a `live` entry
-names for it.
-Everything this document says of protocol 1 holds in protocols 2 to 4 unless [Protocol
-2](#protocol-2), [Protocol 3](#protocol-3) or [Protocol 4](#protocol-4) says otherwise, and what
-it says of protocol 2 holds in 3 and 4, and of 3 in 4.
+names for it. Protocol 5 adds `rendered` to describe: an extractor plugin that reads Kubernetes
+objects says so, and an entry of its kind may then name a render, whose objects errata sends it in
+place of the files the render read ([ADR
+0036](adr/0036-a-plugin-reads-a-providers-render-as-files-under-the-paths-the-objects-came-from.md)).
+Everything this document says of protocol 1 holds in protocols 2 to 5 unless [Protocol
+2](#protocol-2), [Protocol 3](#protocol-3), [Protocol 4](#protocol-4) or [Protocol
+5](#protocol-5) says otherwise, and what it says of protocol 2 holds in 3 to 5, of 3 in 4 and 5,
+and of 4 in 5.
 
 ## Contents
 
@@ -38,6 +42,7 @@ it says of protocol 2 holds in 3 and 4, and of 3 in 4.
 - [Protocol 2](#protocol-2)
 - [Protocol 3](#protocol-3)
 - [Protocol 4](#protocol-4)
+- [Protocol 5](#protocol-5)
 - [Versions](#versions)
 
 ## The plugin
@@ -123,7 +128,7 @@ errata asks a plugin to describe itself once per run, before it reads the config
 the plugin's kind:
 
 ```json
-{"op": "describe", "protocols": [1, 2, 3, 4]}
+{"op": "describe", "protocols": [1, 2, 3, 4, 5]}
 ```
 
 `protocols` lists the versions of this protocol that errata speaks, lowest first. The plugin
@@ -430,7 +435,7 @@ the extractor kind `kubernetes:`.
 
 ### describe in protocol 2
 
-The describe request is the same, with `"protocols": [1, 2, 3, 4]`. A reply that chooses 2 adds two
+The describe request is the same, with `"protocols": [1, 2, 3, 4, 5]`. A reply that chooses 2 adds two
 members:
 
 ```json
@@ -873,6 +878,13 @@ plugin of protocol 4, only an object a spec reply took. A plugin of protocol 2 o
 request, so a `live` entry that reads the provider's own object through it does not load: errata
 names the plugin's protocol and asks for a release that speaks 4.
 
+An entry whose `hosts` come from another extractor
+([reference](reference.md#on-each-host-of-a-list)) has objects the load cannot know, so errata
+sends it no spec request at load. When its rule runs, errata sends one more `spec` request, in the
+same form, carrying its object on each host the extractor gave, before it sends any read. A
+result's `error` then makes the rule unknown, naming the host, and errata reads no host of the
+entry; a host the plugin took reads as one the load took.
+
 `errata plugin sudo` records in `errata.lock` the paths each plugin's `root` names, and a run
 reads as root only paths the lock records for the plugin. A plugin errata cannot ask makes
 `errata plugin sudo` fail rather than record no path for it: one the lock does not pin, one not
@@ -896,18 +908,91 @@ that finds the Application's spec unlike the one its list was compared with, rep
 error, never with fewer files. `errata-ext-kubernetes` answers it in protocol 4
 alone; a plugin that does not know `orphans` refuses the spec, and the rule is unknown.
 
+## Protocol 5
+
+Protocol 5 is protocol 4 with one more member of describe's reply, `rendered`. Every request and
+every other reply is protocol 4's, so an extractor plugin that chooses 5 writes
+`"operations": ["extract"]`.
+
+### Why a render
+
+A chart's or a kustomization's objects exist only once they are rendered: a VirtualService whose
+subset is `{{ .Values.subset }}` names no subset until Helm fills it, and an overlay's patch is in
+no committed file. In protocol 4 a plugin reads the files errata sends, as they are committed, so a
+plugin's answers across objects, such as a subset that a DestinationRule defines, hold only of
+committed manifests. The `rendered` kind reads one field of a rendered object, never the answers a
+plugin gives across objects. In protocol 5 a plugin that reads Kubernetes objects says so, and errata
+sends it what a provider renders.
+
+### rendered
+
+```json
+{"protocol": 5, "name": "istio", "version": "0.2.0", "operations": ["extract"], "where": "files",
+ "fields": [{"name": "names", "type": "string"}], "rendered": true}
+```
+
+| Member | What it is |
+|---|---|
+| `rendered` | optional, false when left out: the plugin reads Kubernetes objects as YAML documents, so an entry of its kind may name a render |
+
+errata refuses a reply that holds `rendered` in protocol 1 to 4, beside operations without
+`extract`, or with `where` other than `files`, since a render returns the objects of many files. A
+plugin that sets it may declare no field named `render`, which is errata's key then, as `file`,
+`files` and `max_bytes` are errata's in every version. A plugin of protocol 5 that does not set it
+may declare `render`, and its entries read as protocol 4's do.
+
+### An entry that names a render
+
+An entry of a plugin that sets `rendered` may hold `render`, with the members of a
+[`rendered`](reference.md#rendered) entry: `provider`, the plugin that renders, `dir`, the chart's
+or the kustomization's directory, and `settings`, the provider's. Its `files` then name the
+sources of the render, with every check a `rendered` entry's get, and `file` is refused. The build
+request is unchanged: `render` is errata's, so the spec holds no member of it.
+
+For each extract, errata reads the files, sends them to the provider's render
+([render, read and predict](#render-read-and-predict)), and sends the extract request the objects
+the render returns in place of the files it read. Each file of the request is one file an object
+came from, under that file's path, such as `mesh/templates/vs.yaml`, in the order the render
+returns them. It holds each of the file's objects, in order, as JSON on one line after a `---` line,
+so object *i* of a file, counted from 0, is on line 2*i*+2:
+
+```json
+{"path": "mesh/templates/vs.yaml", "data": "LS0tCnsiYXBpVmVyc2lvbiI6Im5ldHdvcmtpbmcuaXN0aW8uaW8vdjEiLC4uLn0K"}
+```
+
+The plugin reads them as it reads committed manifests and replies as for any extract. errata
+checks the reply against the files it sent, then places each value, and each node of its `data`, at
+its file's line 0, since a rendered line is no line of the file. A value is not literal when the
+plugin marks it, when the render marked its object as one the provider cannot vouch for
+(`errata/not-literal`), and, in a repository where Flux substitutes, when its text, or a scalar
+or a key of its `data`, holds a variable Flux replaces and its object does not turn substitution
+off. A value on no object's line, such as one on line 0, is judged by every object of its file.
+The entry's description is the plugin's with `, rendered` after its label and `not_literal` true,
+since errata may mark a value the plugin did not.
+
+The files sent hold at most the entry's `max_bytes` together, as any extract request's do; a
+render whose objects hold more makes the rule unknown before the plugin starts. A render that
+fails, one that needs the network, such as a remote base or a chart dependency that is not
+vendored, a provider that does not render and one that is not installed make the rule unknown,
+never true or false. Globs that match no file render nothing, a render may return no object, and in
+both the plugin is not started. An entry whose description declares `searches` may not name a
+render: its searches look for a tool's files in the repository, and the plugin is sent the render's
+objects instead. errata renders once for each extract of each entry, as it does for an entry of
+`rendered`, and caches nothing between them.
+
 ## Versions
 
-The protocol has one integer version, 4 in this document, and errata speaks 1 to 4. Every change
+The protocol has one integer version, 5 in this document, and errata speaks 1 to 5. Every change
 to a request or a reply is a new version: a member added, removed or given another meaning, a new
 type of field, a new shape. Within one version neither side meets a member it does not know.
 
 A plugin declares the version it speaks in its describe reply, choosing from the versions errata
 offers, and may speak several. errata speaks every version from 1 to its newest, and offers them
-all, `[1, 2, 3, 4]` today. An extractor plugin needs nothing protocol 2 adds and may stay on 1; one
-whose tool searches for its configuration speaks 3, and one that reads only the files its entry
-lists, as csv and hcl do, stays on 1. errata-ext-kubernetes speaks 2 and 4, and errata-ext-baremetal
-speaks 4 alone.
+all, `[1, 2, 3, 4, 5]` today. An extractor plugin needs nothing protocol 2 adds and may stay on 1;
+one whose tool searches for its configuration speaks 3, one that reads Kubernetes objects speaks 5,
+and one that reads only the files its entry lists, as csv and hcl do, stays on 1.
+errata-ext-kubernetes speaks 2 and 4, errata-ext-baremetal speaks 4 alone, and errata-ext-istio and
+errata-ext-prometheus speak 1 and 5.
 
 | Version | Adds | Section |
 |---|---|---|
@@ -915,6 +1000,7 @@ speaks 4 alone.
 | 2 | render, read and predict, and the environment of read and predict | [Protocol 2](#protocol-2) |
 | 3 | `searches` in an entry's description | [Protocol 3](#protocol-3) |
 | 4 | `reconcilers` in a read reply, and the spec request at load | [Protocol 4](#protocol-4) |
+| 5 | `rendered` in describe, and an entry that reads a render | [Protocol 5](#protocol-5) |
 
 A release that stops speaking a version is a breaking change of errata, which its release notes name. The five members of describe that choose the version never
 change (describe, above), so the choice works between any two versions.
@@ -924,8 +1010,8 @@ speak, and every rule with an entry of the plugin's kind is unknown, with a mess
 both sides and what to do:
 
 ```text
-plugin errata-ext-csv 0.4.0 speaks protocol 5, 6, and this errata speaks 1, 2, 3, 4: install a
-release of errata-ext-csv for protocol 1, 2, 3, 4, or upgrade errata
+plugin errata-ext-csv 0.4.0 speaks protocol 6, 7, and this errata speaks 1, 2, 3, 4, 5: install a
+release of errata-ext-csv for protocol 1, 2, 3, 4, 5, or upgrade errata
 ```
 
 The run fails, as it does for a plugin that is not installed, and no rule of another kind is

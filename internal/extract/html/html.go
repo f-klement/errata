@@ -209,7 +209,7 @@ type table struct {
 	cut int
 }
 
-// followXNet is whether a reading follows x/net v0.63.0 where it is not
+// followXNet is whether a reading follows x/net v0.64.0 where it is not
 // the standard (htmlparse's FollowXNetAdoption). The browser tests alone
 // set it, to compare a page errata reads by the standard there. A plain
 // variable is safe only because no html test calls t.Parallel.

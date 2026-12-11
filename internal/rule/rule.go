@@ -106,6 +106,12 @@ func extractAll(ctx context.Context, root string, r check.Rule, names []string, 
 		if why := stopAfter(ctx, name, err, h); why != "" {
 			return extracted, problems, why
 		}
+		if in := (*check.Incomplete)(nil); errors.As(err, &in) {
+			// What it read is shown, and the part it could not read
+			// makes the rule unknown.
+			problems = append(problems, incompleteProblems(r, name, in)...)
+			err = nil
+		}
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("extractor %q: %v", name, err))
 			h.await(ctx, err)
@@ -441,6 +447,23 @@ func leaveOut(values []check.Value) (kept, left []check.Value) {
 	return kept, left
 }
 
+// incompleteProblems are the problems of in, what the extractor name read
+// of some parts and not the rest: each part it could not read, and each
+// part it read that gave no value while the other parts gave some and
+// allow_empty does not list it, as emptyProblem holds an extractor that
+// found no value at all. When no part gave a value, emptyProblem says so
+// alone.
+func incompleteProblems(r check.Rule, name string, in *check.Incomplete) []string {
+	var out []string
+	if in.Why != "" {
+		out = append(out, fmt.Sprintf("extractor %q: %s", name, in.Why))
+	}
+	if in.Empty != "" && len(in.Values) > 0 && !slices.Contains(r.AllowEmpty, name) {
+		out = append(out, fmt.Sprintf("extractor %q found no value on %s", name, in.Empty))
+	}
+	return out
+}
+
 // emptyProblem is the problem of an extractor x that kept no value while
 // allow_empty does not list it, or "". why is the reason it gave for
 // finding none.
@@ -477,10 +500,15 @@ func shown(r check.Rule, values []check.Value) []check.Value {
 func extractOne(ctx context.Context, root string, e check.NamedExtractor, read map[string][]check.Value) ([]check.Value, error) {
 	values, err := extractWith(ctx, root, e, read)
 	u := (*check.Unsettled)(nil)
-	if errors.As(err, &u) {
+	in := (*check.Incomplete)(nil)
+	switch {
+	case errors.As(err, &u):
 		// The values of an extractor whose reconciler has not settled
 		// meet the bounds as any other's do.
 		values, err = u.Values, nil
+	case errors.As(err, &in):
+		// So do those of a read that is missing a part.
+		values, err = in.Values, nil
 	}
 	if err != nil {
 		return nil, err
@@ -488,8 +516,11 @@ func extractOne(ctx context.Context, root string, e check.NamedExtractor, read m
 	if err := bounded(e.Description, values); err != nil {
 		return nil, err
 	}
-	if u != nil {
+	switch {
+	case u != nil:
 		return nil, u
+	case in != nil:
+		return values, in
 	}
 	return values, nil
 }
@@ -940,8 +971,11 @@ func offenders(extracted []check.Extracted, off *offending) (shown func(i, j int
 	if at < 0 || len(off.offenders) == 0 {
 		return nil, "", false
 	}
-	if off.byFile {
-		return fileOffenders(extracted, off)
+	switch {
+	case off.byFile:
+		return groupOffenders(extracted, off, "file", fileOf)
+	case off.byHost:
+		return groupOffenders(extracted, off, "host", hostOf)
 	}
 	if !off.fits(len(extracted[at].Values)) {
 		return nil, "", false
@@ -954,22 +988,28 @@ func offenders(extracted []check.Extracted, off *offending) (shown func(i, j int
 		fmt.Sprintf("the all is false for %s of %s:", ofAll(len(off.offenders), off.members, "value"), off.extractor), true
 }
 
-// fileOffenders is offenders for an all over by_file(x): the members are
-// x's files, and a file the all was false for shows the values every
-// extractor found in it.
-func fileOffenders(extracted []check.Extracted, off *offending) (shown func(i, j int) bool, header string, ok bool) {
+// groupOffenders is offenders for an all over by_file(x) or by_host(x),
+// whose members are x's keys, each value's key as key gives it: its file,
+// or its host. A key the all was false for shows the values every
+// extractor found under it.
+func groupOffenders(extracted []check.Extracted, off *offending, noun string, key func(check.Value) string) (shown func(i, j int) bool, header string, ok bool) {
 	at := slices.IndexFunc(extracted, func(x check.Extracted) bool { return x.Extractor == off.extractor })
-	files := filesOf(extracted[at].Values)
-	if !off.fits(len(files)) {
+	keys := keysOf(extracted[at].Values, key)
+	if !off.fits(len(keys)) {
 		return nil, "", false
 	}
 	falseIn := map[string]bool{}
 	for _, m := range off.offenders {
-		falseIn[files[m]] = true
+		falseIn[keys[m]] = true
 	}
-	return func(i, j int) bool { return falseIn[extracted[i].Values[j].At.File] },
-		fmt.Sprintf("the all is false for %s of by_file(%s); their values:", ofAll(len(off.offenders), off.members, "file"), off.extractor), true
+	return func(i, j int) bool { return falseIn[key(extracted[i].Values[j])] },
+		fmt.Sprintf("the all is false for %s of by_%s(%s); their values:", ofAll(len(off.offenders), off.members, noun), noun, off.extractor), true
 }
+
+// fileOf is v's file, which by_file groups by, and hostOf its host, which
+// by_host groups by.
+func fileOf(v check.Value) string { return v.At.File }
+func hostOf(v check.Value) string { return v.Host }
 
 // ofAll is "n of the total nouns", or "the only noun" when total is 1.
 func ofAll(n, total int, noun string) string {
@@ -993,18 +1033,19 @@ func (off *offending) fits(members int) bool {
 	return true
 }
 
-// filesOf is the file of each of values, each once, in the order of its
-// first value: the order by_file runs over them (groupByFile).
-func filesOf(values []check.Value) []string {
-	var files []string
+// keysOf is the key of each of values, as key gives it, each once, in
+// the order of its first value: the order by_file and by_host run over
+// them (groupBy).
+func keysOf(values []check.Value, key func(check.Value) string) []string {
+	var keys []string
 	seen := map[string]bool{}
 	for _, v := range values {
-		if !seen[v.At.File] {
-			seen[v.At.File] = true
-			files = append(files, v.At.File)
+		if k := key(v); !seen[k] {
+			seen[k] = true
+			keys = append(keys, k)
 		}
 	}
-	return files
+	return keys
 }
 
 // found is one value with the extractor that returned it, and where it is

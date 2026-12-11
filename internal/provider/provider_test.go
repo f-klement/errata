@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -152,6 +153,44 @@ func TestSourceCheck(t *testing.T) {
 		}
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: got %v, want %q", tc.name, err, tc.want)
+		}
+	}
+}
+
+// A setting of a render source reads a string as a list of one, a list as
+// itself, and refuses anything else. Planted breaks: either parse's error
+// test negated, which refused a string, read a list as one empty string,
+// refused a list, or read a number as no value.
+func TestASettingIsAStringOrAList(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw string
+		want      Settings
+		err       string
+	}{
+		{"a string", `"a.yaml"`, Settings{"a.yaml"}, ""},
+		{"an empty string", `""`, Settings{""}, ""},
+		{"a list", `["a.yaml", "b.yaml"]`, Settings{"a.yaml", "b.yaml"}, ""},
+		{"a list of one", `["a.yaml"]`, Settings{"a.yaml"}, ""},
+		{"an empty list", `[]`, Settings{}, ""},
+		{"a number", `1`, nil, "a setting is a string or a list of strings"},
+		{"a map", `{"a": "b"}`, nil, "a setting is a string or a list of strings"},
+		{"a list holding a number", `["a", 1]`, nil, "a setting is a string or a list of strings"},
+	} {
+		var src RenderSource
+		err := json.Unmarshal([]byte(`{"provider": "helm", "dir": "chart", "settings": {"values": `+tc.raw+`}}`), &src)
+		if tc.err != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("%s: got %v %q, want the error %q", tc.name, err, src.Settings["values"], tc.err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		got, ok := src.Settings["values"]
+		if !ok || got == nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }

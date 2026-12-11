@@ -23,16 +23,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/plugin/wire"
+	"github.com/f-klement/errata/internal/provider"
 )
 
 // Set is the plugins the lock file of one repository pins, each described
@@ -46,6 +49,23 @@ type Set struct {
 	// object through could not be sent a spec request, by its name
 	// (CheckSpecs): it is not pinned, or errata cannot run it.
 	cannotDeclare map[string]error
+	// checkRender checks the render an entry names (RenderThrough), nil
+	// until config hands it over.
+	checkRender RenderCheck
+}
+
+// RenderCheck checks src, the render an entry of the kind key names, whose
+// files w names, and returns how to read it: rendered.CheckSource, which
+// config hands the set, since package rendered imports every reader and a
+// reader's tests import this package.
+type RenderCheck func(key string, src provider.RenderSource, w core.Where) (provider.Rendering, error)
+
+// RenderThrough makes check the set's check of the render an entry names.
+// A nil set holds no plugin and keeps nothing.
+func (s *Set) RenderThrough(check RenderCheck) {
+	if s != nil {
+		s.checkRender = check
+	}
 }
 
 // Open reads the lock file in root. A lock that pins a plugin under the key
@@ -82,7 +102,7 @@ func (s *Set) Has(key string) bool {
 // Kind is the extractor kind of the plugin the lock pins under key, which
 // Has reports, described by the plugin on the first call.
 func (s *Set) Kind(ctx context.Context, key string) *check.ExtractorKind {
-	return s.plugin(ctx, key).kind()
+	return s.plugin(ctx, key).kind(ctx)
 }
 
 // Plugin is one plugin of a Set: its pin, its build, and its description,
@@ -102,14 +122,20 @@ type Plugin struct {
 	// 2 plugin that does not provide extract.
 	noKind error
 	// specs is what p's spec replies said of each entry that reads its
-	// own object (CheckSpecs), nil before any.
-	specs map[specKey]specVerdict
+	// own object (CheckSpecs), nil before any, and of each object on a
+	// host a rule asked about as it ran (Provider.Ask); specsMu guards it,
+	// since rules run at once.
+	specs   map[specKey]specVerdict
+	specsMu sync.Mutex
+	// set is the Set p is of, whose providers render for an entry that
+	// names a render (Spec.render); nil for a plugin an install describes.
+	set *Set
 }
 
 // load finds pin's build and asks it to describe itself (start), and
 // says why the plugin reads no entry of its kind, if it does not.
 func (s *Set) load(ctx context.Context, pin Pin) *Plugin {
-	p := &Plugin{pin: pin, sudo: s.lock.Sudo[pin.Name]}
+	p := &Plugin{pin: pin, sudo: s.lock.Sudo[pin.Name], set: s}
 	p.unusable = s.start(ctx, p)
 	p.noKind = p.unusable
 	if p.noKind == nil && !p.desc.Provides(wire.OpExtract) {
@@ -364,19 +390,23 @@ func (p *Plugin) schema() reflect.Type {
 	if p.desc.Where == wire.WhereFiles {
 		fields = append(fields, reflect.StructField{Name: "Files", Type: reflect.TypeFor[[]string](), Tag: `json:"files,omitempty"`})
 	}
+	if p.desc.Rendered {
+		fields = append(fields, reflect.StructField{Name: "Render", Type: reflect.TypeFor[*provider.RenderSource](), Tag: `json:"` + wire.RenderField + `,omitempty"`})
+	}
 	for i, f := range p.desc.Fields {
 		fields = append(fields, reflect.StructField{Name: "F" + strconv.Itoa(i), Type: goType(f.Type), Tag: reflect.StructTag(`json:"` + f.Name + `,omitempty"`)})
 	}
 	return reflect.StructOf(fields)
 }
 
-// kind is p as an extractor kind.
-func (p *Plugin) kind() *check.ExtractorKind {
+// kind is p as an extractor kind. ctx is the load's, under which an
+// entry that names a render finds its provider (Spec.extractor).
+func (p *Plugin) kind(ctx context.Context) *check.ExtractorKind {
 	return &check.ExtractorKind{
 		Key:    p.pin.Name,
 		Spec:   p.schema(),
 		Decode: p.decode,
-		Build:  func(spec any) (check.Extractor, error) { return spec.(*Spec).extractor() },
+		Build:  func(spec any) (check.Extractor, error) { return spec.(*Spec).extractor(ctx) },
 		Place:  func(spec any) any { return spec.(*Spec).place() },
 		Resolve: func(spec any) any {
 			return spec.(*Spec).resolved()
@@ -541,6 +571,14 @@ func (s *Spec) place() *Spec {
 func (s *Spec) resolved() *Spec {
 	out := *s
 	out.where = s.where.Resolved()
+	if s.render != nil {
+		r := *s.render
+		r.Settings = maps.Clone(r.Settings)
+		for k, v := range r.Settings {
+			r.Settings[k] = slices.Clone(v)
+		}
+		out.render = &r
+	}
 	if s.res.done && s.res.failed == nil && s.res.refused == nil {
 		out.fields = s.res.fields
 	}
@@ -560,5 +598,10 @@ func (s *Spec) describe() check.Description {
 	d := s.res.desc
 	d.Fields, d.Reads = slices.Clone(d.Fields), slices.Clone(d.Reads)
 	d.MaxBytes = s.where.MaxBytes
+	if s.render != nil {
+		// A render may mark an object not literal (rendered.Rendered), which
+		// marks each value the plugin reads in it, whatever the plugin says.
+		d.Label, d.NotLiteral = d.Label+", rendered", true
+	}
 	return d
 }

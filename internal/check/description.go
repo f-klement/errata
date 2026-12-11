@@ -39,6 +39,10 @@ type Description struct {
 	// Provider is the provider plugin the extractor reads through, "" for
 	// one that reads files.
 	Provider string
+	// Hosts is whether each value carries the host it was read on
+	// (Value.Host): a live entry that reads each host of a list. assert's
+	// by_host takes only such an extractor.
+	Hosts bool
 }
 
 // The bounds of ADR 0003 on what one extractor returns, which the rule

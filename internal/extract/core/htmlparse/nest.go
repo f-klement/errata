@@ -35,7 +35,7 @@ type nest struct {
 	// rebuilds the nest followed.
 	standardOnly bool
 	rebuilds     int
-	// xnet is whether the nest follows x/net v0.63.0 where standardOnly
+	// xnet is whether the nest follows x/net v0.64.0 where standardOnly
 	// says it is not the standard (Scanner.FollowXNetAdoption), and
 	// movedText whether, so, text came while an element x/net's way kept
 	// was open (Scanner.XNetMovesText).

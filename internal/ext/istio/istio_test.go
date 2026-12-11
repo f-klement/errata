@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -129,13 +130,38 @@ func TestDescribeChoosesProtocol1(t *testing.T) {
 }
 
 // A describe that offers no version the plugin speaks gets the versions it
-// does speak, protocol 1 alone. Planted break: describe choosing 1
-// whatever it was offered.
-func TestDescribeOfOtherVersionsListsProtocol1(t *testing.T) {
+// does speak, 1 and 5. Planted break: describe choosing 1 whatever it was
+// offered.
+func TestDescribeOfOtherVersionsListsItsOwn(t *testing.T) {
 	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
 	v, err := wire.ReadVersion(out)
-	if err != nil || v.Chose() || len(v.Protocols) != 1 || v.Protocols[0] != 1 || v.Name != "istio" {
+	if err != nil || v.Chose() || !slices.Equal(v.Protocols, []int{1, 5}) || v.Name != "istio" {
 		t.Fatalf("got %s, %v", out, err)
+	}
+}
+
+// Offered protocol 5, the plugin chooses it, names extract as its
+// operation and says it reads rendered objects, with protocol 1's fields;
+// it answers a build and an extract written in 5. Planted breaks: describe
+// choosing the lowest version offered; describe leaving rendered unset;
+// checkProtocol passing protocol 1 alone.
+func TestDescribeChoosesProtocol5WhenOffered(t *testing.T) {
+	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3, 4, 5}})
+	var d wire.DescribeReply
+	if err := wire.Decode(out, &d); err != nil || d.Check() != nil {
+		t.Fatalf("%s: %v", out, err)
+	}
+	if d.Protocol != 5 || !d.Rendered || !slices.Equal(d.Operations, []string{"extract"}) || d.Where != wire.WhereFiles || len(d.Fields) != len(fields) {
+		t.Fatalf("got %s", out)
+	}
+	built := respond(t, wire.BuildRequest{Protocol: 5, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(`{"names": "gateways"}`)}}})
+	var b wire.BuildReply
+	if err := wire.Decode(built, &b); err != nil || len(b.Built) != 1 || b.Built[0].Error != nil {
+		t.Fatalf("build in protocol 5: %s, %v", built, err)
+	}
+	got := respond(t, wire.ExtractRequest{Protocol: 5, Op: wire.OpExtract, Spec: b.Built[0].Spec, Files: []wire.File{{Path: "m.yaml", Data: []byte("---\n{\"apiVersion\":\"networking.istio.io/v1\",\"kind\":\"Gateway\",\"metadata\":{\"name\":\"public\",\"namespace\":\"shop\"}}\n")}}, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
+	if !strings.Contains(string(got), `"text":"shop/public"`) {
+		t.Errorf("extract in protocol 5: %s", got)
 	}
 }
 
@@ -194,7 +220,7 @@ func TestARequestThatBreaksTheProtocolIsRefused(t *testing.T) {
 	for req, want := range map[string]string{
 		`{"op": "list"}`: `the request's op is "list"`,
 		`[]`:             "the request is no JSON object",
-		`{"protocol": 2, "op": "build", "entries": []}`:                                                      "written in protocol 2, and errata-ext-istio speaks 1",
+		`{"protocol": 2, "op": "build", "entries": []}`:                                                      "written in protocol 2, and errata-ext-istio speaks 1 and 5",
 		`{"protocol": 2, "op": "extract", "spec": {}, "files": [], "values": {}, "max_bytes": 1}`:            "written in protocol 2",
 		`{"protocol": 1, "op": "build", "entries": [], "extra": 1}`:                                          "unknown field",
 		`{"protocol": 1, "op": "extract", "spec": {"names": "gateways"}, "files": []}`:                       `"values" is missing`,

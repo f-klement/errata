@@ -141,7 +141,7 @@ var RoundThreeShapes = []string{
 	"<svg><foreignObject><template>t</template></foreignObject></svg><table><tr><td>c</table>",
 }
 
-// StandardReads are shapes where x/net v0.63.0, the browser tests'
+// StandardReads are shapes where x/net v0.64.0, the browser tests'
 // oracle, is not the HTML standard, each with the standard's read, which
 // a reader must give: in each pre, heading and row, as BrowserRead holds
 // them. x/net leaves on the stack a fourth formatting element the adoption

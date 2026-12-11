@@ -534,8 +534,23 @@ func (r *Rule) skipErrors(declared map[string]bool, byName map[string]NamedExtra
 			if err := literalOnly(name, byName[name]); err != nil {
 				errs = append(errs, err)
 			}
+			errs = append(errs, r.skippedHosts(name)...)
 		}
 		skipped[name] = true
+	}
+	return errs
+}
+
+// skippedHosts refuses name, listed in skip_not_literal, for each
+// extractor that reads its values as the hosts it reads on
+// (Description.Hosts): a host left out for being not literal would not be
+// read, and the rule would hold on the hosts that are left.
+func (r *Rule) skippedHosts(name string) []error {
+	var errs []error
+	for _, e := range r.Extractors {
+		if e.Extractor != nil && e.Description.Hosts && slices.Contains(e.Description.Reads, name) {
+			errs = append(errs, fmt.Errorf("skip_not_literal names %q, whose values extractor %q reads as its hosts; a host left out would not be read, so the rule would hold without it: write each host literally", name, e.Name))
+		}
 	}
 	return errs
 }

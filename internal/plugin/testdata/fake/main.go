@@ -1,5 +1,5 @@
 // Command fake is the plugin the plugin host's tests build and run. It
-// speaks protocol 1 through package wire, and protocol 2, 3 or 4 under
+// speaks protocol 1 through package wire, and protocol 2, 3, 4 or 5 under
 // the names describe2 lists, and misbehaves on purpose: its
 // executable's name chooses how it describes itself, and an entry's or a
 // provider request's mode how it builds, extracts, renders, reads and
@@ -84,7 +84,7 @@ func describe(name string) {
 	}
 	switch name {
 	case "newer":
-		reply(map[string]any{"protocols": []int{5, 6}, "name": name, "version": version})
+		reply(map[string]any{"protocols": []int{6, 7}, "name": name, "version": version})
 		return
 	case "liar":
 		name = "other"
@@ -341,13 +341,14 @@ var fields = []wire.Field{
 	{Name: "names", Type: wire.TypeStrings},
 }
 
-// describe2 is the protocol 2, 3 or 4 reply of the names that speak it:
+// describe2 is the protocol 2, 3, 4 or 5 reply of the names that speak it:
 // kube and kubernetes, a provider of render, read and predict whose read
 // and predict need FAKE_KUBE and FAKE_ABSENT; argo, kube in protocol 4;
 // baremetal, of read alone, as a host's provider is; metal3, baremetal
 // in protocol 3; metal4, baremetal in protocol 4, which answers spec
 // requests (specs); renderer, of render alone; both, of extract and read; badops, which names an operation the
-// protocol lacks; and searcher, an extractor plugin of protocol 3.
+// protocol lacks; searcher, an extractor plugin of protocol 3; and
+// manifests, an extractor plugin of protocol 5 that reads rendered objects.
 func describe2(name string) (wire.DescribeReply, bool) {
 	d := wire.DescribeReply{Protocol: wire.Protocol2, Name: name, Version: version}
 	switch name {
@@ -372,6 +373,8 @@ func describe2(name string) (wire.DescribeReply, bool) {
 		d.Operations = []string{"apply"}
 	case "searcher":
 		d.Protocol, d.Operations, d.Where, d.Fields = wire.Protocol3, []string{wire.OpExtract}, wire.WhereFiles, fields
+	case "manifests":
+		d.Protocol, d.Operations, d.Where, d.Fields, d.Rendered = wire.Protocol5, []string{wire.OpExtract}, wire.WhereFiles, fields, true
 	default:
 		return d, false
 	}

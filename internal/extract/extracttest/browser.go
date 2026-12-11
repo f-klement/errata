@@ -756,7 +756,7 @@ var BrowserRefusals = map[string]string{
 // matches an end tag in foreign content to its element by Unicode case
 // folding, where the standard folds ASCII alone (XNetFoldsName).
 // Its caption mode leaves th out of the tags that end a caption, which
-// the HTML standard lists (x/net v0.63.0, inCaptionIM), so with a caption
+// the HTML standard lists (x/net v0.64.0, inCaptionIM), so with a caption
 // the oracle is not the standard, and it drops a template opened in an svg's or a
 // math's integration point and everything after it (XNetDropsTemplate),
 // where it is not either, and it clears the stack back to a table context
@@ -769,7 +769,7 @@ func BrowserComparable(src string) bool {
 		!XNetClearsToForeign(src)
 }
 
-// XNetClearsToForeign reports whether x/net v0.63.0's tree of src puts an
+// XNetClearsToForeign reports whether x/net v0.64.0's tree of src puts an
 // HTML element in a foreign element named html, table, tbody, thead,
 // tfoot, tr or template. Where the standard clears the stack back to a
 // table context it pops to such an HTML element; x/net stops at an
@@ -809,7 +809,7 @@ func htmlInForeignContext(n *xhtml.Node) bool {
 }
 
 // XNetFoldsName reports whether a tag name in src holds a byte of 0x80 or
-// above, where x/net v0.63.0 is not the standard. It matches an end tag
+// above, where x/net v0.64.0 is not the standard. It matches an end tag
 // in foreign content to an element with strings.EqualFold (parse.go,
 // parseForeignContent), which folds Unicode: </test> closes <te\u017ft>,
 // and </te\x85t> closes <te\x80t>, both U+FFFD to it. The standard folds
@@ -844,7 +844,7 @@ func XNetFoldsName(src string) bool {
 	}
 }
 
-// XNetDropsTemplate reports whether x/net v0.63.0's tree builder makes no
+// XNetDropsTemplate reports whether x/net v0.64.0's tree builder makes no
 // element of a template start tag in src, as it does for one opened in an
 // svg's or a math's integration point, dropping all that follows, where
 // the HTML standard keeps them: the tree of src up to the tag holds no

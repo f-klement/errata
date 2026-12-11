@@ -164,7 +164,7 @@ func (x *applied) ExtractWith(ctx context.Context, root string, _ map[string][]c
 		if err != nil {
 			return nil, err
 		}
-		if files, err = asFiles(objs); err != nil {
+		if files, err = asFiles(AppliedKey, objs); err != nil {
 			return nil, err
 		}
 	}
@@ -238,14 +238,15 @@ func lacksPredict(p provider.Provider) string {
 	return ""
 }
 
-// asFiles are objs, a render's, as the files a predict sends: one for each
-// file an object came from, in the order they first appear, holding its
-// objects as YAML documents in order, each as JSON after a --- line.
-func asFiles(objs []provider.Object) ([]provider.File, error) {
+// asFiles are objs, a render's for an entry of the kind key, as the files
+// a predict or a plugin's extract is sent: one for each file an object
+// came from, in the order they first appear, holding its objects as YAML
+// documents in order, each as JSON after a --- line.
+func asFiles(key string, objs []provider.Object) ([]provider.File, error) {
 	var out []provider.File
 	at := map[string]int{}
 	for _, o := range objs {
-		doc, err := documents(AppliedKey, []provider.Object{o})
+		doc, err := documents(key, []provider.Object{o})
 		if err != nil {
 			return nil, err
 		}

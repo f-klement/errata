@@ -14,7 +14,7 @@ import (
 // name, "svg title", so that no HTML rule takes it for the HTML element of
 // its name; the integration points end a scope and are special, as in the
 // standard. The scanner follows golang.org/x/net/html's tree builder
-// (inForeignContent, parseForeignContent in parse.go, v0.63.0).
+// (inForeignContent, parseForeignContent in parse.go, v0.64.0).
 
 // foreignKey is the nest's name for an element of namespace ns, "svg" or
 // "math", and name: the two with a space between. An HTML element's name

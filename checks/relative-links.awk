@@ -58,6 +58,7 @@ function check(f, dir, target,   path, frag, to, at, written) {
             }
             continue
         }
+        if (unclosed(line)) print f ": a fence with text after it does not close its code block: " line
         if (fenced(line)) continue
         gsub(/`[^`]*`/, "", line)
         if (line ~ /^ ? ? ?\[[^]^][^]]*\]:/) {

@@ -257,3 +257,45 @@ func TestAFileNotSentIsNotLiteral(t *testing.T) {
 		t.Errorf("not literal: %v, want %v", got, want)
 	}
 }
+
+// A Deployment whose volume a helper handed the root in a dict writes,
+// and one that carries a checksum of its ConfigMap, are literal, image,
+// args and volumes alike; a helper that writes the root's key out, a
+// checksum of a template that reads the clock, and a value of the
+// Capabilities are not. Planted breaks: a dict that holds the root read as
+// all of it; a base path left unresolved; a key that holds the root read
+// as steady; a base path's template read as steady.
+func TestIdiomsThatReachNothingAreLiteral(t *testing.T) {
+	deploy := func(name, annotation, volume string) string {
+		return "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: " + name + "}\nspec:\n  template:\n    metadata:\n      annotations: {" + annotation + "}\n    spec:\n      containers: [{name: a, image: {{ .Values.image }}, args: [serve]}]\n      volumes:\n        - name: data\n          " + volume + "\n"
+	}
+	sum := func(file string) string {
+		return `checksum/config: {{ include (print $.Template.BasePath "/` + file + `") . | sha256sum }}`
+	}
+	helper := `{{- include "web.volume" (dict "root" $ "claim" "data") | nindent 10 }}`
+	m := map[string]string{
+		"c/Chart.yaml":  chartYAML,
+		"c/values.yaml": "image: web:1.0\nmode: claim\nport: 80\n",
+		"c/templates/_helpers.tpl": `{{- define "web.volume" -}}
+{{- if eq .root.Values.mode "host" -}}
+hostPath: {path: /srv}
+{{- else -}}
+persistentVolumeClaim: {claimName: {{ .claim }}}
+{{- end -}}
+{{- end -}}
+{{- define "web.leak" -}}
+persistentVolumeClaim: {claimName: {{ .root.Capabilities.KubeVersion.Version | quote }}}
+{{- end -}}
+`,
+		"c/templates/config.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: config}\ndata: {port: {{ .Values.port | quote }}}\n",
+		"c/templates/stamp.yaml":  "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: stamp}\ndata: {at: {{ now | quote }}}\n",
+		"c/templates/store.yaml":  deploy("store", "a: b", helper),
+		"c/templates/api.yaml":    deploy("api", sum("config.yaml"), "emptyDir: {}"),
+		"c/templates/leak.yaml":   deploy("leak", "a: b", `{{- include "web.leak" (dict "root" $) | nindent 10 }}`),
+		"c/templates/roll.yaml":   deploy("roll", sum("stamp.yaml"), "emptyDir: {}"),
+		"c/templates/kube.yaml":   "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: kube}\ndata: {v: {{ .Capabilities.KubeVersion.Version | quote }}}\n",
+	}
+	if got, want := marked(t, render(t, Spec{Dir: "c"}, m)), []string{"kube", "leak", "roll", "stamp"}; !slices.Equal(got, want) {
+		t.Errorf("not literal: %v, want %v", got, want)
+	}
+}

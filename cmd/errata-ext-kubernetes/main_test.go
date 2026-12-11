@@ -27,12 +27,14 @@ const version = "0.1.0"
 // exe is the plugin, built once for the tests with the release's ldflags,
 // which the tests remove at the end, sum its sha256, which each
 // repository's lock pins, and objects a git object store that holds it as
-// a blob already (setUp).
-var exe, sum, objects string
+// a blob already (setUp). work is the directory they are in, where a test
+// builds another plugin it needs (extractors_test.go).
+var exe, sum, objects, work string
 
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "errata-ext-kubernetes-")
 	if err == nil {
+		work = dir
 		err = setUp(dir)
 	}
 	code := 1

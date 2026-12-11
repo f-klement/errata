@@ -65,33 +65,43 @@ FUZZ_TARGETS = $(shell find internal -name testdata -prune -o -name '*_test.go' 
 # ci/ is stripped from the public mirror, so a public clone runs the gate
 # without the publish and autopatch targets. CI's test job passes CI_TEST=apart
 # and leaves ci-test out, since the ci-test job runs it beside test (owner
-# decision 2026-11-04); a gate anywhere else runs it. Only a command-line value
-# counts, as for MUTATION_SCOPE below: a shell that exported CI_TEST=apart
-# would make a seat's gate skip the shell suite and pass.
+# decision 2026-11-04), and CI_LINT=apart, which leaves lint out, since the lint
+# job runs it beside test (owner decision 2026-12-09, #368); a gate anywhere else
+# runs both. Only a command-line value counts, as for MUTATION_SCOPE below: a
+# shell that exported CI_TEST=apart or CI_LINT=apart would make a seat's gate
+# skip the shell suite or lint, and pass.
 ifeq ($(origin CI_TEST),environment)
 override CI_TEST :=
 endif
-# Exactly apart: "apart x" runs the suite.
+ifeq ($(origin CI_LINT),environment)
+override CI_LINT :=
+endif
+# Exactly apart: "apart x" runs the suite, and lints.
 ifeq ($(CI_TEST),apart)
 GATE_SUITE :=
 else
 GATE_SUITE := ci-test
 endif
+ifeq ($(CI_LINT),apart)
+GATE_LINT :=
+else
+GATE_LINT := lint
+endif
 INTERNAL := $(if $(wildcard ci/public-tree.sh),public-dry $(GATE_SUITE))
 
 # `gate` is everything but mutation testing, for a quick run by hand: Gremlins
 # over the whole module takes hours. CI's test job runs `gate` with fuzzing
-# scoped to the packages a push changed (ci/mutation-scope.sh) and without
-# ci-test, which its ci-test job runs. Its mutation job mutates the lines those
-# packages changed (ci/push-mutation.sh), and the weekly pass runs every
-# package whole.
+# scoped to the packages a push changed (ci/mutation-scope.sh), without
+# ci-test, which its ci-test job runs, and without lint, which its lint job
+# runs. Its mutation job mutates the lines those packages changed
+# (ci/push-mutation.sh), and the weekly pass runs every package whole.
 #
 # The checks that fail most come first (#279). In the v0.4.0 wave 3, three gates went red in
 # fuzz after 22 to 73 minutes, on a target of the package the seat had changed. So fuzz-first
 # fuzzes FUZZ_FIRST's packages right after lint, and fuzz-rest, at the end, fuzzes the rest of
 # MUTATION_SCOPE: each target still runs once, for FUZZTIME. cover holds CRAP and needs the
 # profile test writes, so it follows test straight away; test runs scripts/slowtests's own test.
-gate: lint fuzz-first test cover slow fuzz-rest vuln dogfood image-dry $(INTERNAL)
+gate: $(GATE_LINT) fuzz-first test cover slow fuzz-rest vuln dogfood image-dry $(INTERNAL)
 
 check: gate mutation
 
@@ -627,8 +637,15 @@ fuzz-rest:
 mutation: $(BIN)/gremlins
 	GREMLINS=$(BIN)/gremlins scripts/mutation.sh $(if $(MUTATION_DIFF),--diff $(MUTATION_DIFF) )$(if $(MUTATION_DEADLINE),--deadline $(MUTATION_DEADLINE) )$(if $(MUTATION_JOBS),--jobs $(MUTATION_JOBS) )$(if $(MUTATION_MOST),--most $(MUTATION_MOST) )$(if $(MUTATION_MEMORY_REQUEST),--memory-request $(MUTATION_MEMORY_REQUEST) )$(if $(MUTATION_NARROW),--narrow $(MUTATION_NARROW) )$(if $(MUTATION_SHOW_KILLED),--show-killed $(MUTATION_SHOW_KILLED) )$(if $(MUTATION_REDUNDANT),--redundant $(MUTATION_REDUNDANT) )$(MUTATION_SCOPE)
 
+# GOMEMLIMIT holds govulncheck's heap under the 4Gi of builder's pod and of CI's test job. Once
+# the database lists a vulnerability the code reaches, govulncheck builds the call graph and its
+# traces: on 2026-12-11, with four reached in the standard library, it held 2.5 GB live and its
+# heap grew to 3.8 GB, 4389 MiB of anon, and the kernel killed it in the 4Gi pod, so the gate
+# reported a SIGKILL where it should have listed the findings. Under 3GiB the same run peaked at
+# 3157 MiB of anon and took 25 to 39 s. The limit is soft: a live heap past it still grows.
+VULN_MEMLIMIT ?= 3GiB
 vuln: $(BIN)/govulncheck
-	$(BIN)/govulncheck ./...
+	GOMEMLIMIT=$(VULN_MEMLIMIT) $(BIN)/govulncheck ./...
 
 # errata checks its own repository.
 dogfood: build

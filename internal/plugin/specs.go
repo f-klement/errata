@@ -32,15 +32,21 @@ type specKey struct {
 // specVerdict is what a spec request found of one entry: refused, the
 // plugin's refusal, which is a config error; failed, why errata could not
 // ask, which makes the entry unknown when it runs; or neither, and root,
-// the paths the read reads as root.
+// the paths the read reads as root. atRun marks a verdict of a request a
+// rule sent while it ran (Ask), of an object no load asked about.
 type specVerdict struct {
 	refused, failed error
 	root            []string
+	atRun           bool
 }
 
 // A Provider says at load whether it reads an entry's own object
-// (provider.SpecChecker).
-var _ provider.SpecChecker = (*Provider)(nil)
+// (provider.SpecChecker), and while a rule runs of an object on a host
+// another extractor gave (provider.SpecAsker).
+var (
+	_ provider.SpecChecker = (*Provider)(nil)
+	_ provider.SpecAsker   = (*Provider)(nil)
+)
 
 // CheckSpecs sends each provider plugin of protocol 4 that provides read,
 // among reads' providers, one spec request at load that carries each of
@@ -83,7 +89,7 @@ func (s *Set) checkPlugin(ctx context.Context, name string, reads []OwnRead) {
 	case p.oldProtocol() != nil:
 		s.unchecked(name, p.oldProtocol())
 	case p.checks():
-		p.checkSpecs(ctx, reads)
+		p.checkSpecs(ctx, reads, false)
 	}
 }
 
@@ -97,8 +103,12 @@ func (s *Set) unchecked(name string, err error) {
 }
 
 // checkSpecs sends reads, entries of p, in one spec request, each entry
-// once, and keeps each result.
-func (p *Plugin) checkSpecs(ctx context.Context, reads []OwnRead) {
+// once, and keeps each result, marked atRun when a rule asks while it
+// runs. It holds p's lock while it asks, since rules running at once may
+// ask too (Ask).
+func (p *Plugin) checkSpecs(ctx context.Context, reads []OwnRead, atRun bool) {
+	p.specsMu.Lock()
+	defer p.specsMu.Unlock()
 	if p.specs == nil {
 		p.specs = map[specKey]specVerdict{}
 	}
@@ -118,9 +128,10 @@ func (p *Plugin) checkSpecs(ctx context.Context, reads []OwnRead) {
 	verdicts, err := p.askSpecs(ctx, req)
 	for i, k := range keys {
 		if err != nil {
-			p.specs[k] = specVerdict{failed: err}
+			p.specs[k] = specVerdict{failed: err, atRun: atRun}
 			continue
 		}
+		verdicts[i].atRun = atRun
 		p.specs[k] = verdicts[i]
 	}
 }
@@ -180,11 +191,45 @@ func (v *Provider) Checked(object json.RawMessage, reader string) (refused, fail
 	if !v.p.checks() {
 		return nil, nil
 	}
+	v.p.specsMu.Lock()
 	verdict, ok := v.p.specs[specKey{reader, string(object)}]
+	v.p.specsMu.Unlock()
 	if !ok {
 		return nil, fmt.Errorf("plugin %s was not asked at load whether it reads the object %s under read: %s", v.p.exe.label, object, reader)
 	}
 	return verdict.refused, verdict.failed
+}
+
+// Ask asks the plugin, while a rule runs, whether it reads each of
+// objects under reader (provider.SpecAsker): one spec request carries
+// those no request asked about before, and each result is kept, so a read
+// of an object it took runs as one the load took (rootRecorded). A plugin
+// that provides read in protocol 2 or 3 refuses every object, as Checked
+// says; one errata cannot run refuses none, and its read says why.
+func (v *Provider) Ask(ctx context.Context, objects []json.RawMessage, reader string) (refused []error, failed error) {
+	refused = make([]error, len(objects))
+	if err := v.p.oldProtocol(); err != nil {
+		for i := range refused {
+			refused[i] = err
+		}
+		return refused, nil
+	}
+	if !v.p.checks() {
+		return refused, nil
+	}
+	reads := make([]OwnRead, len(objects))
+	for i, o := range objects {
+		reads[i] = OwnRead{Provider: v.p.pin.Name, Reader: reader, Object: o}
+	}
+	v.p.checkSpecs(ctx, reads, true)
+	for i, o := range objects {
+		r, f := v.Checked(o, reader)
+		if f != nil {
+			return nil, f
+		}
+		refused[i] = r
+	}
+	return refused, nil
 }
 
 // checks reports whether p gets spec requests: it runs, speaks protocol 4
@@ -215,6 +260,8 @@ func (p *Plugin) oldProtocol() error {
 func (p *Plugin) declared(object json.RawMessage) ([]string, error) {
 	var root []string
 	took := false
+	p.specsMu.Lock()
+	defer p.specsMu.Unlock()
 	for k, v := range p.specs {
 		if k.object != string(object) || v.refused != nil || v.failed != nil {
 			continue
@@ -226,6 +273,21 @@ func (p *Plugin) declared(object json.RawMessage) ([]string, error) {
 		return nil, fmt.Errorf("plugin %s took no spec request for the object %s at load, so errata does not read it", p.exe.label, object)
 	}
 	return slices.Compact(slices.Sorted(slices.Values(root))), nil
+}
+
+// askedAtRun reports whether every spec result that took object came from
+// a request a rule sent while it ran (Ask), so no load asked about it and
+// errata plugin sudo, which records what the load asks, never records its
+// root paths.
+func (p *Plugin) askedAtRun(object json.RawMessage) bool {
+	p.specsMu.Lock()
+	defer p.specsMu.Unlock()
+	for k, v := range p.specs {
+		if k.object == string(object) && v.refused == nil && v.failed == nil && !v.atRun {
+			return false
+		}
+	}
+	return true
 }
 
 // RootPaths are the paths each provider plugin said, in its spec replies
@@ -249,22 +311,36 @@ func (s *Set) RootPaths() (map[string][]string, error) {
 	out := map[string][]string{}
 	for _, name := range slices.Sorted(maps.Keys(s.plugins)) {
 		p := s.plugins[name]
-		for _, k := range slices.SortedFunc(maps.Keys(p.specs), compareKeys) {
-			if v := p.specs[k]; v.failed != nil {
-				errs = append(errs, fmt.Errorf("plugin %s cannot say which paths its reads read as root: %w", p.exe.label, v.failed))
-				break
-			}
-		}
-		// A refused or failed entry holds no root (readSpecs).
-		var root []string
-		for _, v := range p.specs {
-			root = append(root, v.root...)
+		root, failed := p.rootDeclared()
+		if failed != nil {
+			errs = append(errs, fmt.Errorf("plugin %s cannot say which paths its reads read as root: %w", p.exe.label, failed))
 		}
 		if len(root) > 0 {
-			out[name] = slices.Compact(slices.Sorted(slices.Values(root)))
+			out[name] = root
 		}
 	}
 	return out, errors.Join(errs...)
+}
+
+// rootDeclared is the paths p's spec replies said its reads read as root,
+// sorted and each once, and the first failure among its entries, in the
+// order of compareKeys.
+func (p *Plugin) rootDeclared() ([]string, error) {
+	p.specsMu.Lock()
+	defer p.specsMu.Unlock()
+	var failed error
+	for _, k := range slices.SortedFunc(maps.Keys(p.specs), compareKeys) {
+		if v := p.specs[k]; v.failed != nil {
+			failed = v.failed
+			break
+		}
+	}
+	// A refused or failed entry holds no root (readSpecs).
+	var root []string
+	for _, v := range p.specs {
+		root = append(root, v.root...)
+	}
+	return slices.Compact(slices.Sorted(slices.Values(root))), failed
 }
 
 // compareKeys orders spec keys by reader, then object.

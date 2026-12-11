@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/check"
+	"github.com/f-klement/errata/internal/rendered"
 )
 
 // fakeBin is the fake plugin, testdata/fake, built once for the package's
@@ -125,6 +126,7 @@ func openSet(t *testing.T, root string) *Set {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.RenderThrough(rendered.CheckSource)
 	return s
 }
 

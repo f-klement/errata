@@ -3,6 +3,7 @@ package prometheus
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,8 +21,8 @@ type tb interface {
 
 // prom and am are the two kinds at the version their mains give them.
 var (
-	prom = kind{name: prometheusKind.name, version: Version, fields: prometheusKind.fields, parse: prometheusKind.parse}
-	am   = kind{name: alertmanagerKind.name, version: "9.9.9", fields: alertmanagerKind.fields, parse: alertmanagerKind.parse}
+	prom = kind{name: prometheusKind.name, version: Version, fields: prometheusKind.fields, parse: prometheusKind.parse, speaks: prometheusKind.speaks}
+	am   = kind{name: alertmanagerKind.name, version: "9.9.9", fields: alertmanagerKind.fields, parse: alertmanagerKind.parse, speaks: alertmanagerKind.speaks}
 )
 
 // respond sends req, marshalled, to k and returns the reply, failing the
@@ -133,15 +134,17 @@ func failsWith(t *testing.T, got wire.ExtractReply, want string) {
 }
 
 // Each plugin describes itself under its own name and release, with its
-// own fields, when errata offers protocol 1, and offers 1 alone when
-// errata does not. Planted breaks: Alertmanager describing at Version;
-// describe naming prometheus for both.
+// own fields, when errata offers protocol 1, and offers the versions it
+// speaks when errata does not: 1 and 5 for prometheus, 1 for alertmanager.
+// Planted breaks: Alertmanager describing at Version; describe naming
+// prometheus for both.
 func TestEachPluginDescribesItself(t *testing.T) {
 	for _, c := range []struct {
 		k       kind
 		version string
 		fields  string
-	}{{prom, Version, "job group alert record key names annotation"}, {am, "9.9.9", "receiver route key names"}} {
+		speaks  []int
+	}{{prom, Version, "job group alert record key names annotation", []int{1, 5}}, {am, "9.9.9", "receiver route key names", []int{1}}} {
 		var d wire.DescribeReply
 		if err := wire.Decode(respond(t, c.k, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3}}), &d); err != nil {
 			t.Fatal(err)
@@ -154,9 +157,37 @@ func TestEachPluginDescribesItself(t *testing.T) {
 			t.Errorf("%s describes itself as %+v", c.k.name, d)
 		}
 		v, err := wire.ReadVersion(respond(t, c.k, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2}}))
-		if err != nil || v.Chose() || len(v.Protocols) != 1 || v.Protocols[0] != 1 || v.Name != c.k.name {
+		if err != nil || v.Chose() || !slices.Equal(v.Protocols, c.speaks) || v.Name != c.k.name {
 			t.Errorf("%s offered 2 alone: %+v, %v", c.k.name, v, err)
 		}
+	}
+}
+
+// Offered protocols 1 to 5, prometheus chooses 5, names extract and says
+// it reads rendered objects, and reads a PrometheusRule from a render's
+// document in a request written in 5; alertmanager, whose configuration
+// is no Kubernetes object, chooses 1 and says nothing of a render.
+// Planted breaks: prometheusKind speaking 1 alone; describe leaving
+// rendered unset; alertmanagerKind speaking 5; checkProtocol passing 1
+// alone.
+func TestPrometheusSpeaksProtocol5(t *testing.T) {
+	offered := wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3, 4, 5}}
+	var d wire.DescribeReply
+	if err := wire.Decode(respond(t, prom, offered), &d); err != nil || d.Check() != nil || d.Protocol != 5 || !d.Rendered || !slices.Equal(d.Operations, []string{"extract"}) {
+		t.Fatalf("prometheus describes itself as %+v, %v", d, err)
+	}
+	d = wire.DescribeReply{}
+	if err := wire.Decode(respond(t, am, offered), &d); err != nil || d.Protocol != 1 || d.Rendered {
+		t.Fatalf("alertmanager describes itself as %+v, %v", d, err)
+	}
+	var b wire.BuildReply
+	if err := wire.Decode(respond(t, prom, wire.BuildRequest{Protocol: 5, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(`{"alert": "Down", "key": "for"}`)}}}), &b); err != nil || len(b.Built) != 1 || b.Built[0].Error != nil {
+		t.Fatalf("build in protocol 5: %+v, %v", b, err)
+	}
+	doc := "---\n" + `{"apiVersion":"monitoring.coreos.com/v1","kind":"PrometheusRule","metadata":{"name":"r"},"spec":{"groups":[{"name":"g","rules":[{"alert":"Down","expr":"up == 0","for":"5m"}]}]}}` + "\n"
+	got := respond(t, prom, wire.ExtractRequest{Protocol: 5, Op: wire.OpExtract, Spec: b.Built[0].Spec, Files: []wire.File{file("k/rules.yaml", doc)}, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
+	if !strings.Contains(string(got), `"text":"5m"`) {
+		t.Errorf("extract in protocol 5: %s", got)
 	}
 }
 

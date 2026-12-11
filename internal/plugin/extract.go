@@ -16,6 +16,7 @@ import (
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/plugin/wire"
+	"github.com/f-klement/errata/internal/provider"
 )
 
 // unusable is the extractor of an entry whose plugin errata could not run:
@@ -39,6 +40,11 @@ type extractor struct {
 	// walks are the entry's searches as errata walks them (Spec.walks),
 	// nil for an entry whose description declares none.
 	walks []walk
+	// renders is the render the entry reads in place of its files, and
+	// provider the provider that renders it; nil for an entry that names
+	// no render.
+	renders  provider.Rendering
+	provider provider.Provider
 }
 
 // cannotRun is the extractor that returns why s's plugin cannot run s, and
@@ -55,8 +61,9 @@ func (s *Spec) cannotRun() (check.Extractor, bool) {
 
 // extractor checks where s reads and returns its extractor. A spec the
 // plugin refused is a config error; an entry whose plugin errata could not
-// run builds the extractor that returns why.
-func (s *Spec) extractor() (check.Extractor, error) {
+// run builds the extractor that returns why. An entry that names a render
+// finds its provider among the set's under ctx.
+func (s *Spec) extractor(ctx context.Context) (check.Extractor, error) {
 	switch {
 	case !s.res.done && s.plugin.noKind == nil:
 		return nil, fmt.Errorf("%s: the entry was not sent to its plugin in a build request", s.plugin.pin.Name)
@@ -67,6 +74,9 @@ func (s *Spec) extractor() (check.Extractor, error) {
 		return x, nil
 	}
 	x := &extractor{s: s, limit: core.MaxBytes(s.where.MaxBytes)}
+	if s.render != nil {
+		return x, x.rendering(ctx)
+	}
 	if err := x.where(); err != nil {
 		return x, err
 	}
@@ -95,6 +105,28 @@ func (x *extractor) where() error {
 	f, err := core.CheckFiles(key, w.Files, w.MaxBytes)
 	x.files = &f
 	return err
+}
+
+// rendering checks the render the entry names in place of its files, as
+// an entry of rendered is checked (rendered.CheckSource), and keeps it and
+// its provider in x. An entry whose description declares searches is
+// refused: they look for a tool's files in the repository, and the
+// plugin reads the objects the render returns.
+func (x *extractor) rendering(ctx context.Context) error {
+	key := x.s.plugin.pin.Name
+	if len(x.s.res.searches) > 0 {
+		return fmt.Errorf("%s: plugin %s searches the repository for its tool's files, and an entry that names a render is sent the objects the render returns in place of the repository's files; leave out render", key, x.s.plugin.exe.label)
+	}
+	set := x.s.plugin.set
+	if set == nil || set.checkRender == nil {
+		return fmt.Errorf("%s: errata was given no way to render here; this is a defect of errata", key)
+	}
+	r, err := set.checkRender(key, *x.s.render, x.s.where)
+	if err != nil {
+		return err
+	}
+	x.renders, x.provider = r, set.provider(ctx, x.s.render.Provider)
+	return nil
 }
 
 // walk is one search as errata walks it: the directories it looks in,
@@ -190,8 +222,14 @@ func (x *extractor) Extract(ctx context.Context, root string) ([]check.Value, er
 // without starting the plugin, unless its description declares a search:
 // the plugin then says what its tool does when it finds no file, such as
 // where it looks next (a no_value reply), which an empty answer would hide.
+//
+// An entry that names a render sends the plugin the objects the render
+// returns, as files under the paths of the files they came from
+// (provider.Rendering), and each value the plugin returns is then at
+// that file's line 0, since a rendered line is no line of the file, and
+// not literal where the render says so (provider.Rendered).
 func (x *extractor) ExtractWith(ctx context.Context, root string, values map[string][]check.Value) ([]check.Value, error) {
-	files, err := x.read(ctx, root)
+	files, r, err := x.sources(ctx, root)
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +245,67 @@ func (x *extractor) ExtractWith(ctx context.Context, root string, values map[str
 	if err != nil {
 		return nil, err
 	}
-	return x.answer(out, stderr, files)
+	got, err := x.answer(out, stderr, files)
+	if err != nil || r == nil {
+		return got, err
+	}
+	return fromRender(got, r), nil
+}
+
+// sources are the files the extract request sends: the entry's own, read
+// under root (read), or for an entry that names a render, the objects the
+// render returns as files, with what the render says of them.
+func (x *extractor) sources(ctx context.Context, root string) ([]wire.File, provider.Rendered, error) {
+	if x.renders == nil {
+		files, err := x.read(ctx, root)
+		return files, nil, err
+	}
+	r, err := x.renders.Render(ctx, root, x.provider)
+	if err != nil || r == nil {
+		return nil, nil, err
+	}
+	files := make([]wire.File, len(r.Files()))
+	for i, f := range r.Files() {
+		files[i] = wire.File{Path: f.Path, Data: f.Data}
+	}
+	return files, r, nil
+}
+
+// fromRender is vs, values the plugin read in r's files, each at its
+// file's line 0, every node of its data too, and not literal where r says
+// its object is. r judges a map's or a record's every scalar and key as
+// well as its text, which shows only its first 256 bytes.
+func fromRender(vs []check.Value, r provider.Rendered) []check.Value {
+	for i := range vs {
+		v := &vs[i]
+		notLiteral := func(s string) bool { return r.NotLiteral(v.At.File, v.At.Line, s) }
+		v.NotLiteral = v.NotLiteral || notLiteral(v.Text) || anyScalar(v.Data, notLiteral)
+		v.At.Line = 0
+		atLine0(v.Data)
+	}
+	return vs
+}
+
+// anyScalar reports whether f holds for a scalar or a key of d or below it.
+func anyScalar(d *check.Data, f func(string) bool) bool {
+	if d == nil {
+		return false
+	}
+	if d.Kind == check.DataScalar {
+		return f(d.Text)
+	}
+	return slices.ContainsFunc(d.Keys, f) || slices.ContainsFunc(d.Items, func(it *check.Data) bool { return anyScalar(it, f) })
+}
+
+// atLine0 puts d and every node below it at line 0 of its file.
+func atLine0(d *check.Data) {
+	if d == nil {
+		return
+	}
+	d.At.Line = 0
+	for _, it := range d.Items {
+		atLine0(it)
+	}
 }
 
 // answer is the values of out, the plugin's extract reply to a request

@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract"
@@ -54,6 +55,10 @@ type Spec struct {
 	// object it tracks that the checked commit no longer holds, in place
 	// of Object and Path.
 	Orphans *Orphans `json:"orphans,omitempty"`
+	// Hosts, when set, names the hosts an entry of a provider other than
+	// kubernetes reads its object on, once each, as the object's host
+	// (hosts.go).
+	Hosts *Hosts `json:"hosts,omitempty"`
 }
 
 // Place is s with its pinned manifests as core.Where.Place writes them:
@@ -86,6 +91,12 @@ func Describe(s Spec) check.Description {
 	if s.Provider != Kubernetes && s.Read != nil {
 		d := s.Read.Describe()
 		d.Label, d.MaxBytes, d.Scope, d.Provider = Key, s.MaxBytes, check.ScopeLive, s.Provider
+		if s.Hosts != nil {
+			d.Hosts = true
+			if s.Hosts.From != "" && !slices.Contains(d.Reads, s.Hosts.From) {
+				d.Reads = append(slices.Clone(d.Reads), s.Hosts.From)
+			}
+		}
 		return d
 	}
 	return check.Description{Label: Key, NotLiteral: true, MaxBytes: s.MaxBytes, Scope: check.ScopeLive, Provider: s.Provider}
@@ -116,6 +127,9 @@ func Build(s Spec, p provider.Provider) (check.Extractor, error) {
 // reads through p: the objects its object selects, and a path in them or
 // the images pinned names.
 func buildKubernetes(s Spec, p provider.Provider) (check.Extractor, error) {
+	if err := checkHosts(s); err != nil {
+		return nil, err
+	}
 	if s.Read != nil {
 		return nil, fmt.Errorf("%s: read reads the files a provider other than kubernetes replies with; kubernetes selects objects with object's kind, apiVersion, namespace and name, and reads path in them as k8s does: leave out read", Key)
 	}

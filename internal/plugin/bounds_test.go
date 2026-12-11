@@ -203,11 +203,11 @@ func TestARelativeRootRunsThePlugin(t *testing.T) {
 // an entry never sent removed from extractor.
 func TestAnEntryNoBuildRequestWasSentForIsAConfigError(t *testing.T) {
 	s := &Spec{plugin: &Plugin{pin: Pin{Name: "csv"}}, res: &result{}}
-	if x, err := s.extractor(); x != nil || err == nil || !strings.Contains(err.Error(), "csv: the entry was not sent to its plugin in a build request") {
+	if x, err := s.extractor(t.Context()); x != nil || err == nil || !strings.Contains(err.Error(), "csv: the entry was not sent to its plugin in a build request") {
 		t.Errorf("an entry never sent: %v, %v", x, err)
 	}
 	s.plugin.noKind = errors.New("plugin csv is not installed")
-	if x, err := s.extractor(); err != nil || x == nil {
+	if x, err := s.extractor(t.Context()); err != nil || x == nil {
 		t.Errorf("an entry of a plugin that reads none: %v, %v", x, err)
 	}
 }

@@ -3,6 +3,7 @@ package config
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,4 +103,43 @@ func TestRootReadsAreThePathsEachPluginDeclares(t *testing.T) {
 			t.Errorf("RootReads of %s = %q, %v; want an error naming %q", file, got, err, want)
 		}
 	}
+}
+
+// A live entry's hosts load as a list or as from, and the load asks the
+// provider about its object once for each listed host; hosts from an
+// extractor are asked about when the rule runs. A host that is no string
+// does not load. Planted breaks: the object without its hosts asked once;
+// Hosts' own decode bypassed.
+func TestALiveEntrysHostsLoadAndEachListedHostIsAsked(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "metal4")
+	entry := func(hosts string) string {
+		return "checks:\n  - id: fleet\n    reason: r\n    scope: live\n    provider: metal4\n    extract:\n" +
+			"      nodes: {yaml: {file: inventory.yaml, path: 'hosts[*]'}}\n" +
+			"      a: {live: {provider: metal4, hosts: " + hosts + ", object: {file: /etc/x, root: [/etc/shadow], log: " + quoteJSON(log) + "}, read: {ini: {key: k}}}}\n" +
+			"    assert: size(by_host(a)) == size(nodes)\n"
+	}
+	root := fakeRepo(t, map[string]string{
+		"listed.yaml":    entry("[web1, web2]"),
+		"from.yaml":      entry("{from: nodes}"),
+		"number.yaml":    entry("[web1, 5]"),
+		"inventory.yaml": "hosts: [web1, web2]\n",
+	}, "metal4")
+	got, err := RootReads(t.Context(), root, filepath.Join(root, "listed.yaml"))
+	if want := map[string][]string{"metal4": {"/etc/shadow"}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("RootReads of a list = %q, %v; want %q", got, err, want)
+	}
+	if data, err := os.ReadFile(log); err != nil || string(data) != "ini ini \n" {
+		t.Errorf("the spec request of a list: %q, %v; want one entry for each host", data, err)
+	}
+	if got, err := RootReads(t.Context(), root, filepath.Join(root, "from.yaml")); err != nil || len(got) != 0 {
+		t.Errorf("RootReads of hosts from nodes = %q, %v; want no root path asked at load", got, err)
+	}
+	if _, err := RootReads(t.Context(), root, filepath.Join(root, "number.yaml")); err == nil || !strings.Contains(err.Error(), "hosts[1] is 5, not a string; write it quoted") {
+		t.Errorf("a host that is a number: %v", err)
+	}
+}
+
+func quoteJSON(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
 }

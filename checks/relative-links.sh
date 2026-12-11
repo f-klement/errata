@@ -13,7 +13,9 @@
 # [label]: target. Inline code is not a link: `[value 1](1)` shows the syntax
 # and links nothing, so each code span is removed before the links are read. A
 # fenced code block holds neither links nor headings, so it is passed over
-# whole. checks/markdown.awk reads fences, headings and anchors, and says what
+# whole. A run inside a fence that would close it but for text after it is
+# refused: CommonMark keeps the block open, and the prose after it renders as
+# code. checks/markdown.awk reads fences, headings and anchors, and says what
 # it cannot write as GitHub does: an anchor of a heading outside ASCII or with
 # emphasis is refused, with the reason, so that a link the mirror cannot
 # follow never passes. A link to https://github.com/f-klement/errata/blob/main/

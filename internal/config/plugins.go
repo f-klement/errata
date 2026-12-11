@@ -15,6 +15,7 @@ import (
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/live"
 	"github.com/f-klement/errata/internal/plugin"
+	"github.com/f-klement/errata/internal/rendered"
 )
 
 // pluginSpecs are the entries of plugins' kinds in a config, by the index
@@ -44,8 +45,11 @@ func (p pluginSpecs) of(i int) entryPlugins { return p[i] }
 // which holds each entry as it was written: a field of a plugin's kind is
 // read from it as the fields of a built in kind are read from the file,
 // with the case of its keys, the YAML 1.1 reading of its strings and the
-// order of a map's keys checked or kept (pluginJSON).
+// order of a map's keys checked or kept (pluginJSON). It hands set the
+// rendered kind's check of the render a plugin's entry names, which the
+// plugin host cannot import.
 func readPlugins(ctx context.Context, set *plugin.Set, checks []json.RawMessage, first *yaml.Node) pluginSpecs {
+	set.RenderThrough(rendered.CheckSource)
 	r := pluginReader{ctx: ctx, set: set, first: first, own: providerKinds(ctx, set), out: pluginSpecs{}}
 	for i, raw := range checks {
 		var e struct {
@@ -107,10 +111,12 @@ func (r *pluginReader) entry(i int, id, name string, entry map[string]json.RawMe
 }
 
 // ownRead adds s, a live entry, to the reads sent to providers' spec
-// requests when it reads its provider's own object (live.OwnReader).
+// requests when it reads its provider's own object (live.OwnReader): its
+// object, or its object on each host it lists (live.OwnObjects).
 func (r *pluginReader) ownRead(s live.Spec) {
-	if reader, ok := live.OwnReader(s); ok {
-		r.reads = append(r.reads, plugin.OwnRead{Provider: s.Provider, Reader: reader, Object: s.Object})
+	reader, _ := live.OwnReader(s)
+	for _, o := range live.OwnObjects(s) {
+		r.reads = append(r.reads, plugin.OwnRead{Provider: s.Provider, Reader: reader, Object: o})
 	}
 }
 

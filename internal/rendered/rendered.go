@@ -42,22 +42,7 @@ type Spec struct {
 }
 
 // Settings are the values of one setting: one string, or a list.
-type Settings []string
-
-// UnmarshalJSON reads a string as a list of one.
-func (s *Settings) UnmarshalJSON(raw []byte) error {
-	var one string
-	if err := json.Unmarshal(raw, &one); err == nil {
-		*s = Settings{one}
-		return nil
-	}
-	var many []string
-	if err := json.Unmarshal(raw, &many); err != nil {
-		return fmt.Errorf("%s: a setting is a string or a list of strings", Key)
-	}
-	*s = many
-	return nil
-}
+type Settings = provider.Settings
 
 // settings are s's settings in the order Render takes them.
 func (s Spec) settings() []provider.Setting { return ordered(s.Settings) }
@@ -110,15 +95,11 @@ func Describe(Spec) check.Description {
 // extractor fails saying so. A render reads many files, so the entry names
 // them with files, never file.
 func Build(s Spec, p provider.Provider) (check.Extractor, error) {
-	switch {
-	case s.Provider == "":
-		return nil, fmt.Errorf("%s: provider names no plugin; write the provider that renders, such as kubernetes", Key)
-	case p == nil:
+	if err := sourceRefusal(Key, Source{Provider: s.Provider, Dir: s.Dir}, s.Where); err != nil {
+		return nil, err
+	}
+	if p == nil {
 		return nil, fmt.Errorf("%s: no provider %s was loaded", Key, s.Provider)
-	case s.Dir == "":
-		return nil, fmt.Errorf("%s: dir names no directory; write the chart's or the kustomization's directory", Key)
-	case s.File != "" || len(s.Files) == 0:
-		return nil, fmt.Errorf("%s: write files, the globs of every file the render reads, such as [%s/**]", Key, s.Dir)
 	}
 	t, err := checkTree(Key, s.Dir, s.Where)
 	if err != nil {
