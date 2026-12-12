@@ -299,3 +299,51 @@ persistentVolumeClaim: {claimName: {{ .root.Capabilities.KubeVersion.Version | q
 		t.Errorf("not literal: %v, want %v", got, want)
 	}
 }
+
+// The probes of the #367 review, as helm 4.3.3 renders them: zz-writer
+// sets a random value into .Values and zz-writer2 the root, and Helm
+// renders both before p05 and p06, which read what they wrote, so p05
+// differs on each render and p06 on an upgrade. A template that sets only
+// a value the files decide, or only a dict it built, leaves its readers
+// literal; helm rendered both of those the same each time. Planted
+// breaks: changed reporting false; the condition that a writer varies
+// dropped.
+func TestATemplateThatChangesTheValuesMarksItsReaders(t *testing.T) {
+	cm := func(name, data string) string {
+		return "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: " + name + "}\ndata: {v: " + data + "}\n"
+	}
+	probe := func(templates map[string]string) map[string]string {
+		m := map[string]string{"c/Chart.yaml": "apiVersion: v2\nname: c\nversion: 0.1.0\n", "c/values.yaml": "x: 1\nlist: [1, 2]\ns: {}\n"}
+		for k, v := range templates {
+			m["c/templates/"+k] = v
+		}
+		return m
+	}
+	cases := []struct {
+		name      string
+		templates map[string]string
+		want      []string
+	}{
+		{"p05", map[string]string{
+			"zz-writer.yaml":     `{{- $_ := set .Values "tag" (randAlphaNum 8) }}`,
+			"p05-xtpl-read.yaml": cm("p05", "{{ .Values.tag | quote }}"),
+		}, []string{"p05"}},
+		{"p06", map[string]string{
+			"zz-writer2.yaml":    `{{- $_ := set .Values "r" $ }}`,
+			"p06-xtpl-root.yaml": cm("p06", "{{ toYaml .Values.r.Release | quote }}"),
+		}, []string{"p06"}},
+		{"a writer that does not vary", map[string]string{
+			"zz-lit.yaml":       `{{- $_ := set .Values "fixed" "fixed" }}{{- $_ := set .Values "copy" .Values.list }}{{- $_ := unset .Values "x" }}`,
+			"p30-lit-read.yaml": cm("p30", "{{ list .Values.fixed .Values.copy .Values.x | toJson | quote }}"),
+		}, nil},
+		{"a writer of its own dict", map[string]string{
+			"zz-own.yaml":   `{{- $d := dict "a" 1 }}{{- $_ := set $d "a" (randAlphaNum 6) }}{{- $_ := merge $d (dict "b" (randAlphaNum 6)) }}`,
+			"p34-read.yaml": cm("p34", "{{ .Values.x | toJson | quote }}"),
+		}, nil},
+	}
+	for _, c := range cases {
+		if got := marked(t, render(t, Spec{Dir: "c"}, probe(c.templates))); !slices.Equal(got, c.want) {
+			t.Errorf("%s: not literal: %v, want %v", c.name, got, c.want)
+		}
+	}
+}

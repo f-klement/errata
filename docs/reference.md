@@ -8904,6 +8904,24 @@ other computed name, `printf` among them, may name any template and marks it. A 
 changes its `.Template`, by `set`, `merge` or a helper it hands the root to, marks it too, since
 the base path then names another template.
 
+Helm hands every template of a render the same `.Values`, `.Chart` and `.Release`, and renders the
+templates one after another, so a template that changes them changes what a later template reads.
+When a template that is not literal, or a helper it includes, calls `set`, `unset`, `merge`,
+`mergeOverwrite`, `mustMerge` or `mustMergeOverwrite` on a value that may be part of the root,
+every template of the render is not literal, the subcharts' included. Such a value is a field of
+the root, such as `.Values` or a map inside it, or a variable, a dot or a dict holding one. It is
+also the element of a `range` over a dict that holds one, as `$v` in `range $k, $v := dict "a"
+.Values.a`, and a value read out of a dict whose key is not written out, as in `dict $name
+.Values.a`. `set .Values "password" (randAlphaNum 16)` in one template marks a second template that
+writes out `.Values.password`. So does such a call that puts a part of the root into a dict, since
+a later call can change the root through it. So do a `tpl` over a string that is not written out or
+that defines a template, and an `include` whose name is not written out, when the data they are
+handed holds a part of the root. A template that calls them only on a dict it built, as in `set $d
+"a" (randAlphaNum 6)` with `$d := dict`, marks nothing else. Neither does a literal template that
+writes into the values, as in `set .Values "x" "fixed"`: it writes only what the files decide. A
+partial, a file whose name starts with `_`, is not rendered, so what its text outside a `define`
+calls marks nothing.
+
 A template that reads the chart's own files through `.Files` counts as reaching them too, unless
 errata can hold the read to the files it was sent. Helm renders `""` for a file the chart does
 not hold, while the chart on the cluster's side may hold it. So `.Files.Get`, `.Files.GetBytes`

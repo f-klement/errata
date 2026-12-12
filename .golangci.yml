@@ -3,7 +3,11 @@
 version: "2"
 
 run:
-  timeout: 5m
+  # Each golangci-lint run's bound, sized to a run on a cold build and lint cache (ci/README.md,
+  # A cold lint). make lint passes no --timeout or other config, so this is the one figure; the
+  # lint job's timeout in .gitlab-ci.yml is the four passes at it plus 5 minutes, which
+  # ci/tests/pipeline.sh holds.
+  timeout: 10m
 
 linters:
   default: standard # errcheck, govet, ineffassign, staticcheck, unused

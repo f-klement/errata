@@ -43,6 +43,17 @@ import (
 // (dict "root" $ "name" "x") reaches what it reads through .root, and
 // writing .name out reaches nothing.
 //
+// Helm hands every template of a render the same .Values, .Chart and
+// .Release, and renders the templates one after another, so a template
+// that changes them changes what a later one reads. When a template that
+// varies, or a template it includes, may change them (writes), every
+// template of the render varies. A template that writes and does not vary
+// writes only what the files decide, so the templates after it read what
+// the files decide too. Whether a call may change them is read in a
+// second mode of the reading (parts), whose holds also say whether a
+// value may be part of the root: the first mode's holds, and with them
+// its verdicts, stay as they are.
+//
 // A value written out whole that holds a pointer, such as printf "%p" or
 // .Chart when the chart names maintainers, prints a memory address that
 // differs from run to run; errata does not read for it, and no chart is
@@ -69,6 +80,15 @@ var templateData = map[string]bool{"Name": true, "BasePath": true}
 // or a pattern.
 var reads = map[string]bool{"Get": true, "GetBytes": true, "Lines": true, "Glob": true}
 
+// mutators are the functions that change a map they are handed in place:
+// set and unset change their first argument, and the merges, marked true,
+// change their first argument and every map nested in it that a later
+// argument names.
+var mutators = map[string]bool{
+	"set": false, "unset": false,
+	"merge": true, "mergeOverwrite": true, "mustMerge": true, "mustMergeOverwrite": true,
+}
+
 // listing are the functions that only gather their arguments into a list,
 // so what they return may hold the root when an argument does.
 var listing = map[string]bool{"list": true, "tuple": true}
@@ -79,9 +99,14 @@ type holdKind int
 const (
 	// holdUnset is no value: a pipeline's input before its first command.
 	holdUnset holdKind = iota
-	// holdKeys is a value whose keys named in hold.keys may hold the root,
-	// and no other part of which may; with no keys it holds nothing of it.
+	// holdKeys is a dict the template built: a value whose keys named in
+	// hold.keys may hold the root or be part of it, and no other part of
+	// which may; with no keys it holds nothing of it.
 	holdKeys
+	// holdPart may be part of the root, such as .Values or a map in it,
+	// which Helm hands every template of the render, and does not hold the
+	// root whole. Only the parts mode of a reading makes it.
+	holdPart
 	// holdRoot is the root itself, of the chart hold.chart names by its
 	// full path.
 	holdRoot
@@ -102,6 +127,7 @@ type hold struct {
 var (
 	unset   = hold{kind: holdUnset}
 	nothing = hold{kind: holdKeys}
+	part    = hold{kind: holdPart}
 	all     = hold{kind: holdAll}
 )
 
@@ -120,7 +146,18 @@ func rootOf(c string) hold {
 
 // holds reports whether h may hold the root anywhere.
 func (h hold) holds() bool {
-	return h.kind == holdRoot || h.kind == holdAll || len(h.keys) > 0
+	return h.rootLike() || slices.ContainsFunc(slices.Collect(maps.Values(h.keys)), hold.holds)
+}
+
+// shared reports whether h may itself be a map of the root's, which every
+// template of the render is handed.
+func (h hold) shared() bool {
+	return h.kind == holdPart || h.rootLike()
+}
+
+// reaches reports whether h may be or hold a map of the root's anywhere.
+func (h hold) reaches() bool {
+	return h.shared() || slices.ContainsFunc(slices.Collect(maps.Values(h.keys)), hold.reaches)
 }
 
 // rootLike reports whether h may be the root itself, whose fields include
@@ -137,6 +174,9 @@ func (h hold) String() string {
 	}
 	if h.kind == holdAll {
 		return "*"
+	}
+	if h.kind == holdPart {
+		return "~"
 	}
 	var b strings.Builder
 	b.WriteString("{")
@@ -156,12 +196,12 @@ func (h hold) depth() int {
 	return d
 }
 
-// dictOf is the hold of a dict whose keys hold keys, those that hold
-// nothing left out, and all past holdDepth or holdText.
+// dictOf is the hold of a dict whose keys hold keys, those that reach
+// nothing of the root left out, and all past holdDepth or holdText.
 func dictOf(keys map[string]hold) hold {
 	h := hold{kind: holdKeys}
 	for k, v := range keys {
-		if !v.holds() {
+		if !v.reaches() {
 			continue
 		}
 		if h.keys == nil {
@@ -188,7 +228,20 @@ func join(a, b hold) hold {
 	if a.rootLike() || b.rootLike() {
 		return joinRoots(a, b)
 	}
+	if a.kind == holdPart || b.kind == holdPart {
+		return joinPart(a, b)
+	}
 	return joinKeys(a, b)
+}
+
+// joinPart is the join of a and b when one may be part of the root: part,
+// any field of which reads as part, unless the other may hold the root,
+// which part cannot say where, so all.
+func joinPart(a, b hold) hold {
+	if a.holds() || b.holds() {
+		return all
+	}
+	return part
 }
 
 // joinRoots is the join of a and b when one may be the root: the root of
@@ -219,7 +272,8 @@ func joinKeys(a, b hold) hold {
 // a field of the template other than templateData as the template read
 // whole). Either one read whole holds all: set or merge may change it,
 // and a changed .Template.BasePath names a template other than the one
-// basePath resolves. Any other field of the root may hold it.
+// basePath resolves. Any other field of the root may hold it. A field of
+// a part of the root is part of it.
 func (h hold) field(f string, last bool) hold {
 	if h.kind == holdRoot && (fixedTops[f] || (f == "Release" || f == "Template") && !last) {
 		return nothing
@@ -227,16 +281,22 @@ func (h hold) field(f string, last bool) hold {
 	if h.rootLike() {
 		return all
 	}
+	if h.kind == holdPart {
+		return part
+	}
 	if v, ok := h.keys[f]; ok {
 		return v
 	}
 	return nothing
 }
 
-// reachKey is a named template, and the hold of its dot as String writes it.
+// reachKey is a named template, the hold of its dot as String writes it,
+// and the mode it is read in: parts when it is read for what it may
+// change of the root.
 type reachKey struct {
-	name string
-	dot  string
+	name  string
+	dot   string
+	parts bool
 }
 
 // reachCall is a named template a template includes, and the hold of the
@@ -247,9 +307,12 @@ type reachCall struct {
 }
 
 // reachFacts are what one reading of a template finds: whether it reads a
-// value errata cannot vouch for itself, and the templates it includes.
+// value errata cannot vouch for itself, whether it may change a map of the
+// root's (only a reading in the parts mode tells), and the templates it
+// includes.
 type reachFacts struct {
 	varies   bool
+	writes   bool
 	includes []reachCall
 }
 
@@ -259,21 +322,24 @@ const reachDots = 16
 
 // reach is the reach of every template of a chart and its subcharts.
 // files are the names of the files of each chart by its full path;
-// chartOf is the chart of each template file, and
-// dots how many holds of its dot each template has been read with.
+// chartOf is the chart of each template file,
+// dots how many holds of its dot each template has been read with in
+// each mode, keyed with no dot, and written whether a template of the
+// render that varies may change a map of the root's, once read.
 type reach struct {
 	trees   map[string][]*parse.Tree
 	files   map[string][]string
 	chartOf map[string]string
 	facts   map[reachKey]*reachFacts
-	dots    map[string]int
+	dots    map[reachKey]int
+	written *bool
 }
 
 // newReach is the reach of c's templates, each named as Helm's engine
 // names it: its path under the chart's full path. A template errata cannot
 // parse has no tree, so it and every template that includes it vary.
 func newReach(c *chart.Chart) *reach {
-	r := &reach{trees: map[string][]*parse.Tree{}, files: map[string][]string{}, chartOf: map[string]string{}, facts: map[reachKey]*reachFacts{}, dots: map[string]int{}}
+	r := &reach{trees: map[string][]*parse.Tree{}, files: map[string][]string{}, chartOf: map[string]string{}, facts: map[reachKey]*reachFacts{}, dots: map[reachKey]int{}}
 	r.add(c)
 	return r
 }
@@ -314,21 +380,39 @@ func parseTemplate(name, text string) (map[string]*parse.Tree, error) {
 }
 
 // varies reports whether the template name, rendered as Helm renders a
-// template file, with its chart's root for its dot, reaches a value errata
-// cannot vouch for.
+// template file, reaches a value errata cannot vouch for (alone), or is
+// rendered beside a template that does and may change a map of the
+// root's (changed).
 func (r *reach) varies(name string) bool {
+	return r.alone(name) || r.changed()
+}
+
+// alone reports whether the template name, rendered as Helm renders a
+// template file, with its chart's root for its dot, reaches a value errata
+// cannot vouch for itself.
+func (r *reach) alone(name string) bool {
+	return r.find(name, false, varied)
+}
+
+// varied and wrote are what find looks for in each mode.
+func varied(f *reachFacts) bool { return f.varies }
+func wrote(f *reachFacts) bool  { return f.writes }
+
+// find reports whether a reading of the template file name, or of a
+// template it reaches, in the parts mode when parts, is one hit holds for.
+func (r *reach) find(name string, parts bool, hit func(*reachFacts) bool) bool {
 	seen := map[reachKey]bool{}
 	next := []reachCall{{name, rootOf(r.chartOf[name])}}
 	for len(next) > 0 {
 		c := next[len(next)-1]
 		next = next[:len(next)-1]
-		k := r.key(c)
+		k := r.key(c, parts)
 		if seen[k] {
 			continue
 		}
 		seen[k] = true
 		f := r.read(k, c.dot)
-		if f.varies {
+		if hit(f) {
 			return true
 		}
 		next = append(next, f.includes...)
@@ -336,14 +420,34 @@ func (r *reach) varies(name string) bool {
 	return false
 }
 
-// key is the key c is read under: its own, or all's once its template has
-// been read with reachDots holds of its dot.
-func (r *reach) key(c reachCall) reachKey {
-	k := reachKey{c.name, c.dot.String()}
-	if _, ok := r.facts[k]; ok || r.dots[c.name] < reachDots {
+// changed reports whether a template file Helm renders, one whose name
+// does not start with _, varies and may change a map of the root's. Only
+// a file that varies is read in the parts mode, so a chart none of whose
+// templates varies is read in one mode alone.
+func (r *reach) changed() bool {
+	if r.written != nil {
+		return *r.written
+	}
+	w := false
+	for _, t := range slices.Sorted(maps.Keys(r.chartOf)) {
+		if !strings.HasPrefix(path.Base(t), "_") && r.alone(t) && r.find(t, true, wrote) {
+			w = true
+			break
+		}
+	}
+	r.written = &w
+	return w
+}
+
+// key is the key c is read under in the mode parts: its own, or all's
+// once its template has been read with reachDots holds of its dot in that
+// mode.
+func (r *reach) key(c reachCall, parts bool) reachKey {
+	k := reachKey{c.name, c.dot.String(), parts}
+	if _, ok := r.facts[k]; ok || r.dots[reachKey{name: c.name, parts: parts}] < reachDots {
 		return k
 	}
-	return reachKey{c.name, all.String()}
+	return reachKey{c.name, all.String(), parts}
 }
 
 // read is what the trees of k's template find with a dot of hold dot, or
@@ -357,9 +461,9 @@ func (r *reach) read(k reachKey, dot hold) *reachFacts {
 	}
 	f := &reachFacts{varies: len(r.trees[k.name]) == 0}
 	r.facts[k] = f
-	r.dots[k.name]++
+	r.dots[reachKey{name: k.name, parts: k.parts}]++
 	for _, t := range r.trees[k.name] {
-		w := walker{r: r, facts: f, dot: dot, vars: map[string]hold{}}
+		w := walker{r: r, facts: f, dot: dot, vars: map[string]hold{}, parts: k.parts}
 		w.walk(t.Root, dot)
 	}
 	return f
@@ -368,13 +472,15 @@ func (r *reach) read(k reachKey, dot hold) *reachFacts {
 // walker reads one tree into facts. dot is the hold of the dot, and vars
 // of each variable; variables are read without their scopes, so a
 // variable holds everywhere in the tree what it may hold anywhere.
-// changed is whether a pass grew a variable's hold.
+// changed is whether a pass grew a variable's hold, and parts whether
+// the reading is in the parts mode.
 type walker struct {
 	r       *reach
 	facts   *reachFacts
 	dot     hold
 	vars    map[string]hold
 	changed bool
+	parts   bool
 }
 
 // walk reads root, a tree's list, with $ of hold dollar, again until no
@@ -413,11 +519,11 @@ func (w *walker) node(n parse.Node) {
 	case *parse.ActionNode:
 		w.action(n.Pipe)
 	case *parse.IfNode:
-		w.branch(&n.BranchNode, false)
+		w.branch(&n.BranchNode, nil)
 	case *parse.WithNode:
-		w.branch(&n.BranchNode, true)
+		w.branch(&n.BranchNode, w.itself)
 	case *parse.RangeNode:
-		w.branch(&n.BranchNode, true)
+		w.branch(&n.BranchNode, w.element)
 	case *parse.TemplateNode:
 		w.template(n)
 	}
@@ -451,22 +557,42 @@ func (w *walker) list(l *parse.ListNode) {
 }
 
 // branch reads an if, with or range: its pipeline, which varies when it
-// may hold the root, its list with the dot the pipeline sets when rebind
-// is true, and its else list with the dot as it was. A range's element
-// is read as the ranged value: it holds nothing when that holds nothing,
-// and otherwise the template varies already.
-func (w *walker) branch(b *parse.BranchNode, rebind bool) {
+// may hold the root, its list with the dot rebind makes of the
+// pipeline's hold (none for an if), which the variables the pipeline
+// declares join, and its else list with the dot as it was.
+func (w *walker) branch(b *parse.BranchNode, rebind func(hold) hold) {
 	h := w.pipe(b.Pipe)
 	if h.holds() {
 		w.facts.varies = true
 	}
 	dot := w.dot
-	if rebind {
-		w.dot = h
+	if rebind != nil {
+		w.dot = rebind(h)
+		for _, v := range b.Pipe.Decl {
+			w.assign(v.Ident[0], w.dot)
+		}
 	}
 	w.list(b.List)
 	w.dot = dot
 	w.list(b.ElseList)
+}
+
+// itself is the dot of a with over a value of hold h: the value.
+func (w *walker) itself(h hold) hold { return h }
+
+// element is the dot of a range over a value of hold h. An element of a
+// dict the template built may be any of its keys' values, and is what they
+// hold: in the parts mode a range over (dict "a" .Values.a) is a range over
+// a part of the root, which a set on the element changes. In the first
+// mode such a dict holds only roots, so the element holds the root or
+// nothing, and a dict that holds the root has marked the template already.
+// An element of anything else holds what h holds: a field of it holds the
+// same (hold.field).
+func (w *walker) element(h hold) hold {
+	if h.kind != holdKeys {
+		return h
+	}
+	return joinAll(slices.Collect(maps.Values(h.keys)))
 }
 
 // pipe reads p and returns the hold of its value, which each variable it
@@ -506,7 +632,9 @@ func (w *walker) command(c *parse.CommandNode, in hold) hold {
 // of hold in, and returns the hold of its value. include and tpl are
 // followed; dict, list and tuple hold what their arguments hold; any other
 // function that is handed a value that may hold the root may read what
-// errata cannot vouch for.
+// errata cannot vouch for. A mutator may change a map of the root's
+// (mutate). Any other function may return any of what it is handed, as
+// index, first and merge do.
 func (w *walker) call(name string, args []parse.Node, in hold) hold {
 	if _, ok := varying[name]; ok {
 		w.facts.varies = true
@@ -521,21 +649,55 @@ func (w *walker) call(name string, args []parse.Node, in hold) hold {
 	case "dict":
 		return w.dict(args, in)
 	}
-	h := w.operands(args, in)
+	hs := w.operandList(args, in)
+	if deep, ok := mutators[name]; ok {
+		w.mutate(hs, deep)
+	}
+	h := joinAll(hs)
 	switch {
-	case listing[name] && h.holds():
-		return all
 	case h.holds():
-		w.facts.varies = true
+		w.facts.varies = w.facts.varies || !listing[name]
+		return all
+	case h.reaches():
+		return part
 	}
 	return nothing
 }
 
-// operands is the join of the holds of args and of in, nothing for none.
-func (w *walker) operands(args []parse.Node, in hold) hold {
-	h := in
+// mutate reads a call of a mutator, deep for a merge, whose operands are
+// of holds hs, the map it changes first: it writes when that map may be
+// one of the root's, when a merge may reach into one nested in it, or
+// when another operand may be or hold one, which the call then puts in a
+// map a later call may change through.
+func (w *walker) mutate(hs []hold, deep bool) {
+	if len(hs) == 0 {
+		return
+	}
+	writes := hs[0].shared() || deep && hs[0].reaches()
+	for _, h := range hs[1:] {
+		writes = writes || h.reaches()
+	}
+	w.facts.writes = w.facts.writes || writes
+}
+
+// operandList is the holds of args and then of in, the piped argument,
+// which Go's templates hand a function last, when one is piped.
+func (w *walker) operandList(args []parse.Node, in hold) []hold {
+	var hs []hold
 	for _, a := range args {
-		h = join(h, w.operand(a))
+		hs = append(hs, w.operand(a))
+	}
+	if in.kind != holdUnset {
+		hs = append(hs, in)
+	}
+	return hs
+}
+
+// joinAll is the join of hs, nothing for none.
+func joinAll(hs []hold) hold {
+	h := unset
+	for _, v := range hs {
+		h = join(h, v)
 	}
 	if h.kind == holdUnset {
 		return nothing
@@ -543,10 +705,26 @@ func (w *walker) operands(args []parse.Node, in hold) hold {
 	return h
 }
 
+// operands is the join of the holds of args and of in, nothing for none.
+func (w *walker) operands(args []parse.Node, in hold) hold {
+	return joinAll(w.operandList(args, in))
+}
+
+// unread marks a template, or a tpl, that errata cannot read, handed data
+// of hold dot: it varies, and it writes when the data may reach a map of
+// the root's, which the template may change.
+func (w *walker) unread(dot hold) {
+	w.facts.varies = true
+	w.facts.writes = w.facts.writes || dot.reaches()
+}
+
 // dict reads a dict of args, with in piped as its last argument, and
 // returns its hold: each key written out holds what its value holds. A
 // key not written out may be any key, so its value may be anywhere in the
-// dict, and a key that may hold the root writes the root out as its name.
+// dict: the dict holds all when that value may hold the root, and is part
+// of the root when it may be or hold a part, since a get, an index or a
+// range may read the part out of it under any name. A key that may hold
+// the root writes the root out as its name.
 func (w *walker) dict(args []parse.Node, in hold) hold {
 	vals := make([]hold, len(args))
 	for i, a := range args {
@@ -574,6 +752,9 @@ func (w *walker) dict(args []parse.Node, in hold) hold {
 	if loose.holds() {
 		return all
 	}
+	if loose.reaches() {
+		return part
+	}
 	return dictOf(keys)
 }
 
@@ -588,7 +769,7 @@ func (w *walker) include(args []parse.Node, in hold) {
 	dot := w.operands(args[1:], in)
 	names := w.includeNames(args[0])
 	if names == nil {
-		w.facts.varies = true
+		w.unread(dot)
 	}
 	for _, n := range names {
 		w.facts.includes = append(w.facts.includes, reachCall{n, dot})
@@ -661,15 +842,15 @@ func (w *walker) tpl(args []parse.Node, in hold) {
 	}
 	dot := w.operands(args, in)
 	if s == nil {
-		w.facts.varies = true
+		w.unread(dot)
 		return
 	}
 	set, err := parseTemplate("tpl", s.Text)
 	if err != nil || len(set) > 1 {
-		w.facts.varies = true
+		w.unread(dot)
 		return
 	}
-	inner := walker{r: w.r, facts: w.facts, dot: dot, vars: map[string]hold{}}
+	inner := walker{r: w.r, facts: w.facts, dot: dot, vars: map[string]hold{}, parts: w.parts}
 	inner.walk(set["tpl"].Root, dot)
 }
 
@@ -752,7 +933,17 @@ func (w *walker) fields(h hold, names []string) hold {
 			w.facts.varies = true
 		}
 		last := i == len(names)-1 || f == "Template" && !templateData[names[i+1]]
-		h = h.field(f, last)
+		h = w.field(h, f, last)
 	}
 	return h
+}
+
+// field is h.field(f, last), except that in the parts mode a field of the
+// root that holds nothing of it is part of it.
+func (w *walker) field(h hold, f string, last bool) hold {
+	next := h.field(f, last)
+	if w.parts && h.kind == holdRoot && !next.holds() {
+		return part
+	}
+	return next
 }

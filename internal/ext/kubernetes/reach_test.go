@@ -46,7 +46,8 @@ const helpers = `{{- define "h.rand" }}{{ randAlpha 3 }}{{ end }}
 `
 
 // reachCases are templates, each with whether what it renders may rest on
-// a value errata cannot vouch for.
+// a value errata cannot vouch for, read alone: the chart holds them all,
+// and some change the values, which would make every one vary.
 var reachCases = []struct {
 	name, text string
 	varies     bool
@@ -216,7 +217,7 @@ func reachChart() *chart.Chart {
 func TestTheReachOfATemplate(t *testing.T) {
 	r := newReach(reachChart())
 	for i, rc := range reachCases {
-		if got := r.varies(fmt.Sprintf("c/templates/%d.yaml", i)); got != rc.varies {
+		if got := r.alone(fmt.Sprintf("c/templates/%d.yaml", i)); got != rc.varies {
 			t.Errorf("%s: %s varies = %v, want %v", rc.name, rc.text, got, rc.varies)
 		}
 	}
@@ -237,16 +238,16 @@ func TestASubchartsTemplateIsNamedUnderItsParent(t *testing.T) {
 		&common.File{Name: "templates/h.yaml", Data: []byte(`{{ include "h.file" . }}`)},
 		&common.File{Name: "templates/sum.yaml", Data: []byte(`{{ include "h.sumsteady" . }}`)})
 	r := newReach(c)
-	if !r.varies("c/charts/s/templates/h.yaml") {
+	if !r.alone("c/charts/s/templates/h.yaml") {
 		t.Errorf("the parent's helper reads conf/a, which the subchart that calls it does not hold, as steady")
 	}
-	if !r.varies("c/charts/s/templates/sum.yaml") {
+	if !r.alone("c/charts/s/templates/sum.yaml") {
 		t.Errorf("the subchart's checksum names the parent's sum-steady.yaml, not its own, which reads the clock")
 	}
-	if !r.varies("c/charts/s/templates/x.yaml") {
+	if !r.alone("c/charts/s/templates/x.yaml") {
 		t.Errorf("the subchart's template does not reach h.rand: names %v", strings.Join(keys(r.trees), " "))
 	}
-	if !r.varies("c/charts/s/templates/f.yaml") {
+	if !r.alone("c/charts/s/templates/f.yaml") {
 		t.Errorf("the subchart's template reads conf/a, which only its parent holds, as steady")
 	}
 }
@@ -274,8 +275,45 @@ func TestATemplateIsReadForABoundNumberOfDots(t *testing.T) {
 	if r.varies("c/templates/a.yaml") {
 		t.Errorf("a helper that writes nothing out varies")
 	}
-	if n := r.dots["h.grow"]; n > 17 {
+	if n := r.dots[reachKey{name: "h.grow"}]; n > 17 {
 		t.Errorf("h.grow was read with %d holds of its dot, want 17 at most: reachDots and all", n)
+	}
+}
+
+// The bound is exact and kept apart for each name and each mode: a template
+// handed reachDots distinct dots is read under each dot's own key, the
+// next distinct dot under all's, and a dot read before the bound keeps its
+// own. Reading h.w to the bound in the plain mode leaves the parts mode a
+// new dot's own key, and in either mode leaves h.x its own. Planted
+// breaks: the bound one past reachDots (< as <=); the count running down.
+func TestEachNameAndModeIsReadForExactlyReachDotsDots(t *testing.T) {
+	c := &chart.Chart{Metadata: &chart.Metadata{Name: "c"}, Templates: []*common.File{
+		{Name: "templates/_w.tpl", Data: []byte(`{{ define "h.w" }}{{ .v }}{{ end }}{{ define "h.x" }}{{ .v }}{{ end }}`)},
+	}}
+	r := newReach(c)
+	dot := func(i int) hold { return dictOf(map[string]hold{fmt.Sprintf("k%d", i): rootOf("c")}) }
+	past := reachCall{"h.w", dot(reachDots)}
+	for _, parts := range []bool{false, true} {
+		if k := r.key(past, parts); k.dot != past.dot.String() {
+			t.Errorf("before h.w is read with parts %v, a new dot is read under %q, want its own key", parts, k.dot)
+		}
+		for i := range reachDots {
+			call := reachCall{"h.w", dot(i)}
+			k := r.key(call, parts)
+			if k.dot != call.dot.String() {
+				t.Fatalf("dot %d of h.w with parts %v is read under %q, want its own key %q", i+1, parts, k.dot, call.dot.String())
+			}
+			r.read(k, call.dot)
+		}
+		if k := r.key(past, parts); k.dot != all.String() {
+			t.Errorf("dot %d of h.w with parts %v is read under %q, want all's key %q", reachDots+1, parts, k.dot, all.String())
+		}
+		if first := (reachCall{"h.w", dot(0)}); r.key(first, parts).dot != first.dot.String() {
+			t.Errorf("a dot of h.w read before the bound, with parts %v, is no longer read under its own key", parts)
+		}
+		if other := (reachCall{"h.x", past.dot}); r.key(other, parts).dot != other.dot.String() {
+			t.Errorf("reading h.w to the bound with parts %v spent h.x's: a new dot of h.x is read under all's key", parts)
+		}
 	}
 }
 
@@ -315,9 +353,11 @@ func TestTheBasePathOfAValueThatIsNotARootVaries(t *testing.T) {
 // A join holds what either side may: the root of one chart is that root,
 // the roots of two or a root and a dict are all, and two dicts hold at
 // each key what either holds there, where a key one lacks holds nothing,
-// so a key that holds the root on one side alone may be the root or not. Planted breaks: the roots of two charts joined
-// to the first; a root and a dict joined to the root; a key of one side
-// dropped.
+// so a key that holds the root on one side alone may be the root or not.
+// A part of the root joins a dict that holds nothing of the root to part,
+// and one that holds the root, or the root, to all. Planted breaks: the
+// roots of two charts joined to the first; a root and a dict joined to the
+// root; a key of one side dropped; a part joined to part beside the root.
 func TestAJoinHoldsWhatEitherSideMay(t *testing.T) {
 	ctx := dictOf(map[string]hold{"root": rootOf("c")})
 	cases := []struct {
@@ -333,6 +373,11 @@ func TestAJoinHoldsWhatEitherSideMay(t *testing.T) {
 		{dictOf(map[string]hold{"a": rootOf("c")}), ctx, `{"a":*,"root":*,}`},
 		{dictOf(map[string]hold{"root": ctx}), ctx, `{"root":*,}`},
 		{all, nothing, "*"},
+		{part, nothing, "~"},
+		{part, dictOf(map[string]hold{"a": part}), "~"},
+		{part, ctx, "*"},
+		{part, rootOf("c"), "*"},
+		{nothing, dictOf(map[string]hold{"a": part}), `{"a":~,}`},
 	}
 	for _, c := range cases {
 		if got := join(c.a, c.b).String(); got != c.want {
@@ -340,6 +385,114 @@ func TestAJoinHoldsWhatEitherSideMay(t *testing.T) {
 		}
 		if got := join(c.b, c.a).String(); got != c.want {
 			t.Errorf("join(%s, %s) = %s, want %s", c.b, c.a, got, c.want)
+		}
+	}
+}
+
+// writerCases are a template w.yaml beside a template r.yaml that writes
+// .Values.x out, each with whether r.yaml varies: Helm hands both the same
+// values, so a w.yaml that varies and may change them makes r.yaml vary.
+// The true cases with their own forms were rendered with helm 4.3.3, and
+// r.yaml differed from render to render in each; so were the two false
+// cases over a with's dot and a range's element that is a dict the
+// template built, and their reader rendered the same each time.
+var writerCases = []struct {
+	name, text string
+	varies     bool
+}{
+	{"set on the values", `{{ $_ := set .Values "x" (randAlphaNum 8) }}`, true},
+	{"set of the root into the values", `{{ $_ := set .Values "r" $ }}`, true},
+	{"unset in a template that varies", `{{ now }}{{ $_ := unset .Values "x" }}`, true},
+	{"mergeOverwrite into the values", `{{ $_ := mergeOverwrite .Values (dict "x" now) }}`, true},
+	{"mustMerge piped into the values", `{{ $_ := dict "x" now | mustMerge .Values }}`, true},
+	{"a merge into a dict that holds the values", `{{ $_ := merge (dict "m" .Values.m) (dict "m" (dict "k" (randAlphaNum 6))) }}`, true},
+	{"set through a dict the values were put in", `{{ $d := dict }}{{ $_ := set $d "v" .Values.m }}{{ $_ := set $d.v "k" (randAlphaNum 6) }}`, true},
+	{"set on a variable of the values", `{{ $v := $.Values }}{{ $_ := set $v "x" (randAlphaNum 3) }}`, true},
+	{"set on the dot of a with", `{{ with .Values.m }}{{ $_ := set . "k" now }}{{ end }}`, true},
+	{"set on a range's element", `{{ range $k, $v := .Values.l }}{{ $_ := set $v "k" now }}{{ end }}`, true},
+	{"set on an index of the values", `{{ $_ := set (index .Values "m") "k" now }}`, true},
+	{"set on an index of the root", `{{ $_ := set (index $ "Values") "x" 1 }}`, true},
+	{"set in a helper handed the values", `{{ now }}{{ include "h.setdot" .Values }}`, true},
+	{"set in a tpl written out", `{{ $_ := tpl "{{ $_ := set .Values \"x\" (randAlphaNum 3) }}" $ }}`, true},
+	{"a tpl of a value handed the root", `{{ $_ := tpl .Values.t $ }}`, true},
+	{"an include not written out handed the root", `{{ include (print "h." .Values.n) $ }}`, true},
+	{"set on a range's element over a dict the template built", `{{ $d := dict "a" .Values.m }}{{ range $k, $v := $d }}{{ $_ := set $v "k" (randAlphaNum 6) }}{{ end }}`, true},
+	{"set on a range's one variable over a dict the template built", `{{ range $v := dict "a" .Values.m }}{{ $_ := set $v "k" (randAlphaNum 6) }}{{ end }}`, true},
+	{"set on the dot of a range over a dict the template built", `{{ range (dict "a" .Values.m) }}{{ $_ := set . "k" (randAlphaNum 6) }}{{ end }}`, true},
+	{"set on a with's dot inside such a range", `{{ range (dict "a" .Values.m) }}{{ with . }}{{ $_ := set . "k" (randAlphaNum 6) }}{{ end }}{{ end }}`, true},
+	{"set on a key of a range's dict element", `{{ range (dict "a" (dict "b" .Values.m)) }}{{ $_ := set .b "k" (randAlphaNum 6) }}{{ end }}`, true},
+	{"set on the values in a range over a dict that holds the root", `{{ range (dict "a" $) }}{{ $_ := set .Values.m "k" (randAlphaNum 6) }}{{ end }}`, true},
+	{"set on the dot of a range over a list the template built", `{{ range (list .Values.m) }}{{ $_ := set . "k" (randAlphaNum 6) }}{{ end }}`, true},
+	{"set on the dot of a range over the values of a dict", `{{ range (values (dict "a" .Values.m)) }}{{ $_ := set . "k" (randAlphaNum 6) }}{{ end }}`, true},
+	{"set on a key of a dict picked from one the template built", `{{ $_ := set (pick (dict "a" .Values.m) "a").a "k" (randAlphaNum 6) }}`, true},
+	{"set on a get from a dict whose key is not written out", `{{ $d := dict (printf "a") .Values.m }}{{ $_ := set (get $d "a") "k" (randAlphaNum 6) }}`, true},
+	{"set on the dot of a range over a dict whose key is not written out", `{{ range (dict (printf "a") .Values.m) }}{{ $_ := set . "k" (randAlphaNum 6) }}{{ end }}`, true},
+	{"set in a tpl written out that defines a template", `{{ $_ := tpl "{{ define \"t\" }}{{ end }}{{ $_ := set .Values \"x\" (randAlphaNum 6) }}" $ }}`, true},
+	{"set on the values that does not vary", `{{ $_ := set .Values "x" "fixed" }}{{ $_ := merge .Values (dict "m" .Values.l) }}`, false},
+	{"set on a dict the template built", `{{ $d := dict "a" 1 }}{{ $_ := set $d "a" (randAlphaNum 6) }}{{ $_ := merge $d (dict "b" now) }}`, false},
+	{"set on a dict that holds the root", `{{ $d := dict "root" $ }}{{ $_ := set $d "a" now }}`, false},
+	{"a tpl of a value handed a dict of its own", `{{ $_ := tpl .Values.t (dict "a" 1) }}`, false},
+	{"set on the dot of a with over a dict the template built", `{{ with (dict "a" .Values.m) }}{{ $_ := set . "k" (randAlphaNum 6) }}{{ end }}`, false},
+	{"set on a range's element that is a dict the template built", `{{ range (dict "a" (dict "b" .Values.m)) }}{{ $_ := set . "k" (randAlphaNum 6) }}{{ end }}`, false},
+	{"a template that varies and writes nothing", `{{ randAlphaNum 8 }}`, false},
+}
+
+// A template that varies and may change the values Helm hands every
+// template makes each template of the render vary; one that writes what
+// the files decide, or changes only a dict it built, does not. Planted
+// breaks: changed reporting false; a writer read without varying first
+// dropped (the condition removed, so the literal writer marks); the
+// operands after a mutator's first dropped; a merge read as a set; a
+// field of the root read as nothing in the parts mode; a field of a part
+// read as nothing; unread writing nothing; a dict dropping a key that only
+// reaches a part; a function of a part returning nothing; a function of
+// the root returning nothing; a tpl read out of the parts mode; unset left
+// out of mutators; a range's element read as the dict ranged over, or as
+// part whatever its keys hold; a range's variables left at the dict; a
+// with's dot read as a range's element; a dict whose key is not written
+// out dropping a value that reaches a part; a tpl that defines a template
+// read as varying without writing.
+func TestATemplateThatVariesAndWritesTheValuesMarksEveryTemplate(t *testing.T) {
+	for _, wc := range writerCases {
+		c := &chart.Chart{Metadata: &chart.Metadata{Name: "c"}, Templates: []*common.File{
+			{Name: "templates/_h.tpl", Data: []byte(`{{ define "h.setdot" }}{{ $_ := set . "x" 1 }}{{ end }}`)},
+			{Name: "templates/w.yaml", Data: []byte(wc.text)},
+			{Name: "templates/r.yaml", Data: []byte(`{{ .Values.x }}`)},
+		}}
+		if got := newReach(c).varies("c/templates/r.yaml"); got != wc.varies {
+			t.Errorf("%s: beside %s, r.yaml varies = %v, want %v", wc.name, wc.text, got, wc.varies)
+		}
+	}
+}
+
+// A partial, a template file whose name starts with _, is not rendered,
+// so what its text outside a define writes is never written. Planted
+// break: changed reading partials.
+func TestAPartialWritesNothing(t *testing.T) {
+	c := &chart.Chart{Metadata: &chart.Metadata{Name: "c"}, Templates: []*common.File{
+		{Name: "templates/_w.tpl", Data: []byte(`{{ $_ := set .Values "x" (randAlphaNum 6) }}`)},
+		{Name: "templates/r.yaml", Data: []byte(`{{ .Values.x }}`)},
+	}}
+	if newReach(c).varies("c/templates/r.yaml") {
+		t.Errorf("a partial's set, which Helm never renders, marks r.yaml")
+	}
+}
+
+// A chart none of whose templates varies is read in one mode alone, so
+// the rule costs it no second reading. Planted break: changed reading
+// every template in the parts mode before asking whether it varies.
+func TestAChartThatDoesNotVaryIsReadOnce(t *testing.T) {
+	c := &chart.Chart{Metadata: &chart.Metadata{Name: "c"}, Templates: []*common.File{
+		{Name: "templates/w.yaml", Data: []byte(`{{ $_ := set .Values "x" "fixed" }}`)},
+		{Name: "templates/r.yaml", Data: []byte(`{{ .Values.x }}`)},
+	}}
+	r := newReach(c)
+	if r.varies("c/templates/r.yaml") {
+		t.Fatalf("r.yaml varies")
+	}
+	for k := range r.facts {
+		if k.parts {
+			t.Errorf("%s was read in the parts mode", k.name)
 		}
 	}
 }
