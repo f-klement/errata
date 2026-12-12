@@ -117,7 +117,7 @@ func TestBuildRefuses(t *testing.T) {
 		want string
 	}{
 		{Spec{Where: where("a.conf"), Key: "k"}, `etc: no dialect reads a file named "a.conf"; write dialect: one of sshd, ssh, sysctl`},
-		{Spec{Where: where("etc/fstab"), Key: "k"}, `, ntp; the table kind reads a field table such as fstab or passwd, the sudoers kind a sudoers file, and the udev kind udev rules`},
+		{Spec{Where: where("etc/fstab"), Key: "k"}, `, ntp, apt; the table kind reads a field table such as fstab or passwd, the sudoers kind a sudoers file, and the udev kind udev rules`},
 		{Spec{Where: where("a.conf"), Dialect: "fstab", Key: "k"}, `etc: dialect "fstab" is not one errata reads`},
 		{Spec{Where: core.Where{File: "sysctl.conf", Files: []string{"sysctl.d/*.conf"}}, Key: "k"}, "etc: file and files are both set"},
 		{Spec{Where: core.Where{Files: []string{"sshd_config"}}, Key: "k"}, "etc: the sshd dialect reads one file and the files it includes, so files is refused"},
@@ -191,5 +191,52 @@ func TestTemplates(t *testing.T) {
 			one("roles/ssh/templates/sshd_config.j2", "port"),
 			"roles/ssh/templates/sshd_config.j2:1={{ port }} !lit | roles/ssh/templates/sshd_config.j2:3=2222 !lit | roles/ssh/templates/sshd_config.j2:5=22"},
 		{"sysctl", map[string]string{"sysctl.conf.j2": "a = {{ a }}\nb = 1\n"}, one("sysctl.conf.j2", "a"), "sysctl.conf.j2:1={{ a }} !lit"},
+	})
+}
+
+// An include inside a template's block may be left out of the rendered
+// file with every line it reads, so what the included files set is not
+// literal, as a value written in the block is, and a #clear they hold
+// erases nothing. An include outside the block reads literal values. The
+// include of a file and of a directory, in apt, sshd and logrotate, carry
+// the block down, through a second include too. Planted breaks: the
+// included file read as outside the block; hitOf not asking whether the
+// file was read from a block.
+func TestIncludeInATemplateBlock(t *testing.T) {
+	apt := func(main string) map[string]string {
+		return map[string]string{
+			"etc/apt/apt.conf.d/50x.j2": main,
+			"etc/apt/off.conf":          "U::R \"false\";\n",
+			"etc/apt/strict.conf":       "#clear U::O;\nU::O { \"o=Debian\"; };\n",
+			"etc/apt/nested.conf":       "#include /etc/apt/off.conf;\n",
+			"etc/apt/off.d/a":           "U::R \"false\";\n",
+		}
+	}
+	const dropIn = "etc/apt/apt.conf.d/50x.j2"
+	runReads(t, []readCase{
+		{"apt, an include in the block", apt("U::R \"true\";\n// {% if no_reboot %}\n#include /etc/apt/off.conf;\n// {% endif %}\n"),
+			one(dropIn, "u::r"), "etc/apt/off.conf:1=false !lit"},
+		{"apt, a block before the include", apt("// {% if no_reboot %}\nU::R \"true\";\n// {% endif %}\n#include /etc/apt/off.conf;\n"),
+			one(dropIn, "u::r"), "etc/apt/off.conf:1=false"},
+		{"apt, an include after the block", apt("U::R \"true\";\n// {% if x %}\n// {% endif %}\n#include /etc/apt/off.conf;\n"),
+			one(dropIn, "u::r"), "etc/apt/off.conf:1=false"},
+		{"apt, an include of an include in the block", apt("U::R \"true\";\n// {% if no_reboot %}\n#include /etc/apt/nested.conf;\n// {% endif %}\n"),
+			one(dropIn, "u::r"), "etc/apt/off.conf:1=false !lit"},
+		{"apt, a directory in the block", apt("U::R \"true\";\n// {% if no_reboot %}\n#include /etc/apt/off.d/;\n// {% endif %}\n"),
+			one(dropIn, "u::r"), "etc/apt/off.d/a:1=false !lit"},
+		{"apt, a #clear an include in the block brings", apt("U::O { \"o=Debian\"; \"a=proposed\"; };\n// {% if strict %}\n#include /etc/apt/strict.conf;\n// {% endif %}\n"),
+			one(dropIn, "u::o::"), "etc/apt/apt.conf.d/50x.j2:1=o=Debian !lit | etc/apt/apt.conf.d/50x.j2:1=a=proposed !lit | etc/apt/strict.conf:2=o=Debian !lit"},
+		{"sshd, an Include in the block", map[string]string{
+			"etc/ssh/sshd_config.j2": "{% if hardened %}\nInclude /etc/ssh/hard.conf\n{% endif %}\nPermitRootLogin yes\n",
+			"etc/ssh/hard.conf":      "PermitRootLogin no\n",
+		}, one("etc/ssh/sshd_config.j2", "permitrootlogin"), "etc/ssh/hard.conf:1=no !lit | etc/ssh/sshd_config.j2:4=yes"},
+		{"sshd, an Include before the block", map[string]string{
+			"etc/ssh/sshd_config.j2": "Include /etc/ssh/hard.conf\n{% if hardened %}\nPermitRootLogin yes\n{% endif %}\n",
+			"etc/ssh/hard.conf":      "PermitRootLogin no\n",
+		}, one("etc/ssh/sshd_config.j2", "permitrootlogin"), "etc/ssh/hard.conf:1=no | etc/ssh/sshd_config.j2:3=yes !lit"},
+		{"logrotate, a file in the block", map[string]string{
+			"logrotate.conf.j2": "{% if x %}\ninclude more\n{% endif %}\nrotate 2\n",
+			"more":              "rotate 1\n",
+		}, one("logrotate.conf.j2", "rotate"), "more:1=1 !lit | logrotate.conf.j2:4=2"},
 	})
 }

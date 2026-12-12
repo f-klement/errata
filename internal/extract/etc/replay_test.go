@@ -13,7 +13,11 @@ import (
 // a key none sets, since a value for each would pass the value limit, a
 // modprobe line joined over many, a chrony line of many words, and with
 // match: an sshd file of one Match block and value after another, which
-// asks each block once. None is quadratic, so each is bounded by
+// asks each block once; for apt, short statements, a line of quoted
+// strings each holding a // and a # (whose quotes each comment search
+// counts once), and scopes nested past the work budget, which a full name
+// rebuilt at each scope makes quadratic and the meter refuses. None is
+// quadratic, so each is bounded by
 // extracttest.OtherBound. make test reads them at 16 KiB and make slow at
 // 1 MiB.
 func etcReplays(size int) []extracttest.Replay[Spec] {
@@ -27,6 +31,12 @@ func etcReplays(size int) []extracttest.Replay[Spec] {
 		{Name: "chrony words", Spec: one("chrony.conf", "a"), Body: func() string { return "a " + fill("b\t ") }, Values: 1, Last: "b b"},
 		{Name: "sshd Match blocks with match:", Spec: matching("sshd_config", "a", map[string]string{"user": "u"}),
 			Body: func() string { return fill("Match User x\na b\n") }, Values: 0},
+		{Name: "apt statements", Spec: one("apt.conf", "z"), Body: func() string { return fill("a \"b\"; /* c */ // d\n") }},
+		{Name: "apt quoted comment marks", Spec: one("apt.conf", "z"), Body: func() string { return "a " + fill(`"//#/*" `) + ";\n" }},
+		{Name: "apt nested scopes", Spec: one("apt.conf", "z"), Body: func() string {
+			d := size / 16
+			return strings.Repeat("a{", d) + strings.Repeat("b \"c\";", d) + strings.Repeat("}", d) + "\n"
+		}, Refused: tooMuchWork("apt.conf").Error()},
 	}
 }
 

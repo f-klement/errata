@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: larder}
+spec:
+  selector:
+    matchLabels: {app: web}
+  template:
+    metadata:
+      labels: {app: web}
+      annotations:
+        # sha256 of the ConfigMap's config, so the pods roll when it changes.
+        checksum/config: bac26f2bd5deca8d5c2e0601438d946a6e9efea581d9a68c468b0a95c6fe74d4
+    spec:
+      containers:
+        - name: web
+          image: registry.example.com/larder/web:2.4.1
+          volumeMounts: [{name: config, mountPath: /etc/larder}]
+      volumes: [{name: config, configMap: {name: web-config}}]

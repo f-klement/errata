@@ -1,0 +1,2 @@
+// A named member is in the list unattended-upgrades reads, as an unnamed one is.
+Unattended-Upgrade::Origins-Pattern::proposed "origin=Debian,codename=trixie-proposed-updates";

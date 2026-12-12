@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: web-config, namespace: larder}
+data:
+  config: |
+    listen = 8080
+    cache = redis://cache:6379

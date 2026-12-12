@@ -265,3 +265,23 @@ func TestNumberConversions(t *testing.T) {
 
 func durationVal(d time.Duration) ref.Val { return types.Duration{Duration: d} }
 func intVal(n int64) ref.Val              { return types.Int(n) }
+
+// A helper's binding given an argument of a type its overload does not
+// take answers no such overload, which makes the rule unknown. CEL's type
+// guards hold a call to its overload's types first, so these run the
+// bindings directly.
+func TestHelperBindingsRefuseAnotherType(t *testing.T) {
+	one, list := types.Int(1), types.NewStringList(types.DefaultTypeAdapter, []string{"a"})
+	for name, got := range map[string]ref.Val{
+		"sha256 of an int":     digest(one),
+		"distinct of an int":   listFunc("distinct", distinctList)(one),
+		"flatten of an int":    flattenBinding(one, one),
+		"flatten to a string":  flattenBinding(list, types.String("a")),
+		"glob_match of an int": twoPaths("glob_match", globMatch)(one, types.String("a")),
+		"extract of an int":    plannedCapture("extract", "a", nil, nil)(one),
+	} {
+		if !isErr(got, "no such overload") {
+			t.Errorf("%s: %v, want no such overload", name, got)
+		}
+	}
+}

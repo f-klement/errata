@@ -949,6 +949,18 @@ or a timestamp does not load (see [Mappings whole](#mappings-whole)).
 | `s.reverse()` | the characters of `s` in reverse order |
 | `s.format(list)` | `s` with each clause replaced by the next member of `list`: `%s` a string, bytes, a number, a bool, null, a duration, a timestamp, a type, or a list or map of those, `%d`, `%f` and `%e` a number, with a precision such as `%.2f` of at most 100, `%x` and `%X` hexadecimal, `%o` octal, `%b` binary, and `%%` a `%` |
 | `strings.quote(s)` | `s` as a CEL string literal in double quotes, with `\`, `"`, and `\a`, `\b`, `\f`, `\n`, `\r`, `\t` and `\v` escaped |
+| `sha256(s)` | the lower-case hex SHA-256 of the bytes of `s`, as Helm's `sha256sum` writes it; it reads a string of any length, and costs 1, and a tenth for each byte |
+| `regex.extract(s, re)` | what the first match of the RE2 regex `re` in `s` captures: its group, or the whole match when `re` has no group; no match, a group that took no part and an empty capture are errors |
+| `regex.extractAll(s, re)` | what each match of `re` in `s` captures, as a list, each empty capture left out; a list that would be empty is an error |
+| `path.join(a, b)` | `a` and `b` joined by `/` and cleaned, as Go's `path.Join`: `path.join('deploy/apps', '../base')` is `deploy/base` |
+| `path.clean(p)` | `p` with `.` and `..` resolved and repeated slashes merged, as Go's `path.Clean` |
+| `path.dir(p)` | all of `p` but its last element, cleaned, as Go's `path.Dir`: `path.dir('x.yaml')` is `.` |
+| `path.base(p)` | the last element of `p`, as Go's `path.Base` |
+| `glob_match(p, g)` | true when the glob `g` matches all of the path `p`, case and all (see below) |
+| `l.distinct()` | the members of the list `l` without repeats, each where it first occurs |
+| `l.sort()` | the members of `l` in ascending order |
+| `l.flatten()`, `l.flatten(n)` | `l` with each member that is a list replaced by its members, `n` levels down, 1 when `n` is not given |
+| `l.slice(i, j)` | the members of `l` from index `i` up to but not including `j`; a negative index, `i` past `j` and `j` past the end are errors |
 
 `same_set` and `subset` compare lists of strings, ints, uints, doubles or bools, so
 `same_set(ports.map(p, int(p)), [80, 443])` works. A duration times a whole number is a duration.
@@ -962,9 +974,9 @@ the machine it runs on, so a check gives the same verdict on a laptop and in the
 which has no zone files. Zone rules change only when you upgrade errata. A name the database does not
 hold, such as `'Local'`, makes the rule unknown.
 
-A helper reads a string of at most 1024 bytes; a longer one makes the rule unknown, naming the
-limit. The longest real arguments are far shorter: about 270 bytes for a cron schedule that lists
-every minute, every hour and every day by name.
+A helper other than `sha256` and the capture functions reads a string of at most 1024 bytes; a
+longer one makes the rule unknown, naming the limit. The longest real arguments are far shorter:
+about 270 bytes for a cron schedule that lists every minute, every hour and every day by name.
 
 `split`, `join`, `replace` and the functions below them are cel-go's strings extension, with its
 cost model, so a list written one way in one file and another way in a second compares as one
@@ -998,6 +1010,63 @@ cost limit as the calls would, and the message then names the first refusal:
 smaller call can still exceed the cost limit, and the cost limit then stops the evaluation once the
 call returns. The rule is unknown either way. Apart from `format`'s count, a call the limit would
 let through is never refused.
+
+`sha256`, the capture functions, the path functions, `glob_match` and the list functions
+never read a missing value as a pass. The path functions and `glob_match` refuse an empty path,
+which Go reads as `.`, the top of the tree, and `glob_match` an empty glob; a capture that finds
+nothing is an error rather than `''` or `[]`. Each makes the rule unknown, naming the value.
+
+A capture's `re` is a string literal. errata compiles it once, when it loads the file, and a
+pattern read from a value or bound with `cel.bind`, one RE2 does not compile, and one with more
+than one capture group do not load. A pattern is held to the bounds of a regex in
+`renovate_match`: at most 256 bytes and 4096 instructions. The names are those of cel-go's regex
+extension, whose `regex.extract` gives an optional; errata gives the string, or an error.
+
+`glob_match` reads a glob as a `files:` glob is read (see [A set of files](#a-set-of-files)), a
+segment between slashes at a time. `**` as a whole segment matches any number of segments, none
+included, so `a/**/b` matches `a/b` and `a/x/y/b`, and `deploy/**` matches `deploy` and every
+path below it. `*` matches any text within a segment, a leading dot included, and `?` one
+character of it. `[abc]`, `[a-z]` and `[^a-z]` match one character that is, or is not, in the
+class, and never a `/`. A backslash makes the next character literal. A glob with none of `*`,
+`?` and `[` is the path it names, as a `files:` entry is, so a backslash in it is a character:
+`a\b` matches the path `a\b`, not `ab`. A glob errata could read two ways is an error, so the rule is unknown rather than a match that differs from the `files:`
+key's: `**` beside other text in a segment (`a**` is `a*` in `files:`), `[!a-z]` (the class of
+`!` and `a-z` there; write `[^a-z]`), a bare `-` or `]` as a class's character (write `\-` or
+`\]`), an escaped slash, and a glob `path.clean` changes, such as `a/` or `./a`. A brace is an
+error too: Argo CD reads `{a,b}.yaml` as `a.yaml` or `b.yaml`, and `files:` as the text. Write one
+`glob_match` for each alternative, joined with `||`. For a brace in a name, write the class `[{]`
+or `[}]`: `[{]a,b[}].yaml` matches the file `{a,b}.yaml`. `\{` names a brace only in a glob that
+holds `*`, `?` or `[`, since one without them is a path, and `x\{a,b\}.yaml` matches the file
+`x\{a,b\}.yaml`. An unclosed class and a range that ends before it starts are errors. A glob written as a literal is compiled once,
+when errata loads the file, and one it cannot read does not load. `renovate_match` reads a glob as
+Renovate does, with case ignored.
+
+`distinct`, `sort`, `flatten` and `slice` are the functions of cel-go's lists extension of those
+names. `distinct` and `sort` take a list whose members are all of one of the types int, uint,
+double, bool, string, bytes, duration and timestamp, so `size(nodes.distinct()) == size(nodes)`
+says every node is named once. A list of maps or lists, a list of two types, which only a map's
+values can be, and a double NaN are errors. cel-go's `distinct` would read `1` and
+`1.0` as one member.
+
+Each of these functions costs what it reads, and a call that would cost more than the cost limit
+stops the evaluation before it does the work:
+
+- `sha256`: 1, and a tenth for each byte, so it hashes up to about 10000000 bytes.
+- `regex.extract`: 1, and the bytes of `s`, and one more, times the instructions of the regex's
+  program, over 16. `regex.extractAll` counts what each of its searches reads, since a search can
+  read to the end of `s` before it settles on a short match, and costs that the same way, and one
+  more for each string it returns.
+- The path functions: 1 and the bytes they read. `glob_match`: 1 + (p+1)(g+1)/10 for a path of p
+  bytes and a glob of g, and g more when the call compiles the glob: when the rule takes any
+  `glob_match` glob from a value rather than writing it as a literal.
+- `distinct`: 1, one for each member and a tenth for each byte of a string member. `sort`: 1 and
+  one for each member, and for each of the about log2(n) rounds of its comparisons, one for each
+  member and a tenth for each byte. `flatten`: 1 and one for each member it visits at every level,
+  and it stops after the cost limit's worth. `slice`: 1 and one for each member it copies.
+
+A list can be made large for little cost, such as `v + v` bound with `cel.bind` again and again,
+which copies nothing. These functions price such a list by its size before they read it. The path
+functions and `glob_match` read arguments of at most 1024 bytes, as the helpers above do.
 
 `cron_interval` reads the minute, hour and day of week fields: numbers, `*`, ranges, lists, steps
 such as `*/15` and `5/15`, day names, and Jenkins' `H` and `H/N`. `5/15` reads as Kubernetes reads it,
@@ -1674,7 +1743,7 @@ or under its condition:
   `log4j2`, each alone or with `-something` after it, and `log4j`, each then `.properties`), and on a
   template file.
 - `systemd`: on a unit file, and on an environment file that is a template.
-- `etc`: in the `sshd` and `ssh` dialects, and on a template file.
+- `etc`: in the `sshd`, `ssh` and `apt` dialects, and on a template file.
 - `table`: on a template file.
 - `sudoers`: on a template file, and with a `user` that names a user or a `%group`.
 
@@ -4890,6 +4959,7 @@ a template suffix is taken off:
 | `modprobe` | `modprobe.conf`, any file in `modprobe.d` | kmod |
 | `chrony` | `chrony.conf`, a file in `conf.d` or `sources.d` under `chrony` | chronyd |
 | `ntp` | `ntp.conf` | ntpd |
+| `apt` | `apt.conf`, any file in `apt.conf.d` | apt-pkg, as apt and unattended-upgrades read it ([`apt`](#apt)) |
 
 A file whose name chooses no dialect is refused at load; write `dialect:`. The field tables
 (`fstab`, `passwd`, `hosts` and the like) are read by the [`table`](#table) kind, sudoers files by
@@ -4903,6 +4973,8 @@ extract:
   git_pw:   {etc: {file: roles/ssh/files/sshd_config, key: PasswordAuthentication, match: {user: git, address: 10.0.0.5}}}
   rotate:   {etc: {file: etc/logrotate.d/nginx, key: rotate, block: /var/log/nginx/*.log}}
   nofile:   {etc: {file: etc/security/limits.conf, key: hard nofile}}
+  reboot:   {etc: {files: [etc/apt/apt.conf.d/*], key: Unattended-Upgrade::Automatic-Reboot}}
+  origins:  {etc: {files: [etc/apt/apt.conf.d/*], key: 'Unattended-Upgrade::Origins-Pattern::'}}
 ```
 
 Each dialect reads a line as its tool does:
@@ -4916,6 +4988,10 @@ Each dialect reads a line as its tool does:
   it is dropped, and white space around key and value is taken off. A key written with `/`, such
   as `net/ipv4/ip_forward`, is the key with `.`, in the file and in `key` alike. A key with a glob,
   such as `net.ipv4.conf.*.rp_filter`, is matched as written, never against the keys it covers.
+  `files:` reads `sysctl.conf` only when it lists it, as `files: [etc/sysctl.conf,
+  etc/sysctl.d/*.conf]` does: procps's `sysctl --system` reads it after every drop-in, so its
+  values override theirs, while systemd-sysctl reads only the `sysctl.d` directories and sees
+  `sysctl.conf` only through a drop-in that links to it.
 - `resolv`: a line that starts with `;` or `#` is a comment, and a keyword counts only at the start
   of a line with white space after it. `key` is one of `nameserver`, `domain`, `search`,
   `options` and `sortlist`. A nameserver is its first word, cut at `;` or `#` too; a domain is its
@@ -4937,13 +5013,15 @@ Each dialect reads a line as its tool does:
 - `chrony`: a line that starts with `#`, `%`, `!` or `;` is a comment, a run of white space in a
   value is one space, and keywords match in any case.
 - `ntp`: a `#` ends the line.
+- `apt`: a grammar of scopes and statements rather than lines, read as [`apt`](#apt) says.
 
 Lines end at `\n`, `\r\n` and a lone `\r` in every dialect, as the [XML values](#xml-values) says every
-kind numbers them, though the C tools end a line at `\n` alone.
+kind numbers them, though the C tools end a line at `\n` alone. `apt` refuses a file with a lone
+`\r`, which apt reads inside a line, where a comment that runs to the line's end would end at it.
 
 #### Drop-in directories
 
-`sysctl`, `limits` and `modprobe` take `files:` for a directory of drop-ins, a list or a glob
+`sysctl`, `limits`, `modprobe` and `apt` take `files:` for a directory of drop-ins, a list or a glob
 matched against the files git tracks, as [A set of files](#a-set-of-files) says, and read the files
 in the tool's order. Of a directory whose name ends in `.d`, only the `.conf` files whose name does
 not start with a `.` are read, as the tools read them. The drop-ins are read by base name, and of two files of one name only the one
@@ -4955,7 +5033,8 @@ them. Of two files of one name in directories the tools do not rank, such as `a/
 `etc/sysctl.d/60-x.conf.j2` masks `usr/lib/sysctl.d/60-x.conf` too. sysctl reads `sysctl.conf` after the drop-ins, and
 pam_limits `limits.conf` before them. A later value overrides an earlier one for sysctl and pam_limits, so the last value is
 the one the host applies; errata returns every one, so an `agree` rule sees the files disagree,
-and an `assert` can name the last. The other dialects read one `file:`, and refuse `files:`.
+and an `assert` can name the last. `apt` reads its drop-ins by its own rules, which [`apt`](#apt) gives, and reads the `apt.conf` beside an `apt.conf.d` after them without `files:` listing it. The other dialects read one
+`file:`, and refuse `files:`.
 
 #### Includes
 
@@ -5052,8 +5131,89 @@ package installs outside the repository.
 such a value not literal, as [Values a file only computes](#values-a-file-only-computes) says. A
 template file is read as the file it renders, as [`ini`](#ini) says, so `sshd_config.j2` is read in
 the `sshd` dialect, and a value with the engine's marks, or inside one of its blocks, is not
-literal. Every other value is the text the tool reads, which errata does not check: a `Port` of
+literal. So is every value a file read through an include inside one of its blocks sets, since the
+engine may leave the include out. Every other value is the text the tool reads, which errata does not check: a `Port` of
 `x` is returned as written.
+
+#### apt
+
+`apt` reads `apt.conf` and the drop-ins of `apt.conf.d` as apt-pkg's `ReadConfigFile` reads them,
+apt.conf(5) first and apt 3.0's `configuration.cc` where the page is silent. A statement ends at a
+`;`, `{` or `}` outside double quotes and may run over lines; its value is at the line the value
+starts on.
+
+- `Scope::Key "value";` and `Scope { Key "value"; };` set one full name, which `key` names with
+  `::`, such as `key: Unattended-Upgrade::Automatic-Reboot`. Names match in any case. A scope's
+  name is not inherited: `key: Unattended-Upgrade` does not return the values under it, and
+  makes the rule unknown, as the next point says.
+- apt keeps a name's own value apart from the names below it, and its readers pick one. `key`
+  alone returns the name's own value, the one apt's `Find` and `FindB` read, as
+  unattended-upgrades reads `Automatic-Reboot`. A name set again keeps the last value, in
+  whichever file sets it, so this is one value at most; the names below it never count, so
+  `K:: "false"; K "true";` returns `true`, as apt reads it. A key that sets no value of its own
+  returns none, which makes the rule unknown unless `allow_empty` lists the extractor. A key on a
+  name that holds a list and no value of its own, or an empty one such as `K ""; K:: "m";`, makes
+  the rule unknown whatever `allow_empty` says, since `Find` reads the empty value there and a
+  rule over it would pass whatever the list holds: the message says to read the list with the
+  key and `::`.
+- A `key` that ends in `::`, such as `key: 'Unattended-Upgrade::Origins-Pattern::'`, returns the
+  list below the name, as python-apt's `value_list` reads it for unattended-upgrades'
+  `Origins-Pattern`, `Allowed-Origins` and `Package-Blacklist`: the value of every name directly
+  below it, in the order apt made them. A value with no name inside a scope, or one written
+  `Name:: "value";`, adds a member at the end, a later file after an earlier one. A named one,
+  such as `Origins-Pattern::extra "o=x";`, is in the list too; set again, it keeps its place and
+  takes the new value. A name made only by a deeper one, such as `Origins-Pattern::x::y`, is in
+  the list with the empty value. A list's key that also holds a value of its own makes the rule
+  unknown: apt's `FindVector` reads that value split at commas in place of the list, and
+  errata cannot tell which of the two reads the key.
+- `#clear Name;` erases the name's value and every name below it, so errata returns only what is
+  set after it; `#clear` of a scope above the key does the same. `#clear` of a name directly
+  below the key leaves that name in the list with the empty value, as apt leaves it. A `#clear`
+  inside a scope, a directive apt does not know and `#clear` with no name are refused, as apt
+  refuses them.
+- `#include /etc/apt/path;` reads a file, and with a path ending in `/` the drop-ins of a
+  directory, in place, where `/etc/apt` is the directory of the file `file:` names, or for a drop-in
+  the directory above `apt.conf.d`. An included file that is not there, a directory of which git
+  tracks no file, a relative path (apt opens it from the directory it runs in), any other path and
+  includes nested more than 11 deep, apt's limit, make the rule unknown: what the include would set
+  is not in the repository, so no rule passes on it.
+- `//` to the end of the line, `#` to the end of the line unless `clear`, `include` or
+  `x-apt-configure-index` follows it, and `/* */`, over lines, are comments outside double quotes,
+  wherever on the line they start. `#x-apt-configure-index` sets nothing.
+- A value in quotes is as written; several quoted strings after a name are joined with one space,
+  as apt joins them. An unquoted value is one word, with `%XX` read as its byte. A tab is eight
+  spaces, as apt expands it before it reads a line.
+- A value that holds a `$` is not literal. unattended-upgrades reads its origin lists through
+  Python's `string.Template`, which substitutes `$distro_codename` and `${distro_codename}`, reads
+  `$$` as one `$` and stops on any other `$`, so the text is not what it reads.
+- In a template, a `#clear` inside one of the engine's blocks erases nothing, since the engine may
+  leave it out, and marks every value it would erase not literal, as a value set inside a block
+  is. A block whose tags sit in `//` comment lines counts too, and so does a `#clear` in a file
+  an `#include` inside the block reads.
+
+With `files:` over the drop-ins of an `apt.conf.d`, errata reads the drop-ins apt reads, in apt's
+order, then the `apt.conf` beside that directory when git tracks one, a template of it
+included, as apt reads `apt.conf` last, so its values override the drop-ins'. A repository with
+no `apt.conf` reads the drop-ins alone, so `files: [etc/apt/apt.conf.d/*]` covers both layouts.
+The drop-ins apt reads have a name with no extension or `.conf`, of letters, digits, `_`, `-`,
+`:` and `.`, that neither starts nor ends with `.`, read by name. `50unattended-upgrades.dpkg-old`, `80a+b` and `.hidden` are passed over, and
+`60a:b` is read: apt.conf(5) leaves out the `:` its code takes. A file `file:` names is read
+whatever its name.
+
+apt passes over three faults at the end of a file that errata refuses, since a value read from
+such a file may not be the one apt holds: a scope never closed, a `}` that closes none, and a `/*`
+never closed. errata also refuses a NUL byte, past which apt reads no more of a statement, and a
+name that starts with `#` after a `{`, which apt reads as a name. Like apt it refuses a statement
+with no `;`, more than one word after a name, and a `{` with no name before it; each refusal names
+the line.
+
+errata reads the files, not the configuration apt builds at run time: the file `APT_CONFIG` names,
+the `-o` options of a command line, apt's built in defaults and a `Dir::Etc::Parts` that points
+apt at another directory are not read, and a `binary::apt-get::` scope is a name like any other,
+not moved to the root for that program. A list's key sees the values `value_list` returns, not
+the names below them: a named member's name is not a value. A Jinja template that writes `{% %}`,
+`{{ }}` or `{# #}` outside quotes, such as an Ansible role's `{{ ansible_managed }}` line, does not
+parse as apt's grammar; errata refuses it, and the message names the Jinja tag on the line.
 
 ### `sudoers`
 

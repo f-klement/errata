@@ -1,0 +1,15 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata: {name: web, namespace: larder}
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`larder.example.com`) || Host(`www.larder.example.com`)
+      middlewares: [{name: lan-only}, {name: headers}]
+      services: [{name: web, port: 8080}]
+    - match: Host(`larder.example.com`) && PathPrefix(`/api`)
+      middlewares: [{name: lan-only}, {name: ratelimit}]
+      services: [{name: api, port: 8080}]
+  tls:
+    secretName: larder-tls
+    domains: [{main: larder.example.com}]

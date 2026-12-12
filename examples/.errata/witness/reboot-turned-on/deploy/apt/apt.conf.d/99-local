@@ -1,0 +1,3 @@
+Unattended-Upgrade {
+        Automatic-Reboot "true";
+};

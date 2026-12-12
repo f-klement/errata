@@ -277,30 +277,38 @@ func compileRegexBounded(entry string) (*regexp.Regexp, *syntax.Prog, regexText,
 	// Renovate strips the start, then the end of what is left, so "/" is
 	// the empty regex and "/i" the regex i with the i flag.
 	body := regexEnd.ReplaceAllString(regexStart.ReplaceAllString(entry, ""), "")
-	text, err := scanRegex(body, strings.HasSuffix(entry, "i"))
+	return boundedRE2(body, strings.HasSuffix(entry, "i"), notCompiled)
+}
+
+// boundedRE2 compiles the RE2 regex body, with the i flag when iflag is
+// set, each step bounded before it runs as compileRegex's are: its text by
+// scanRegex, whose refusal is an errScanned, its program by maxRegexInsts.
+// RE2's own error goes through rejected, which names who reads the regex.
+func boundedRE2(body string, iflag bool, rejected func(error) error) (*regexp.Regexp, *syntax.Prog, regexText, error) {
+	text, err := scanRegex(body, iflag)
 	if err != nil {
 		return nil, nil, text, errScanned{err}
 	}
-	if strings.HasSuffix(entry, "i") {
+	if iflag {
 		body = "(?i)" + body
 	}
 	parsed, err := syntax.Parse(body, syntax.Perl)
 	if err != nil {
-		return nil, nil, text, notCompiled(err)
+		return nil, nil, text, rejected(err)
 	}
 	if n := programSize(parsed); n > maxRegexInsts {
 		return nil, nil, text, errRegexBound{fmt.Sprintf("its RE2 program would have about %d instructions; errata matches at most %d", n, maxRegexInsts)}
 	}
 	prog, err := syntax.Compile(parsed.Simplify())
 	if err != nil {
-		return nil, nil, text, notCompiled(err)
+		return nil, nil, text, rejected(err)
 	}
 	if len(prog.Inst) > maxRegexInsts {
 		return nil, nil, text, errRegexBound{fmt.Sprintf("its RE2 program has %d instructions; errata matches at most %d", len(prog.Inst), maxRegexInsts)}
 	}
 	re, err := regexp.Compile(body)
 	if err != nil {
-		return nil, nil, text, notCompiled(err)
+		return nil, nil, text, rejected(err)
 	}
 	return re, prog, text, nil
 }

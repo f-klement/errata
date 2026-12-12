@@ -45,6 +45,9 @@ func FuzzAssert(f *testing.F) {
 		"semver(v[0]) > semver('1')", "semver_satisfies(v[0], '>=1')", "semver_satisfies('1.2.3', v[0])",
 		"size(v[0].split(v[0])) >= 0", "size(v[0].split('', 3)) >= 0", "v.join(v[0]) != 'x'",
 		"v[0].replace(v[0], v[0] + v[0]) != 'x'", "v[0].replace('', v[0], 2) != 'x'",
+		"sha256(v[0]) != ''", "regex.extract(v[0], '(\\\\w+)=') != ''", "size(regex.extractAll(v[0], 'a*c|a|(?m)^')) > 0",
+		"path.join(v[0], v[0]) != ''", "path.base(path.dir(path.clean(v[0]))) != ''", "glob_match(v[0], v[0])", "glob_match('a/b', v[0])",
+		"size(v.distinct()) > 0", "size(v.sort()) > 0", "size([v, [v[0]]].flatten()) > 0", "size(v.slice(0, 1)) > 0",
 	} {
 		a, err := compile(h, []string{"v"}, limits{cost: 10_000, timeout: time.Second, grace: stopGrace})
 		if err != nil {

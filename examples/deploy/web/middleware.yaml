@@ -1,0 +1,17 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: lan-only, namespace: larder}
+spec:
+  ipAllowList: {sourceRange: [10.0.0.0/24]}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: headers, namespace: larder}
+spec:
+  headers: {stsSeconds: 31536000}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: ratelimit, namespace: larder}
+spec:
+  rateLimit: {average: 50}

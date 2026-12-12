@@ -1,0 +1,6 @@
+// Nodes are drained and rebooted by hand, never by unattended-upgrades.
+Unattended-Upgrade::Origins-Pattern {
+        "origin=Debian,codename=trixie,label=Debian";
+        "origin=Debian,codename=trixie-security,label=Debian-Security";
+};
+Unattended-Upgrade::Automatic-Reboot "false";

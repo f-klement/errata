@@ -23,6 +23,7 @@ const (
 	includePath                         // each word a file, or a directory whose every file is read: logrotate's include, ntp's includefile
 	includeConfDir                      // each word a directory whose .conf files are read by name across them: chrony's confdir
 	includeSourceDir                    // the same for .sources files, which hold only sources: chrony's sourcedir
+	includeApt                          // the value whole, a file, or a directory when it ends in /: apt's #include
 )
 
 // maxDepth is how deep includes nest, the limit of sshd and ssh
@@ -77,7 +78,7 @@ func (x extractor) Extract(ctx context.Context, root string) ([]check.Value, err
 		if x.d.homes != nil {
 			l.homes = x.d.homes(f)
 		}
-		if err := l.read(f, nil, 0, false); err != nil {
+		if err := l.read(f, nil, 0, false, false); err != nil {
 			return nil, err
 		}
 	}
@@ -106,12 +107,46 @@ func (x extractor) names(tracked *core.Tracked) ([]string, error) {
 	for _, n := range named {
 		names = append(names, n.File)
 	}
-	return x.d.order(names), nil
+	mains, err := x.mains(tracked, names)
+	if err != nil {
+		return nil, err
+	}
+	return x.d.order(append(names, mains...)), nil
+}
+
+// mains are the main files git tracks that the tool reads after the
+// drop-ins names holds (dialect.main), each once, and none names holds
+// already, a template of one included.
+func (x extractor) mains(tracked *core.Tracked, names []string) ([]string, error) {
+	if x.d.main == nil {
+		return nil, nil
+	}
+	held := map[string]bool{}
+	for _, f := range names {
+		held[core.Untemplated(f)] = true
+	}
+	var out []string
+	for _, f := range names {
+		m := x.d.main(f)
+		if m == "" || held[m] {
+			continue
+		}
+		held[m] = true
+		files, err := trackedFiles(tracked, m, path.Join(fileDir(m), "*"))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, slices.DeleteFunc(files, func(f string) bool { return core.Untemplated(f) != m })...)
+	}
+	return out, nil
 }
 
 // selected are the hits l read that the spec selects: every one, or with
 // match: those OpenSSH applies.
 func (x extractor) selected(l *loader) ([]hit, error) {
+	if x.d.scoped {
+		return l.apt.values(l.hits)
+	}
 	if x.match == nil {
 		return l.hits, nil
 	}
@@ -148,12 +183,17 @@ type loader struct {
 	// hits are the values selected so far. Each is a part of a file, and
 	// the files hold at most max_bytes in all, so the values do too.
 	hits []hit
+	// apt is, for a scoped dialect, what apt's tree holds at the key, whose
+	// children's values are hits; nil until the first entry.
+	apt *aptHeld
 }
 
 // read reads file and the files it includes, under the blocks outer, at
 // depth includes down. optional is true for a file an include names
-// outright, which the tool passes over when it is not there.
-func (l *loader) read(file string, outer []block, depth int, optional bool) error {
+// outright, which the tool passes over when it is not there; templated is
+// true for a file an include inside a template's block reads, which the
+// engine may leave out of the rendered file.
+func (l *loader) read(file string, outer []block, depth int, optional, templated bool) error {
 	if err := l.count(file, depth); err != nil {
 		return err
 	}
@@ -161,7 +201,7 @@ func (l *loader) read(file string, outer []block, depth int, optional bool) erro
 	if !found || err != nil {
 		return err
 	}
-	r := &reading{file: file, outer: outer, depth: depth, notLiteral: core.TemplateNotLiteral(file, nil)}
+	r := &reading{file: file, outer: outer, depth: depth, templated: templated, notLiteral: core.TemplateNotLiteral(file, nil)}
 	if r.blocks, err = core.TemplateBlocks(file, data, l.meter); err != nil {
 		return l.fail(file, err)
 	}
@@ -170,19 +210,35 @@ func (l *loader) read(file string, outer []block, depth int, optional bool) erro
 }
 
 // reading is one file a loader reads: where it is, the blocks and the
-// depth of the include that read it, and its template's blocks and test.
+// depth of the include that read it, whether that include sits in a
+// template's block, and its template's blocks and test.
 type reading struct {
 	file       string
 	outer      []block
 	headerSeq  int // the seq of the line that opened the block the file is in
 	depth      int
+	templated  bool // an include inside a template's block read the file
 	blocks     *core.Blocks
 	notLiteral func(*core.Entry) bool
+}
+
+// inBlock reports whether the line of r may be left out of the rendered
+// file: it lies inside a block of r's template, or r is a file an include
+// inside a template's block reads, whose every line the engine may leave
+// out with that include.
+func (r *reading) inBlock(line int) (bool, error) {
+	if r.templated {
+		return true, nil
+	}
+	return r.blocks.Holds(line)
 }
 
 // count refuses a file past the depth includes may nest, or past the files
 // one extraction may read.
 func (l *loader) count(file string, depth int) error {
+	if d := l.x.d.depth; d > 0 && depth > d {
+		return fmt.Errorf("%s: includes nest more than %d deep, the limit of %s; a file that includes itself does", file, d, l.x.d.name)
+	}
 	if depth > maxDepth {
 		return fmt.Errorf("%s: includes nest more than %d deep, the limit of OpenSSH; a file that includes itself does", file, maxDepth)
 	}
@@ -226,17 +282,130 @@ func (l *loader) visit(r *reading, e *entry) error {
 		return err
 	}
 	if k, ok := l.x.d.includes[string(e.key)]; ok {
-		return l.include(e, k, in, r.depth)
+		return l.include(r, e, k, in)
+	}
+	if l.x.d.scoped {
+		return l.settle(r, e, in)
 	}
 	if !l.selects(e) {
 		return nil
 	}
+	return l.keep(r, e, in)
+}
+
+// keep keeps the value of e, an entry of r under the blocks in, to the
+// value limit.
+func (l *loader) keep(r *reading, e *entry, in []block) error {
 	if len(l.hits) == l.x.maxValues() {
 		return namedError{core.TooManyValues(r.file)}
 	}
 	h, err := hitOf(r, l.x.d, e, in)
 	l.hits = append(l.hits, h)
 	return err
+}
+
+// settle takes e as apt-pkg's tree takes it at the key (aptHeld): a value
+// of the key itself replaces the one before; a child set is aptSetChild's,
+// a name below a child aptMakeChild's; a #clear erases (aptClear).
+func (l *loader) settle(r *reading, e *entry, in []block) error {
+	if l.apt == nil {
+		l.apt = newAptHeld(l.x.key)
+	}
+	if string(e.key) == aptClear {
+		return l.aptClear(r, e, in)
+	}
+	switch place, c := aptPlace(aptTags(string(e.key)), l.apt.key); place {
+	case aptOwn:
+		h, err := hitOf(r, l.x.d, e, in)
+		l.apt.own = &h
+		return err
+	case aptChild:
+		return l.aptSetChild(r, e, in, c)
+	case aptBelowChild:
+		return l.aptMakeChild(r, e, in, c)
+	}
+	return nil
+}
+
+// aptSetChild sets the child c of the key to the value of e: a named child
+// set again takes the value where it stands, and a member, c "", or a new
+// child is added after the other children.
+func (l *loader) aptSetChild(r *reading, e *entry, in []block, c string) error {
+	if i, made := l.apt.child[c]; made {
+		h, err := hitOf(r, l.x.d, e, in)
+		l.hits[i] = h
+		return err
+	}
+	return l.aptAdd(r, e, in, c)
+}
+
+// aptMakeChild makes the child c, which e sets a name below, with the
+// empty value, as Lookup makes it, when it is not there yet.
+func (l *loader) aptMakeChild(r *reading, e *entry, in []block, c string) error {
+	if _, made := l.apt.child[c]; made {
+		return nil
+	}
+	return l.aptAdd(r, &entry{key: e.key, line: e.line}, in, c)
+}
+
+// aptAdd keeps the value of e as the last child, c, of the key; a member,
+// which has no name, is never looked up.
+func (l *loader) aptAdd(r *reading, e *entry, in []block, c string) error {
+	if c != "" {
+		l.apt.child[c] = len(l.hits)
+	}
+	return l.keep(r, e, in)
+}
+
+// aptClear takes the #clear e at the key: it erases the key's value and
+// every child, or empties the value of the child it names (aptClearChild).
+// Inside a template's block the engine may leave it out, so it erases
+// nothing and marks what it would erase not literal, as a value set there
+// is.
+func (l *loader) aptClear(r *reading, e *entry, in []block) error {
+	place, c := l.apt.aptClearOf(string(e.value))
+	if place == aptOther {
+		return nil
+	}
+	inBlock, err := r.inBlock(e.line)
+	switch {
+	case err != nil:
+		return err
+	case place == aptChild:
+		return l.aptClearChild(r, e, in, c, inBlock)
+	case inBlock:
+		l.aptMarkAll()
+	default:
+		l.hits, l.apt.own, l.apt.child = l.hits[:0], nil, map[string]int{}
+	}
+	return nil
+}
+
+// aptClearChild takes the #clear e of the child c, which leaves the child
+// in its place with the empty value, or inside a template's block marks
+// its value not literal.
+func (l *loader) aptClearChild(r *reading, e *entry, in []block, c string, inBlock bool) error {
+	i, made := l.apt.child[c]
+	switch {
+	case !made:
+		return nil
+	case inBlock:
+		l.hits[i].notLiteral = true
+		return nil
+	}
+	h, err := hitOf(r, l.x.d, &entry{key: e.key, line: e.line}, in)
+	l.hits[i] = h
+	return err
+}
+
+// aptMarkAll marks the key's own value and every child's not literal.
+func (l *loader) aptMarkAll() {
+	if l.apt.own != nil {
+		l.apt.own.notLiteral = true
+	}
+	for i := range l.hits {
+		l.hits[i].notLiteral = true
+	}
 }
 
 // selects reports whether the spec selects e: its key, and its block when
@@ -298,8 +467,8 @@ func hitOf(r *reading, d *dialect, e *entry, in []block) (hit, error) {
 	if e.kind != nil {
 		h.condition = strings.TrimSpace(h.condition + " " + string(e.kind))
 	}
-	inBlock, err := r.blocks.Holds(e.line)
-	h.notLiteral = d.notLiteral != nil && d.notLiteral(e) ||
+	inBlock, err := r.inBlock(e.line)
+	h.notLiteral = d.notLiteral != nil && d.notLiteral(e) || r.templated ||
 		r.notLiteral != nil && r.notLiteral(&core.Entry{Value: e.value, InBlock: inBlock})
 	return h, err
 }
@@ -332,8 +501,9 @@ func tooMuchWork(file string) error {
 // include reads the files e's value names, as k says, in place, under the
 // blocks in. A file outside the repository is refused, since errata cannot
 // read what it would set. chrony's sourcedir is passed over unless the key
-// is a source, the only directives its files hold.
-func (l *loader) include(e *entry, k includeKind, in []block, depth int) error {
+// is a source, the only directives its files hold. An include inside a
+// template's block of r reads its files as templated (reading.inBlock).
+func (l *loader) include(r *reading, e *entry, k includeKind, in []block) error {
 	at := fmt.Sprintf("line %d: %s %s", e.line, e.key, core.Quote(string(e.value)))
 	if core.HasJinja(e.value) {
 		return fmt.Errorf("%s names files a template engine computes, which errata cannot read", at)
@@ -341,7 +511,14 @@ func (l *loader) include(e *entry, k includeKind, in []block, depth int) error {
 	if k == includeSourceDir && !slices.Contains(chronySources, l.x.key) {
 		return nil
 	}
-	inc := &including{l: l, at: at, in: in, depth: depth + 1}
+	templated, err := r.inBlock(e.line)
+	if err != nil {
+		return err
+	}
+	inc := &including{l: l, at: at, in: in, depth: r.depth + 1, templated: templated}
+	if k == includeApt {
+		return inc.apt(string(e.value))
+	}
 	for _, arg := range includeWords(e.value) {
 		if err := inc.arg(k, arg); err != nil {
 			return err
@@ -351,14 +528,16 @@ func (l *loader) include(e *entry, k includeKind, in []block, depth int) error {
 }
 
 // including is one include's read: the line that names it, the blocks its
-// files are read under, their depth, and the directories of a confdir or a
-// sourcedir, which are read together.
+// files are read under, their depth, whether the line sits in a template's
+// block, and the directories of a confdir or a sourcedir, which are read
+// together.
 type including struct {
-	l     *loader
-	at    string
-	in    []block
-	depth int
-	dirs  []string
+	l         *loader
+	at        string
+	in        []block
+	depth     int
+	templated bool
+	dirs      []string
 }
 
 // arg reads the files one word of an include names, as k says, or keeps a
@@ -419,7 +598,7 @@ func (inc *including) matches(k includeKind, p string) (bool, error) {
 // files the glob p matches.
 func (inc *including) glob(p string) error {
 	if !core.HasGlob(p) {
-		return inc.l.read(p, inc.in, inc.depth, !inc.l.x.d.mustInclude)
+		return inc.l.read(p, inc.in, inc.depth, !inc.l.x.d.mustInclude, inc.templated)
 	}
 	files, err := inc.l.list(inc.at, p)
 	if err != nil {
@@ -431,7 +610,7 @@ func (inc *including) glob(p string) error {
 // path reads the file at p, passed over when it is not there, or every
 // file of the directory at p but those logrotate passes over.
 func (inc *including) path(p string) error {
-	err := inc.l.read(p, inc.in, inc.depth, true)
+	err := inc.l.read(p, inc.in, inc.depth, true, inc.templated)
 	if !errors.Is(err, core.ErrDirectory) {
 		return err
 	}
@@ -440,6 +619,33 @@ func (inc *including) path(p string) error {
 		return err
 	}
 	return inc.readAll(slices.DeleteFunc(files, func(f string) bool { return taboo(baseName(f)) }))
+}
+
+// apt reads the file arg names, which must be there, or when arg ends in
+// / the files of that directory apt reads, in its order (aptParts). apt
+// opens a relative path from the directory it runs in, so errata refuses
+// one, as it refuses a path outside the repository.
+func (inc *including) apt(arg string) error {
+	if !strings.HasPrefix(arg, "/") {
+		return fmt.Errorf("%s names %s, %w", inc.at, core.Quote(arg), errAptRelative)
+	}
+	p, _, inside := inc.l.mapPath(arg)
+	if !inside {
+		return fmt.Errorf("%s names %s, outside the repository, whose values errata cannot read; only a path under %s is read inside it, below the directory that stands for it beside %s", inc.at, core.Quote(arg), hostDirs(inc.l.homes), inc.l.x.File)
+	}
+	// apt reads an argument of two bytes or fewer as a file even when it
+	// ends in /; each such path is outside /etc/apt and refused above.
+	if !strings.HasSuffix(arg, "/") {
+		return inc.l.read(p, inc.in, inc.depth, false, inc.templated)
+	}
+	files, err := inc.l.listAll(inc.at, path.Join(p, "*"))
+	if err != nil {
+		return err
+	}
+	if len(files) == 0 {
+		return fmt.Errorf("%s names the directory %s, of which the repository tracks no file; apt refuses a directory that is not there", inc.at, core.Quote(p))
+	}
+	return inc.readAll(aptParts(files))
 }
 
 // readDirs reads the .conf files, or for a sourcedir the .sources files,
@@ -463,7 +669,7 @@ func (inc *including) readDirs(k includeKind) error {
 // readAll reads files in order.
 func (inc *including) readAll(files []string) error {
 	for _, f := range files {
-		if err := inc.l.read(f, inc.in, inc.depth, false); err != nil {
+		if err := inc.l.read(f, inc.in, inc.depth, false, inc.templated); err != nil {
 			return err
 		}
 	}
@@ -487,11 +693,17 @@ func (l *loader) list(at, glob string) ([]string, error) {
 // matches it, sorted: for a directory a tool reads with readdir, as
 // logrotate reads an included one, which a name that starts with . is in.
 func (l *loader) listAll(at, glob string) ([]string, error) {
+	return trackedFiles(l.tracked, at, glob)
+}
+
+// trackedFiles is the files git tracks that glob matches as core's
+// matcher matches it, sorted; at names the line or file in an error.
+func trackedFiles(tracked *core.Tracked, at, glob string) ([]string, error) {
 	f, err := core.CheckFiles(Kind.Key, []string{glob}, 0)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", at, err)
 	}
-	named, err := l.tracked.List(f)
+	named, err := tracked.List(f)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", at, err)
 	}

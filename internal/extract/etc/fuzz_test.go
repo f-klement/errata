@@ -3,6 +3,9 @@ package etc
 import (
 	"bytes"
 	"errors"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -10,7 +13,11 @@ import (
 	"github.com/f-klement/errata/internal/extract/extracttest"
 )
 
-// Every dialect's reader reads any file into entries in file order, each
+// lineDialects are the dialects whose reader reads any file, every one but
+// apt, which refuses a file apt refuses and has FuzzApt of its own.
+var lineDialects = slices.DeleteFunc(slices.Clone(dialects), func(d *dialect) bool { return d == aptDialect })
+
+// Every dialect's reader of lineDialects reads any file into entries in file order, each
 // at a line inside the file that holds its keyword, with a value that holds
 // no line end. A value is a part of its line, in lower case for limits,
 // which lowers it, and where chrony folds white space, each of its words is; modprobe, whose \ joins lines, is held to
@@ -29,7 +36,7 @@ func FuzzEtc(f *testing.F) {
 	f.Add("Pool  a \t iburst\n%x\nconfdir /etc/chrony/conf.d\n", uint8(8))
 	f.Add("server a # c\nincludefile x\n", uint8(9))
 	f.Fuzz(func(t *testing.T, data string, which uint8) {
-		d := dialects[int(which)%len(dialects)]
+		d := lineDialects[int(which)%len(lineDialects)]
 		raw := []byte(data)
 		last := core.LastLine(raw)
 		prev := 0
@@ -74,4 +81,69 @@ func checkFuzzEntry(t *testing.T, d *dialect, raw []byte, e *entry) {
 			t.Fatalf("%s: line %d is %q, which does not hold the value %q", d.name, e.line, line, p)
 		}
 	}
+}
+
+// apt's reader reads any file into entries in statement order, each at a
+// line inside the file, with a value that holds no line end but one a %0A
+// or %0D writes, and whose first byte, when it is not white space, is on
+// that line as written or as apt reads a word, %XX as its byte and quotes
+// dropped (unquote). Or it refuses the file at a line inside it, or stops
+// past its work budget.
+func FuzzApt(f *testing.F) {
+	f.Add("Unattended-Upgrade::Automatic-Reboot \"false\";\nUnattended-Upgrade {\n  Origins-Pattern { \"o=${distro_id}\"; \"b\"; };\n};\n")
+	f.Add("#clear A::B;\n#include /etc/apt/x;\nA \"x//y\" // c\n/* a\n b */ A::B:: z%20y; # c\n")
+	f.Add("A \"a\"\n  \"b\";\r\nT::A:: { \"a\"; };\nU [a b]x;\n#x-apt-configure-index \"/f\";\n")
+	f.Add("A { B \"x\";\n")
+	f.Add("}\n/*")
+	at := regexp.MustCompile(`^line (\d+): `)
+	f.Fuzz(func(t *testing.T, data string) {
+		raw := []byte(data)
+		last := core.LastLine(raw)
+		prev := 0
+		err := aptDialect.read(raw, core.NewMeter(len(raw)), func(e *entry) error {
+			if e.line < 1 || e.line > last || e.line < prev {
+				t.Fatalf("an entry at line %d, after line %d, in a file of %d lines", e.line, prev, last)
+			}
+			prev = e.line
+			checkFuzzApt(t, raw, e)
+			return nil
+		})
+		if err == nil || errors.Is(err, core.ErrWork) {
+			return
+		}
+		m := at.FindStringSubmatch(err.Error())
+		if m == nil {
+			t.Fatalf("a refusal that names no line: %v", err)
+		}
+		if n, _ := strconv.Atoi(m[1]); n < 1 || n > last {
+			t.Fatalf("a refusal at line %d of a file of %d lines: %v", n, last, err)
+		}
+	})
+}
+
+// checkFuzzApt holds an entry of raw to FuzzApt's rules for its value. A
+// line end in the value is one an unquoted %0A or %0D writes, which apt
+// reads as that byte (the seat-check's fuzz found "%0A;"). The
+// line is read as apt reads it, its tabs as eight spaces and its /* */
+// comments dropped, and as apt reads a word, so a %XX the value reads as
+// its byte, or one a comment splits, is found; a #clear's name is folded,
+// so the line and the value are compared in lower case.
+func checkFuzzApt(t *testing.T, raw []byte, e *entry) {
+	t.Helper()
+	line := []byte(strings.ReplaceAll(extracttest.RawLine(raw, e.line), "\t", "        "))
+	if bytes.ContainsAny(e.value, "\r\n") && !bytes.Contains(lower(nil, line), []byte("%0")) {
+		t.Fatalf("the value %q at line %d holds a line end that no %%0A or %%0D on the line writes", e.value, e.line)
+	}
+	if len(e.value) == 0 || cSpace(e.value[0]) {
+		return
+	}
+	var r aptReader
+	r.dropBlockComments(e.line, line)
+	first := lower(nil, e.value[:1])
+	for _, read := range [][]byte{line, unquote(line, nil), r.frag, unquote(r.frag, nil)} {
+		if bytes.Contains(lower(nil, read), first) {
+			return
+		}
+	}
+	t.Fatalf("line %d is %q, which does not hold the start of the value %q", e.line, line, e.value)
 }

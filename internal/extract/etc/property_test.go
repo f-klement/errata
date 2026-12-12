@@ -112,6 +112,22 @@ var gens = map[string]lineGen{
 		spaced := strings.ReplaceAll(v, " ", rapid.SampledFrom([]string{" ", "\t", "  "}).Draw(t, "gap"))
 		return item{text: casing(t, k) + " " + spaced, key: k, value: v}
 	}},
+	// apt keeps one value of a name, so every line here adds a member to a
+	// list, in one of the three forms that do, and the list's key, which
+	// ends in ::, returns every member in file order.
+	"apt": {file: "apt.conf.d/50x", skipped: []string{"// K::a:: \"x\";", "# K::a:: \"x\";", "/* K::a:: \"x\"; */", " ", "#clear Other::Thing;"}, directive: func(t *rapid.T) item {
+		scope := rapid.SampledFrom([]string{"K", "Unattended-Upgrade", "APT::Periodic"}).Draw(t, "scope")
+		k := keyword(t)
+		v := words(t, "word", `[a-z0-9./#=,${}-]{1,5}`, 3, " ")
+		s, kk := casing(t, scope), casing(t, k)
+		text := rapid.SampledFrom([]string{
+			s + "::" + kk + ":: \"" + v + "\";",
+			s + " { " + kk + " { \"" + v + "\"; }; };",
+			s + "::" + kk + rapid.SampledFrom([]string{" {\"", "\t{  \""}).Draw(t, "open") + v + "\";};",
+		}).Draw(t, "form")
+		tail := rapid.SampledFrom([]string{"", " // c", " # c", " /* c */", "\t"}).Draw(t, "tail")
+		return item{text: rapid.SampledFrom([]string{"", "  ", "\t"}).Draw(t, "indent") + text + tail, key: scope + "::" + k + "::", value: v}
+	}},
 	"ntp": {file: "ntp.conf", skipped: []string{"# server a", " "}, directive: func(t *rapid.T) item {
 		k := keyword(t)
 		v := words(t, "word", `[a-z0-9.]{1,5}`, 3, " ")
@@ -123,13 +139,19 @@ var gens = map[string]lineGen{
 // its keyword was written on, inside the file, whatever its separators,
 // case and comments, with lines that end in a LF, a CRLF or a lone CR and
 // lines the tool passes over between them; each key returns its values in
-// file order. The ssh dialect reads as sshd does outside blocks.
+// file order. The ssh dialect reads as sshd does outside blocks. apt
+// refuses a lone CR, which it reads as no line end, so its lines end in a
+// LF or a CRLF.
 func TestPropertyEtcValuesSitAtTheirLine(t *testing.T) {
 	root := t.TempDir()
 	rapid.Check(t, func(t *rapid.T) {
-		name := rapid.SampledFrom([]string{"chrony", "limits", "logrotate", "modprobe", "nsswitch", "ntp", "resolv", "sshd", "sysctl"}).Draw(t, "dialect")
+		name := rapid.SampledFrom([]string{"apt", "chrony", "limits", "logrotate", "modprobe", "nsswitch", "ntp", "resolv", "sshd", "sysctl"}).Draw(t, "dialect")
 		g := gens[name]
-		w := extracttest.LineWriter{End: func() string { return rapid.SampledFrom([]string{"\n", "\r\n", "\r"}).Draw(t, "end") }}
+		ends := []string{"\n", "\r\n", "\r"}
+		if name == "apt" {
+			ends = ends[:2]
+		}
+		w := extracttest.LineWriter{End: func() string { return rapid.SampledFrom(ends).Draw(t, "end") }}
 		var items []item
 		for range rapid.IntRange(1, 10).Draw(t, "n") {
 			if rapid.Bool().Draw(t, "skip") {

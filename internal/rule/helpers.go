@@ -35,6 +35,10 @@ import (
 //	semver(s), semver_satisfies(v, r)  versions and ranges (semver.go)
 //	image_ref(s)        the parts of a container image reference (image.go)
 //	renovate_match(s, p)  whether Renovate matches s with the pattern p (renovate.go)
+//	sha256(s)           the hex SHA-256 of s (digest.go)
+//	regex.extract(s, re), regex.extractAll(s, re)  what re captures in s (capture.go)
+//	path.join, path.clean, path.dir, path.base, glob_match  paths (paths.go)
+//	distinct, sort, flatten, slice  cel-go's lists extension (lists.go)
 //
 // A helper that cannot read its argument returns an error, which makes the
 // rule unknown with the error in the message: never false and never true.
@@ -141,6 +145,10 @@ func helpers() []cel.EnvOption {
 	opts = append(opts, semverHelpers()...)
 	opts = append(opts, imageHelpers()...)
 	opts = append(opts, renovateHelpers()...)
+	opts = append(opts, digestHelpers()...)
+	opts = append(opts, captureHelpers()...)
+	opts = append(opts, pathHelpers()...)
+	opts = append(opts, listHelpers()...)
 	for name, id := range timeZoneOverloads {
 		opts = append(opts, cel.Function(name, cel.MemberOverload(id, []*cel.Type{cel.TimestampType, cel.StringType}, cel.IntType,
 			cel.BinaryBinding(inZone(name)))))

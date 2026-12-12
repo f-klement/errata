@@ -94,7 +94,8 @@ linters:
         # files. internal/semver, internal/minimatch and internal/imageref are held to the same
         # list, since rule's verdicts rest on them; imageref parses with
         # github.com/distribution/reference, which docker and containerd parse with and which
-        # reads no file.
+        # reads no file. path cleans and joins strings and reads no file, as path/filepath's
+        # Glob and Walk would.
         rule-reads-no-files:
           list-mode: strict
           # Both globs: the second needs a directory between rule/ and the file, so it
@@ -109,15 +110,20 @@ linters:
           allow:
             - archive/zip$
             - bytes$
+            - cmp$
             - context$
+            - crypto/sha256$
             - embed$
+            - encoding/hex$
             - errors$
             - fmt$
             - hash/fnv$
             - io$
             - maps$
             - math$
+            - math/bits$
             - net/netip$
+            - path$
             - reflect$
             - regexp$
             - regexp/syntax$

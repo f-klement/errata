@@ -41,6 +41,10 @@ required:
   - zod-lock-follows-the-manifest
   - tools-install-path-agrees
   - go-modules-under-the-project
+  - web-rolls-on-config-change
+  - web-route-hosts-share-the-certificate
+  - web-route-middlewares-are-defined
+  - web-app-covers-its-manifests
   - guava-pinned-once
   - deploy-tag-agrees
   - images-are-pinned
@@ -61,6 +65,8 @@ required:
   - only-the-api-runs-without-a-password
   - sudo-asks-again-soon
   - search-hosts-have-room
+  - nodes-never-reboot-themselves
+  - upgrades-never-take-proposed
   - media-library-is-read-only
   - base-image-knows-deploy-and-web1
   - larder-owns-its-devices
@@ -619,6 +625,71 @@ checks:
       modules: {dependency: {module: true, files: ["**/go.mod"]}}
     assert: modules.all(m, m.startsWith('example.com/larder/'))
 
+  # Claim: the web pods roll when their config changes. The Deployment's checksum annotation is
+  # the sha256 of the ConfigMap's config, as Helm's sha256sum would write it.
+  # See docs/reference.md#assert.
+  - id: web-rolls-on-config-change
+    reason: >
+      Kubernetes restarts pods when their template changes, not when a ConfigMap they mount does.
+      A checksum left on the old config keeps the pods on it until something else rolls them.
+    scope: repo
+    extract:
+      config: {yaml: {file: deploy/web/config.yaml, path: data.config}}
+      checksum: {yaml: {file: deploy/web/deployment.yaml, path: 'spec.template.metadata.annotations["checksum/config"]'}}
+    assert: sha256(config[0]) == checksum[0]
+
+  # Claim: every host the web route answers for is under the domain its certificate names, and
+  # the first is that domain. regex.extractAll cuts each host out of the Traefik match, and
+  # regex.extract the first.
+  # See docs/reference.md#assert.
+  - id: web-route-hosts-share-the-certificate
+    reason: >
+      Traefik serves a host the certificate does not cover with its default certificate, and
+      browsers refuse it.
+    scope: repo
+    extract:
+      match: {yaml: {file: deploy/web/route.yaml, path: 'spec.routes[0].match'}}
+      domain: {yaml: {file: deploy/web/route.yaml, path: 'spec.tls.domains[0].main'}}
+    assert: >
+      regex.extract(match[0], r'Host\(`([^`]+)`\)') == domain[0] &&
+      regex.extractAll(match[0], r'Host\(`([^`]+)`\)').all(h, h == domain[0] || h.endsWith('.' + domain[0]))
+
+  # Claim: each web route goes through lan-only first and names no middleware twice, and the
+  # routes use every Middleware the directory defines and no other. flatten joins the routes'
+  # lists, distinct drops the repeats, sort puts both sides in one order, and slice takes a
+  # route's first.
+  # See docs/reference.md#assert; #mappings-whole.
+  - id: web-route-middlewares-are-defined
+    reason: >
+      Traefik refuses a route whose middleware does not exist, and a route that skips lan-only
+      is public.
+    scope: repo
+    extract:
+      routes: {yaml: {file: deploy/web/route.yaml, path: 'spec.routes[*]', as: map}}
+      defined: {yaml: {file: deploy/web/middleware.yaml, kind: Middleware, path: metadata.name}}
+    assert: >
+      routes.all(r, r.middlewares.map(m, m.name).slice(0, 1) == ['lan-only'] &&
+        size(r.middlewares.map(m, m.name).distinct()) == size(r.middlewares)) &&
+      routes.map(r, r.middlewares.map(m, m.name)).flatten().distinct().sort() == defined.sort()
+
+  # Claim: the web Application is named for its directory, and its include glob, read under its
+  # path, takes every manifest in that directory and none outside it. by_file gives the files.
+  # See docs/reference.md#assert; #a-set-of-files.
+  - id: web-app-covers-its-manifests
+    reason: >
+      Argo CD applies only the files the include glob matches under the path. A manifest it
+      misses is never applied, and nothing reports it.
+    scope: repo
+    extract:
+      source: {yaml: {file: deploy/web/app.yaml, path: spec.source.path}}
+      include: {yaml: {file: deploy/web/app.yaml, path: spec.source.directory.include}}
+      name: {yaml: {file: deploy/web/app.yaml, path: metadata.name}}
+      manifests: {regex: {files: ['deploy/web/**/*.yaml'], pattern: '^(apiVersion):'}}
+    assert: >
+      path.base(source[0]) == name[0] &&
+      by_file(manifests).all(f, path.dir(f) == path.clean(source[0]) &&
+        glob_match(f, path.join(source[0], include[0])))
+
   # Claim: Maven and Gradle build the Java SDK against one Guava. The witness guava-drifts holds
   # a copy of both files with Gradle on a newer Guava, so every run shows the rule can fail.
   # See docs/reference.md#xml-paths; #properties; #witness.
@@ -963,6 +1034,36 @@ checks:
       maps: {etc: {files: [deploy/sysctl/sysctl.conf, deploy/sysctl/sysctl.d/*.conf], key: vm.max_map_count}}
       files: {etc: {files: [deploy/security/limits.conf, deploy/security/limits.d/*.conf], key: hard nofile}}
     assert: int(maps[size(maps) - 1]) >= 262144 && files.all(v, int(v) >= 65536)
+
+  # Claim: unattended upgrades never reboot a node. etc reads apt.conf.d as apt does: in apt's
+  # order, passing over the names apt passes over, such as a .dpkg-old, then the apt.conf beside
+  # it when git tracks one, with the last value of a name the one apt keeps, whether a file writes
+  # it with :: or inside a scope. The witness reboot-turned-on adds a later drop-in that turns the
+  # reboot on, and reboot-in-apt-conf an apt.conf that does.
+  # See docs/reference.md#apt; #drop-in-directories.
+  - id: nodes-never-reboot-themselves
+    reason: >
+      Nodes are drained and rebooted by hand. An automatic reboot stops every pod on the node
+      without a drain, at an hour nobody watches.
+    scope: repo
+    extract:
+      reboot: {etc: {files: [deploy/apt/apt.conf.d/*], key: Unattended-Upgrade::Automatic-Reboot}}
+    assert: reboot == ['false']
+    witness: [reboot-turned-on, reboot-in-apt-conf]
+
+  # Claim: unattended upgrades never install from proposed-updates. A key that ends in :: reads
+  # the list unattended-upgrades reads: every name below it, a named one such as
+  # Origins-Pattern::proposed included, which the witness proposed-by-name adds.
+  # See docs/reference.md#apt.
+  - id: upgrades-never-take-proposed
+    reason: >
+      proposed-updates holds packages not yet released to stable; a node that installs them runs
+      what no other node runs.
+    scope: repo
+    extract:
+      origins: {etc: {files: [deploy/apt/apt.conf.d/*], key: 'Unattended-Upgrade::Origins-Pattern::'}}
+    assert: size(origins) > 0 && !origins.exists(o, o.contains('proposed'))
+    witness: [proposed-by-name]
 
   # Claim: the NAS exports the media library read-only to the players, and every player mounts it
   # read-only. table reads exports with the drop-ins of exports.d by path and client, and the

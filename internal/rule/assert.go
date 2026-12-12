@@ -210,7 +210,15 @@ func compileWith(expr string, extractors []check.NamedExtractor, lim limits, ext
 	if err != nil {
 		return nil, err
 	}
-	program, err := assertProgram(env, ast, set.names, lim)
+	patterns, err := capturePatternsOf(expr, ast)
+	if err != nil {
+		return nil, err
+	}
+	globs, err := globPlanOf(expr, ast)
+	if err != nil {
+		return nil, err
+	}
+	program, err := assertProgram(env, ast, set.names, lim, patterns, globs)
 	if err != nil {
 		return nil, err
 	}
@@ -375,8 +383,9 @@ func reads(used map[string]bool, name string) bool {
 }
 
 // assertProgram is the program of the checked ast: its operands noted for
-// the log, its Renovate and string functions logged, under lim's cost.
-func assertProgram(env *cel.Env, ast *cel.Ast, names []string, lim limits) (cel.Program, error) {
+// the log, its Renovate and string functions logged, its captures run
+// through patterns and its literal globs through globs, under lim's cost.
+func assertProgram(env *cel.Env, ast *cel.Ast, names []string, lim limits, patterns capturePatterns, globs globPlan) (cel.Program, error) {
 	noted, err := noteOperands(env, ast, names)
 	if err != nil {
 		return nil, fmt.Errorf("assert: %w", err)
@@ -395,7 +404,8 @@ func assertProgram(env *cel.Env, ast *cel.Ast, names []string, lim limits) (cel.
 	}
 	program, err := env.Program(noted,
 		cel.CostLimit(lim.cost),
-		cel.CostTrackerOptions(append(append(append(append(append(append(setCosts(), semverCosts()...), imageCosts()...), renovateCost()...), stringCosts()...), calendarCost()), noteCost, memberCost)...),
+		cel.CostTrackerOptions(costTrackers(patterns, globs)...),
+		cel.OptimizeRegex(append(captureOptimizations(patterns), globOptimization(globs))...),
 		cel.InterruptCheckFrequency(interruptEvery),
 		// A variable is unknown only in falseWithout's evaluation, so
 		// every other evaluates as it would without the option.
@@ -405,6 +415,14 @@ func assertProgram(env *cel.Env, ast *cel.Ast, names []string, lim limits) (cel.
 		return nil, fmt.Errorf("assert: %w", err)
 	}
 	return program, nil
+}
+
+// costTrackers prices every helper's call, captures by patterns and
+// glob_match by globs.
+func costTrackers(patterns capturePatterns, globs globPlan) []cost.TrackerOption {
+	opts := slices.Concat(setCosts(), semverCosts(), imageCosts(), renovateCost(), stringCosts(),
+		digestCosts(), captureCosts(patterns), pathCosts(globs), listCosts())
+	return append(opts, calendarCost(), noteCost, memberCost)
 }
 
 // mapLiterals refuses each ==, != and in that compares a value CEL types

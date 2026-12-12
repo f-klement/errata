@@ -1,8 +1,8 @@
 // Package etc is the etc extractor: every value of a keyword in a Unix
 // configuration file of the keyword and value family, read in the dialect of
 // the tool that reads the file (sshd, ssh, sysctl, resolv, limits,
-// logrotate, nsswitch, modprobe, chrony and ntp), with the files it includes
-// inside the repository read in the tool's order.
+// logrotate, nsswitch, modprobe, chrony, ntp and apt), with the files it
+// includes inside the repository read in the tool's order.
 package etc
 
 import (
@@ -22,7 +22,7 @@ import (
 // Spec returns every value of Key that a configuration file sets, in the
 // order the file's tool reads them, each at its file and line. File names
 // the file; Files, for the dialects that read a directory of drop-ins
-// (sysctl, limits and modprobe), names the files of one, which errata reads
+// (sysctl, limits, modprobe and apt), names the files of one, which errata reads
 // in the tool's order whatever the order written. Dialect names the tool;
 // left out, the file's name chooses it (dialectFor).
 //
@@ -268,6 +268,17 @@ type dialect struct {
 	// order sorts their files in the tool's order.
 	set   bool
 	order func([]string) []string
+	// scoped marks apt, whose tool keeps one value of a name, which a
+	// later line replaces, and the members of its list, and erases both
+	// at a #clear: the loader keeps the values as apt holds them
+	// (loader.settle) rather than every one.
+	scoped bool
+	// depth is how deep the tool nests includes, 0 for maxDepth.
+	depth int
+	// main is, for a drop-in, the main file the tool reads after its
+	// directory, which files: then reads too when git tracks it; nil or ""
+	// for none.
+	main func(dropIn string) string
 	// criteria are the Match criteria a spec's match: may give; nil for a
 	// dialect with no Match blocks.
 	criteria []string
@@ -284,7 +295,7 @@ type dialect struct {
 }
 
 // dialects are the dialects in the order a file name is tried against them.
-var dialects = []*dialect{sshdDialect, sshDialect, sysctlDialect, resolvDialect, limitsDialect, logrotateDialect, nsswitchDialect, modprobeDialect, chronyDialect, ntpDialect}
+var dialects = []*dialect{sshdDialect, sshDialect, sysctlDialect, resolvDialect, limitsDialect, logrotateDialect, nsswitchDialect, modprobeDialect, chronyDialect, ntpDialect, aptDialect}
 
 // dialectNames lists the dialects in a message.
 func dialectNames() string {

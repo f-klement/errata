@@ -1,0 +1,12 @@
+# Argo CD syncs the web front of Larder from this directory.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: web, namespace: argocd}
+spec:
+  project: default
+  source:
+    repoURL: https://git.example.com/larder/larder.git
+    targetRevision: main
+    path: deploy/web/
+    directory: {include: '*.yaml'}
+  destination: {server: https://kubernetes.default.svc, namespace: larder}
