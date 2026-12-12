@@ -15,11 +15,13 @@ import (
 )
 
 // ListVersion is the version of the JSON errata list writes. It changes when
-// a key is removed or renamed or a value changes its meaning. A new key does
-// not change it, and neither does a new value of type or compare, or a new
-// kind of extractor: a consumer reads a check with one it does not know as
-// a check that changed. docs/reference.md#listing-the-checks says the same.
-const ListVersion = 1
+// a key is removed or renamed or a value changes its meaning or its JSON
+// type. A new key does not change it, and neither does a new value of type
+// or compare, or a new kind of extractor: a consumer reads a check with one
+// it does not know as a check that changed. docs/reference.md#listing-the-checks
+// says the same. Version 2 writes provider as a list, which version 1 wrote
+// as a string.
+const ListVersion = 2
 
 // Lister writes a Listing, as errata list prints it.
 type Lister interface {
@@ -67,8 +69,9 @@ type listDoc struct {
 	NotSelected []string    `json:"not_selected"`
 }
 
-// listCheck is one check of the JSON: its id, reason, scope, the provider
-// a live or applied check names, its place and the name of its kind, then
+// listCheck is one check of the JSON: its id, reason, scope, the list of
+// providers a live or applied check names, left out for a repo check,
+// which names none, its place and the name of its kind, then
 // the keys of its kind (check.Kind.ListFields), then the fixtures it names
 // under witness, an empty list when it names none.
 type listCheck check.Check
@@ -79,8 +82,10 @@ func (c listCheck) MarshalJSON() ([]byte, error) {
 		{Key: "reason", Value: c.Reason},
 		{Key: "scope", Value: string(c.Scope)},
 	}
-	if c.Provider != "" {
-		fields = append(fields, check.Field{Key: "provider", Value: c.Provider})
+	if len(c.Providers) > 0 {
+		// Always a list, so a consumer decodes one type whether the
+		// config wrote a name or a list (ADR 0038).
+		fields = append(fields, check.Field{Key: "provider", Value: c.Providers})
 	}
 	fields = append(fields,
 		check.Field{Key: "at", Value: listAt{File: c.At.File, Line: c.At.Line, Outside: c.At.Outside}},
@@ -166,14 +171,14 @@ func (ListText) WriteList(w io.Writer, l Listing) error {
 }
 
 // writeListEntry writes one check of the listing: its id, scope and kind,
-// then its reason, the provider a live or applied check names, its kind's
+// then its reason, the providers a live or applied check names, its kind's
 // lines and its witnesses, and a blank line.
 func writeListEntry(b *strings.Builder, c check.Check) {
 	one, _ := c.Kind.Nouns()
 	fmt.Fprintf(b, "%s (%s) %s\n", c.ID, c.Scope, one)
 	writeField(b, "why:", c.Reason)
-	if c.Provider != "" {
-		writeField(b, "provider:", c.Provider)
+	if len(c.Providers) > 0 {
+		writeField(b, "provider:", c.ProviderNames())
 	}
 	for _, l := range c.Kind.ListLines(c, listQuoter{}) {
 		writeField(b, l.Label, l.Text)

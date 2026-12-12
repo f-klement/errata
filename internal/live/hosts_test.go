@@ -133,7 +133,7 @@ func fleetRule(t *testing.T, s Spec, p provider.Provider, more ...check.NamedExt
 	if err != nil {
 		t.Fatal(err)
 	}
-	return check.Check{ID: "bouncer-runs", Reason: "r", Scope: check.ScopeLive, Provider: "baremetal", Kind: &check.Rule{Extractors: extractors, Assert: everyHostActive, Compiled: a}}
+	return check.Check{ID: "bouncer-runs", Reason: "r", Scope: check.ScopeLive, Providers: []string{"baremetal"}, Kind: &check.Rule{Extractors: extractors, Assert: everyHostActive, Compiled: a}}
 }
 
 // A rule over three hosts, one of which breaks the fact, is false, and its

@@ -75,7 +75,7 @@ checks:
     timeout: 2m
 -- program.json --
 {
-  "version": 1,
+  "version": 2,
   "checks": [
     {
       "id": "lint-passes",
@@ -99,7 +99,9 @@ checks:
       "id": "slow-probe",
       "reason": "The probe takes long.\nA second line.\n",
       "scope": "live",
-      "provider": "kube",
+      "provider": [
+        "kube"
+      ],
       "at": {
         "file": "program.yaml",
         "line": 6,
@@ -135,7 +137,7 @@ checks:
     normalize: [trim, lower]
 -- agree.json --
 {
-  "version": 1,
+  "version": 2,
   "checks": [
     {
       "id": "version-agrees",
@@ -244,7 +246,7 @@ checks:
     assert: int(replicas[0]) <= int(nodes[0]) && size(gitops) + size(sshd) + size(mounts) + size(prose) + size(note) + size(pom) + size(port) + size(cfg) + size(pkg) + size(dep) + size(marker) + size(hosts) + size(setting) + size(version) + size(ts) + size(five) + size(unit) + size(sudo) + size(udev) + size(pod) + size(image) + size(manifest) + size(web) + size(chart) + size(overlay) > 0
 -- assert.json --
 {
-  "version": 1,
+  "version": 2,
   "checks": [
     {
       "id": "replicas-fit",
@@ -547,7 +549,7 @@ checks:
     agree: [walked, named]
 -- tool.json --
 {
-  "version": 1,
+  "version": 2,
   "checks": [
     {
       "id": "node-pinned-alike",
@@ -608,7 +610,7 @@ checks:
     agree: [port]
 -- env.json --
 {
-  "version": 1,
+  "version": 2,
   "checks": [
     {
       "id": "api-port-agrees",
@@ -665,7 +667,7 @@ checks:
     compare: image
 -- image.json --
 {
-  "version": 1,
+  "version": 2,
   "checks": [
     {
       "id": "api-image-agrees",

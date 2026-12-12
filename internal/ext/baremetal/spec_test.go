@@ -15,7 +15,8 @@ import (
 // the leading - of the host not checked; the user's or the host's leading
 // - not checked; a URI user's % let through; maxHost not checked; .. not
 // refused; the names of a path not held to pathName; the sysctl key not
-// held to sysctlKey.
+// held to sysctlKey; checkPath's case for a glob's wildcard dropped, so
+// the refusal names no glob.
 func TestASpecThePluginWouldNotSendIsRefusedBeforeSSHRuns(t *testing.T) {
 	f := fakeSSH(t, "exit 0")
 	for spec, want := range map[string]string{
@@ -53,7 +54,9 @@ func TestASpecThePluginWouldNotSendIsRefusedBeforeSSHRuns(t *testing.T) {
 		`{"host":"nas1","file":"/etc/a b"}`:                                    "a character a shell reads as syntax",
 		`{"host":"nas1","file":"/etc/a'b"}`:                                    "a character a shell reads as syntax",
 		`{"host":"nas1","file":"/etc/a|b"}`:                                    "a character a shell reads as syntax",
-		`{"host":"nas1","file":"/etc/*"}`:                                      "a character a shell reads as syntax",
+		`{"host":"nas1","file":"/etc/*"}`:                                      `file "/etc/*" holds *, ? or [, which only glob takes; name a pattern with glob`,
+		`{"host":"nas1","stat":"/etc/a?"}`:                                     `stat "/etc/a?" holds *, ? or [, which only glob takes`,
+		`{"host":"nas1","file":"/etc/[ab]"}`:                                   "which only glob takes",
 		`{"host":"nas1","file":"/root/~"}`:                                     "a character a shell reads as syntax",
 		`{"host":"nas1","file":"/etc/a\\b"}`:                                   "a character a shell reads as syntax",
 		`{"host":"nas1","sysctl":"vm..swappiness"}`:                            "holds ..",
@@ -131,7 +134,7 @@ func TestTheRemoteCommandQuotesEveryWord(t *testing.T) {
 	if strings.ContainsAny(script, `'\`) {
 		t.Fatalf("the script holds a single quote or a backslash, which a login shell may read in single quotes: %s", script)
 	}
-	if got, want := remoteCommand(modeStat, "/proc/cmdline"), "sh -c '"+script+"' sh 'stat' '/proc/cmdline'"; got != want {
+	if got, want := remoteCommand(modeRead, "/proc/cmdline"), "sh -c '"+script+"' sh 'read' '/proc/cmdline'"; got != want {
 		t.Errorf("remoteCommand = %s, want %s", got, want)
 	}
 }

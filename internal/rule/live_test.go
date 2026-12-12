@@ -68,7 +68,7 @@ func TestARefusingExtractorMakesTheRuleFalse(t *testing.T) {
 
 // live is c as a live rule, the only scope a rule can be pending in.
 func live(c check.Check) check.Check {
-	c.Scope, c.Provider = check.ScopeLive, "fake"
+	c.Scope, c.Providers = check.ScopeLive, []string{"fake"}
 	return c
 }
 
@@ -331,5 +331,50 @@ func TestAnUnknownThatAwaitsAReconcilerNamesIt(t *testing.T) {
 	}
 	if res := Run(t.Context(), "", live(agreeRule(repo, named("a", awaiting)))); !strings.Contains(res.Message, `extractor "a": live: compared 1a2b, an ancestor of the checked commit`) {
 		t.Errorf("an Awaiting's message is %q, want its error's", res.Message)
+	}
+}
+
+// In a rule of two providers, a gap on one stops only the reads that need
+// it: its provider's, and each that reads the values of one not read. The
+// other provider's reads go on, and the rule is unknown when one of them
+// has a problem, and skipped when none has. Planted breaks: failed keeping
+// a read with no problem, or keeping one with problems; leaves marking a
+// read it does not leave as not read, so a read of its values is left too,
+// or not marking one it leaves, so a read of that one's values goes on.
+func TestAGapStopsOnlyTheReadsThatNeedIt(t *testing.T) {
+	gap := fake{err: &check.Unreached{Gap: "no ssh key"}}
+	found := fake{values: []check.Value{at("x", "live/q.json", 1)}}
+	entry := func(name, provider string, f fake, reads ...string) check.NamedExtractor {
+		e := named(name, f)
+		e.Description.Provider, e.Description.Reads = provider, reads
+		return e
+	}
+	const (
+		unknown = check.VerdictUnknown
+		skipped = check.Verdict("")
+	)
+	for name, tc := range map[string]struct {
+		extractors []check.NamedExtractor
+		verdict    check.Verdict
+		message    string
+	}{
+		"beside a read that is fine": {
+			[]check.NamedExtractor{entry("a", "p", gap), entry("b", "q", found)}, skipped, ""},
+		"beside a read that fails": {
+			[]check.NamedExtractor{entry("a", "p", gap), entry("b", "q", fake{err: errors.New("503")})}, unknown, `extractor "b": 503`},
+		"beside a read of a read that is fine": {
+			[]check.NamedExtractor{entry("a", "p", gap), entry("b", "q", found), entry("c", "q", fake{}, "b")}, unknown, `extractor "c" found no value`},
+		"beside a read of a read that was left": {
+			[]check.NamedExtractor{entry("a", "p", gap), entry("b", "q", found, "a"), entry("c", "q", fake{err: errors.New("503")}, "b")}, skipped, ""},
+	} {
+		c := agreeRule(tc.extractors...)
+		c.Scope, c.Providers = check.ScopeLive, []string{"p", "q"}
+		res := Run(t.Context(), "", c)
+		if res.Verdict != tc.verdict || res.Skipped() != (tc.verdict == skipped) || !strings.HasPrefix(res.Message, tc.message) {
+			t.Errorf("%s: verdict %q, gap %q, message %q; want verdict %q, message starting %q", name, res.Verdict, res.Gap, res.Message, tc.verdict, tc.message)
+		}
+		if tc.verdict == skipped && res.Gap != "no ssh key" {
+			t.Errorf("%s: gap %q, want the gap no ssh key", name, res.Gap)
+		}
 	}
 }

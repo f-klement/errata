@@ -268,7 +268,7 @@ Every check has these keys:
 | `id` | yes | lower-case words joined by single hyphens, unique in the file |
 | `reason` | yes | why the check exists and what breaks without it |
 | `scope` | yes | `repo`, `live` or `applied`; a generated check is always `repo`, and a rule is `live` or `applied` only when it holds a [`live`](#live) or [`applied`](#applied) entry |
-| `provider` | scope `live` or `applied` | the plugin that reaches the running system, by its name: `kubernetes` for `errata-ext-kubernetes`. Lower case letters, digits, `_` and `-`, starting with a letter. A repo check does not load with it: see [Scopes](#scopes) |
+| `provider` | scope `live` or `applied` | the plugin that reaches the running system, by its name: `kubernetes` for `errata-ext-kubernetes`. Lower case letters, digits, `_` and `-`, starting with a letter. A rule of scope `live` whose entries read several systems lists them, such as `[baremetal, kubernetes]` (see [Two providers in one rule](#two-providers-in-one-rule)). A repo check does not load with it, even as `provider: ""`; leave the key out or write `provider: ~`: see [Scopes](#scopes) |
 | `run` | program check, unless the file sets a [default run](#defaults) | the command, as a list of arguments, run from the repository root |
 | `timeout` | no | program check and generated check: a positive Go duration such as `10s` or `2m`; default `30s`. Zero or less does not load |
 | `generated` | generated check | the committed file and its generator: see [`generated`](#generated) |
@@ -457,7 +457,9 @@ send each [`live`](#live) entry, which the witness reads in place of the provide
 .errata/witness/<name>/_live/<provider>/<entry>.none
 ```
 
-`<entry>` is the entry's name under `extract`, and each file of the reply sits below its
+`<provider>` is the entry's own provider, so a rule of [two providers](#two-providers-in-one-rule)
+records each entry's reply below its own provider's directory. `<entry>` is the entry's name under
+`extract`, and each file of the reply sits below its
 directory at the path the provider gives it: for `baremetal`, the path read without its leading
 `/`, such as `proc/cmdline`; for `kubernetes`, each object as one JSON object at
 `<apiVersion>/<kind>/<namespace>/<name>.json`, without the namespace for a cluster scoped object,
@@ -5671,8 +5673,8 @@ forms, chosen by `provider`. For `kubernetes`, `object` selects objects of the c
 reads a path in them by the selectors of [`k8s`](#k8s). For any other provider, `object` is the
 provider's own mapping of what to read, and `read` names the reader of the files the provider
 replies with ([A provider's own object](#a-providers-own-object)). Only a rule of
-[scope](#scopes) `live` that names the same `provider` holds a `live` entry, and a rule of scope
-`live` holds at least one. Its other entries read the repository as usual, so a rule can compare the
+[scope](#scopes) `live` whose `provider` names the entry's provider holds a `live` entry, and a rule
+of scope `live` holds at least one. A rule may read [two providers](#two-providers-in-one-rule). Its other entries read the repository as usual, so a rule can compare the
 cluster with the chart that should describe it
 ([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a-package-render-cannot-link.md)). A
 [witness](#a-witness-of-a-live-rule) shows that such a rule can fail, on replies its fixture
@@ -5691,7 +5693,7 @@ records.
 
 | Key | Type | What it does |
 |---|---|---|
-| `provider` | string, required | the plugin that reads the running system, pinned in `errata.lock`; the rule's `provider` |
+| `provider` | string, required | the plugin that reads the running system, pinned in `errata.lock`; one the rule's `provider` names |
 | `object` | mapping, required | for `kubernetes`, `kind`, required, and `apiVersion`, `namespace` and `name`, each optional, as for [`k8s`](#k8s); the plugin reads only the objects they select. For another provider, its own keys |
 | `container`, `port`, `volume`, `path` | | for `kubernetes` alone, as for [`k8s`](#k8s) |
 | `read` | mapping | for a provider other than `kubernetes` alone, and required there: one reader and its keys, such as `{ini: {key: options}}` |
@@ -5909,6 +5911,60 @@ An entry reads on at most 64 hosts, 8 at a time, each read a request of its own 
 plugin's time limit and within `max_bytes`. The values of all of them together are held to
 `max_bytes` too, as any extractor's are: once they pass it, the reads still running stop and the
 rule is unknown.
+
+#### Two providers in one rule
+
+Some facts span two systems, and the drift between them is the point of the rule: a host daemon
+configured with a cluster Service's address, or a host's kernel package and the `kernelVersion`
+its Node reports. A rule of scope `live` lists each provider its `live` entries read under
+`provider`, and each entry still names its own
+([ADR 0038](adr/0038-a-live-rule-lists-each-provider-its-entries-read.md)):
+
+```yaml
+- id: bouncer-reaches-the-lapi
+  reason: the bouncer's install script dies when the LAPI Service moved and the host still names the old address
+  scope: live
+  provider: [baremetal, kubernetes]
+  extract:
+    configured: {live: {provider: baremetal, object: {host: nas1, file: /etc/crowdsec/bouncer.yaml}, read: {yaml: {path: api_url}}}}
+    service: {live: {provider: kubernetes, object: {apiVersion: v1, kind: Service, namespace: crowdsec, name: lapi}, path: spec.clusterIP}}
+  assert: configured.all(u, service.exists(ip, u == 'http://' + ip + ':8080/'))
+```
+
+The config does not load when an entry's provider is not in the list, when a provider in the list
+is read by no entry, or when the list names one plugin twice. Only a rule of scope `live` takes
+more than one; an applied rule and a program check name one. A list of one is the same as the name.
+
+The rule needs every provider it lists, since half a comparison is no claim. When one of them is
+not installed, or its read reaches no system, the rule is skipped, and the line names the plugin
+that is missing or that gave the gap; a provider that is installed is not named:
+
+```text
+  skipped bouncer-reaches-the-lapi (live): no installed plugin provides read: errata-ext-kubernetes is not installed; install it with errata plugin install kubernetes
+```
+
+When both are missing the gap names each, in the order of the list, and so does the gap of a rule
+whose reads of both reach no system. When errata cannot run one of them, as with a build that
+differs from its pin, the rule is unknown, whatever the other lacks. errata settles these before
+the rule reads anything: a provider that is not installed skips the rule, and no entry reads, so a
+problem on the other provider's side shows only once the missing one is installed.
+
+A read that reaches no system while the rule runs stops the later reads of its own provider, of
+the repository, and of each entry that needs their values. The other provider's entries still
+read. When one of them fails, replies nothing (as a kubernetes entry that selects no object does),
+finds no value that `allow_empty` does not list, or returns a not literal value that
+`skip_not_literal` does not list, the rule is unknown, and the message names that problem and the
+gap. A failed read of the repository, or of the provider that gave the gap, leaves the rule
+skipped, as it does in a rule of one provider. A rule is skipped when no read of another provider
+had a problem.
+
+The kubernetes side can be pending while a host has no reconciler. The rule is then pending when
+its values are false and the unsettled side, set aside, leaves it not false, as for any live rule
+([ADR 0032](adr/0032-pending-is-a-verdict-for-drift-the-reconciler-has-not-settled.md)): a host's
+file that differs from a Service Argo CD has not yet synced is pending, not false.
+`--wait-for-reconciler` reads the rule again until that reconciler settles; the host side has
+nothing to wait on. A [witness](#a-witness-of-a-live-rule) records each entry's reply below its own
+provider's directory, and `errata plugin record` writes both.
 
 #### Orphans: live objects git no longer holds
 
@@ -8473,13 +8529,17 @@ order mark and `A=1`.
 `errata-ext-baremetal` speaks protocol 4 and provides read, which the [`live`](#live) kind asks. It
 reads a host over ssh and has no render and no predict. It reports no reconciler, since nothing
 applies a host's files, so a live rule over a host is true or false as the host stands. Its `object`
-takes `host`, one of six keys, and `sudo` beside `file`:
+takes `host`, one of seven keys, `sudo` beside `file`, `type` beside `stat` and `contents` beside
+`glob`:
 
 | Key | What it reads |
 |---|---|
 | `host` | required: the ssh destination, as `ssh` takes it, such as `nas1`, `admin@10.0.0.5` or `ssh://admin@nas1:2222` |
 | `file` | the bytes of the file at this absolute path |
-| `stat` | whether a regular file is at this absolute path, read as `exists` reads a file of the repository: an empty file when one is there, which needs no read permission on it, and no file when nothing is. It goes with `read: {exists: {}}` alone, since any other reader finds no value in the empty file it replies |
+| `stat` | the type, mode and owner of what is at this absolute path, as a JSON document that `json` reads, and no file when nothing is there, which `exists` reads as `false` ([A path's type, mode and owner](#a-paths-type-mode-and-owner)). It needs no read permission on the file, and goes with `json` and `exists` alone |
+| `type` | beside `stat`: what `stat` asks to find there, one of `file` (a regular file, when `type` is left out), `directory`, `link`, `char`, `block`, `fifo` and `socket` |
+| `glob` | the paths this absolute pattern matches, as a JSON document that `json` reads, or no file when it matches nothing ([A glob](#a-glob)) |
+| `contents` | `true` beside `glob`: the bytes of each file the pattern matches, each as a file of the reply under its path |
 | `sysctl` | the effective value of this key, as `sysctl` writes it, from `/proc/sys`: `vm.swappiness` reads `/proc/sys/vm/swappiness`, and `net.ipv4.conf.eth0/100.forwarding` reads `/proc/sys/net/ipv4/conf/eth0.100/forwarding` |
 | `kernel` | `cmdline`, the line the kernel booted with, from `/proc/cmdline`; `modules`, the modules loaded, from `/proc/modules`; `mounts`, the mount table of init's mount namespace, from `/proc/1/mountinfo`; or `listening`, the sockets that listen in the ssh session's network namespace, from `/proc/net/tcp`, `tcp6`, `udp` and `udp6`. The last two reply JSON records ([Mounts and listening sockets](#mounts-and-listening-sockets)) |
 | `unit` | the properties of this systemd unit that `properties` names, as `systemctl show` writes them, after the unit's drop-ins ([A systemd unit](#a-systemd-unit)) |
@@ -8511,10 +8571,11 @@ no X11 and no port, and asks for no terminal.
 
 The read runs as the ssh user and never runs a command the config writes. On the host it runs one
 fixed `sh` script, handed the mode and the path as its arguments, which writes the file's bytes, or
-for `stat` only whether a regular file is there. Each word
+for `stat` what `stat -c` says of the path. Each word
 of the command is quoted, and the plugin refuses, before `ssh` starts, a `file` that is not an
 absolute path written clean, or that holds `..`, a line break or any character but letters, digits,
-`.`, `_`, `-`, `+`, `,`, `:` and `@` (and `stat` alike); a `sysctl` key of other characters than
+`.`, `_`, `-`, `+`, `,`, `:` and `@` (and `stat` alike; a `*`, `?` or `[` is refused with a pointer to
+`glob`); a `sysctl` key of other characters than
 letters, digits, `_` and `-` between its `.` and `/`; and a `host` that starts with `-`, which
 `ssh` would read as an option. It refuses as well a `host` whose user, before the last `@`, or
 whose host, after it or after `ssh://` and past a `[`, is empty or starts with `-`, and an
@@ -8558,9 +8619,9 @@ To say that a file stays off a host, or is there, ask with `stat` and `read: {ex
   assert: dropin == ['false']
 ```
 
-`exists` goes with `stat`, `unit` and `package` alone, and the config does not load with `exists`
-over `file`, `sysctl` or `kernel` (a kernel table is always there, so the refusal names `json` to
-write): those read the file's bytes, so a file the ssh user may not read
+`exists` goes with `stat`, `unit`, `package` and `glob` without `contents` alone, and the config does
+not load with `exists` over `file`, `sysctl`, `kernel` or `glob` with `contents` (a kernel table is
+always there, so the refusal names `json` to write): those read the file's bytes, so a file the ssh user may not read
 would skip the rule, and one past `max_bytes` would make it unknown, where `stat` gives `true` for
 both. The refusal names the `stat` to write, such as `stat: /proc/sys/vm/swappiness` for a `sysctl`
 key. A `unit` asks `systemctl`, which needs no permission on the unit's file, and a `package` asks
@@ -8571,7 +8632,7 @@ database the ssh user may not read makes the rule unknown.
 | What happens | The rule |
 |---|---|
 | the file is read | the reader's values, at the reply's path |
-| `stat` finds a regular file at the path, whatever its mode and size | `true` for `exists` |
+| `stat` finds what `type` names at the path, whatever its mode and size | its document, and `true` for `exists` |
 | nothing is at the path: no such name, a name on the way that is a file, or a link that dangles | `false` for `exists`, unknown for any other reader (see [A provider's own object](#a-providers-own-object)) |
 | the path leads through a loop of links, or through more than 40 links | unknown |
 | a link on the way cannot be followed, since the host has no readlink | unknown |
@@ -8580,7 +8641,7 @@ database the ssh user may not read makes the rule unknown.
 | `kernel: mounts`, where the ssh user may not read `/proc/1/mountinfo` | skipped, with the reason |
 | the ssh user may not search the directory that would hold the file | skipped |
 | what answered wrote no mark of the script's | unknown, with the start of what it wrote |
-| a directory or another file that is no regular file is at the path | unknown |
+| `file` finds a directory or another file that is no regular file at the path, or `stat` finds another type than `type` names | unknown, naming the type found |
 | the file and its path come to more than `max_bytes` | unknown |
 | `ssh` does not finish within 50 s | unknown, with what `ssh` wrote |
 | any other failure, a host key `known_hosts` does not hold among them | unknown, with `ssh`'s message |
@@ -8655,6 +8716,104 @@ IPv6 off has no `tcp6` and no `udp6`, and the reply holds its IPv4 sockets; a ho
 `/proc/net/tcp` or `udp`, or no `/proc/self/mountinfo`, is unknown. The kernel's tables and the
 document with its path each come to at most `max_bytes`.
 
+#### A path's type, mode and owner
+
+`stat` replies a JSON document under the path without its leading `/`, which `json` reads by
+its fields, each a string:
+
+| Field | What it holds |
+|---|---|
+| `type` | `file`, `directory`, `link`, `char`, `block`, `fifo` or `socket`, always the one `type` asks for |
+| `mode` | the permissions in four octal digits, with the setuid, setgid and sticky bits, such as `0644` or `4755` |
+| `uid`, `gid` | the owner's and the group's numbers, in decimal |
+| `user`, `group` | the names the host gives those numbers, empty where it has none |
+| `target` | for a link, where it points, as `readlink` prints it; empty for anything else |
+
+This rule holds while the bouncer's config, which holds its API key, is mode `0600` and owned by
+root, and while the CSI node plugin's `/etc/iscsi` is a directory:
+
+```yaml
+- id: bouncer-key-private
+  reason: the bouncer's config holds its API key, so root alone may read it
+  scope: live
+  provider: baremetal
+  extract:
+    mode:  {live: {provider: baremetal, object: {host: nas1, stat: /etc/crowdsec/bouncer.yaml}, read: {json: {path: mode}}}}
+    owner: {live: {provider: baremetal, object: {host: nas1, stat: /etc/crowdsec/bouncer.yaml}, read: {json: {path: user}}}}
+    iscsi: {live: {provider: baremetal, object: {host: nas1, stat: /etc/iscsi, type: directory}, read: {exists: {}}}}
+  assert: mode == ['0600'] && owner == ['root'] && iscsi == ['true']
+```
+
+`stat` follows a link at the path, as `test -e` does, and reports what it leads to: a link to a
+regular file is a `file` with the file's mode and owner, and a link that dangles is nothing there.
+With `type: link` it reports the link itself and its `target`, whether that dangles or not. What
+is at the path must be of the type asked for: a directory where `stat` asks for a file is unknown,
+naming the type it found, never a document a rule over the mode alone could pass on.
+
+The plugin runs `stat -c %f:%u:%g:%U:%G` on the host: the mode in hex, which holds the type and the
+permissions in one number, then the two numbers and the two names. GNU coreutils and busybox both
+take this form, and both print `UNKNOWN` for a number with no name, which the plugin replies as an
+empty name; a user actually named `UNKNOWN` reads as no name. Every field must
+parse, or the rule is unknown: a mode that is not hex or names no type, a number that is not
+decimal, an empty name, or a link with no target. A `stat` or `readlink` that fails after the
+script's mark is unknown with its message.
+
+On a host whose `stat` takes no `-c`, such as FreeBSD's or macOS's, the script
+asks `test` alone, as errata-ext-baremetal v0.2.0 did. With no `type`, or `type: file`, `exists`
+reads as it did then: `true` where a regular file is there, or a link to one, `false` where
+nothing is, and unknown where something else is. The document of such a file holds `type` and
+`target` alone, and names the fields it cannot give under `unknown`:
+`{"type":"file","target":"","unknown":["mode","uid","user","gid","group"]}`. A rule over one of
+them finds no value, so it is unknown unless `allow_empty` lists its extractor. Any other `type`
+is unknown where something is at the path, naming the host's `stat`. Where nothing is there, the
+path reads as no file whatever its `type`, as it does on a host whose `stat` takes `-c`.
+
+#### A glob
+
+`glob` takes an absolute pattern written clean whose first name is written in full, such as
+`/sys/class/hwmon/hwmon*/name`. Its later names may hold `*`, `?` and bracket expressions such as
+`[0-9]` of the characters a path takes; `!`, `^` and a nested `[` are refused, and so is a pattern
+with no wildcard, which `file` or `stat` reads. The script walks the pattern one name at a time
+from `/`, and the host's `sh` expands each name with a wildcard as a word of data, never as code,
+in the directory it reads: `*` matches no name that starts with `.`. A link on the way to a
+directory is followed. A link that dangles on the way leads nowhere and matches nothing, but a
+link the last name matches is a match whatever it leads to, as the directory lists it: `exists`
+over a glob is `true` for a link that dangles, where `stat`, which follows it, finds nothing there.
+
+Without `contents`, the reply is one JSON document, `glob/paths.json`, holding `paths`, the
+matched paths in byte order, which `json` reads; `exists` reads whether anything matches. With
+`contents: true`, each match is read and replied as its own file under its path, which any reader
+but `exists` reads, and `by_file` groups by path. This rule holds while the fan controller's chip
+has registered a hwmon device, which only its driver does:
+
+```yaml
+- id: fan-chip
+  reason: the fans are driven only while the it87 driver has registered its chip
+  scope: live
+  provider: baremetal
+  extract:
+    chips: {live: {provider: baremetal, object: {host: nas1, glob: /sys/class/hwmon/hwmon*/name, contents: true}, read: {regex: {pattern: '^(\S+)$'}}}}
+  assert: chips.exists(c, c == 'it8613')
+```
+
+The script writes each path and file through `od` as hex, so a name or a file that holds a line
+break cannot pass for another match.
+
+| What happens | The rule |
+|---|---|
+| the pattern matches nothing | `false` for `exists`, unknown for any other reader |
+| it matches more than 256 paths | unknown, never read over the first 256 |
+| with `contents`, a match is no regular file | unknown, naming it |
+| with `contents`, the ssh user may not read a match | skipped, naming it |
+| the ssh user may not search a directory on the way, or list one whose name has a wildcard | skipped, naming the directory |
+| a link on the way loops, or leads through a directory the ssh user may not search | unknown for the loop, skipped for the directory, naming the link |
+| a match or a directory is gone by the time the script reads it, or `ls` cannot list a directory | unknown, naming it |
+| the paths and files come to more than `max_bytes` | unknown |
+| the host answers a path the pattern does not match, the same path twice, or a path with a control character | unknown |
+
+A glob over a directory whose entries come and go while the script reads it, such as the
+processes under `/proc`, can therefore come back unknown on one run and read on the next.
+
 #### A systemd unit
 
 `unit` names a unit and `properties` the properties to read of it, as systemd's D-Bus API names
@@ -8721,7 +8880,7 @@ path as the config writes it:
 sudo -n cat -- /etc/shadow
 ```
 
-Nothing else runs through `sudo`. `stat`, `sysctl`, `kernel` and `unit` refuse `sudo`; name a root
+Nothing else runs through `sudo`. `stat`, `glob`, `sysctl`, `kernel` and `unit` refuse `sudo`; name a root
 only sysctl by its file, such as `file: /proc/sys/kernel/kptr_restrict`. The script first looks at
 the path as the ssh user: a directory or another file that is no regular file is unknown, and
 nothing at the path is no file, as without `sudo`. It runs `sudo` when the user finds a regular file
@@ -8746,8 +8905,9 @@ the file, and the plugin refuses such a path before `ssh` starts.
 `/home/admin/app.conf` lets `admin` replace that file with a link to `/root/.ssh/id_ed25519` and
 read the key through it, and so does any directory on the way that a user other than root may
 write. Grant only paths whose file and every directory on the way belong to root and no other
-user may write, such as `/etc/shadow`. errata cannot check this from the ssh user's side; the
-sudoers rule is the boundary.
+user may write, such as `/etc/shadow`. The sudoers rule is the boundary, and a rule can watch it:
+a [`stat`](#a-paths-type-mode-and-owner) of the file and of each directory on the way, asking that
+`uid` is `0` and that no `mode` lets the group or others write, says when that stops holding.
 
 The script writes a mark of its own, `errata-baremetal:sudo`, before `sudo` runs, and the plugin
 takes the file only when `sudo` then exits 0, so a refusal is never read as an empty file. When
@@ -10554,7 +10714,7 @@ status is not a verdict ([`generated`](#generated)).
 | Scope | Question | Needs |
 |---|---|---|
 | `repo` | Is this claim true of the files? | nothing |
-| `live` | Is this claim true of the running system? | the provider the check names, installed, providing read |
+| `live` | Is this claim true of the running system? | each provider the check names, installed, providing read |
 | `applied` | Will this claim be true after an apply? | the provider the check names, installed, providing predict, a dry run |
 
 A provider is a plugin that speaks [protocol 2](plugin-protocol.md#protocol-2) and provides render,
@@ -10597,6 +10757,11 @@ plugin's reply holds a gap and the rule is skipped with it:
 ```text
   skipped replicas-match (live): no cluster: no kubeconfig names one, from KUBECONFIG or the home directory's .kube/config, and no service account is mounted
 ```
+
+A rule of scope `live` may read two systems, such as a host and a cluster, and lists both
+providers: `provider: [baremetal, kubernetes]`. It runs only when errata reaches each of them, and
+its skip line names each plugin it lacks and no other
+([Two providers in one rule](#two-providers-in-one-rule)).
 
 A rule of scope `applied` asks what an apply would store with an [`applied`](#applied) entry, by
 the plugin's predict, a dry run, and a gap in the predict skips it in the same way.
@@ -10887,7 +11052,7 @@ required:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "checks": [
     {
       "id": "lint-passes",
@@ -10952,10 +11117,10 @@ required:
 
 | Key | Meaning |
 |---|---|
-| `version` | the version of this shape, now `1` |
+| `version` | the version of this shape, now `2` |
 | `checks` | every check, in the order the config holds them; under `--scope` or `--only`, the checks they choose |
 | `id`, `reason`, `scope` | as the config writes them; a reason in a block keeps its last line break |
-| `provider` | live or applied check: the plugin it names (see [Scopes](#scopes)); left out for a repo check |
+| `provider` | live or applied check: a list of the plugins it names, in the config's order, so `["kubernetes"]` for a check that writes `provider: kubernetes` and two names for a live rule of two (see [Two providers in one rule](#two-providers-in-one-rule)); left out for a repo check, which names none |
 | `at` | where the check is written |
 | `at.file` | the config's path relative to the root, or as given for a config outside the root |
 | `at.line` | the line the check starts on, counted from 1 |
@@ -10984,8 +11149,10 @@ and a key are not cleaned or folded, so `./f` and `f`, or git's `Remote.Origin` 
 `remote.origin`, print differently although `check` reads them as one place: compare them by the
 rules of their kind (see [`ini`](#ini) for each dialect's).
 
-`version` changes when a key is removed or renamed or a value changes its meaning. A new key does
-not change it, and neither does a new value of `type` or `compare`, or a new kind of
+`version` changes when a key is removed or renamed or a value changes its meaning or its JSON
+type. Version 2 writes `provider` as a list, which version 1 wrote as a string; a program that read
+version 1 reads the plugin's name as the list's first item now, and a live rule may list two. A new
+key does not change it, and neither does a new value of `type` or `compare`, or a new kind of
 extractor under `extract`. errata plans more of each, such as a way to compare images, and more
 extractors. A program that meets a value or a kind it does not know should read
 that check as one that changed. Both formats write control characters as

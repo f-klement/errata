@@ -1,7 +1,8 @@
 // Package baremetal is the bare metal provider plugin, errata-ext-baremetal.
 // Its one operation, read, reaches a host over ssh and returns what the
-// read's spec names: the bytes of a file by its absolute path, whether a
-// regular file is at a path without reading it, an effective sysctl from
+// read's spec names: the bytes of a file by its absolute path, the type,
+// mode and owner of what is at a path without reading it (stat.go), the
+// paths a pattern matches or their files (glob.go), an effective sysctl from
 // /proc/sys, /proc/cmdline or /proc/modules, the mount table or the
 // listening sockets parsed into JSON (table.go), a systemd unit's properties
 // as systemctl show writes them (unit.go), or the version of a package
@@ -13,8 +14,9 @@
 // The plugin runs the system's ssh, so ~/.ssh/config, ProxyJump, the agent
 // and known_hosts work as the user set them up, and refuses a host key ssh
 // does not know (ssh.go). It never runs text the config writes: every
-// remote command is one fixed script that reads a file or asks whether it
-// is there, handed the path as its argument and quoted, or one that runs
+// remote command is one fixed script that reads a file or stats it,
+// handed the path as its argument and quoted, one that expands a pattern
+// handed the same way as data, or one that runs
 // systemctl show, handed the unit and its properties alike (unit.go), and
 // it takes an answer only behind the script's mark (spec.go). A file named
 // with sudo is read through exactly sudo -n cat -- <path>, and nothing
@@ -150,7 +152,7 @@ func Specs(req wire.SpecRequest) wire.SpecReply {
 }
 
 // Read answers a read request: the file its spec names on its host, as one
-// file under the path without its leading /, empty for stat, no file when
+// file under the path without its leading /, or a glob's files, no file when
 // nothing is at the path (ADR 0006), a gap when the host cannot be reached
 // or the ssh user may not read the file, or an error. A spec it does not read is an
 // error before ssh starts.

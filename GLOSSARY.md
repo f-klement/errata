@@ -83,7 +83,7 @@ of Docker containers or a host.
 
 **Provider.** The plugin that talks to one kind of live system, such as `errata-ext-kubernetes`. A
 provider implements up to three operations and declares which ones it has. A live or applied check
-names its provider with `provider:`.
+names its provider with `provider:`; a live rule that reads two systems lists both.
 
 **Render.** The provider operation that turns the files into the objects they describe.
 
@@ -376,7 +376,7 @@ runs a program check or a generated check beside the others, so nothing it write
 repository or another check. A check with `in_place: true` runs in the repository instead, alone.
 
 **Gap.** What a run lacks to reach a check's scope: the provider operation it needs, read for a live
-check and predict for an applied one, which the provider the check names does not supply because it
+check and predict for an applied one, which a provider the check names does not supply because it
 is not installed or provides other operations. The gap names the operation and the plugin. A live or
 applied rule's gap can also come from the read or the predict itself, when the provider reaches no
 live system: no cluster is configured, or the cluster refuses the read or the dry run apply. A check

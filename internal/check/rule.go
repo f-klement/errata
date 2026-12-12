@@ -235,28 +235,49 @@ var systemKinds = map[Scope]struct{ reads, rule, ruleReads, kind string }{
 
 // scopeErrors are the problems with what c's extractors read against its
 // scope: an extractor that reaches a provider's system, live or applied,
-// in a rule of another scope, or through another provider than c's, and a
+// in a rule of another scope, or through a provider c does not name, a
 // live or applied rule with no extractor of its scope, which would be true
-// of the system without reading it.
+// of the system without reading it, and a provider c names that no
+// extractor reads through, which would skip the rule for a system it never
+// reads (ADR 0038).
 func (r *Rule) scopeErrors(c Check) []error {
 	var errs []error
-	reached := false
+	reached := map[string]bool{}
 	for _, e := range r.Extractors {
 		ok, err := entryScopeError(c, e)
 		if err != nil {
 			errs = append(errs, err)
 		}
-		reached = reached || ok
+		if ok {
+			reached[e.Description.Provider] = true
+		}
 	}
-	if sys, ok := systemKinds[c.Scope]; ok && !reached && len(r.Extractors) > 0 && len(errs) == 0 {
-		errs = append(errs, fmt.Errorf("%s reads %s: give it an extractor that does, such as %s, or make its scope repo", sys.rule, sys.ruleReads, sys.kind))
+	sys, ok := systemKinds[c.Scope]
+	if !ok || len(r.Extractors) == 0 || len(errs) > 0 {
+		return errs
+	}
+	if len(reached) == 0 {
+		return append(errs, fmt.Errorf("%s reads %s: give it an extractor that does, such as %s, or make its scope repo", sys.rule, sys.ruleReads, sys.kind))
+	}
+	return append(errs, unreadProviders(c, sys.kind, reached)...)
+}
+
+// unreadProviders refuses each provider c names that no extractor reads
+// through, by reached, the providers that one does; kind is an entry of
+// c's scope that would read one.
+func unreadProviders(c Check, kind string, reached map[string]bool) []error {
+	var errs []error
+	for _, p := range c.Providers {
+		if !reached[p] {
+			errs = append(errs, fmt.Errorf("the rule names the provider %s, and no extractor reads through it; give it an entry such as %s with provider: %s, or leave %s out of provider", p, kind, p, p))
+		}
 	}
 	return errs
 }
 
 // entryScopeError is whether e reads the system c's scope names through
-// c's provider, and the problem with e in a rule of c's scope and
-// provider when e reaches a provider's system.
+// one of c's providers, and the problem with e in a rule of c's scope and
+// providers when e reaches a provider's system.
 func entryScopeError(c Check, e NamedExtractor) (bool, error) {
 	d := e.Description
 	sys, ok := systemKinds[d.Scope]
@@ -265,8 +286,8 @@ func entryScopeError(c Check, e NamedExtractor) (bool, error) {
 		return false, nil
 	case c.Scope != d.Scope:
 		return false, fmt.Errorf("extractor %q reads %s, so the rule's scope is %s, not %s", e.Name, sys.reads, d.Scope, c.Scope)
-	case d.Provider != c.Provider:
-		return false, fmt.Errorf("extractor %q reads through the provider %s, and the rule names %s; %s reads one provider's system", e.Name, d.Provider, c.Provider, sys.rule)
+	case !slices.Contains(c.Providers, d.Provider):
+		return false, fmt.Errorf("extractor %q reads through the provider %s, and the rule names %s; %s reads only the systems of the providers it names", e.Name, d.Provider, c.ProviderNames(), sys.rule)
 	}
 	return true, nil
 }

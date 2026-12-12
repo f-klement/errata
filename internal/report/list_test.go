@@ -256,7 +256,7 @@ func TestSpecText(t *testing.T) {
 var listedFields = map[reflect.Type]map[string]string{
 	reflect.TypeFor[check.Check](): {
 		"ID": "id", "Reason": "reason", "Scope": "scope", "Timeout": "timeout", "InPlace": "in_place",
-		"At": "fields", "Kind": "kinds", "Witness": "witness", "Provider": "provider",
+		"At": "fields", "Kind": "kinds", "Witness": "witness", "Providers": "provider",
 	},
 	reflect.TypeFor[check.Program]():   {"Run": "run"},
 	reflect.TypeFor[check.Generated](): {"File": "generated.file", "Run": "generated.run", "MaxBytes": "generated.max_bytes"},
@@ -393,5 +393,49 @@ func TestListPlacesEveryField(t *testing.T) {
 				t.Errorf("listedFields places %s.%s, which the type does not have", typ, name)
 			}
 		}
+	}
+}
+
+// errata list --format json writes a check's providers as a list, one
+// name as a list of one and the providers of a live rule that reads
+// several in their order (ADR 0038), and a repo check's not at all; the
+// text listing names each, one or several. Planted breaks: the JSON keeping
+// the first of several providers alone; the JSON writing one provider as a
+// string; the text listing naming only several.
+func TestListWritesEachProviderOfACheck(t *testing.T) {
+	checks := []check.Check{
+		{ID: "one", Reason: "r", Scope: check.ScopeLive, Providers: []string{"kube"}, Kind: &check.Program{Run: []string{"true"}}},
+		{ID: "two", Reason: "r", Scope: check.ScopeLive, Providers: []string{"metal", "kube"}, Kind: &check.Program{Run: []string{"true"}}},
+		{ID: "none", Reason: "r", Scope: check.ScopeRepo, Kind: &check.Program{Run: []string{"true"}}},
+	}
+	var buf bytes.Buffer
+	if err := (ListJSON{}).WriteList(&buf, Listing{Checks: checks}); err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Checks []map[string]any `json:"checks"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []any{[]any{"kube"}, []any{"metal", "kube"}, nil} {
+		if got := doc.Checks[i]["provider"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("check %s: provider %#v, want %#v", checks[i].ID, got, want)
+		}
+	}
+	if _, ok := doc.Checks[2]["provider"]; ok {
+		t.Errorf("check none: provider %#v, want the key left out", doc.Checks[2]["provider"])
+	}
+	buf.Reset()
+	if err := (ListText{}).WriteList(&buf, Listing{Checks: checks}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"provider: kube\n", "provider: metal, kube\n"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("text listing:\n%s\nwant %q", buf.String(), want)
+		}
+	}
+	if n := strings.Count(buf.String(), "provider:"); n != 2 {
+		t.Errorf("text listing:\n%s\nwant provider on the 2 checks that name one, not %d", buf.String(), n)
 	}
 }

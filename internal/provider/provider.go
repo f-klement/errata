@@ -8,6 +8,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -380,15 +381,19 @@ func (caps Capabilities) names() string {
 	return strings.Join(ops, ", ")
 }
 
-// Reach says whether a check of scope, which names the provider name
-// (check.Check.Provider), can run with ps, the providers installed
+// Reach says whether a check of scope, which names the providers names
+// (check.Check.Providers), can run with ps, the providers installed
 // (ADR 0023). It returns the gap when it cannot: the operation the scope
-// needs and the plugin that would provide it, which the check is skipped
-// with. fault is set instead when the check names a provider errata found
-// and cannot run, such as a plugin whose build differs from its pin, whose
-// Fault says so (Explained): the check is then unknown, since the run did
-// not lack the system, and errata could not tell.
-func Reach(ps []Provider, name string, scope check.Scope) (gap string, fault error) {
+// needs and each named plugin that would provide it and cannot, which the
+// check is skipped with. fault is set instead when the check names a
+// provider errata found and cannot run, such as a plugin whose build
+// differs from its pin, whose Fault says so (Explained): the check is then
+// unknown, since the run did not lack the system, and errata could not
+// tell. A check of several providers (ADR 0038) runs only when each of
+// them can: one that cannot leaves the rest half a comparison. A fault of
+// any of them outweighs a gap of another, as an unknown fails the run and
+// a skip does not.
+func Reach(ps []Provider, names []string, scope check.Scope) (gap string, fault error) {
 	op, known := operations[scope]
 	if !known {
 		return "unknown scope " + string(scope), nil
@@ -396,29 +401,54 @@ func Reach(ps []Provider, name string, scope check.Scope) (gap string, fault err
 	if op == "" {
 		return "", nil
 	}
+	if len(names) == 0 {
+		// A check the load would refuse, built by hand: no provider
+		// named is no provider reached, never a check that runs.
+		return gapOf(op, "the check names no provider"), nil
+	}
+	var whys []string
+	var faults []error
+	for _, name := range names {
+		why, err := reachOne(ps, name, op)
+		switch {
+		case err != nil:
+			faults = append(faults, err)
+		case why != "":
+			whys = append(whys, why)
+		}
+	}
+	switch {
+	case len(faults) > 0:
+		return "", errors.Join(faults...)
+	case len(whys) > 0:
+		return gapOf(op, strings.Join(whys, "; and ")), nil
+	}
+	return "", nil
+}
+
+// reachOne is why the provider name cannot do op, of ps, the providers
+// installed, or "", or its fault.
+func reachOne(ps []Provider, name, op string) (string, error) {
 	for _, p := range ps {
 		if p.Name() == name {
 			return reach(p, op)
 		}
 	}
-	return gapOf(op, "no provider named "+name+" was loaded"), nil
+	return "no provider named " + name + " was loaded", nil
 }
 
-// reach is Reach for p, the provider a check names, and op, the operation
+// reach is why p, a provider a check names, cannot do op, the operation
 // its scope needs: an Explained provider's own word, else what its
-// Capabilities hold.
+// Capabilities hold; or its fault.
 func reach(p Provider, op string) (string, error) {
 	if e, ok := p.(Explained); ok {
 		if f := e.Fault(); f != nil {
 			return "", f
 		}
-		if why := e.Lacks(op); why != "" {
-			return gapOf(op, why), nil
-		}
-		return "", nil
+		return e.Lacks(op), nil
 	}
 	if caps := p.Capabilities(); !caps.has(op) {
-		return gapOf(op, "provider "+p.Name()+" provides "+caps.names()), nil
+		return "provider " + p.Name() + " provides " + caps.names(), nil
 	}
 	return "", nil
 }

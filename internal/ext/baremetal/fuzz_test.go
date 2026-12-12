@@ -39,6 +39,12 @@ func FuzzParseSpec(f *testing.F) {
 		`{"host":"admin@nas1","file":"/root/a:b","sudo":true}`,
 		`{"host":"nas1","package":"libc6:amd64"}`,
 		`{"host":"nas1","package":"-x"}`,
+		`{"host":"nas1","stat":"/dev/net/tun","type":"char"}`,
+		`{"host":"nas1","stat":"/etc/a","type":"link"}`,
+		`{"host":"nas1","glob":"/sys/class/hwmon/hwmon*/name","contents":true}`,
+		`{"host":"nas1","glob":"/sys/class/net/br0/brif/[a-z]?*"}`,
+		`{"host":"nas1","glob":"/sys/[!a]*"}`,
+		`{"host":"nas1","glob":"/*/x"}`,
 	} {
 		f.Add(s)
 	}
@@ -60,11 +66,14 @@ func FuzzParseSpec(f *testing.F) {
 		if !strings.HasPrefix(s.path, "/") || path.Clean(s.path) != s.path || strings.Contains(s.path, "..") {
 			t.Errorf("ParseSpec(%s) reads %q, no clean absolute path", raw, s.path)
 		}
-		if i := strings.IndexFunc(s.path, func(r rune) bool { return !safe(r) }); i >= 0 {
+		if i := strings.IndexFunc(s.path, func(r rune) bool { return !safe(r) && (s.Glob == "" || !strings.ContainsRune("*?[]", r)) }); i >= 0 {
 			t.Errorf("ParseSpec(%s) reads %q, whose byte %d a shell may read as syntax", raw, s.path, i)
 		}
 		if (s.mode() == modeSudo) != (s.Sudo && s.File != "" && s.path == s.File) {
 			t.Errorf("ParseSpec(%s) reads %q in mode %s", raw, s.path, s.mode())
+		}
+		if s.Glob != "" {
+			checkGlobOracle(t, raw, s)
 		}
 		if s.Sudo {
 			grantsOnlyThePath(t, raw, s)
@@ -72,10 +81,59 @@ func FuzzParseSpec(f *testing.F) {
 		if command := s.asked(1, 1, "").command; s.Package != "" && (strings.HasPrefix(s.Package, "-") || command != "sh -c '"+packageScript+"' sh '"+s.Package+"' '"+dpkgFormat+"' '"+rpmFormat+"'") {
 			t.Errorf("ParseSpec(%s) took the package %q, sent as %s", raw, s.Package, command)
 		}
-		if got, want := remoteCommand(s.mode(), s.path), "sh -c '"+script+"' sh '"+s.mode()+"' '"+s.path+"'"; got != want {
-			t.Errorf("remoteCommand(%q) = %s, want %s", s.path, got, want)
+		if body, ok := map[kind]string{kindFile: script, kindStat: statScript, kindGlob: globScript}[s.kind()]; ok {
+			want := "sh -c '" + body + "' sh '" + s.wantMode() + "' '" + s.path + "'"
+			if s.kind() == kindGlob {
+				want += " '256'"
+			}
+			if got := s.asked(1, 1, "").command; got != want {
+				t.Errorf("ParseSpec(%s) sent %s, want %s", raw, got, want)
+			}
 		}
 	})
+}
+
+// wantMode is the mode a read of s hands its script, by the keys s sets.
+func (s Spec) wantMode() string {
+	switch {
+	case s.Glob != "" && s.Contents:
+		return "contents"
+	case s.Glob != "":
+		return "paths"
+	case s.Stat != "" && s.Type == "link":
+		return "lstat"
+	case s.Stat != "":
+		return "stat"
+	case s.Sudo:
+		return "sudo"
+	}
+	return "read"
+}
+
+// checkGlobOracle holds a glob ParseSpec took to an absolute pattern whose
+// first name holds no wildcard, with one in a later name, no ! or ^, and
+// every [ closed by a ] before the next [ or /, which path.Match takes.
+func checkGlobOracle(t *testing.T, raw string, s Spec) {
+	t.Helper()
+	first, rest, _ := strings.Cut(s.Glob[1:], "/")
+	_, err := path.Match(s.Glob, "")
+	if strings.ContainsAny(first, "*?[]") || !strings.ContainsAny(rest, "*?[") || strings.ContainsAny(s.Glob, "!^") || err != nil {
+		t.Errorf("ParseSpec(%s) took the glob %q", raw, s.Glob)
+	}
+	for name := range strings.SplitSeq(rest, "/") {
+		depth := 0
+		for _, r := range name {
+			switch r {
+			case '[':
+				depth++
+			case ']':
+				depth--
+			}
+			if depth < 0 || depth > 1 {
+				t.Errorf("ParseSpec(%s) took the glob %q, whose brackets do not pair", raw, s.Glob)
+			}
+		}
+	}
 }
 
 // safe reports whether r is a character no POSIX shell reads as syntax.
@@ -121,10 +179,11 @@ func checkUnitOracle(t *testing.T, raw string, s Spec) {
 
 // Whatever an entry of a spec request holds, the plugin's result for it is
 // one errata reads: exactly one of root and error, written so a strict
-// decode takes it. An entry it takes is one ParseSpec takes; a stat is
-// read by exists alone, and exists reads only a stat, a unit or a package,
-// so no reader but exists meets the empty file stat replies, and exists
-// never meets a read that a file the ssh user may not read would skip. Its
+// decode takes it. An entry it takes is one ParseSpec takes; a stat and a
+// glob without contents are read by exists or json alone, and exists
+// reads only those, a unit or a package, so no reader but json meets the
+// document they reply, and exists never meets a read that a file the ssh
+// user may not read would skip. Its
 // root is its file exactly when it sets sudo, and [] otherwise.
 func FuzzSpecs(f *testing.F) {
 	for _, s := range []struct{ reader, object string }{
@@ -134,6 +193,10 @@ func FuzzSpecs(f *testing.F) {
 		{"regex", `{"host":"nas1","kernel":"cmdline"}`},
 		{"", `{"host":"nas1","sysctl":"vm.swappiness"}`},
 		{"ini", `{"host":"nas1","file":"/etc/shadow","sudo":true}`},
+		{"json", `{"host":"nas1","stat":"/etc/a","type":"directory"}`},
+		{"exists", `{"host":"nas1","glob":"/sys/*/x"}`},
+		{"exists", `{"host":"nas1","glob":"/sys/*/x","contents":true}`},
+		{"regex", `{"host":"nas1","glob":"/sys/*/x","contents":true}`},
 	} {
 		f.Add(s.reader, s.object)
 	}
@@ -158,7 +221,8 @@ func FuzzSpecs(f *testing.F) {
 		if err != nil {
 			t.Fatalf("took %s, which ParseSpec refuses: %v", object, err)
 		}
-		if s.Stat != "" && reader != existsReader || reader == existsReader && s.Stat == "" && s.Unit == "" && s.Package == "" {
+		document := s.Stat != "" || s.Glob != "" && !s.Contents
+		if document && reader != existsReader && reader != jsonReader || reader == existsReader && !document && s.Unit == "" && s.Package == "" {
 			t.Errorf("took %s under %q", object, reader)
 		}
 		if want := []string{}; s.Sudo && !slices.Equal(r.Root, []string{s.File}) || !s.Sudo && (r.Root == nil || !slices.Equal(r.Root, want)) {
@@ -254,4 +318,93 @@ func checkSockets(t *testing.T, out string, data []byte) {
 			t.Errorf("answered %q with the socket %+v", out, s)
 		}
 	}
+}
+
+// Whatever statScript's answer holds, a stat the plugin replies is one
+// document of the type asked for, with a mode of four octal digits, an
+// owner and a group by decimal number, and a target exactly for a link;
+// never a field read as empty or 0 from a line that does not parse.
+func FuzzStatAnswer(f *testing.F) {
+	for _, s := range []struct{ typ, out string }{
+		{"file", mark + "stat\n81a4:0:0:root:root\n"},
+		{"link", mark + "stat\na1ff:1000:1000:UNKNOWN:users\n/usr/bin/x\n"},
+		{"char", mark + "stat\n21b6:0:0:root:root\n"},
+		{"file", mark + "stat\n:0:0:root:root\n"},
+		{"file", mark + "missing\n"},
+	} {
+		f.Add(s.typ, s.out)
+	}
+	f.Fuzz(func(t *testing.T, typ, out string) {
+		if !slices.Contains(statTypes, typ) {
+			return
+		}
+		s := Spec{Host: "nas1", Stat: "/etc/a", Type: typ, path: "/etc/a"}
+		files, gap, err := run{spec: s, limit: 1 << 20, out: []byte(out)}.statAnswer("etc/a", 1<<20)
+		if err != nil || gap != "" || len(files) == 0 {
+			return
+		}
+		var st stat
+		if len(files) != 1 || json.Unmarshal(files[0].Data, &st) != nil {
+			t.Fatalf("answered %q with %+v, no one stat", out, files)
+		}
+		mode, merr := strconv.ParseUint(st.Mode, 8, 16)
+		uid, uerr := strconv.ParseUint(st.UID, 10, 32)
+		gid, gerr := strconv.ParseUint(st.GID, 10, 32)
+		if st.Type != typ || len(st.Mode) != 4 || merr != nil || mode > permBits || uerr != nil || strconv.FormatUint(uid, 10) != st.UID ||
+			gerr != nil || strconv.FormatUint(gid, 10) != st.GID || (st.Target != "") != (typ == "link") {
+			t.Errorf("answered %q with the stat %+v", out, st)
+		}
+	})
+}
+
+// Whatever globScript's answer holds, a glob the plugin replies holds at
+// most maxGlobMatches paths, each once, each one the pattern matches and a
+// reply may name, in byte order whatever order the host wrote them, with
+// their files and paths at most max_bytes; never a path the answer did
+// not write as a match. Planted breaks: either sort of the matches dropped.
+func FuzzGlobAnswer(f *testing.F) {
+	p0 := od("/sys/class/hwmon/hwmon0/name")
+	for _, s := range []struct {
+		contents bool
+		out      string
+	}{
+		{true, mark + "glob\n" + mark + "path\n" + p0 + mark + "data\n" + od("it8613\n") + mark + "end\n"},
+		{false, mark + "glob\n" + mark + "path\n" + p0 + mark + "path\n" + od("/sys/class/hwmon/hwmon1/name") + mark + "end\n"},
+		{false, mark + "glob\n" + mark + "end\n"},
+		{false, mark + "glob\n" + mark + "path\n" + od("/sys/class/hwmon/hwmon1/name") + mark + "path\n" + p0 + mark + "end\n"},
+		{true, mark + "glob\n" + mark + "path\n" + od("/sys/class/hwmon/hwmon1/name") + mark + "data\n" + mark + "path\n" + p0 + mark + "data\n" + mark + "end\n"},
+		{true, mark + "glob\n" + mark + "path\n" + p0 + mark + "denied\n"},
+	} {
+		f.Add(s.contents, s.out)
+	}
+	f.Fuzz(func(t *testing.T, contents bool, out string) {
+		s := Spec{Host: "nas1", Glob: "/sys/class/hwmon/hwmon*/name", Contents: contents, path: "/sys/class/hwmon/hwmon*/name"}
+		files, gap, err := run{spec: s, limit: 1 << 10, out: []byte(out)}.globAnswer(1 << 10)
+		if err != nil || gap != "" || len(files) == 0 {
+			return
+		}
+		paths := []string{}
+		if !contents {
+			var doc struct{ Paths []string }
+			if len(files) != 1 || files[0].Path != "glob/paths.json" || json.Unmarshal(files[0].Data, &doc) != nil {
+				t.Fatalf("answered %q with %+v, no one list", out, files)
+			}
+			paths = doc.Paths
+		}
+		var total int
+		for _, file := range files {
+			total += len(file.Path) + len(file.Data)
+			if contents {
+				paths = append(paths, "/"+file.Path)
+			}
+		}
+		if total > 1<<10 || len(paths) > maxGlobMatches || len(slices.Compact(slices.Clone(paths))) != len(paths) || !slices.IsSorted(paths) {
+			t.Errorf("answered %q with %+v", out, files)
+		}
+		for _, p := range paths {
+			if ok, _ := path.Match(s.Glob, p); !ok || wire.CheckPath(p[1:]) != nil {
+				t.Errorf("answered %q with the path %q", out, p)
+			}
+		}
+	})
 }

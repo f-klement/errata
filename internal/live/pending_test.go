@@ -32,7 +32,7 @@ func replicasRule(t *testing.T, p provider.Provider, settle settling, want strin
 		t.Fatal(err)
 	}
 	x.(*extractor).settle = settle
-	return check.Check{ID: "api-replicas", Reason: "r", Scope: check.ScopeLive, Provider: "fake", Kind: &check.Rule{
+	return check.Check{ID: "api-replicas", Reason: "r", Scope: check.ScopeLive, Providers: []string{"fake"}, Kind: &check.Rule{
 		Agree: []string{"repo", "live"},
 		Extractors: []check.NamedExtractor{
 			{Name: "repo", Extractor: pinnedReplicas(want)},
@@ -140,7 +140,7 @@ func TestEachObjectOfALiveReadIsJudgedAlone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res := rule.Run(t.Context(), root, check.Check{ID: "replicas", Reason: "r", Scope: check.ScopeLive, Provider: "fake", Kind: &check.Rule{
+		res := rule.Run(t.Context(), root, check.Check{ID: "replicas", Reason: "r", Scope: check.ScopeLive, Providers: []string{"fake"}, Kind: &check.Rule{
 			Agree: []string{"repo", "live"},
 			Extractors: []check.NamedExtractor{
 				{Name: "repo", Extractor: pinnedReplicas("3")},

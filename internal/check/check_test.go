@@ -136,7 +136,7 @@ func TestPropertyWellFormedCheckValidates(t *testing.T) {
 			Timeout: time.Duration(rapid.Int64Min(0).Draw(t, "timeout")),
 		}
 		if c.Scope != ScopeRepo {
-			c.Provider = rapid.StringMatching(`[a-z][a-z0-9_-]{0,63}`).Draw(t, "provider")
+			c.Providers = []string{rapid.StringMatching(`[a-z][a-z0-9_-]{0,63}`).Draw(t, "provider")}
 		}
 		if err := c.Validate(); err != nil {
 			t.Fatalf("well-formed check rejected: %v", err)

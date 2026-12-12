@@ -99,7 +99,8 @@ it skipped, and the gap behind each skip.
 
 A repo check runs on the files. A live or applied check names its provider,
 the plugin that reaches the running system, and runs when that plugin is
-installed and provides read (live) or predict (applied). Otherwise errata
+installed and provides read (live) or predict (applied); a live rule that
+names two runs when both are. Otherwise errata
 skips it and prints a line naming the check, its scope and the gap, such as
 "skipped pinned-image (live): no installed plugin provides read:
 errata-ext-kubernetes is not installed; install it with errata plugin

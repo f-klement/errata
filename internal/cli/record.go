@@ -78,10 +78,10 @@ func recordWitness(ctx context.Context, f recordFlags, id string, out io.Writer)
 // it fails, recording nothing, when c's provider errata cannot run or
 // does not reach, and when c is skipped or unknown.
 func recordRun(ctx context.Context, root string, ps []provider.Provider, c check.Check) ([]check.Recorded, check.Verdict, error) {
-	gap, fault := provider.Reach(ps, c.Provider, c.Scope)
+	gap, fault := provider.Reach(ps, c.Providers, c.Scope)
 	switch {
 	case fault != nil:
-		return nil, "", fmt.Errorf("errata cannot run the provider %s names: %w", c.ID, fault)
+		return nil, "", fmt.Errorf("errata cannot run a provider %s names: %w", c.ID, fault)
 	case gap != "":
 		return nil, "", fmt.Errorf("%s reads no live system here, so there is no reply to record: %s", c.ID, gap)
 	}

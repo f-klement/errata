@@ -166,15 +166,15 @@ func TestALoopOfLinksIsAnErrorAndAChainThatDanglesIsNoFile(t *testing.T) {
 	}
 }
 
-// stat asks whether a regular file is at the path and reads none of it: a
-// file there is one empty file under its path, which exists reads as
-// true, however large it is; nothing there is no file; a directory is an
-// error, as for file. A max_bytes of the path alone still holds the
-// answer for nothing there, whose mark is longer than the file's.
-// Planted breaks: stat sent as read, so the file's bytes come back and a
-// large one passes max_bytes; the mode left out of the remote command;
-// the bound sized for the file's mark alone (metal24 N1).
-func TestStatAsksWhetherAFileIsThereAndReadsNone(t *testing.T) {
+// stat reads none of the file: a file of 4096 bytes is one document under
+// its path, whatever its size, within a max_bytes of the path and the
+// document; nothing there is no file, within a max_bytes of the path
+// alone, whose mark is longer than the document's; a directory is an
+// error that names the type to ask for, as stat asks for a regular file
+// unless type says otherwise. Planted breaks: stat sent as read, so the
+// file's bytes come back and pass max_bytes; the mode left out of the
+// remote command; the bound sized for the stat mark alone (metal24 N1).
+func TestStatReadsNoneOfTheFile(t *testing.T) {
 	fakeSSH(t, thisHost)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "big")
@@ -182,17 +182,18 @@ func TestStatAsksWhetherAFileIsThereAndReadsNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	stat := func(p string) string { return `{"host":"nas1","stat":"` + p + `"}` }
-	if r := readReply(t, stat(path), int64(len(path))); len(r.Files) != 1 || r.Files[0].Path != path[1:] || len(r.Files[0].Data) != 0 || r.Error != nil {
-		t.Errorf("a stat of a file of 4096 bytes within max_bytes of its path replied %+v, want one empty file", r)
+	r := readReply(t, stat(path), 1<<20)
+	if len(r.Files) != 1 || r.Files[0].Path != path[1:] || !strings.HasPrefix(string(r.Files[0].Data), `{"type":"file","mode":"0644",`) || r.Error != nil {
+		t.Fatalf("a stat of a file of 4096 bytes replied %+v, want one document of a file of mode 0644", r)
 	}
-	if r := readReply(t, stat(filepath.Join(dir, "none")), 1<<20); r.Files == nil || len(r.Files) != 0 || r.Error != nil || r.Gap != nil {
-		t.Errorf("a stat of nothing replied %+v, want no file", r)
+	if r := readReply(t, stat(path), int64(len(path)-1+len(r.Files[0].Data))); len(r.Files) != 1 || r.Error != nil {
+		t.Errorf("a stat within max_bytes of its path and document replied %+v, want the document", r)
 	}
 	none := filepath.Join(dir, "none")
 	if r := readReply(t, stat(none), int64(len(none))); r.Files == nil || len(r.Files) != 0 || r.Error != nil || r.Gap != nil {
 		t.Errorf("a stat of nothing within max_bytes of its path replied %+v, want no file", r)
 	}
-	if r := readReply(t, stat(dir), 1<<20); r.Error == nil || *r.Error != dir+" on nas1 is not a regular file" {
+	if r := readReply(t, stat(dir), 1<<20); r.Error == nil || *r.Error != dir+" on nas1 is a directory, not a file; name the type to find there with type, such as type: directory" {
 		t.Errorf("a stat of a directory replied %+v, want an error", r)
 	}
 }
@@ -241,8 +242,8 @@ func TestAnAnswerWithoutTheScriptsMarkIsAnError(t *testing.T) {
 
 // A file the ssh user may not read, or one in a directory it may not
 // search, is a gap for file: the read is refused, and the rule is
-// skipped. stat asks only whether the file is there, so a file the user
-// may not read is one empty file, which exists reads as true (ADR 0006);
+// skipped. stat reads only the file's type, mode and owner, so a file the
+// user may not read is its document, which exists reads as true (ADR 0006);
 // a directory it may not search is still a gap. root reads every file,
 // so the test needs another user, and a runner pod's root skips it.
 // Planted breaks, by hand as a user (the report says where): the -r test
@@ -280,8 +281,8 @@ func TestAPermissionRefusalIsAGap(t *testing.T) {
 			}
 		}
 	}
-	if r := readReply(t, `{"host":"nas1","stat":"`+secret+`"}`, 1<<20); len(r.Files) != 1 || len(r.Files[0].Data) != 0 || r.Gap != nil {
-		t.Errorf("a stat of %s, which the user may not read, replied %+v, want one empty file", secret, r)
+	if r := readReply(t, `{"host":"nas1","stat":"`+secret+`"}`, 1<<20); len(r.Files) != 1 || !strings.HasPrefix(string(r.Files[0].Data), `{"type":"file","mode":"0000",`) || r.Gap != nil {
+		t.Errorf("a stat of %s, which the user may not read, replied %+v, want its document, mode 0000", secret, r)
 	}
 }
 

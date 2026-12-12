@@ -73,7 +73,7 @@ func TestReach(t *testing.T) {
 		{nil, "kube", "other", "unknown scope other"},
 	}
 	for _, tc := range cases {
-		gap, fault := Reach(tc.ps, tc.name, tc.scope)
+		gap, fault := Reach(tc.ps, []string{tc.name}, tc.scope)
 		if gap != tc.gap || fault != nil {
 			t.Errorf("Reach(%v, %s, %s) = %q, %v, want %q", tc.ps, tc.name, tc.scope, gap, fault, tc.gap)
 		}
@@ -84,12 +84,47 @@ func TestReach(t *testing.T) {
 // gap, whatever it would provide. Planted break: the Fault method not
 // asked, which made a faulty provider a skip.
 func TestReachReturnsAFault(t *testing.T) {
-	gap, fault := Reach([]Provider{faulty{fake{"kube", Capabilities{Read: true}}}}, "kube", check.ScopeLive)
+	gap, fault := Reach([]Provider{faulty{fake{"kube", Capabilities{Read: true}}}}, []string{"kube"}, check.ScopeLive)
 	if gap != "" || fault == nil || fault.Error() != "the build differs from its pin" {
 		t.Fatalf("Reach = %q, %v", gap, fault)
 	}
-	if gap, fault := Reach([]Provider{faulty{fake{"kube", Capabilities{Read: true}}}}, "kube", check.ScopeRepo); gap != "" || fault != nil {
+	if gap, fault := Reach([]Provider{faulty{fake{"kube", Capabilities{Read: true}}}}, []string{"kube"}, check.ScopeRepo); gap != "" || fault != nil {
 		t.Fatalf("a repo check reached %q, %v", gap, fault)
+	}
+}
+
+// A check of several providers (ADR 0038) reaches its scope only when
+// each of them can: the gap names each that cannot, in the order the check
+// lists them, and none that can; a fault of any of them makes it unknown,
+// whatever another lacks. A live check that names none reaches nothing.
+// Planted breaks: Reach asking the first name alone; the gap naming only
+// the first that cannot; a gap returned before a later provider's fault;
+// a check of no provider read as one every provider reaches.
+func TestReachEachProviderOfACheck(t *testing.T) {
+	kube := fake{"kubernetes", Capabilities{Read: true}}
+	metal := fake{"baremetal", Capabilities{Read: true}}
+	both := []string{"baremetal", "kubernetes"}
+	for name, tc := range map[string]struct {
+		ps    []Provider
+		gap   string
+		fault string
+	}{
+		"both installed":      {[]Provider{kube, metal}, "", ""},
+		"kubernetes alone":    {[]Provider{kube}, "no installed plugin provides read: no provider named baremetal was loaded", ""},
+		"baremetal alone":     {[]Provider{metal}, "no installed plugin provides read: no provider named kubernetes was loaded", ""},
+		"neither":             {nil, "no installed plugin provides read: no provider named baremetal was loaded; and no provider named kubernetes was loaded", ""},
+		"one renders":         {[]Provider{metal, fake{"kubernetes", Capabilities{Render: true}}}, "no installed plugin provides read: provider kubernetes provides render", ""},
+		"a fault after a gap": {[]Provider{faulty{kube}}, "", "the build differs from its pin"},
+	} {
+		gap, fault := Reach(tc.ps, both, check.ScopeLive)
+		if gap != tc.gap || (fault == nil) != (tc.fault == "") || fault != nil && fault.Error() != tc.fault {
+			t.Errorf("%s: Reach = %q, %v; want %q, %q", name, gap, fault, tc.gap, tc.fault)
+		}
+	}
+	for _, names := range [][]string{nil, {}} {
+		if gap, fault := Reach([]Provider{kube, metal}, names, check.ScopeLive); gap != "no installed plugin provides read: the check names no provider" || fault != nil {
+			t.Errorf("Reach of no provider = %q, %v; want the check skipped", gap, fault)
+		}
 	}
 }
 
@@ -112,7 +147,7 @@ func TestPropertyAnotherProviderTakesNothingAway(t *testing.T) {
 		}
 		name := rapid.SampledFrom(names).Draw(t, "name")
 		scope := rapid.SampledFrom(check.Scopes).Draw(t, "scope")
-		gap, _ := Reach(ps, name, scope)
+		gap, _ := Reach(ps, []string{name}, scope)
 		want := scope == check.ScopeRepo
 		for _, p := range ps {
 			if p.Name() == name {
@@ -123,7 +158,7 @@ func TestPropertyAnotherProviderTakesNothingAway(t *testing.T) {
 			t.Fatalf("Reach(%v, %s, %s) = %q, want reached %v", ps, name, scope, gap, want)
 		}
 		more := slices.Concat(ps, []Provider{fake{"d", genCaps().Draw(t, "extra")}})
-		if again, _ := Reach(more, name, scope); gap == "" && again != "" {
+		if again, _ := Reach(more, []string{name}, scope); gap == "" && again != "" {
 			t.Fatalf("adding a provider lost %s for %s: %q", scope, name, again)
 		}
 	})

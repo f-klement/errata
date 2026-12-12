@@ -303,7 +303,7 @@ func TestAMissingProvidersGapIsTheHostsInstallHint(t *testing.T) {
 		"filed":  "no installed plugin provides read: errata-ext-filed 0.1.0 is not installed; its entry in errata.lock came from a file, which errata cannot fetch, and errata looks in .errata/plugins alone while the repository has it: install that file with errata plugin install --file, which vendors it",
 		"absent": "no installed plugin provides read: errata-ext-absent is not installed; install it with errata plugin install absent",
 	} {
-		if gap, fault := provider.Reach(ps, name, "live"); gap != want || fault != nil {
+		if gap, fault := provider.Reach(ps, []string{name}, "live"); gap != want || fault != nil {
 			t.Errorf("%s: gap %q, %v\nwant %q", name, gap, fault, want)
 		}
 	}
@@ -319,7 +319,7 @@ func TestAProviderLackingTheOperationSaysWhatItIs(t *testing.T) {
 		"renderer": "no installed plugin provides predict: errata-ext-renderer 0.1.0 provides render",
 		"fake":     "no installed plugin provides predict: errata-ext-fake 0.1.0 is an extractor plugin, which speaks protocol 1 and provides none of render, read and predict",
 	} {
-		if gap, fault := provider.Reach(ps, name, "applied"); gap != want || fault != nil {
+		if gap, fault := provider.Reach(ps, []string{name}, "applied"); gap != want || fault != nil {
 			t.Errorf("%s: gap %q, %v", name, gap, fault)
 		}
 	}

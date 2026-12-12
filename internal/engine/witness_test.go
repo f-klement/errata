@@ -180,8 +180,8 @@ func TestExecuteWitnessesOfASkipAndTheirDuration(t *testing.T) {
 	}
 	e := &Engine{Root: root, Run: slow, Providers: []provider.Provider{faulty{}}}
 	rep := e.Execute(context.Background(), []check.Check{
-		{ID: "live", Scope: check.ScopeLive, Provider: "absent", Witness: []string{"w"}},
-		{ID: "broken", Scope: check.ScopeLive, Provider: "faulty", Witness: []string{"w"}},
+		{ID: "live", Scope: check.ScopeLive, Providers: []string{"absent"}, Witness: []string{"w"}},
+		{ID: "broken", Scope: check.ScopeLive, Providers: []string{"faulty"}, Witness: []string{"w"}},
 		{ID: "repo", Scope: check.ScopeRepo, Witness: []string{"w"}},
 	})
 	var got []string
@@ -539,7 +539,7 @@ func TestOnlyALiveRulesWitnessHidesItsReplies(t *testing.T) {
 	}
 	e := &Engine{Root: root, Run: lists}
 	e.Execute(context.Background(), []check.Check{
-		{ID: "live", Scope: check.ScopeLive, Provider: "absent", Witness: []string{"w"}},
+		{ID: "live", Scope: check.ScopeLive, Providers: []string{"absent"}, Witness: []string{"w"}},
 		{ID: "repo", Scope: check.ScopeRepo, Witness: []string{"w"}},
 	})
 	want := check.LiveDir + "/p/r.json"

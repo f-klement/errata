@@ -26,10 +26,10 @@ func TestValidateWitnesses(t *testing.T) {
 		{"twice", func(c *Check) { c.Witness = []string{"a", "a"} }, `witness names "a" twice`},
 		{"live program", func(c *Check) { c.Scope, c.Witness = ScopeLive, []string{"a"} }, `witness on scope "live": a program check reaches the live system itself`},
 		{"live rule", func(c *Check) {
-			c.Scope, c.Provider, c.Kind, c.Witness = ScopeLive, "kubernetes", &Rule{}, []string{"a"}
+			c.Scope, c.Providers, c.Kind, c.Witness = ScopeLive, []string{"kubernetes"}, &Rule{}, []string{"a"}
 		}, ""},
 		{"applied rule", func(c *Check) {
-			c.Scope, c.Provider, c.Kind, c.Witness = ScopeApplied, "kubernetes", &Rule{}, []string{"a"}
+			c.Scope, c.Providers, c.Kind, c.Witness = ScopeApplied, []string{"kubernetes"}, &Rule{}, []string{"a"}
 		}, `witness on scope "applied": a predict's reply depends on what errata sends it`},
 	}
 	for _, tc := range cases {

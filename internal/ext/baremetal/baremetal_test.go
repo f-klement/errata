@@ -57,8 +57,8 @@ func TestARequestThePluginDoesNotSpeakIsRefused(t *testing.T) {
 // object the plugin would not read, the same words a read of it gives, or
 // of one it would not read under the entry's reader; and for an object it
 // takes, root, the paths read as root: its file when it sets sudo, and
-// [] otherwise. stat goes with exists alone, and exists with stat, unit or
-// package alone.
+// [] otherwise. stat goes with exists and json alone, and exists with
+// stat, unit, package or a glob alone.
 // Planted breaks: readBy dropped; root left out of a taken entry; the
 // results in another order; root not naming a sudo read's file.
 func TestASpecRequestRefusesWhatTheReadWouldNotRead(t *testing.T) {
@@ -85,7 +85,7 @@ func TestASpecRequestRefusesWhatTheReadWouldNotRead(t *testing.T) {
 		`host "-oProxyCommand=x" starts with -, which ssh would read as an option`,
 		"exists asks whether a file is there, which stat asks without reading the file; write stat: /etc/sudoers.d/x, since a read of the file's bytes skips the rule when the ssh user may not read it, where exists says true",
 		"write stat: /proc/modules",
-		`stat "/etc/ssh/sshd_config" asks only whether a regular file is there and replies an empty file, which ini would find no value in; read it with exists, or read its bytes with file`,
+		`stat /etc/ssh/sshd_config replies a JSON document, which ini would not read as its fields; read it with json, such as json: {path: mode}, or with exists`,
 		`unknown field "extra"`,
 		"/etc/shadow",
 	}

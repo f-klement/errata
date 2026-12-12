@@ -184,7 +184,7 @@ func TestPropertyOneResultPerCheckInOrder(t *testing.T) {
 		n := rapid.IntRange(0, 20).Draw(t, "n")
 		checks := make([]check.Check, n)
 		for i := range checks {
-			checks[i] = check.Check{ID: string(rune('a' + i)), Scope: rapid.SampledFrom(scopes).Draw(t, "scope"), Provider: rapid.SampledFrom([]string{"fake", "other"}).Draw(t, "provider")}
+			checks[i] = check.Check{ID: string(rune('a' + i)), Scope: rapid.SampledFrom(scopes).Draw(t, "scope"), Providers: []string{rapid.SampledFrom([]string{"fake", "other"}).Draw(t, "provider")}}
 		}
 		caps := provider.Capabilities{Read: rapid.Bool().Draw(t, "read"), Predict: rapid.Bool().Draw(t, "predict")}
 
@@ -199,7 +199,7 @@ func TestPropertyOneResultPerCheckInOrder(t *testing.T) {
 			if res.Check.ID != checks[i].ID {
 				t.Fatalf("result %d is %s, want %s", i, res.Check.ID, checks[i].ID)
 			}
-			gap, _ := provider.Reach(e.Providers, checks[i].Provider, checks[i].Scope)
+			gap, _ := provider.Reach(e.Providers, checks[i].Providers, checks[i].Scope)
 			if res.Skipped() != (gap != "") || res.Gap != gap {
 				t.Fatalf("check %s scope %s caps %+v: skipped=%v", res.Check.ID, checks[i].Scope, caps, res.Skipped())
 			}
@@ -225,11 +225,11 @@ func TestAFaultyProviderMakesItsChecksUnknown(t *testing.T) {
 	var ran []string
 	e := &Engine{Providers: []provider.Provider{faultyProvider{fakeProvider{provider.Capabilities{Read: true}}}}, Run: alwaysTrue(&ran)}
 	rep := e.Execute(context.Background(), []check.Check{
-		{ID: "live", Scope: check.ScopeLive, Provider: "fake", Kind: &check.Program{}},
+		{ID: "live", Scope: check.ScopeLive, Providers: []string{"fake"}, Kind: &check.Program{}},
 		{ID: "repo", Scope: check.ScopeRepo, Kind: &check.Program{}},
 	})
 	live := rep.Results[0]
-	if live.Verdict != check.VerdictUnknown || live.Message != "errata cannot run the provider the check names: its build differs from its pin" {
+	if live.Verdict != check.VerdictUnknown || live.Message != "errata cannot run a provider the check names: its build differs from its pin" {
 		t.Fatalf("live: %+v", live)
 	}
 	if len(ran) != 1 || ran[0] != "repo" {

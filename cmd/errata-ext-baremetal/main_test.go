@@ -59,7 +59,9 @@ func TestMain(m *testing.M) {
 // systemctl show of gone.service and the file unit for any other unit,
 // behind the unit mark, the file mountinfo behind the mounts mark for the
 // mount table, or the hidden mark where there is no such file, the file
-// listening, marks and all, for the sockets, and
+// listening, marks and all, for the sockets, the file under stat at the
+// path a stat names, behind the stat mark unless it holds a mark of its
+// own, or the missing mark where there is none, the file glob, marks and all, for any glob, and
 // replies as the plugin's script does for
 // nothing at the path to any other, each behind the script's mark. For the
 // package nginx it answers as dpkg-query with the file package, and for
@@ -73,6 +75,8 @@ for last; do :; done
 case "$last" in *"systemctl show"*"'gone.service'"*) echo errata-baremetal:unit; exec /bin/cat DIR/gone;; *"systemctl show"*) echo errata-baremetal:unit; exec /bin/cat DIR/unit;; esac
 case "$last" in *"/proc/1/mountinfo"*) [ -e DIR/mountinfo ] || { echo errata-baremetal:hidden; exit 0; }; echo errata-baremetal:mounts; exec /bin/cat DIR/mountinfo;; *"/proc/net/"*) exec /bin/cat DIR/listening;; esac
 case "$last" in *" 'read' '/proc/cmdline'") echo errata-baremetal:file; exec /bin/cat DIR/cmdline;; esac
+case "$last" in *" 'stat' '"*|*" 'lstat' '"*) p=${last##*" '"}; f=DIR/stat${p%"'"}; [ -f "$f" ] || { echo errata-baremetal:missing; exit 0; }; case $(/bin/cat "$f") in errata-baremetal:*) exec /bin/cat "$f";; esac; echo errata-baremetal:stat; exec /bin/cat "$f";; esac
+case "$last" in *" 'contents' '"*|*" 'paths' '"*) exec /bin/cat DIR/glob;; esac
 case "$last" in *" 'sudo' '/etc/shadow'") echo errata-baremetal:sudo; exec /bin/cat DIR/shadow;; esac
 case "$last" in *" sh 'nginx' '"*) echo errata-baremetal:dpkg 0; exec /bin/cat DIR/package;; *" sh 'telnetd' '"*) echo errata-baremetal:dpkg 1; exit 0;; esac
 echo errata-baremetal:missing
@@ -251,7 +255,7 @@ func TestAHostThatDoesNotResolveSkipsTheRule(t *testing.T) {
 // through protocol 4's spec request, before ssh runs: a path that is not
 // absolute, exists over file, which reads the file's bytes where stat
 // asks only whether it is there, and stat under a reader other than
-// exists, which would find no value in the empty file it replies. Planted
+// exists and json, which would not read the document it replies. Planted
 // breaks: the spec request left unanswered, so the load failed the entry
 // for unknown at run; readBy taking every reader.
 func TestAnObjectThePluginWouldNotReadIsRefusedAtLoad(t *testing.T) {
@@ -262,7 +266,7 @@ func TestAnObjectThePluginWouldNotReadIsRefusedAtLoad(t *testing.T) {
 		"object: {host: admin@nas1, file: etc/hosts}, read: {text: {pattern: '(x)'}}":            `file \"etc/hosts\" is not an absolute path`,
 		"object: {host: admin@nas1, file: /etc/sudoers.d/x}, read: {exists: {}}":                 "exists asks whether a file is there, which stat asks without reading the file; write stat: /etc/sudoers.d/x",
 		"object: {host: admin@nas1, sysctl: vm.swappiness}, read: {exists: {}}":                  "write stat: /proc/sys/vm/swappiness",
-		"object: {host: admin@nas1, stat: /etc/ssh/sshd_config}, read: {text: {pattern: '(x)'}}": `stat \"/etc/ssh/sshd_config\" asks only whether a regular file is there and replies an empty file, which text would find no value in`,
+		"object: {host: admin@nas1, stat: /etc/ssh/sshd_config}, read: {text: {pattern: '(x)'}}": `stat /etc/ssh/sshd_config replies a JSON document, which text would not read as its fields; read it with json`,
 	} {
 		write(t, filepath.Join(root, "errata.yaml"), "checks:\n  - id: r\n    reason: r\n    scope: live\n    provider: baremetal\n    extract:\n      x: {live: {provider: baremetal, "+entry+"}}\n    allow_empty: [x]\n    assert: size(x) == 0\n", 0o644)
 		code, out := check(t, root)

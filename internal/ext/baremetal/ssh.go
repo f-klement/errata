@@ -202,8 +202,9 @@ func (r run) pastMaxBytes(maxBytes int64) error {
 	return fmt.Errorf("%s on %s holds more than max_bytes, %d, with its path; raise max_bytes to read it", r.spec.subject(), r.spec.Host, maxBytes)
 }
 
-// answer is the reply of a run that exited 0: for a unit or a kernel
-// table, its own (unitAnswer, tableAnswer); else, by the script's mark, the
+// answer is the reply of a run that exited 0: for a unit, a kernel
+// table, a stat or a glob, its own (unitAnswer, tableAnswer, statAnswer,
+// globAnswer); else, by the script's mark, the
 // file under name, no file, a gap or an error. A run whose stdout does
 // not open on one of the marks, or holds more than the mark where only
 // a mark is due, did not run the script, and its answer is not taken. A
@@ -215,6 +216,10 @@ func (r run) answer(name string, maxBytes int64) ([]wire.File, string, error) {
 		return r.unitAnswer(name)
 	case kindTable:
 		return r.tableAnswer(name, maxBytes)
+	case kindStat:
+		return r.statAnswer(name, maxBytes)
+	case kindGlob:
+		return r.globAnswer(maxBytes)
 	case kindFile, kindPackage:
 	}
 	return r.fileAnswer(name, maxBytes)
@@ -226,12 +231,22 @@ func (r run) fileAnswer(name string, maxBytes int64) ([]wire.File, string, error
 		return r.file(name, data, maxBytes)
 	}
 	switch string(r.out) {
-	case mark + "missing\n":
-		return []wire.File{}, "", nil
 	case mark + "notfile\n":
 		return nil, "", fmt.Errorf("%s on %s is not a regular file", r.spec.path, r.spec.Host)
 	case mark + "denied\n":
 		return nil, fmt.Sprintf("the ssh user on %s may not read %s; to ask only whether it is there, name it with stat in place of file", r.spec.Host, r.spec.path), nil
+	}
+	return r.walkAnswer()
+}
+
+// walkAnswer is the reply of the walk's marks (walk), which script and
+// statScript end on: no file for nothing there, a gap where the ssh user
+// may not search, an error for a loop or a link it cannot follow, and an
+// error for anything else, which no script wrote.
+func (r run) walkAnswer() ([]wire.File, string, error) {
+	switch string(r.out) {
+	case mark + "missing\n":
+		return []wire.File{}, "", nil
 	case mark + "nosearch\n":
 		return nil, fmt.Sprintf("the ssh user on %s may not search the directory that would hold %s", r.spec.Host, r.spec.path), nil
 	case mark + "loop\n":

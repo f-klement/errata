@@ -136,7 +136,7 @@ type job struct {
 func plan(ps []provider.Provider, checks []check.Check) []job {
 	var jobs []job
 	for _, c := range checks {
-		gap, fault := provider.Reach(ps, c.Provider, c.Scope)
+		gap, fault := provider.Reach(ps, c.Providers, c.Scope)
 		switch {
 		case fault != nil:
 			jobs = append(jobs, job{c: c, fault: fault.Error()})
@@ -243,7 +243,7 @@ func (e *Engine) run(ctx context.Context, j job, slot int, made func()) check.Re
 		return check.Result{Check: j.c, Gap: j.gap}
 	}
 	if j.fault != "" {
-		return check.Result{Check: j.c, Verdict: check.VerdictUnknown, Message: "errata cannot run the provider the check names: " + j.fault}
+		return check.Result{Check: j.c, Verdict: check.VerdictUnknown, Message: "errata cannot run a provider the check names: " + j.fault}
 	}
 	if j.copies == nil {
 		return e.runAt(ctx, e.Root, j)

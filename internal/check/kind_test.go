@@ -34,7 +34,7 @@ func (*fake) ListLines(Check, Quoter) []Line { return nil }
 // breaks: Validate asking the kind of an unknown scope, which added the
 // kind's refusal, and Validate leaving the kind's errors out.
 func TestValidateAsksTheKind(t *testing.T) {
-	c := Check{ID: "f", Reason: "r", Scope: ScopeLive, Provider: "kube", Kind: &fake{}}
+	c := Check{ID: "f", Reason: "r", Scope: ScopeLive, Providers: []string{"kube"}, Kind: &fake{}}
 	if err := c.Validate(); err != nil {
 		t.Fatalf("fake check at live: %v", err)
 	}
@@ -73,23 +73,33 @@ func TestFieldsKeepTheirOrder(t *testing.T) {
 // called; the repo case dropped; the name's pattern accepting upper case.
 func TestAProviderIsNamedByLiveAndAppliedChecksAlone(t *testing.T) {
 	for _, tc := range []struct {
-		scope    Scope
-		provider string
-		want     string
+		scope     Scope
+		providers []string
+		want      string
 	}{
-		{ScopeLive, "", `provider is required on a check of scope live: name the plugin that reaches the running system`},
-		{ScopeApplied, "", `provider is required on a check of scope applied`},
-		{ScopeRepo, "kube", "provider is for a live or applied check"},
-		{ScopeLive, "Kube", `provider "Kube" must be a plugin's name`},
-		{ScopeLive, "k/../x", `provider "k/../x" must be a plugin's name`},
+		{ScopeLive, nil, `provider is required on a check of scope live: name the plugin that reaches the running system`},
+		{ScopeApplied, nil, `provider is required on a check of scope applied`},
+		{ScopeRepo, []string{"kube"}, "provider is for a live or applied check"},
+		{ScopeLive, []string{"Kube"}, `provider "Kube" must be a plugin's name`},
+		{ScopeLive, []string{"k/../x"}, `provider "k/../x" must be a plugin's name`},
+		{ScopeLive, []string{"kube", "Metal"}, `provider "Metal" must be a plugin's name`},
+		{ScopeLive, []string{"kube", "metal", "kube"}, `provider lists "kube" twice`},
+		{ScopeLive, []string{"kube", "metal"}, "provider lists 2 plugins, and only a rule of scope live reads more than one"},
 	} {
-		c := Check{ID: "f", Reason: "r", Scope: tc.scope, Provider: tc.provider, Kind: &fake{}}
+		c := Check{ID: "f", Reason: "r", Scope: tc.scope, Providers: tc.providers, Kind: &fake{}}
 		if err := c.ValidateKeys(); err == nil || !strings.Contains(err.Error(), tc.want) {
-			t.Errorf("%s with provider %q: %v, want %s", tc.scope, tc.provider, err, tc.want)
+			t.Errorf("%s with provider %q: %v, want %s", tc.scope, tc.providers, err, tc.want)
 		}
 	}
+	// A rule of scope applied predicts through one plugin, so it names one
+	// even though a rule of scope live may name two. Planted break: the
+	// refusal reduced to a check of another kind.
+	applied := Check{ID: "f", Reason: "r", Scope: ScopeApplied, Providers: []string{"kube", "metal"}, Kind: &Rule{}}
+	if err := applied.ValidateKeys(); err == nil || !strings.Contains(err.Error(), "provider lists 2 plugins, and only a rule of scope live reads more than one") {
+		t.Errorf("an applied rule of two providers: %v, want it refused", err)
+	}
 	for _, name := range []string{"kubernetes", "bare-metal", "k_8"} {
-		c := Check{ID: "f", Reason: "r", Scope: ScopeLive, Provider: name, Kind: &fake{}}
+		c := Check{ID: "f", Reason: "r", Scope: ScopeLive, Providers: []string{name}, Kind: &fake{}}
 		if err := c.Validate(); err != nil {
 			t.Errorf("provider %s: %v", name, err)
 		}

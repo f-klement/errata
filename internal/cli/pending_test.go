@@ -43,7 +43,7 @@ func (r replicas) ExtractWith(context.Context, string, map[string][]check.Value)
 func replicasLoader(live replicas) loader {
 	return func(context.Context, string, string) (config.Config, error) {
 		return config.Config{Providers: []provider.Provider{reads{}}, Checks: []check.Check{{
-			ID: "web-replicas", Reason: "The chart scales web.", Scope: check.ScopeLive, Provider: "fake",
+			ID: "web-replicas", Reason: "The chart scales web.", Scope: check.ScopeLive, Providers: []string{"fake"},
 			Kind: &check.Rule{Agree: []string{"files", "live"}, Extractors: []check.NamedExtractor{
 				{Name: "files", Extractor: replicas{text: "3"}},
 				{Name: "live", Extractor: live},

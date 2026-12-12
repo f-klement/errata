@@ -36,8 +36,8 @@ func Run(ctx context.Context, root string, c check.Check) (res check.Result) {
 	}
 	switch {
 	case h.gap != "":
-		// An extractor could not reach its live system: the check is
-		// skipped, whatever the others returned (check.Unreached).
+		// An extractor could not reach its live system, and no read of
+		// another provider had a problem: the check is skipped (unreached).
 		return check.Result{Check: c, Gap: h.gap}
 	case h.refused != "":
 		// The live system refuses what the repository would have it do:
@@ -87,8 +87,11 @@ func count(n int, noun string) string {
 // skip_not_literal lists has its not literal values left out, and one whose
 // every value was left out found no value. cancelled is set when the context
 // ended before an extractor ran or while one ran and failed, and when an
-// extractor could not reach its live system or its system refused, which
-// sets h to why (halt) and stops the run there.
+// extractor's system refused, which sets h to why (halt) and stops the run
+// there. An extractor that could not reach its live system stops only the
+// reads that need it (unreached), and cancelled is then set too: to the
+// gaps, with h's gap, or to the problems and the gaps when a read of
+// another provider had a problem.
 func extractAll(ctx context.Context, root string, r check.Rule, names []string, h *halt) (extracted []check.Extracted, problems []string, cancelled string) {
 	byName := make(map[string]check.NamedExtractor, len(r.Extractors))
 	for _, e := range r.Extractors {
@@ -97,37 +100,144 @@ func extractAll(ctx context.Context, root string, r check.Rule, names []string, 
 	// The literal values each extractor that ran returned, for the
 	// extractors that read them; one that failed has no entry.
 	read := map[string][]check.Value{}
+	var u unreached
 	for _, name := range r.Order(names) {
 		if ctx.Err() != nil {
 			return extracted, problems, cancelMessage(ctx, fmt.Sprintf("extractor %q ran", name))
 		}
-		values, why, err := runExtractor(ctx, root, byName[name], read)
-		values, err = h.unsettled(byName[name], values, err)
+		e := byName[name]
+		if u.leaves(e) {
+			continue
+		}
+		values, why, err := runExtractor(ctx, root, e, read)
+		values, err = h.unsettled(e, values, err)
 		if why := stopAfter(ctx, name, err, h); why != "" {
 			return extracted, problems, why
 		}
-		if in := (*check.Incomplete)(nil); errors.As(err, &in) {
-			// What it read is shown, and the part it could not read
-			// makes the rule unknown.
-			problems = append(problems, incompleteProblems(r, name, in)...)
-			err = nil
-		}
-		if err != nil {
-			problems = append(problems, fmt.Sprintf("extractor %q: %v", name, err))
-			h.await(ctx, err)
+		if u.gapped(e, err) {
 			continue
 		}
-		x, problem := notLiteralOf(r, name, values)
-		if problem != "" {
-			problems = append(problems, problem)
+		if err != nil {
+			more, kept := failure(ctx, r, name, err, h)
+			problems = append(problems, more...)
+			u.failed(e, more)
+			if !kept {
+				continue
+			}
 		}
+		x, more := keep(r, name, values, why)
+		problems = append(problems, more...)
+		u.failed(e, more)
 		extracted = append(extracted, x)
 		read[name] = literal(x.Values)
-		if problem := emptyProblem(r, x, why); problem != "" {
-			problems = append(problems, problem)
-		}
 	}
-	return extracted, problems, ""
+	return extracted, problems, u.end(h, problems)
+}
+
+// failure is the problems of err, the error the extractor name of r
+// returned, and whether r keeps what it read: it keeps the values of a
+// check.Incomplete, which shows what it read while the part it could not
+// read makes the rule unknown. Any other error is counted in h's
+// awaiting when it awaits a reconciler (halt.await).
+func failure(ctx context.Context, r check.Rule, name string, err error, h *halt) ([]string, bool) {
+	if in := (*check.Incomplete)(nil); errors.As(err, &in) {
+		return incompleteProblems(r, name, in), true
+	}
+	h.await(ctx, err)
+	return []string{fmt.Sprintf("extractor %q: %v", name, err)}, false
+}
+
+// keep is what the extractor name of r returned, values, as the result
+// shows it (notLiteralOf), and its problems: a not literal value
+// skip_not_literal does not list, and no value found while allow_empty
+// does not list it, with why, the reason the extractor gave.
+func keep(r check.Rule, name string, values []check.Value, why string) (check.Extracted, []string) {
+	var problems []string
+	x, problem := notLiteralOf(r, name, values)
+	if problem != "" {
+		problems = append(problems, problem)
+	}
+	if problem := emptyProblem(r, x, why); problem != "" {
+		problems = append(problems, problem)
+	}
+	return x, problems
+}
+
+// unreached is what a rule's reads met of live systems they could not
+// reach (check.Unreached). A gap stops the reads of its provider and of
+// the repository, and every read that needs the values of one not read,
+// but the other providers' entries still read: a rule of several
+// providers (ADR 0038) whose other side fails or finds no value is
+// unknown, as a host list with a gap and a failed host is, and only a rule
+// whose other providers' reads had no problem is skipped. A problem of the
+// repository's read, or of a provider that gapped, makes no gap unknown,
+// as when the first gap stopped the rule.
+type unreached struct {
+	// lines are the gaps as a message gives them, and whys as the skip
+	// line does, in the order the reads met them.
+	lines, whys []string
+	// providers holds each provider that gapped, and unread each
+	// extractor that gapped or was not read for it.
+	providers, unread map[string]bool
+	// failures are the providers of the reads that failed or found no
+	// value (failed).
+	failures []string
+}
+
+// leaves reports whether e is not read for a gap u met: its provider
+// gapped, it reads the repository, or it reads the values of an extractor
+// that was not read.
+func (u *unreached) leaves(e check.NamedExtractor) bool {
+	if len(u.lines) == 0 {
+		return false
+	}
+	p := e.Description.Provider
+	left := p == "" || u.providers[p] || slices.ContainsFunc(e.Description.Reads, func(n string) bool { return u.unread[n] })
+	if left {
+		u.unread[e.Name] = true
+	}
+	return left
+}
+
+// gapped reports whether err, what e returned, is a gap, which u keeps.
+func (u *unreached) gapped(e check.NamedExtractor, err error) bool {
+	gap := (*check.Unreached)(nil)
+	if !errors.As(err, &gap) {
+		return false
+	}
+	if u.providers == nil {
+		u.providers, u.unread = map[string]bool{}, map[string]bool{}
+	}
+	u.lines = append(u.lines, fmt.Sprintf("extractor %q could not reach its system: %s", e.Name, gap.Gap))
+	u.whys = append(u.whys, gap.Gap)
+	u.providers[e.Description.Provider] = true
+	u.unread[e.Name] = true
+	return true
+}
+
+// failed keeps the provider of e when its read has problems: it failed,
+// found no value allow_empty does not list, or returned a not literal value
+// skip_not_literal does not list. Each makes the rule unknown without a
+// gap, so each counts against one.
+func (u *unreached) failed(e check.NamedExtractor, problems []string) {
+	if len(problems) > 0 {
+		u.failures = append(u.failures, e.Description.Provider)
+	}
+}
+
+// end is why the rule stops on the gaps u met, "" when it met none. With
+// no problem in a read of another provider the rule is skipped: h's gap names
+// each gap. With one, it is unknown on problems and the gaps.
+func (u *unreached) end(h *halt, problems []string) string {
+	if len(u.lines) == 0 {
+		return ""
+	}
+	elsewhere := slices.ContainsFunc(u.failures, func(p string) bool { return p != "" && !u.providers[p] })
+	if elsewhere {
+		return strings.Join(append(slices.Clone(problems), u.lines...), "\n")
+	}
+	h.gap = strings.Join(u.whys, "; and ")
+	return strings.Join(u.lines, "\n")
 }
 
 // halt is why a rule's extractors stopped before the rule could compare
@@ -384,16 +494,11 @@ func keptAt(r check.Rule, extracted []check.Extracted, aside map[string]unsettle
 }
 
 // stopAfter is why the rule's extractors stop after name returned err, or
-// "": errata's run ended while it ran, it could not reach its live system,
-// which sets h's gap to why, or its live system refused, which sets h's
-// refused to the refusal.
+// "": errata's run ended while it ran, or its live system refused, which
+// sets h's refused to the refusal. A gap stops only some (unreached).
 func stopAfter(ctx context.Context, name string, err error, h *halt) string {
 	if err != nil && ctx.Err() != nil {
 		return cancelMessage(ctx, fmt.Sprintf("extractor %q finished", name))
-	}
-	if u := (*check.Unreached)(nil); errors.As(err, &u) {
-		h.gap = u.Gap
-		return fmt.Sprintf("extractor %q could not reach its system: %s", name, u.Gap)
 	}
 	if r := (*check.Refused)(nil); errors.As(err, &r) {
 		h.refused = fmt.Sprintf("extractor %q: %s", name, r.Why)

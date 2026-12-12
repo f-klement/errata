@@ -75,8 +75,9 @@ type checkEntry struct {
 	// InPlace keeps a program or generated check in the repository rather
 	// than in a copy of the tree (ADR 0019).
 	InPlace bool `json:"in_place,omitempty"`
-	// Provider names the plugin a live or applied check needs (ADR 0023).
-	Provider string `json:"provider,omitempty"`
+	// Provider names the plugin a live or applied check needs (ADR 0023),
+	// or the plugins of a live rule that reads several (ADR 0038).
+	Provider providerList `json:"provider,omitempty"`
 
 	Extract    map[string]extract.Spec `json:"extract,omitempty"`
 	Agree      []string                `json:"agree,omitempty"`
@@ -155,7 +156,7 @@ func load(ctx context.Context, root, path string, build Builder) (Config, *plugi
 	var names []string
 	for i := range cfg.Checks {
 		cfg.Checks[i].At.File, cfg.Checks[i].At.Outside = at.File, at.Outside
-		names = append(names, cfg.Checks[i].Provider)
+		names = append(names, cfg.Checks[i].Providers...)
 	}
 	// A repo check names none, "", which no lock pins.
 	cfg.Providers = plugins.Providers(ctx, names)
@@ -516,11 +517,11 @@ func build(raw json.RawMessage, def defaults, newExtractor Builder, plugins entr
 		return check.Check{}, err
 	}
 	c := check.Check{
-		ID:       e.ID,
-		Reason:   e.Reason,
-		Scope:    check.Scope(e.Scope),
-		Witness:  e.Witness,
-		Provider: e.Provider,
+		ID:        e.ID,
+		Reason:    e.Reason,
+		Scope:     check.Scope(e.Scope),
+		Witness:   e.Witness,
+		Providers: e.Provider,
 	}
 	row, errs := kindOf(keys)
 	if _, ok := keys["witness"]; ok && len(e.Witness) == 0 {

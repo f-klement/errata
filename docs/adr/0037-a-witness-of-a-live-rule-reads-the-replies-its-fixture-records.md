@@ -22,8 +22,10 @@ alone. Two entries of one rule can read the same path on two hosts, `proc/cmdlin
 of `nas2`, and the reply's path names no host; two kubernetes entries can select overlapping
 objects with different paths read in them. The entry's name is unique in its rule and holds no dot
 or glob character (`check.ExtractorName`), so `<entry>/` and `<entry>.none` name no other entry's
-reply. `<provider>` repeats the rule's provider, which every live entry of the rule names: it costs
-one directory and tells a reader of the tree whose reply it is, without the config. `_live` keeps
+reply. `<provider>` repeats the entry's provider: it costs one directory and tells a reader of the
+tree whose reply it is, without the config. A rule of two providers
+([ADR 0038](0038-a-live-rule-lists-each-provider-its-entries-read.md)) records each entry's reply
+below its own provider's directory. `_live` keeps
 the replies apart from the repository files the fixture holds beside them: on a witness every read
 of the repository's files, a glob, a walk, a listing or a read of one file, passes over `_live` at
 the fixture's top, and only a live entry's read of its reply lists it. A glob such as `**/*.json`

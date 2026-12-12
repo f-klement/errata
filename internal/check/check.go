@@ -53,10 +53,12 @@ type Check struct {
 	// where any other may run in a copy of the tree on the pool (ADR 0019).
 	// A rule only reads and takes none.
 	InPlace bool
-	// Provider is the name of the plugin a live or applied check needs,
-	// errata-ext-<Provider>, which must provide the operation the scope
-	// needs (ADR 0023). A repo check names none.
-	Provider string
+	// Providers are the names of the plugins a live or applied check
+	// needs, each errata-ext-<name>, which must each provide the operation
+	// the scope needs (ADR 0023), in the order the config lists them. A
+	// repo check names none, and only a rule of scope live names more than
+	// one, each read by one of its live entries (ADR 0038).
+	Providers []string
 }
 
 var idPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -110,20 +112,44 @@ func (c Check) validate(withKind bool) error {
 
 var providerPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 
-// providerError is the problem with c's provider, for a known scope: one
-// left out on a live or applied check, one a repo check names, or a name
-// no plugin can have.
+// providerError is the problem with c's providers, for a known scope: one
+// left out on a live or applied check, one a repo check names, a name no
+// plugin can have, a name listed twice, and several on a check other than
+// a rule of scope live, the one kind that reads each through an entry of
+// its own (ADR 0038).
 func (c Check) providerError() error {
 	switch {
-	case c.Scope == ScopeRepo && c.Provider != "":
+	case c.Scope == ScopeRepo && len(c.Providers) > 0:
 		return errors.New("provider is for a live or applied check, which needs a plugin to reach the running system; a repo check reads only files")
-	case c.Scope != ScopeRepo && c.Provider == "":
+	case c.Scope != ScopeRepo && len(c.Providers) == 0:
 		return fmt.Errorf("provider is required on a check of scope %s: name the plugin that reaches the running system, such as provider: kubernetes for errata-ext-kubernetes", c.Scope)
-	case c.Provider != "" && !providerPattern.MatchString(c.Provider):
-		return fmt.Errorf("provider %q must be a plugin's name: lower case ASCII letters, digits, _ and -, starting with a letter, at most 64 bytes", c.Provider)
+	}
+	if err := namesError(c.Providers); err != nil {
+		return err
+	}
+	if _, rule := c.Kind.(*Rule); len(c.Providers) > 1 && (!rule || c.Scope != ScopeLive) {
+		return fmt.Errorf("provider lists %d plugins, and only a rule of scope live reads more than one, each through its own live entries; name one", len(c.Providers))
 	}
 	return nil
 }
+
+// namesError is the problem with the providers names lists: a name no
+// plugin can have, or one listed twice.
+func namesError(names []string) error {
+	for i, p := range names {
+		switch {
+		case !providerPattern.MatchString(p):
+			return fmt.Errorf("provider %q must be a plugin's name: lower case ASCII letters, digits, _ and -, starting with a letter, at most 64 bytes", p)
+		case slices.Contains(names[:i], p):
+			return fmt.Errorf("provider lists %q twice", p)
+		}
+	}
+	return nil
+}
+
+// ProviderNames is c's providers as a config writes them, joined by
+// commas, or "" for a repo check.
+func (c Check) ProviderNames() string { return strings.Join(c.Providers, ", ") }
 
 // kindErrors are the problems with c's kind: none, a scope it refuses, and
 // its own.

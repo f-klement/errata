@@ -47,6 +47,12 @@ func live(c *Check) {
 	c.Rule().Extractors[0].Description.Scope, c.Rule().Extractors[0].Description.Provider = ScopeLive, "kubernetes"
 }
 
+// metal makes the rule's second extractor read the live system through
+// baremetal.
+func metal(c *Check) {
+	c.Rule().Extractors[1].Description.Scope, c.Rule().Extractors[1].Description.Provider = ScopeLive, "baremetal"
+}
+
 // applied makes the rule's first extractor read what an apply through
 // kubernetes would produce.
 func applied(c *Check) {
@@ -86,17 +92,26 @@ func TestValidateRule(t *testing.T) {
 			c.Rule().Extractors[0].Description.Hosts, c.Rule().Extractors[0].Description.Reads = true, []string{"service"}
 			c.Rule().SkipNotLiteral = []string{"secret"}
 		}, ""},
-		{"live rule that reads no live system", func(c *Check) { c.Scope, c.Provider = ScopeLive, "kubernetes" }, "a live rule reads the live system: give it an extractor that does"},
-		{"valid live rule", func(c *Check) { c.Scope, c.Provider = ScopeLive, "kubernetes"; live(c) }, ""},
+		{"live rule that reads no live system", func(c *Check) { c.Scope, c.Providers = ScopeLive, []string{"kubernetes"} }, "a live rule reads the live system: give it an extractor that does"},
+		{"valid live rule", func(c *Check) { c.Scope, c.Providers = ScopeLive, []string{"kubernetes"}; live(c) }, ""},
 		{"live extractor in a repo rule", func(c *Check) { live(c) }, `extractor "secret" reads a live system, so the rule's scope is live, not repo`},
-		{"live extractor of another provider", func(c *Check) { c.Scope, c.Provider = ScopeLive, "nomad"; live(c) },
+		{"live extractor of another provider", func(c *Check) { c.Scope, c.Providers = ScopeLive, []string{"nomad"}; live(c) },
 			`extractor "secret" reads through the provider kubernetes, and the rule names nomad`},
-		{"applied rule that predicts nothing", func(c *Check) { c.Scope, c.Provider = ScopeApplied, "kubernetes" }, "an applied rule reads what an apply would produce: give it an extractor that does, such as applied:"},
-		{"valid applied rule", func(c *Check) { c.Scope, c.Provider = ScopeApplied, "kubernetes"; applied(c) }, ""},
+		{"valid live rule of two providers", func(c *Check) {
+			c.Scope, c.Providers = ScopeLive, []string{"baremetal", "kubernetes"}
+			live(c)
+			metal(c)
+		}, ""},
+		{"live rule of two providers, one read by no entry", func(c *Check) { c.Scope, c.Providers = ScopeLive, []string{"baremetal", "kubernetes"}; live(c) },
+			"the rule names the provider baremetal, and no extractor reads through it; give it an entry such as live: with provider: baremetal, or leave baremetal out of provider"},
+		{"live rule of two providers, an entry of a third", func(c *Check) { c.Scope, c.Providers = ScopeLive, []string{"nomad", "kubernetes"}; live(c); metal(c) },
+			`extractor "service" reads through the provider baremetal, and the rule names nomad, kubernetes; a live rule reads only the systems of the providers it names`},
+		{"applied rule that predicts nothing", func(c *Check) { c.Scope, c.Providers = ScopeApplied, []string{"kubernetes"} }, "an applied rule reads what an apply would produce: give it an extractor that does, such as applied:"},
+		{"valid applied rule", func(c *Check) { c.Scope, c.Providers = ScopeApplied, []string{"kubernetes"}; applied(c) }, ""},
 		{"applied extractor in a repo rule", func(c *Check) { applied(c) }, `extractor "secret" reads what an apply would produce, so the rule's scope is applied, not repo`},
-		{"applied extractor in a live rule", func(c *Check) { c.Scope, c.Provider = ScopeLive, "kubernetes"; applied(c) },
+		{"applied extractor in a live rule", func(c *Check) { c.Scope, c.Providers = ScopeLive, []string{"kubernetes"}; applied(c) },
 			`extractor "secret" reads what an apply would produce, so the rule's scope is applied, not live`},
-		{"applied extractor of another provider", func(c *Check) { c.Scope, c.Provider = ScopeApplied, "nomad"; applied(c) },
+		{"applied extractor of another provider", func(c *Check) { c.Scope, c.Providers = ScopeApplied, []string{"nomad"}; applied(c) },
 			`extractor "secret" reads through the provider kubernetes, and the rule names nomad; an applied rule`},
 		{"timeout on a rule", func(c *Check) { c.Timeout = time.Second }, "timeout applies to a program check and a generated check"},
 		{"in_place on a rule", func(c *Check) { c.InPlace = true }, "in_place applies to a program check and a generated check"},
@@ -219,7 +234,7 @@ func TestValidateRule(t *testing.T) {
 func TestValidateRuleRefusesAnotherProvidersExtractorOnce(t *testing.T) {
 	for _, scope := range []Scope{ScopeLive, ScopeApplied} {
 		c := validRule()
-		c.Scope, c.Provider = scope, "nomad"
+		c.Scope, c.Providers = scope, []string{"nomad"}
 		if scope == ScopeLive {
 			live(&c)
 		} else {
@@ -364,7 +379,7 @@ func TestValidateSkipNotLiteralKinds(t *testing.T) {
 // no extractor.
 func TestALiveRuleWithNoExtractorIsRefusedOnce(t *testing.T) {
 	c := validRule()
-	c.Scope, c.Provider = ScopeLive, "kubernetes"
+	c.Scope, c.Providers = ScopeLive, []string{"kubernetes"}
 	c.Rule().Extractors, c.Rule().Agree, c.Rule().Assert = nil, nil, "x"
 	got := fmt.Sprint(c.Rule().Validate(c))
 	if !strings.Contains(got, "extract is required for a rule") || strings.Contains(got, "a live rule reads the live system") {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
@@ -13,7 +14,8 @@ import (
 
 // Spec is what one read names, as a live entry's object writes it: Host,
 // the ssh destination, and one of File, an absolute path on the host,
-// Stat, an absolute path whose file is asked after and not read, Sysctl,
+// Stat, an absolute path whose type, mode and owner the read replies
+// (stat.go), Glob, a pattern whose matches it lists or reads (glob.go), Sysctl,
 // a key as sysctl(8) writes it, Kernel, cmdline or modules, or mounts or
 // listening, a table the plugin parses (table.go), Unit, a
 // systemd unit whose Properties systemctl show writes (unit.go), and
@@ -31,6 +33,13 @@ type Spec struct {
 
 	Unit       string   `json:"unit,omitempty"`
 	Properties []string `json:"properties,omitempty"`
+
+	// Type is what stat asks to find at its path, file when it is left
+	// out (statTypes); Glob is an absolute pattern whose matches the read
+	// lists, or with Contents reads (glob.go).
+	Type     string `json:"type,omitempty"`
+	Glob     string `json:"glob,omitempty"`
+	Contents bool   `json:"contents,omitempty"`
 
 	// path is the absolute path on the host the read fetches, or for a
 	// package the reply's path with a / before it (packagePath).
@@ -66,8 +75,8 @@ func ParseSpec(raw json.RawMessage) (Spec, error) {
 	if err := checkHost(s.Host); err != nil {
 		return Spec{}, err
 	}
-	if s.Unit == "" && s.Properties != nil {
-		return Spec{}, errors.New("properties names what to read of a unit, and the object names no unit")
+	if err := checkModifiers(s); err != nil {
+		return Spec{}, err
 	}
 	p, err := target(s)
 	if err != nil {
@@ -75,6 +84,24 @@ func ParseSpec(raw json.RawMessage) (Spec, error) {
 	}
 	s.path = p
 	return s, checkSudo(s)
+}
+
+// checkModifiers refuses a key that says how to read another key, beside
+// an object without that key: properties without unit, type without stat
+// and contents without glob. A value of type no stat replies is refused
+// too, so a misspelt type is never read as file.
+func checkModifiers(s Spec) error {
+	switch {
+	case s.Unit == "" && s.Properties != nil:
+		return errors.New("properties names what to read of a unit, and the object names no unit")
+	case s.Stat == "" && s.Type != "":
+		return errors.New("type names what stat asks to find at its path, and the object names no stat")
+	case s.Glob == "" && s.Contents:
+		return errors.New("contents reads each file a glob matches, and the object names no glob")
+	case s.Type != "" && !slices.Contains(statTypes, s.Type):
+		return fmt.Errorf("type %q is none of %s", s.Type, strings.Join(statTypes, ", "))
+	}
+	return nil
 }
 
 // checkSudo refuses sudo on any key but file. The plugin runs exactly
@@ -105,30 +132,73 @@ func checkSudo(s Spec) error {
 // there, which a stat replies to (ADR 0006).
 const existsReader = "exists"
 
+// jsonReader is the key of the reader of a JSON document, which reads
+// what stat and a glob's list reply.
+const jsonReader = "json"
+
 // readBy refuses s under reader, the key of the reader that reads its
-// reply, where the two do not go together: a kernel table is always
-// there, so exists would read it as true whatever it holds; stat replies an empty file,
-// which only exists reads, and any other reader would find no value in
-// it; and exists asks only whether the file is there, which stat asks
-// without reading it, where file, sysctl and kernel read its bytes, so a
-// file the ssh user may not read would skip the rule that exists says
-// true of. A unit is read by systemctl show, which needs no permission on
-// the unit's file, and a package by dpkg or rpm, which read the package
+// reply, where the two do not go together: stat and a glob without
+// contents reply a JSON document, which exists reads as there and json
+// reads the fields of, and in which any other reader would find no value
+// or a value of the document's syntax; and exists where it would not ask
+// whether the thing is there (existsRefusal). A spec request carries the
+// reader; a read does not, so only the load refuses these.
+func (s Spec) readBy(reader string) error {
+	if reader == existsReader {
+		return s.existsRefusal()
+	}
+	if s.document() && reader != jsonReader {
+		return fmt.Errorf("%s replies a JSON document, which %s would not read as its fields; read it with json, such as json: {path: %s}, or with exists", s.documentName(), reader, s.documentField())
+	}
+	return nil
+}
+
+// existsRefusal refuses exists over s where it would not ask whether the
+// thing s names is there: a kernel table is always there, so exists would
+// read it as true whatever it holds; a glob with contents reads each
+// match's bytes, so a match the ssh user may not read would skip the rule
+// that the glob without contents says true of; and file, sysctl and
+// kernel read the file's bytes, likewise, where stat asks only after it.
+// A unit is read by systemctl show, which needs no permission on the
+// unit's file, and a package by dpkg or rpm, which read the package
 // database; each replies no file only for a unit that is not there or a
 // package not installed, and an error where it cannot tell, a package
 // database the ssh user may not read among them, so exists reads them too
-// (unit.go, package.go). A spec request carries the reader; a read does
-// not, so only the load refuses these.
-func (s Spec) readBy(reader string) error {
+// (unit.go, package.go).
+func (s Spec) existsRefusal() error {
 	switch {
-	case kernelTables[s.Kernel] != "" && reader == existsReader:
+	case kernelTables[s.Kernel] != "":
 		return fmt.Errorf("kernel %s always replies its table, which exists would read as true whatever it holds; read it with json, such as json: {path: '%s[*]', as: record, fields: {...}}", s.Kernel, tableArray(s.Kernel))
-	case s.Stat != "" && reader != existsReader:
-		return fmt.Errorf("stat %q asks only whether a regular file is there and replies an empty file, which %s would find no value in; read it with exists, or read its bytes with file", s.Stat, reader)
-	case s.Stat == "" && s.Unit == "" && s.Package == "" && reader == existsReader:
+	case s.Contents:
+		return fmt.Errorf("exists asks whether glob %s matches anything, which the glob asks without contents; leave contents out, since a read of each match's bytes skips the rule when the ssh user may not read one", s.Glob)
+	case s.Stat == "" && s.Glob == "" && s.Unit == "" && s.Package == "":
 		return fmt.Errorf("exists asks whether a file is there, which stat asks without reading the file; write stat: %s, since a read of the file's bytes skips the rule when the ssh user may not read it, where exists says true", s.path)
 	}
 	return nil
+}
+
+// document reports whether s replies a JSON document of its own: stat,
+// and a glob without contents.
+func (s Spec) document() bool {
+	return s.Stat != "" || s.Glob != "" && !s.Contents
+}
+
+// documentName is the key and the value of s that reply a document, as
+// a refusal names them.
+func (s Spec) documentName() string {
+	if s.Stat != "" {
+		return "stat " + s.Stat
+	}
+	return "glob " + s.Glob
+}
+
+// documentField is a path of json into the document s replies, for a
+// refusal to name.
+func (s Spec) documentField() string {
+	if s.Stat != "" {
+		return "mode"
+	}
+	return "'paths[*]'"
 }
 
 // root is the paths a read of s reads as root: its file when sudo is
@@ -186,18 +256,21 @@ func checkParts(h string) error {
 }
 
 // target is the absolute path on the host that s names, from exactly one
-// of file, stat, sysctl, kernel, unit and package; for a unit or a
+// of file, stat, glob, sysctl, kernel, unit and package; for a glob its
+// pattern; for a unit or a
 // package, the path its reply goes under, which is no file on the host
 // (unitPath, packagePath).
 func target(s Spec) (string, error) {
 	if keys(s) != 1 {
-		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, and package, a package's name")
+		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, glob, an absolute pattern, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, and package, a package's name")
 	}
 	switch {
 	case s.File != "":
 		return s.File, checkPath("file", s.File)
 	case s.Stat != "":
 		return s.Stat, checkPath("stat", s.Stat)
+	case s.Glob != "":
+		return s.Glob, checkGlob(s.Glob)
 	case s.Sysctl != "":
 		return sysctlPath(s.Sysctl)
 	case s.Unit != "":
@@ -205,19 +278,25 @@ func target(s Spec) (string, error) {
 	case s.Package != "":
 		return packagePath(s.Package), checkPackage(s.Package)
 	}
-	if p, ok := kernelFiles[s.Kernel]; ok {
+	return kernelPath(s.Kernel)
+}
+
+// kernelPath is the path a kernel value reads: a kernel file's, or a
+// table's reply path.
+func kernelPath(kernel string) (string, error) {
+	if p, ok := kernelFiles[kernel]; ok {
 		return p, nil
 	}
-	if p, ok := kernelTables[s.Kernel]; ok {
+	if p, ok := kernelTables[kernel]; ok {
 		return p, nil
 	}
-	return "", fmt.Errorf("kernel %q is none of cmdline, modules, mounts and listening", s.Kernel)
+	return "", fmt.Errorf("kernel %q is none of cmdline, modules, mounts and listening", kernel)
 }
 
 // keys is how many of the keys that name what a read asks s sets.
 func keys(s Spec) int {
 	set := 0
-	for _, v := range []string{s.File, s.Stat, s.Sysctl, s.Kernel, s.Unit, s.Package} {
+	for _, v := range []string{s.File, s.Stat, s.Glob, s.Sysctl, s.Kernel, s.Unit, s.Package} {
 		if v != "" {
 			set++
 		}
@@ -227,8 +306,8 @@ func keys(s Spec) int {
 
 // checkPath refuses p, the value of key, unless it is an absolute path,
 // written clean, whose names hold only the characters of pathName: a
-// newline, a .. and any character a shell reads as syntax are refused by
-// name.
+// newline, a .., a glob's wildcard and any character a shell reads as
+// syntax are refused by name.
 func checkPath(key, p string) error {
 	switch {
 	case !strings.HasPrefix(p, "/"):
@@ -239,6 +318,8 @@ func checkPath(key, p string) error {
 		return fmt.Errorf("%s %q holds a line break", key, p)
 	case p == "/" || path.Clean(p) != p:
 		return fmt.Errorf("%s %q is not a file's path written clean, with no empty name, no . and no / at the end", key, p)
+	case strings.ContainsAny(p, "*?["):
+		return fmt.Errorf("%s %q holds *, ? or [, which only glob takes; name a pattern with glob", key, p)
 	}
 	for _, name := range strings.Split(p[1:], "/") {
 		if !pathName.MatchString(name) {
@@ -277,24 +358,18 @@ func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
 }
 
-// The ways a read asks after its path: read writes the file's bytes, and
-// stat says only whether a regular file is there, which needs no read
-// permission on it, only search permission on the directories that lead
-// to it, as exists asks of a file of the repository (ADR 0006). sudo
-// writes the file's bytes as sudo -n cat -- <path> writes them.
+// The ways script asks after its path: read writes the file's bytes, and
+// sudo writes them as sudo -n cat -- <path> writes them. stat asks with a
+// script of its own (stat.go).
 const (
 	modeRead = "read"
-	modeStat = "stat"
 	modeSudo = "sudo"
 )
 
-// mode is how s asks after its path: stat for stat, sudo for a file read
-// through sudo, read for the rest.
+// mode is how script asks after s's path: sudo for a file read through
+// sudo, read for the rest.
 func (s Spec) mode() string {
-	switch {
-	case s.Stat != "":
-		return modeStat
-	case s.Sudo:
+	if s.Sudo {
 		return modeSudo
 	}
 	return modeRead
@@ -311,15 +386,28 @@ func (s Spec) fileWord() string {
 	return "file"
 }
 
-// script is the one program the plugin runs on a host, by sh, with the
-// mode as $1 and the path as $2. Its first line on stdout is a mark,
-// errata-baremetal: and a word, and the plugin takes no answer without
-// one: a forced command of authorized_keys, or a login shell that writes
-// a banner, answers in its place, and a bare exit status could not tell
-// them from the script. The marks:
+// walk is the end of script and statScript, run where nothing the path
+// names is there as test -e follows it: it says why, with the marks
+// missing, nosearch (by the function of that name, which the script
+// defines), loop and noreadlink. The walk tells a dangling link from a
+// loop, which test -e reads alike, by following each link with readlink
+// itself.
+const walk = `n=0; while [ $n -lt 40 ]; do ` +
+	`d=$f; while [ "$d" != / ]; do d=${d%/*}; d=${d:-/}; [ -e "$d" ] && break; done; ` +
+	`[ -d "$d" ] || say missing; [ -x "$d" ] || nosearch; ` +
+	`c=${f#"$d"}; c=${c#/}; c=${d%/}/${c%%/*}; ` +
+	`[ -L "$c" ] || say missing; t=$(readlink -- "$c") || say noreadlink; ` +
+	`case $t in /*) f=$t;; *) f=${d%/}/$t;; esac; n=$((n+1)); done; ` +
+	`say loop`
+
+// script is the one program the plugin runs on a host to read a file, by
+// sh, with the mode as $1 and the path as $2. Its first line on stdout is
+// a mark, errata-baremetal: and a word, and the plugin takes no answer
+// without one: a forced command of authorized_keys, or a login shell that
+// writes a banner, answers in its place, and a bare exit status could not
+// tell them from the script. The marks:
 //
-//   - file, then the file's bytes for read, or nothing for stat: a
-//     regular file is at the path;
+//   - file, then the file's bytes: a regular file is at the path;
 //   - sudo, for sudo alone, then what sudo -n cat -- <path> writes, the
 //     script's last word: the ssh user finds a regular file at the path,
 //     or may not search the directory that would hold it, and the script
@@ -328,10 +416,9 @@ func (s Spec) fileWord() string {
 //     the script's, and stdout holds the file only when it is 0 (run.sudoFailure);
 //   - notfile: something that is no regular file is there, such as a
 //     directory;
-//   - denied: the ssh user may not read the file, for read;
+//   - denied: the ssh user may not read the file;
 //   - nosearch: the ssh user may not search the directory that would
-//     hold the file, the nearest on the way that is there, for read and
-//     stat;
+//     hold the file, the nearest on the way that is there;
 //   - missing: nothing is there (ENOENT and ENOTDIR, as exists reads
 //     them, ADR 0006): the nearest name on the way that is there is a
 //     directory that does not hold the next name, or no directory at all,
@@ -341,22 +428,16 @@ func (s Spec) fileWord() string {
 //   - noreadlink: a link on the way could not be followed, since the host
 //     has no readlink or refused it.
 //
-// The walk tells a dangling link from a loop, which test -e reads alike,
-// by following each link with readlink itself. The script holds no single
-// quote and no backslash, so quote leaves it as written, and each login
-// shell reads it, sh's, fish's and csh's alike, as one word.
+// The script holds no single quote and no backslash, so quote leaves it
+// as written, and each login shell reads it, sh's, fish's and csh's
+// alike, as one word.
 const script = `m=$1; f=$2; p=$2; ` +
 	`say() { echo errata-baremetal:$1; exit 0; }; ` +
 	`root() { echo errata-baremetal:sudo; exec sudo -n cat -- "$p"; }; ` +
-	`if [ -e "$f" ]; then [ -f "$f" ] || say notfile; [ "$m" = stat ] && say file; [ "$m" = sudo ] && root; ` +
+	`nosearch() { [ "$m" = sudo ] && root; say nosearch; }; ` +
+	`if [ -e "$f" ]; then [ -f "$f" ] || say notfile; [ "$m" = sudo ] && root; ` +
 	`[ -r "$f" ] || say denied; echo errata-baremetal:file; exec cat -- "$f"; fi; ` +
-	`n=0; while [ $n -lt 40 ]; do ` +
-	`d=$f; while [ "$d" != / ]; do d=${d%/*}; d=${d:-/}; [ -e "$d" ] && break; done; ` +
-	`[ -d "$d" ] || say missing; [ -x "$d" ] || { [ "$m" = sudo ] && root; say nosearch; }; ` +
-	`c=${f#"$d"}; c=${c#/}; c=${d%/}/${c%%/*}; ` +
-	`[ -L "$c" ] || say missing; t=$(readlink -- "$c") || say noreadlink; ` +
-	`case $t in /*) f=$t;; *) f=${d%/}/$t;; esac; n=$((n+1)); done; ` +
-	`say loop`
+	walk
 
 // mark is what the script writes before the word of each of its marks.
 const mark = "errata-baremetal:"
@@ -370,10 +451,12 @@ const longestFileMark = "noreadlink\n"
 type kind int
 
 const (
-	kindFile    kind = iota // file, stat, sysctl, kernel cmdline and modules, and file with sudo: script
+	kindFile    kind = iota // file, sysctl, kernel cmdline and modules, and file with sudo: script
 	kindUnit                // unit: unitScript (unit.go)
 	kindPackage             // package: packageScript (package.go)
 	kindTable               // kernel mounts and listening: mountsScript and listeningScript (table.go)
+	kindStat                // stat: statScript (stat.go)
+	kindGlob                // glob: globScript (glob.go)
 )
 
 // kind is the kind of read s names. ParseSpec takes exactly one key, so
@@ -386,6 +469,10 @@ func (s Spec) kind() kind {
 		return kindUnit
 	case kernelTables[s.Kernel] != "":
 		return kindTable
+	case s.Stat != "":
+		return kindStat
+	case s.Glob != "":
+		return kindGlob
 	}
 	return kindFile
 }
@@ -404,8 +491,9 @@ type ask struct {
 // bound is sized for its own answer, so no kind's bound rests on the
 // length of another's mark: a file kind's is the longest mark the script
 // writes, or its file mark and limit bytes after it, whichever is longer,
-// and answer holds the file to limit; a unit's is the unit mark and
-// limit; a package's is the longest mark and its query's lines, whatever
+// and answer holds the file to limit, and a stat's likewise, its stat
+// mark before the document; a glob's is globBound's; a unit's is the unit
+// mark and limit; a package's is the longest mark and its query's lines, whatever
 // max_bytes says, since packageAnswer holds the version to max_bytes
 // itself. The switch has no default, so the exhaustive linter fails a
 // kind that misses a case.
@@ -420,16 +508,26 @@ func (s Spec) asked(maxBytes, limit int64, name string) ask {
 		return ask{unitCommand(s.Unit, s.Properties), int64(len(mark+"unit\n")) + limit, outcome}
 	case kindTable:
 		return ask{tableCommand(s.Kernel), tableBound(limit), outcome}
+	case kindStat:
+		return ask{statCommand(s.statMode(), s.path), fileBound(statWord, limit), outcome}
+	case kindGlob:
+		return ask{globCommand(s.globMode(), s.Glob), globBound(maxBytes), outcome}
 	case kindFile:
-		return ask{remoteCommand(s.mode(), s.path), int64(len(mark)) + max(int64(len(longestFileMark)), int64(len(s.fileWord()+"\n"))+limit), outcome}
+		return ask{remoteCommand(s.mode(), s.path), fileBound(s.fileWord(), limit), outcome}
 	}
 	panic("unreachable")
 }
 
+// fileBound is the bound on what script or statScript may write for a
+// reply of limit bytes behind the mark word: the longest mark the scripts
+// write, or the mark and limit bytes after it, whichever is longer.
+func fileBound(word string, limit int64) int64 {
+	return int64(len(mark)) + max(int64(len(longestFileMark)), int64(len(word+"\n"))+limit)
+}
+
 // subject is what s reads, as an error names it: the unit for a unit and
 // the package for a package and the kernel value for a table, whose reply
-// paths are no file on the host,
-// else the path.
+// paths are no file on the host, the pattern for a glob, else the path.
 func (s Spec) subject() string {
 	switch s.kind() {
 	case kindPackage:
@@ -438,7 +536,9 @@ func (s Spec) subject() string {
 		return "unit " + s.Unit
 	case kindTable:
 		return "kernel " + s.Kernel
-	case kindFile:
+	case kindGlob:
+		return "glob " + s.Glob
+	case kindFile, kindStat:
 	}
 	return s.path
 }
