@@ -956,7 +956,7 @@ or a timestamp does not load (see [Mappings whole](#mappings-whole)).
 | `path.clean(p)` | `p` with `.` and `..` resolved and repeated slashes merged, as Go's `path.Clean` |
 | `path.dir(p)` | all of `p` but its last element, cleaned, as Go's `path.Dir`: `path.dir('x.yaml')` is `.` |
 | `path.base(p)` | the last element of `p`, as Go's `path.Base` |
-| `glob_match(p, g)` | true when the glob `g` matches all of the path `p`, case and all (see below) |
+| `glob_match(p, g)` | true when the glob `g` matches all of the path `p` once `path.clean` cleans it, case and all (see below) |
 | `l.distinct()` | the members of the list `l` without repeats, each where it first occurs |
 | `l.sort()` | the members of `l` in ascending order |
 | `l.flatten()`, `l.flatten(n)` | `l` with each member that is a list replaced by its members, `n` levels down, 1 when `n` is not given |
@@ -1037,7 +1037,12 @@ error too: Argo CD reads `{a,b}.yaml` as `a.yaml` or `b.yaml`, and `files:` as t
 `glob_match` for each alternative, joined with `||`. For a brace in a name, write the class `[{]`
 or `[}]`: `[{]a,b[}].yaml` matches the file `{a,b}.yaml`. `\{` names a brace only in a glob that
 holds `*`, `?` or `[`, since one without them is a path, and `x\{a,b\}.yaml` matches the file
-`x\{a,b\}.yaml`. An unclosed class and a range that ends before it starts are errors. A glob written as a literal is compiled once,
+`x\{a,b\}.yaml`. An unclosed class and a range that ends before it starts are errors. The path is
+matched once `path.clean` cleans it, as `exists` reads a path and as `files:` matches only clean
+paths: `./a.yaml`, `a.yaml/` and `x/../a.yaml` all match the glob `a.yaml`, so
+`!glob_match(v, 'secrets/*')` does not pass `./secrets/x`. A path that cleans to `.` matches as
+`.` does. One that cleans to a path leaving the repository, such as `../x`, makes the rule
+unknown, since `files:` refuses such an entry and `exists` cannot decide it. A glob written as a literal is compiled once,
 when errata loads the file, and one it cannot read does not load. `renovate_match` reads a glob as
 Renovate does, with case ignored.
 
@@ -1216,8 +1221,8 @@ the line where it starts, or the file alone for `exists` and `size`; `yaml`, `js
 `json5`, `toml` and `regex` read every file `files:` names instead of one (see [A set of files](#a-set-of-files)),
 `tool_version` reads every file that pins one tool, `package_version` each manifest of the package,
 `dependency` one package in every manifest and lockfile a rule lists, `env` one variable in every file a rule lists, `image` every container image in every file a rule lists, `etc` a configuration file and the files it includes, or the drop-ins `files:` names, and `marker` the markers that name its rule in every
-file git tracks (see [`marker`](#marker)); `exists` and `size` look at one file and read
-none of it. A rule names its extractors under `extract:` and sets exactly one key in each, the
+file git tracks (see [`marker`](#marker)); `exists` and `size` look at one file, or `exists` at
+each path another extractor's values name, and read none of it. A rule names its extractors under `extract:` and sets exactly one key in each, the
 extractor's kind:
 
 ```yaml
@@ -1311,14 +1316,14 @@ extract:
 | [`jenkins`](#jenkins) | `file`, `variable`, and `stage` | the value a stage of a declarative Jenkinsfile sees of an environment variable (see [`jenkins`](#jenkins)) |
 | [`dockerfile`](#dockerfile) | `file`, `instruction`, `key` for one key, and `stage` | the values one instruction of a Dockerfile sets: each stage's image, each port, or each value of a label, an environment variable or a build argument (see [`dockerfile`](#dockerfile)) |
 | [`kustomize`](#kustomize) | `file`, `read`, and `name`, `field` or `key` as `read` needs | the value `kustomize build` gives one field, worked out from a kustomization file and the kustomization files of its local resources and components: an image's `newName`, `newTag` or `digest`, the namespace, the name prefix, a ConfigMap generator's key, or a Helm chart's version (see [`kustomize`](#kustomize)) |
-| [`gitops`](#gitops) | `file` or `files`, `object` with its `kind`, and `field` | one field of the Argo CD and Flux resources the object selector matches: a source, a revision, a chart or its version, a path, a destination or namespace, sync options or an interval (see [`gitops`](#gitops)) |
+| [`gitops`](#gitops) | `file` or `files`, `object` with its `kind`, and `field` | one field of the Argo CD and Flux resources the object selector matches: a source, a revision, a chart or its version, a path, a destination or namespace, sync options, an interval, or an Application's values files as paths from the root (see [`gitops`](#gitops)) |
 | [`systemd`](#systemd) | `file`, `section` and `key`, and `variable` for one variable of `Environment=`; `variable` alone for an environment file | every value of the key in a systemd unit or a Podman Quadlet file with its drop-ins applied, or every value the unit's `Environment=` or an environment file gives the variable (see [`systemd`](#systemd)) |
 | [`k8s-env`](#k8s-env) | `file`, `variable`, and `container` for the containers of one name | the value each container of the manifest's Kubernetes workloads sees of an environment variable from its `env:` and `envFrom:`, each naming the object and the container (see [`k8s-env`](#k8s-env)) |
 | [`compose`](#compose) | `file`, `service`, `key`, `overrides` for the files merged over it, and `profiles` | every value below the key in the service's effective configuration, each at the file and line that set it (see [`compose`](#compose)) |
 | [`helm`](#helm) | `file`, the chart's `Chart.yaml`, `path`, and `from` and `values` | every scalar the path selects in the chart's values, its `values.yaml` with the values files merged over it in Helm's order, or in its `Chart.yaml` or `Chart.lock`, each at the file that sets it (see [`helm`](#helm)) |
 | [`env`](#env) | `name`, `files`, and `readers` to give a file its reader | every value of one variable in the files, each read by the reader its name chooses, and each naming its reader and its job, step or stage (see [`env`](#env)) |
 | [`image`](#image) | `files`, and `readers` to give a file its reader | every container image reference the files name, each read by every reader its name chooses, and each naming its reader and the stage, container or values key it holds for (see [`image`](#image)) |
-| [`exists`](#exists-and-size) | `file` | `true` when a regular file is there, and `false` when none is, not an unknown (see [`exists` and `size`](#exists-and-size)) |
+| [`exists`](#exists-and-size) | `file`, or `paths` with `relative_to` and `type` | `true` when a regular file is there, and `false` when none is, not an unknown; with `paths`, one such value for each path another extractor's values name, at the line that names it (see [`exists` and `size`](#exists-and-size)) |
 | [`size`](#exists-and-size) | `file` | the size of the regular file in bytes, in decimal (see [`exists` and `size`](#exists-and-size)) |
 
 Each key but `exists` and `size`, which read no byte, also takes `max_bytes`, the largest file it
@@ -6604,6 +6609,7 @@ extract:
   release:  {gitops: {files: ["clusters/**/*.yaml"], object: {kind: HelmRelease, name: podinfo}, field: version}}
   branch:   {gitops: {file: flux-system/gotk-sync.yaml, object: {kind: GitRepository}, field: revision}}
   options:  {gitops: {files: ["apps/*.yaml"], object: {kind: Application}, field: sync_options}}
+  values:   {gitops: {files: ["apps/*.yaml"], object: {kind: Application}, field: value_files}}
 ```
 
 `object` selects objects as [`k8s`](#k8s) does, by `namespace` and `name` when each is set, but
@@ -6664,6 +6670,37 @@ as written, where the text outside Helm's tags is never empty, though Helm rende
 placeholders an element may leave empty. kubectl, Argo CD and Flux read YAML 1.1, where a plain
 `on`, `yes` or `0b1` is a boolean or a number, not the string errata reads: such a value in a YAML
 file is not literal, quoted or not, since errata cannot tell which the file wrote.
+
+An `Application` writes one more field, `value_files`: each entry of each source's
+`helm.valueFiles`, as a path from the root, at the line of the entry, so
+[`exists: {paths}`](#exists-of-the-paths-another-extractor-reads) reports a missing values file
+where the Application names it. The name is the key's, `valueFiles`, written as the other fields
+are. errata places an entry as Argo CD's repo server resolves it (`resolveRawPath` and
+`ResolveValueFilePathOrUrl`): relative to its source's `path`, from the top of the source's
+repository when it starts with `/`, and for `$name/rest`, where `name` is the `ref` of an item of
+`spec.sources`, `rest` from the top of that source's repository, whatever its `path`. A quoted
+entry and an item of a flow list read as a plain one. The path is the repository's only when the
+source's `repoURL` names one of the repository's git remotes, compared as Argo CD compares
+repositories (in lower case, without scheme, user, port and `.git`): errata reads the remotes
+from git's config, and an include, a `url.insteadOf` or the old
+`[remote.name]` form is not read. A root below the top of the repository gets the path from
+itself, with `../` when the file is above it, which `exists` reads as leaving the repository.
+An entry is not literal, so a rule is unknown rather than false, when it is a URL; when it holds a
+`$` that is no ref of `spec.sources`, which Argo CD's environment substitution may replace; when
+it is empty, or `/`, which Argo CD refuses; when its source names a `chart`, whose files are the
+chart's; when the source's `repoURL`, or the `path` a relative entry is read from, is computed;
+and when the `repoURL` names no remote, since errata cannot tell such a source is this
+repository. A repository with no remote makes every entry not literal, and a root no git
+repository holds makes the rule unknown. The message of such an entry says that its `repoURL`
+names none of the repository's remotes, or that the repository has none; for a URL, and for an
+entry of a source that names a `chart`, it says that errata looks at nothing outside the
+repository. Argo CD refuses sources
+that share a `ref`, and so does errata. Argo CD reads each file at its source's `targetRevision`;
+errata reads the tree it checks. An entry of a source with `helm.ignoreMissingValueFiles: true`
+is still read: Argo CD skips the file when it is missing, but the rule's claim is that the file
+is there, so a missing one is still `false`. An `ApplicationSet` has no `value_files`: a list
+element may fill an entry, its path and its `repoURL` apart, which errata does not place yet, so
+the field does not load for it.
 
 A chart's `version`, the `targetRevision` of a source that names a chart, and a `semver` ref are
 constraints, which Argo CD and Flux read as the Masterminds semver library reads one. Its syntax
@@ -7594,6 +7631,84 @@ A `file` with `*`, `?` or `[` does not load. A `files:` entry with one is a glob
 would look for a file of that very name, find none, and say `false`, so a rule that files stay
 removed would hold whatever the glob matched. `exists` and `size` take no `files:`. A file whose
 name holds one of these characters, such as `app/[slug]/page.tsx`, cannot be named yet.
+
+#### `exists` of the paths another extractor reads
+
+`exists: {paths: <name>}` takes, in place of `file`, the name of another extractor of the rule,
+and looks at each path that extractor's values name. It gives one value for each, `true` or
+`false`, at the file and line of the value that names the path, so a missing path is reported
+where the file names it. The key is `paths` because the named extractor's values are read as
+paths, as `file` is read as one. The rule runs that extractor first, as it runs the one a regex
+pattern references with `(?{name})` (see [`regex`](#regex)), and a name that extract does not
+declare, or two extractors that read each other, does not load.
+
+Every Argo CD Application's `valueFiles` entries must be files of the repository. The
+[`gitops`](#gitops) field `value_files` gives each entry as a path from the root, placed as Argo
+CD resolves it, so `exists` reads it from the root:
+
+```yaml
+    extract:
+      refs: {gitops: {files: ['infra/argocd/applications/*.yaml'], object: {kind: Application}, field: value_files}}
+      present: {exists: {paths: refs}}
+    assert: present.all(p, p == 'true')
+```
+
+A values file renamed without its Application is then an erratum at the line of its entry:
+
+```
+FALSE value-files-exist (repo)
+          the all is false for 1 of the 5 values of present:
+          present[4] = "false" at infra/argocd/applications/web.yaml:13
+```
+
+An entry in a chart, in another repository, or behind a URL is not literal there, so the rule is
+unknown, never false, unless `skip_not_literal` lists `refs`. The paths are from the root, so read
+them with the default `relative_to: root`: an exists of paths with `relative_to: file` over
+`value_files` does not load.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `paths` | required | the extractor whose values are the paths |
+| `relative_to` | `root` | `root` reads each path from the repository root; `file` reads it from the directory of the file that names it, as kustomize reads `../base` in a kustomization |
+| `type` | `file` | `file` counts a regular file as there and leaves a directory unknown, as `exists` on a `file` does; `any` counts a directory as there too, for a kustomization's `resources` entry that names one |
+
+A path is `true` only when the working tree holds it and git tracks it, since a clone holds only
+what git tracks. This is how a glob in `files:` reads the repository. A file that `file:` or a
+`files:` entry names outright is read from the working tree whether git tracks it or not, but the
+paths here come from the repository's own files, as a glob's matches do, and the claim is about
+what a clone holds. A file the working tree holds that git does not track, whether untracked or
+ignored, is unknown, never `true`. So is a symlink on the way that git does not track, and with
+`type: any` a directory below which git tracks no file. A path where nothing is stays `false`.
+Telling whether git tracks a file needs a git repository at or above the root, so outside one
+every path that is there is unknown. errata reads a path cleaned, as kustomize and Argo CD join
+and clean it, so `a.yaml/`, `a.yaml/.` and `a.yaml/x/..` all name the file `a.yaml`.
+
+What `exists` cannot decide for a path gives that path no value and makes the rule unknown. The
+message names each such path at its location, up to five and then a count. The paths it decided
+keep their values. Unknown, never `false`, are:
+
+- an empty path;
+- an absolute path, since errata looks at nothing outside the repository;
+- a URL, a scheme and `://` such as `https://`, for the same reason. kustomize's remote form
+  without a scheme, `github.com/org/repo/dir`, is read as a path, as kustomize first reads it,
+  and is `false` where the repository holds no such path;
+- a path that holds `*`, `?` or `[`, which errata reads as a glob and not as a name;
+- a path that leaves the repository, from the root or, with `relative_to: file`, from the naming
+  file's directory, such as `../../../shared` in `infra/overlay/kustomization.yaml`;
+- with `relative_to: file`, a value at no file of the repository, such as a live object's;
+- a value handed over whole (`as: record` or `as: map`), which is no path;
+- everything the table above makes unknown for a `file`.
+
+The named extractor decides its own values as any extractor does. A not literal path, such as a
+`{{ }}` value of a template, makes the rule unknown, unless `skip_not_literal` lists that
+extractor, which leaves the value out, so no path is looked up for it. An extractor that fails
+makes the rule unknown. One that finds no value makes the rule unknown unless `allow_empty` lists
+it; when it does, `exists` has no path to look up and finds no value either, and the rule is
+unknown unless `allow_empty` lists the `exists` extractor too. An empty list never reads as a
+pass by default.
+
+`errata list` writes `relative_to` and `type` out when the rule leaves them out. `size` takes no
+`paths`.
 
 ## Plugins
 

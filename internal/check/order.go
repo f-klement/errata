@@ -34,6 +34,25 @@ func (r Rule) dependencyErrors(declared map[string]bool) []error {
 	return errs
 }
 
+// pathErrors refuses each extractor that reads paths from the file that
+// names each (Description.PathsFromFile) over an extractor whose values
+// are paths from the root (Description.RootPaths): each path would be
+// read from the wrong directory, and every one would read false.
+func (r Rule) pathErrors(byName map[string]NamedExtractor) []error {
+	var errs []error
+	for _, e := range r.Extractors {
+		if !e.Description.PathsFromFile {
+			continue
+		}
+		for _, n := range e.Description.Reads {
+			if byName[n].Description.RootPaths {
+				errs = append(errs, fmt.Errorf("extractor %q reads the values of %q from the file that names each, but they are paths from the root: drop relative_to: file", e.Name, n))
+			}
+		}
+	}
+	return errs
+}
+
 // findCycle returns the first cycle in reads, a search from each extractor
 // in the order of extractors, as the names along it with the first again at
 // the end, such as a, b, a; or nil when there is none.

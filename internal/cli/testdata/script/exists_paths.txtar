@@ -1,0 +1,217 @@
+# exists: {paths: name} says, for each path another extractor's values
+# name, whether it is there, with one value true or false at the line that
+# names it. Here every valueFiles entry of every Argo CD Application must
+# be a file git tracks, each placed in the repository by gitops'
+# value_files as Argo CD resolves it: relative to a single source's path,
+# from the top for an absolute entry, and from the top of the ref source's
+# repository for $values/, quoted or in a flow list alike. One names a
+# values file that was renamed.
+exec git init -q
+exec git remote add origin https://git.example.com/team/k3s.git
+exec git add infra
+! exec errata check
+stdout '^FALSE value-files-exist \(repo\)$'
+stdout '^          the all is false for 1 of the 5 values of present:$'
+stdout '^          present\[4\] = "false" at infra/argocd/applications/web.yaml:13$'
+! stdout 'present\[[0-3]\]'
+stdout '^1 erratum, 0 unknown.'
+
+# The values file comes back under its old name: the claim holds.
+cp infra/web/values-renamed.yaml infra/web/values.yaml
+exec git add infra/web/values.yaml
+exec errata check
+stdout '^0 errata, 0 unknown. Coverage: ran 2, skipped 0.$'
+
+# A values file the working tree holds and git does not track is not in
+# a clone, so it is unknown, never true.
+exec git rm -q --cached infra/web/values.yaml
+! exec errata check
+stdout '^UNKNOWN value-files-exist \(repo\)$'
+stdout 'exists cannot decide the path "infra/web/values.yaml" at infra/argocd/applications/web.yaml:13: "infra/web/values.yaml" is in the working tree but git does not track it, so a clone lacks it'
+exec git add infra/web/values.yaml
+
+# A ref source in another repository holds files errata does not see: its
+# value files are unknown, never false, though this repository holds a
+# file of the same path. The message names the remotes as the cause.
+cp elsewhere.yaml infra/argocd/applications/other.yaml
+exec git add infra/argocd/applications/other.yaml
+! exec errata check
+stdout '^UNKNOWN value-files-exist \(repo\)$'
+stdout 'extractor "refs" returned 1 not literal value, which a rule does not compare as text; list "refs"'
+stdout '"\$values/infra/web/values.yaml" at infra/argocd/applications/other.yaml:9 from Application "other" spec.sources\[0\].helm.valueFiles\[0\]: the repoURL it is read from, "https://git.example.com/team/values.git", names none of this repository''s git remotes, and errata ties an Argo CD source to it only by a remote its repoURL names$'
+! stdout 'only computes'
+exec git rm -q -f infra/argocd/applications/other.yaml
+
+# A remote that is not the repoURL, such as a fork's, ties no source to
+# this repository, and neither does a repository with no remote: every
+# value file is unknown, and the message says why.
+exec git remote set-url origin https://git.example.com/me/k3s.git
+! exec errata check
+stdout '^UNKNOWN value-files-exist \(repo\)$'
+stdout '"values.yaml" at infra/argocd/applications/api.yaml:10 from Application "api" spec.source.helm.valueFiles\[0\]: the repoURL it is read from, "https://git.example.com/team/k3s.git", names none of this repository''s git remotes'
+! stdout 'only computes'
+exec git remote remove origin
+! exec errata check
+stdout '^UNKNOWN value-files-exist \(repo\)$'
+stdout '"values.yaml" at infra/argocd/applications/api.yaml:10 from Application "api" spec.source.helm.valueFiles\[0\]: this repository has no git remote, and errata ties an Argo CD source to it only by a remote its repoURL names$'
+! stdout 'only computes'
+exec git remote add origin https://git.example.com/team/k3s.git
+
+# relative_to: file reads each resources entry of a kustomization from the
+# kustomization's own directory, as kustomize does, and with type: any a
+# directory git tracks a file in counts as there. An entry that climbs out
+# of the repository is unknown, never false.
+cp overlays/out.yaml infra/overlay/kustomization.yaml
+! exec errata check
+stdout '^UNKNOWN resources-exist \(repo\)$'
+stdout 'exists cannot decide the path "../../../shared" at infra/overlay/kustomization.yaml:4: it leaves the repository, as "../shared"'
+
+# Without type: any a directory is unknown, as exists on a file is.
+cp overlays/fine.yaml infra/overlay/kustomization.yaml
+exec errata check
+stdout '^0 errata, 0 unknown.'
+! exec errata check -c files-only.yaml
+stdout 'exists cannot decide the path "../base" at infra/overlay/kustomization.yaml:2: stat infra/base: is a directory; with type: any a directory counts as there'
+
+# No Application names a values file: the paths extractor found nothing,
+# so the rule is unknown, not an empty pass.
+exec git rm -q -f infra/argocd/applications/api.yaml infra/argocd/applications/web.yaml
+! exec errata check
+stdout '^UNKNOWN value-files-exist \(repo\)$'
+stdout 'said: extractor "refs" found no value$'
+
+# errata list writes relative_to and type out.
+exec errata list
+stdout 'present: exists paths refs, relative_to root, type file$'
+stdout 'there: exists paths entries, relative_to file, type any$'
+
+# size takes no paths, and an exists of paths that names an extractor the
+# rule does not declare does not load.
+! exec errata check -c size.yaml
+stderr 'decode: json: unknown field "paths"$'
+! exec errata check -c missing.yaml
+stderr 'extractor "present" reads the values of "refs", which extract does not declare'
+
+# value_files gives paths from the root, so reading them from the file
+# that names each does not load.
+! exec errata check -c from-file.yaml
+stderr 'extractor "present" reads the values of "refs" from the file that names each, but they are paths from the root: drop relative_to: file'
+
+-- errata.yaml --
+required: [value-files-exist, resources-exist]
+checks:
+  - id: value-files-exist
+    reason: A valueFiles entry that names a missing file fails the Argo CD sync outright.
+    scope: repo
+    extract:
+      refs: {gitops: {files: ['infra/argocd/applications/*.yaml'], object: {kind: Application}, field: value_files}}
+      present: {exists: {paths: refs}}
+    assert: present.all(p, p == 'true')
+  - id: resources-exist
+    reason: kustomize build fails on a resources entry that is not there.
+    scope: repo
+    extract:
+      entries: {yaml: {file: infra/overlay/kustomization.yaml, path: 'resources[*]'}}
+      there: {exists: {paths: entries, relative_to: file, type: any}}
+    assert: there.all(p, p == 'true')
+-- files-only.yaml --
+checks:
+  - id: resources-exist
+    reason: r
+    scope: repo
+    extract:
+      entries: {yaml: {file: infra/overlay/kustomization.yaml, path: 'resources[*]'}}
+      there: {exists: {paths: entries, relative_to: file}}
+    assert: there.all(p, p == 'true')
+-- size.yaml --
+checks:
+  - id: sizes
+    reason: r
+    scope: repo
+    extract:
+      refs: {regex: {file: a, pattern: '(.+)'}}
+      sizes: {size: {paths: refs}}
+    assert: 'true'
+-- missing.yaml --
+checks:
+  - id: value-files-exist
+    reason: r
+    scope: repo
+    extract:
+      present: {exists: {paths: refs}}
+    assert: present.all(p, p == 'true')
+-- from-file.yaml --
+checks:
+  - id: value-files-exist
+    reason: r
+    scope: repo
+    extract:
+      refs: {gitops: {files: ['infra/argocd/applications/*.yaml'], object: {kind: Application}, field: value_files}}
+      present: {exists: {paths: refs, relative_to: file}}
+    assert: present.all(p, p == 'true')
+-- infra/argocd/applications/api.yaml --
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: api
+spec:
+  source:
+    repoURL: https://git.example.com/team/k3s.git
+    path: infra/api
+    helm:
+      valueFiles: [values.yaml, "values-prod.yaml", /infra/common/values.yaml]
+-- infra/argocd/applications/web.yaml --
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: web
+spec:
+  sources:
+    - repoURL: https://charts.example.com
+      chart: web
+      targetRevision: 1.0.0
+      helm:
+        valueFiles:
+          - "$values/infra/common/values.yaml"
+          - $values/infra/web/values.yaml
+    - repoURL: git@git.example.com:team/k3s.git
+      ref: values
+-- elsewhere.yaml --
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: other
+spec:
+  sources:
+    - repoURL: https://charts.example.com
+      chart: web
+      helm: {valueFiles: [$values/infra/web/values.yaml]}
+    - repoURL: https://git.example.com/team/values.git
+      ref: values
+-- infra/common/values.yaml --
+team: platform
+-- infra/api/values.yaml --
+replicas: 1
+-- infra/api/values-prod.yaml --
+replicas: 3
+-- infra/web/values-renamed.yaml --
+replicas: 1
+-- infra/base/kustomization.yaml --
+resources: [deploy.yaml]
+-- infra/base/deploy.yaml --
+kind: Deployment
+-- infra/overlay/patch.yaml --
+kind: Deployment
+-- infra/overlay/kustomization.yaml --
+resources:
+  - ../base
+  - patch.yaml
+-- overlays/fine.yaml --
+resources:
+  - ../base
+  - patch.yaml
+-- overlays/out.yaml --
+resources:
+  - ../base
+  - patch.yaml
+  - ../../../shared

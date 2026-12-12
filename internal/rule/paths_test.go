@@ -2,6 +2,7 @@ package rule
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/extracttest"
+	"github.com/f-klement/errata/internal/extract/filestat"
 )
 
 // The path helpers read a path as Go's path package does: a join cleans,
@@ -116,6 +118,64 @@ func TestGlobMatch(t *testing.T) {
 			if ok, err := eval(t, "glob_match(v[0], v[1])", p, c.glob); err != nil || ok {
 				t.Errorf("glob_match(%q, %q) = %v, %v, want false", p, c.glob, ok, err)
 			}
+		}
+	}
+}
+
+// glob_match reads its path cleaned, as path.clean cleans it, so ./a.yaml,
+// a.yaml/, a.yaml/. and x/../a.yaml are the file a.yaml, as exists reads
+// them, through a glob from a value and one written as a literal, and a
+// deny rule does not pass ./secrets/x. A path that cleans to . is matched
+// as .; one that cleans to a path leaving the repository makes the rule
+// unknown, as files: refuses it and exists cannot decide it. Planted
+// breaks: the path matched raw; the leaving check off.
+func TestGlobMatchCleansThePath(t *testing.T) {
+	for _, c := range []struct{ path, glob string }{
+		{"./a.yaml", "a.yaml"}, {"a.yaml/", "a.yaml"}, {"x/../a.yaml", "a.yaml"}, {"a.yaml/.", "a.yaml"},
+		{"./a.yaml", "*.yaml"}, {"a//b", "a/b"}, {"./secrets/x", "secrets/*"}, {".", "."}, {"x/..", "."},
+	} {
+		for _, expr := range []string{"glob_match(v[0], v[1])", "glob_match(v[0], '" + c.glob + "') && size(v) == 2"} {
+			if ok, err := eval(t, expr, c.path, c.glob); err != nil || !ok {
+				t.Errorf("%s over %q, %q: %v, %v, want true", expr, c.path, c.glob, ok, err)
+			}
+		}
+	}
+	if ok, err := eval(t, "glob_match(v[0], 'a')", "."); err != nil || ok {
+		t.Errorf("glob_match('.', 'a') = %v, %v, want false", ok, err)
+	}
+	for p, cleaned := range map[string]string{"../x": "../x", "..": "..", "a/../../x": "../x", "./../x/": "../x"} {
+		want := fmt.Sprintf("glob_match: the path %q leaves the repository, as %q", p, cleaned)
+		for _, expr := range []string{"!glob_match(v[0], 'secrets/*')", "!glob_match(v[0], v[1])"} {
+			if _, err := eval(t, expr, p, "**"); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s over %q: %v, want %q", expr, p, err, want)
+			}
+		}
+	}
+}
+
+// glob_match and exists of paths read the same value as the same file:
+// where exists finds secrets/x there, glob_match(v, 'secrets/*') is true,
+// and where exists cannot decide, glob_match makes the rule unknown too.
+// Planted break: the path matched raw.
+func TestGlobMatchAgreesWithExists(t *testing.T) {
+	root := extracttest.Tracked(t, map[string]string{"secrets/x": "s\n"})
+	x, err := filestat.BuildExists(filestat.ExistsSpec{Paths: "refs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"secrets/x", "./secrets/x", "secrets/x/", "a/../secrets/x", "../secrets/x"} {
+		got, err := x.ExtractWith(t.Context(), root, map[string][]check.Value{"refs": {{Text: p, At: check.Location{File: "a.yaml", Line: 1}}}})
+		there := err == nil && extracttest.Texts(got) == "true@1"
+		var in *check.Incomplete
+		undecided := errors.As(err, &in) && len(got) == 0
+		ok, gerr := eval(t, "glob_match(v[0], 'secrets/*')", p)
+		switch {
+		case there && (gerr != nil || !ok):
+			t.Errorf("%q: exists finds secrets/x, glob_match %v, %v", p, ok, gerr)
+		case undecided && gerr == nil:
+			t.Errorf("%q: exists cannot decide it (%s), glob_match %v", p, in.Why, ok)
+		case !there && !undecided:
+			t.Errorf("%q: exists %+v, %v, want it there or undecided", p, got, err)
 		}
 	}
 }

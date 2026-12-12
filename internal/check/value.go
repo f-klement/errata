@@ -149,6 +149,12 @@ type Value struct {
 	// zero value is literal, so a reader whose every value is literal never
 	// sets it.
 	NotLiteral bool
+	// NotLiteralWhy is why a not literal value is one, for a reader that
+	// knows a cause other than the file computing it, such as a gitops
+	// value file whose source errata cannot tie to this repository; ""
+	// for any other. The rule's message names it beside the value, in
+	// place of that cause.
+	NotLiteralWhy string
 	// Key is the name the file sets the value under, such as API_PORT for
 	// the line API_PORT=8080 of an env file, for a reader whose values
 	// carry one; "" for any other. A report names it beside the location

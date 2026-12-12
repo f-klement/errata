@@ -75,6 +75,25 @@ func HeadTags(ctx context.Context, root, prefix string) ([]string, error) {
 	return gitindex.HeadTags(ctx, top, prefix, indexLimits)
 }
 
+// Remotes is the url of each remote of the repository that holds root,
+// found as git finds it (repositoryOf), read from git's config under the
+// bounds of its index (gitindex.Remotes), and root's path below that
+// repository's top, written with slashes, "" when root is the top. On a
+// witness's run both are the real root's: a fixture holds files, and no
+// .git, and stands for the real root.
+func Remotes(ctx context.Context, root string) ([]string, string, error) {
+	if real, ok := check.RealRoot(ctx); ok {
+		root = real
+	}
+	real, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, "", fmt.Errorf("open the repository root: %w", bare(err))
+	}
+	top, below := repositoryOf(real)
+	urls, err := gitindex.Remotes(top, indexLimits)
+	return urls, below, err
+}
+
 // fixtureIndex is the index of the fixture at rel, a path inside the
 // repository root real, on a run of a witness: the real root's index below
 // it (rootIndex, gitindex.Index.Below). Only the read of the whole index is

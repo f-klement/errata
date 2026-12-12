@@ -245,7 +245,7 @@ func TestKindsAndFields(t *testing.T) {
 		t.Errorf("Kinds: %s", got)
 	}
 	for k, want := range map[string]string{
-		"Application":    "chart destination namespace path revision source sync_options version",
+		"Application":    "chart destination namespace path revision source sync_options value_files version",
 		"ApplicationSet": "chart destination namespace path revision source sync_options version",
 		"AppProject":     "destination namespace source",
 		"HelmRelease":    "chart interval namespace source version",

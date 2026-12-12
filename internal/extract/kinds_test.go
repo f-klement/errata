@@ -361,6 +361,7 @@ var describes = []string{
 	`{"env": {"name": "A", "files": [".env"]}}`,
 	`{"image": {"files": ["Dockerfile", "d/*.yaml"], "readers": {"d/*.yaml": "k8s"}}}`,
 	`{"exists": {"file": "a"}}`,
+	`{"exists": {"paths": "v"}}`,
 	`{"size": {"file": "a"}}`,
 	`{"marker": {}}`,
 }
@@ -430,12 +431,13 @@ func builtNotLiteral(t *testing.T, raw string, x check.Extractor) bool {
 }
 
 // builtReads is the extractors x, built from raw, reads the values of:
-// none unless it is a regex.Reference, and for one, the name in d.Reads
-// whose values ExtractWith searches for, seen by handing it a value under
-// that name and under another. A file a, and b, hold the value.
+// none unless it is a regex.Reference or d says it reads one, and for one,
+// the name in d.Reads whose values ExtractWith searches for or looks up,
+// seen by handing it a value under that name and under another. A file a,
+// and b, hold the value.
 func builtReads(t *testing.T, raw string, x check.Extractor, d check.Description) []string {
 	t.Helper()
-	if _, ok := x.(regex.Reference); !ok {
+	if _, ok := x.(regex.Reference); !ok && len(d.Reads) == 0 {
 		return nil
 	}
 	if len(d.Reads) != 1 {
@@ -642,6 +644,10 @@ func TestDescribeShapes(t *testing.T) {
 		{`{"ini": {"file": "php.ini", "key": "k"}}`, check.Description{Label: "ini, php dialect on php.ini", NotLiteral: true}},
 		{`{"gitlab-ci": {"file": "c.yml", "job": "j", "key": "image"}}`, check.Description{Label: "gitlab-ci", NotLiteral: true}},
 		{`{}`, check.Description{}},
+		{`{"exists": {"paths": "v", "relative_to": "file"}}`, check.Description{Label: "exists", Reads: []string{"v"}, PathsFromFile: true}},
+		{`{"exists": {"paths": "v"}}`, check.Description{Label: "exists", Reads: []string{"v"}}},
+		{`{"gitops": {"file": "a.yaml", "object": {"kind": "Application"}, "field": "value_files"}}`, check.Description{Label: "gitops", NotLiteral: true, RootPaths: true}},
+		{`{"gitops": {"file": "a.yaml", "object": {"kind": "Application"}, "field": "source"}}`, check.Description{Label: "gitops", NotLiteral: true}},
 		{`{"exists": {"file": "a"}, "size": {"file": "a"}}`, check.Description{}},
 	} {
 		if got := decode(t, c.raw).Describe(); !reflect.DeepEqual(got, c.want) {

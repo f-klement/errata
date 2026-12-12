@@ -719,24 +719,45 @@ func literal(values []check.Value) []check.Value {
 // notLiteral is the problem of an extractor that returned not literal values
 // while skip_not_literal does not list it: each such value, with the place
 // it was found. The file only computes such a value, so comparing its text
-// would test what the file wrote rather than what it means.
+// would test what the file wrote rather than what it means. A value whose
+// reader names another cause (Value.NotLiteralWhy) has it after its
+// place, and the message then names the cause of each value there.
 func notLiteral(name string, values []check.Value) string {
 	var computed []check.Value
 	var texts []string
+	why := false
 	for _, v := range values {
 		if v.NotLiteral {
 			computed = append(computed, v)
 			texts = append(texts, v.Text)
+			why = why || v.NotLiteralWhy != ""
 		}
+	}
+	since := ", since the file only computes such a value"
+	if why {
+		since = ""
 	}
 	q := newQuoter(texts)
 	var b strings.Builder
-	fmt.Fprintf(&b, "extractor %q returned %s, which a rule does not compare as text, since the file only computes such a value; list %q in skip_not_literal to leave such values out",
-		name, count(len(computed), "not literal value"), name)
+	fmt.Fprintf(&b, "extractor %q returned %s, which a rule does not compare as text%s; list %q in skip_not_literal to leave such values out",
+		name, count(len(computed), "not literal value"), since, name)
 	for _, v := range computed {
-		fmt.Fprintf(&b, "\n  %s at %s%s", q.quote(v.Text), v.At, v.Notes())
+		fmt.Fprintf(&b, "\n  %s at %s%s%s", q.quote(v.Text), v.At, v.Notes(), whyNote(v, why))
 	}
 	return b.String()
+}
+
+// whyNote is what the not literal message writes after v's place when
+// some value names its cause (why): v's own cause, or that the file
+// computes it.
+func whyNote(v check.Value, why bool) string {
+	switch {
+	case v.NotLiteralWhy != "":
+		return ": " + v.NotLiteralWhy
+	case why:
+		return ": the file only computes it"
+	}
+	return ""
 }
 
 // assert runs every extractor, in name order but each after the extractors

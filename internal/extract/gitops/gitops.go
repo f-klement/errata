@@ -11,6 +11,7 @@
 package gitops
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -61,9 +62,10 @@ func Resolve(s Spec) Spec {
 
 // Describe is what the kind's extractor returns: flat values, some not
 // literal, since a template computes what its tags hold and an
-// ApplicationSet's generators fill its placeholders.
-func Describe(Spec) check.Description {
-	return check.Description{Label: kindKey, NotLiteral: true}
+// ApplicationSet's generators fill its placeholders. value_files gives
+// paths from the root (RootPaths).
+func Describe(s Spec) check.Description {
+	return check.Description{Label: kindKey, NotLiteral: true, RootPaths: s.Field == gitopsres.ValueFiles}
 }
 
 // maxName is the longest namespace or name that loads, in bytes.
@@ -78,9 +80,47 @@ func Build(s Spec, p core.Parsers) (check.Extractor, error) {
 	if err := checkSpec(s); err != nil {
 		return nil, err
 	}
-	return core.BuildOneOrSet(kindKey, s.Where, func(src core.Source, inSet bool) (core.FileReader, error) {
-		return extractor{Source: src, spec: s, parsers: p, inSet: inSet, valueLimit: core.MaxValues}, nil
-	})
+	x, err := core.BuildOneOrSet(kindKey, s.Where, readers(s, p, nil))
+	if err != nil || s.Field != gitopsres.ValueFiles {
+		return x, err
+	}
+	return valueFiles{spec: s, parsers: p}, nil
+}
+
+// readers builds the reader of each file of s, which places value files
+// in repo, nil for any other field.
+func readers(s Spec, p core.Parsers, repo *repository) core.BuildOne {
+	return func(src core.Source, inSet bool) (core.FileReader, error) {
+		return extractor{Source: src, spec: s, parsers: p, inSet: inSet, valueLimit: core.MaxValues, repo: repo}, nil
+	}
+}
+
+// valueFiles is the extractor of the field value_files, which needs the
+// repository a run reads before it reads a file: a value file is a path
+// of this repository only when its source's repoURL names one of the
+// repository's remotes.
+type valueFiles struct {
+	spec    Spec
+	parsers core.Parsers
+}
+
+// ExtractWith is Extract: the extractor reads no other extractor's values.
+func (v valueFiles) ExtractWith(ctx context.Context, root string, _ map[string][]check.Value) ([]check.Value, error) {
+	return v.Extract(ctx, root)
+}
+
+// Extract reads the remotes of the repository that holds root, and then
+// the files, each value file placed in that repository (repository.path).
+func (v valueFiles) Extract(ctx context.Context, root string) ([]check.Value, error) {
+	remotes, below, err := core.Remotes(ctx, root)
+	if err != nil {
+		return nil, fmt.Errorf("gitops: %s needs the remotes of the repository, to tell which sources are this repository: %w", gitopsres.ValueFiles, err)
+	}
+	x, err := core.BuildOneOrSet(kindKey, v.spec.Where, readers(v.spec, v.parsers, &repository{remotes: remotes, below: below}))
+	if err != nil {
+		return nil, err
+	}
+	return x.Extract(ctx, root)
 }
 
 // checkSpec refuses a kind errata does not read, a field the kind does not
@@ -98,9 +138,18 @@ func checkSpec(s Spec) error {
 	case fields == nil:
 		return fmt.Errorf("gitops: object.kind %s is no kind errata reads; it reads %s", core.Quote(s.Object.Kind), strings.Join(gitopsres.Kinds(), ", "))
 	case s.Field == "":
-		return fmt.Errorf("gitops: field is required; a %s writes %s", s.Object.Kind, strings.Join(fields, ", "))
+		return fmt.Errorf("gitops: field is required; %s writes %s", aKind(s.Object.Kind), strings.Join(fields, ", "))
 	case !slices.Contains(fields, s.Field):
-		return fmt.Errorf("gitops: a %s writes no field %s; it writes %s", s.Object.Kind, core.Quote(s.Field), strings.Join(fields, ", "))
+		return fmt.Errorf("gitops: %s writes no field %s; it writes %s", aKind(s.Object.Kind), core.Quote(s.Field), strings.Join(fields, ", "))
 	}
 	return nil
+}
+
+// aKind is k, a kind errata reads, after its article: an before a vowel,
+// as an ApplicationSet, and a before any other letter, as a HelmRelease.
+func aKind(k string) string {
+	if strings.ContainsAny(k[:1], "AEIOU") {
+		return "an " + k
+	}
+	return "a " + k
 }

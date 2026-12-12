@@ -1,6 +1,7 @@
 package filestat
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,7 +11,10 @@ import (
 )
 
 // builds are the two kinds, by name.
-var builds = map[string]func(Spec) (check.Extractor, error){"exists": BuildExists, "size": BuildSize}
+var builds = map[string]func(Spec) (check.Extractor, error){"exists": buildFile, "size": BuildSize}
+
+// buildFile is BuildExists of the one file s names.
+func buildFile(s Spec) (check.Extractor, error) { return BuildExists(ExistsSpec{File: s.File}) }
 
 // repo is a repository with a file, a file behind a link, a directory and a
 // link to it, a link that dangles inside, two links that lead out (to a file
@@ -48,7 +52,7 @@ func TestExists(t *testing.T) {
 		"dangling":       "false",
 		"f/x":            "false",
 	} {
-		got := extracttest.MustRun(t, BuildExists, Spec{File: file}, root)
+		got := extracttest.MustRun(t, buildFile, Spec{File: file}, root)
 		at := check.Location{File: file, Missing: want == "false"}
 		if len(got) != 1 || got[0].Text != want || got[0].At != at {
 			t.Errorf("%s: %+v, want one value %s at %+v and no line", file, got, want, at)
@@ -74,7 +78,7 @@ func TestExistsRefuses(t *testing.T) {
 		{root, "loop", "stat loop: too many levels of symbolic links"},
 		{filepath.Join(t.TempDir(), "gone"), "f", "open the repository root: no such file or directory"},
 	} {
-		got, err := extracttest.Run(t, BuildExists, Spec{File: c.file}, c.root)
+		got, err := extracttest.Run(t, buildFile, Spec{File: c.file}, c.root)
 		if err == nil || err.Error() != c.want || got != nil {
 			t.Errorf("%s: %+v, %v; want the error %q", c.file, got, err, c.want)
 		}
@@ -151,6 +155,9 @@ func TestBuildRefuses(t *testing.T) {
 			"a?.yaml":        `file "a?.yaml" holds *, ? or [`,
 			"app/[slug].tsx": `file "app/[slug].tsx" holds *, ? or [`,
 		} {
+			if file == "" && kind == "exists" {
+				want = "file or paths is required"
+			}
 			_, err := build(Spec{File: file})
 			extracttest.WantError(t, err, kind+": "+want)
 		}
@@ -173,6 +180,44 @@ func TestASparseCheckoutLeavesOut(t *testing.T) {
 			}
 			extracttest.WantError(t, err, "stat b/y: ")
 			extracttest.WantError(t, err, "sparse checkout")
+		}
+	}
+}
+
+// An exists spec of one file places as its file cleaned and resolves as
+// itself. A spec of paths places with relative_to and type left out where
+// they are the defaults, root and file, so a rule that writes them out and
+// one that does not are one place, and resolves with both written out, as
+// errata list shows them. Its description reads the extractor paths names,
+// and reads its values from the naming file only with relative_to: file.
+// Planted breaks: a spec of one file placed or resolved as a spec of paths,
+// which left ./a/../b.yaml uncleaned; each default left in place, or not
+// written out; PathsFromFile set for relative_to: root; Reads set for a
+// spec of one file.
+func TestExistsPlaceResolveDescribe(t *testing.T) {
+	for _, c := range []struct{ s, place, resolve ExistsSpec }{
+		{ExistsSpec{File: "./a/../b.yaml"}, ExistsSpec{File: "b.yaml"}, ExistsSpec{File: "./a/../b.yaml"}},
+		{ExistsSpec{Paths: "refs"}, ExistsSpec{Paths: "refs"}, ExistsSpec{Paths: "refs", RelativeTo: RelativeToRoot, Type: TypeFile}},
+		{ExistsSpec{Paths: "refs", RelativeTo: RelativeToRoot, Type: TypeFile}, ExistsSpec{Paths: "refs"}, ExistsSpec{Paths: "refs", RelativeTo: RelativeToRoot, Type: TypeFile}},
+		{ExistsSpec{Paths: "refs", RelativeTo: RelativeToFile, Type: TypeAny}, ExistsSpec{Paths: "refs", RelativeTo: RelativeToFile, Type: TypeAny}, ExistsSpec{Paths: "refs", RelativeTo: RelativeToFile, Type: TypeAny}},
+	} {
+		if got := PlaceExists(c.s); got != c.place {
+			t.Errorf("PlaceExists(%+v) = %+v, want %+v", c.s, got, c.place)
+		}
+		if got := ResolveExists(c.s); got != c.resolve {
+			t.Errorf("ResolveExists(%+v) = %+v, want %+v", c.s, got, c.resolve)
+		}
+	}
+	for _, c := range []struct {
+		s    ExistsSpec
+		want check.Description
+	}{
+		{ExistsSpec{File: "a"}, check.Description{Label: "exists"}},
+		{ExistsSpec{Paths: "refs", RelativeTo: RelativeToRoot}, check.Description{Label: "exists", Reads: []string{"refs"}}},
+		{ExistsSpec{Paths: "refs", RelativeTo: RelativeToFile}, check.Description{Label: "exists", Reads: []string{"refs"}, PathsFromFile: true}},
+	} {
+		if got := DescribeExists(c.s); fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", c.want) {
+			t.Errorf("DescribeExists(%+v) = %+v, want %+v", c.s, got, c.want)
 		}
 	}
 }

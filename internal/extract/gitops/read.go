@@ -3,6 +3,7 @@ package gitops
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/core/gitopsres"
 	"github.com/f-klement/errata/internal/extract/core/workload"
+	"github.com/f-klement/errata/internal/repourl"
 )
 
 // extractor reads one manifest file. inSet marks a file of a set, where a
@@ -23,6 +25,50 @@ type extractor struct {
 	// valueLimit is the most values the file returns, core.MaxValues; a
 	// test lowers it.
 	valueLimit int
+	// repo is the repository value files are placed in (valueFiles), nil
+	// for any other field.
+	repo *repository
+}
+
+// repository is the repository a run reads: the url of each of its
+// remotes, and the root's path below its top, written with slashes.
+type repository struct {
+	remotes []string
+	below   string
+}
+
+// path is the text of h, a value file, as a path from the root, and
+// whether it is not literal. It is h's path (gitopsres.Hit.Path) from the
+// root when h's source's repoURL names one of r's remotes, as Argo CD
+// compares repositories (repourl.Normal), and h as the file writes it,
+// not literal, otherwise: errata cannot tell that a source of another
+// repoURL is this repository, and a file another repository holds is no
+// file of this one, there or not. why then says so, naming the remotes as
+// the cause, for the rule's message (check.Value.NotLiteralWhy). A path
+// above the root starts with ../, which exists reads as leaving the
+// repository. A reader given no repository places nothing.
+func (r *repository) path(h gitopsres.Hit) (text string, notLiteral bool, why string) {
+	if r == nil || h.Repository == "" {
+		return h.Node.Text, true, ""
+	}
+	for _, remote := range r.remotes {
+		if repourl.Normal(remote) == repourl.Normal(h.Repository) {
+			return relative(r.below, h.Path), false, ""
+		}
+	}
+	if len(r.remotes) == 0 {
+		return h.Node.Text, true, "this repository has no git remote, and errata ties an Argo CD source to it only by a remote its repoURL names"
+	}
+	return h.Node.Text, true, fmt.Sprintf("the repoURL it is read from, %s, names none of this repository's git remotes, and errata ties an Argo CD source to it only by a remote its repoURL names", core.Quote(h.Repository))
+}
+
+// relative is p, a path from the top, from the directory below below.
+func relative(below, p string) string {
+	rel, err := filepath.Rel(filepath.FromSlash(below), filepath.FromSlash(p))
+	if err != nil {
+		return p
+	}
+	return filepath.ToSlash(rel)
 }
 
 // ExtractWith is Extract: the extractor reads no other extractor's values.
@@ -166,11 +212,16 @@ func (e extractor) values(vs []check.Value, held *int64, obj *core.Node, hits []
 		if *held += int64(len(h.Node.Text)); *held > e.Limit {
 			return nil, fmt.Errorf("%s: the values of %s hold more bytes than the extractor's max_bytes; aliases can repeat a value, so set max_bytes: higher", e.File, e.spec.Field)
 		}
+		text, notLiteral, why := h.Node.Text, h.NotLiteralIn(yaml) || computed, h.Why
+		if e.spec.Field == gitopsres.ValueFiles && !notLiteral {
+			text, notLiteral, why = e.repo.path(h)
+		}
 		vs = append(vs, check.Value{
-			Text:       h.Node.Text,
-			At:         check.Location{File: e.File, Line: h.Node.Line},
-			NotLiteral: h.NotLiteralIn(yaml) || computed,
-			Origin:     e.spec.Object.Kind + " " + name + " " + h.At,
+			Text:          text,
+			At:            check.Location{File: e.File, Line: h.Node.Line},
+			NotLiteral:    notLiteral,
+			NotLiteralWhy: why,
+			Origin:        e.spec.Object.Kind + " " + name + " " + h.At,
 		})
 	}
 	return vs, nil

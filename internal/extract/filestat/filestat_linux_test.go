@@ -52,7 +52,7 @@ func TestPermissions(t *testing.T) {
 			t.Errorf("%s a/f: %+v, %v; want the error stat a/f: permission denied", kind, got, err)
 		}
 	}
-	if got := extracttest.MustRun(t, BuildExists, Spec{File: "locked"}, root); extracttest.Texts(got) != "true@0" {
+	if got := extracttest.MustRun(t, buildFile, Spec{File: "locked"}, root); extracttest.Texts(got) != "true@0" {
 		t.Errorf("exists locked: %s, want true", extracttest.Texts(got))
 	}
 	if got := extracttest.MustRun(t, BuildSize, Spec{File: "locked"}, root); extracttest.Texts(got) != "4@0" {

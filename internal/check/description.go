@@ -27,6 +27,14 @@ type Description struct {
 	// reads. The rule then refuses none of them as unused; the extractor
 	// fails when it runs, and its rule is unknown.
 	ReadsAny bool
+	// RootPaths is whether each value is a path from the root, as gitops'
+	// value_files gives one, which no extractor may read from the file
+	// that names it (PathsFromFile).
+	RootPaths bool
+	// PathsFromFile is whether the extractor reads the values of the
+	// extractors Reads names as paths from the directory of the file that
+	// names each, as exists does with relative_to: file.
+	PathsFromFile bool
 	// MaxBytes is the spec's max_bytes, 0 for DefaultMaxBytes: the most
 	// bytes the extractor's values hold in all, which the rule holds them
 	// to where they reach it, beside MaxValues.

@@ -503,6 +503,32 @@ func TestHeadTagsReadsTheRepositoryOfTheRoot(t *testing.T) {
 	extracttest.WantError(t, err, "open the repository root: no such file or directory")
 }
 
+// Remotes reads the remotes of the repository that holds the root, with
+// the root's path below its top, and on a witness's run the real root's,
+// since a fixture holds no .git. Planted breaks: the witness's real root
+// not taken, which found no repository at the fixture; the path below the
+// top dropped.
+func TestRemotesOfTheRepositoryOfTheRoot(t *testing.T) {
+	root := repo(t, map[string]string{"sub/a": "x"})
+	git(t, root, "remote", "add", "origin", "https://git.example.com/a.git")
+	for _, c := range []struct {
+		name, below string
+		ctx         context.Context
+		at          string
+	}{
+		{"the top", "", t.Context(), root},
+		{"a root below the top", "sub", t.Context(), filepath.Join(root, "sub")},
+		{"a witness", "sub", check.OnWitness(t.Context(), filepath.Join(root, "sub")), t.TempDir()},
+	} {
+		got, below, err := Remotes(c.ctx, c.at)
+		if err != nil || !slices.Equal(got, []string{"https://git.example.com/a.git"}) || below != c.below {
+			t.Errorf("%s: got %q below %q, %v", c.name, got, below, err)
+		}
+	}
+	_, _, err := Remotes(t.Context(), filepath.Join(root, "none"))
+	extracttest.WantError(t, err, "open the repository root: no such file or directory")
+}
+
 // On a witness a directory git's index lists no path below, such as one
 // made on disk after the commit, is not there, as it is not in a clone:
 // a Stat or a resolution of it, or of an empty directory below it, reads

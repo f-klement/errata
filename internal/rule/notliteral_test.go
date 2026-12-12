@@ -60,6 +60,26 @@ func TestNotLiteralNamesEachValue(t *testing.T) {
 	}
 }
 
+// A value whose reader names why it is not literal has that cause after its
+// place, in place of the file computing it, which the message then says of
+// each other value alone. Planted breaks: the cause left out; the header
+// kept saying the file computes every value.
+func TestNotLiteralNamesTheReadersCause(t *testing.T) {
+	tied := computed("$other/v.yaml", "app.yaml", 9)
+	tied.NotLiteralWhy = "its repoURL names no remote"
+	c := agreeRule(
+		named("refs", fake{values: []check.Value{tied, computed("{{ .v }}", "app.yaml", 12)}}),
+		named("chart", fake{values: []check.Value{at("1.4.2", "Chart.yaml", 3)}}),
+	)
+	res := Run(context.Background(), "", c)
+	want := `extractor "refs" returned 2 not literal values, which a rule does not compare as text; list "refs" in skip_not_literal to leave such values out
+  "$other/v.yaml" at app.yaml:9: its repoURL names no remote
+  "{{ .v }}" at app.yaml:12: the file only computes it`
+	if res.Verdict != check.VerdictUnknown || res.Message != want {
+		t.Fatalf("verdict %s message:\n%s\nwant unknown and:\n%s", res.Verdict, res.Message, want)
+	}
+}
+
 // skip_not_literal leaves the listed extractor's not literal values out, and
 // the message counts them, on a rule that holds as on one that does not. The
 // result keeps them apart from the values compared. The planted break is

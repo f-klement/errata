@@ -85,6 +85,8 @@ required:
   - scripts-never-apply
   - legacy-settings-stay-removed
   - logo-is-shipped-small
+  - kustomize-resources-exist
+  - generator-env-files-exist
   - agent-notes-stay-short
   - migrations-are-numbered
   - no-todo-without-issue
@@ -1336,6 +1338,33 @@ checks:
       there: {exists: {file: assets/logo.svg}}
       bytes: {size: {file: assets/logo.svg}}
     assert: there[0] == 'true' && int(bytes[0]) <= 2048
+
+  # Claim: every resources entry of every kustomization is there. exists with paths looks at
+  # each path another extractor read, at the line that names it; relative_to: file reads ../base
+  # from the kustomization's own directory, as kustomize does, and type: any counts a directory.
+  # See docs/reference.md#exists-of-the-paths-another-extractor-reads.
+  - id: kustomize-resources-exist
+    reason: >
+      kustomize build fails on a resources entry that is not there, so a base renamed without its
+      overlays breaks the production render, which only the deploy job runs.
+    scope: repo
+    extract:
+      resources: {yaml: {files: ['deploy/kustomize/*/kustomization.yaml'], path: 'resources[*]'}}
+      there: {exists: {paths: resources, relative_to: file, type: any}}
+    assert: there.all(t, t == 'true')
+
+  # Claim: the env files the production overlay's generators read are files git tracks. type: file
+  # leaves a directory unknown, and a file git does not track is unknown too, since a clone lacks it.
+  # See docs/reference.md#exists-of-the-paths-another-extractor-reads.
+  - id: generator-env-files-exist
+    reason: >
+      A configMapGenerator whose envs file is missing fails the render, and one only a laptop
+      holds renders there and fails in CI.
+    scope: repo
+    extract:
+      envs: {yaml: {file: deploy/kustomize/prod/kustomization.yaml, path: 'configMapGenerator[*].envs[*]'}}
+      present: {exists: {paths: envs, relative_to: file, type: file}}
+    assert: present.all(p, p == 'true')
 
   # Claim: the notes coding agents read stay under 4000 bytes. size gives a file's size in bytes,
   # in decimal.

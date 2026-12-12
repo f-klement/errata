@@ -36,6 +36,7 @@ const (
 	Namespace   = "namespace"
 	SyncOptions = "sync_options"
 	Interval    = "interval"
+	ValueFiles  = "value_files"
 )
 
 // Hit is one value a field reads in an object.
@@ -60,6 +61,17 @@ type Hit struct {
 	// Masterminds/semver reads it as a constraint (tagConstraint), and as
 	// HEAD when it is empty. Ranged says when errata cannot vouch for it.
 	Tagged bool
+	// Repository and Path place a value file (ValueFiles) as Argo CD reads
+	// it: the repoURL of the source whose repository holds it, and its
+	// path from that repository's top, cleaned, which a ../ starts when
+	// it climbs above the top. Both are "" for any other value, and for a
+	// value file errata cannot place, which is NotLiteral.
+	Repository, Path string
+	// Why is the cause of a NotLiteral value file that the file does not
+	// compute, for the rule's message (check.Value.NotLiteralWhy): a URL,
+	// and an entry of a source that names a chart. It is "" for any other
+	// value.
+	Why string
 }
 
 // Ranged reports whether errata cannot vouch for h as the value the

@@ -26,7 +26,7 @@ import (
 //	path.join(a, b)       a and b joined by a slash and cleaned
 //	path.clean(p)         p with . and .. resolved and repeated slashes merged
 //	path.dir(p), path.base(p)  all of p but its last element, and that element
-//	glob_match(p, g)      whether the glob g matches all of p (globRegex)
+//	glob_match(p, g)      whether the glob g matches all of p, cleaned (globRegex)
 //
 // An empty argument is an error, never a path: Go reads "" as ".", the top
 // of the tree, so a value an extractor left empty would join or match as
@@ -109,12 +109,23 @@ func globMatch(p, g string) (ref.Val, error) {
 	return matchGlob(re, p)
 }
 
-// matchGlob is whether re, a compiled glob, matches all of the path p.
+// matchGlob is whether re, a compiled glob, matches all of the path p,
+// cleaned as path.clean cleans it. exists reads ./a.yaml, a.yaml/ and
+// x/../a.yaml as the file a.yaml, and a files: glob matches only clean
+// paths, so a raw match would read each of them as no match, and a rule
+// such as !glob_match(v, 'secrets/*') would pass ./secrets/x. A path that
+// cleans to one leaving the repository is an error, never a miss: files:
+// refuses such an entry, and exists cannot decide it. One that cleans to
+// . is matched as . is.
 func matchGlob(re *regexp.Regexp, p string) (ref.Val, error) {
 	if p == "" {
 		return nil, errEmptyPath
 	}
-	return types.Bool(re.MatchString(p)), nil
+	c := path.Clean(p)
+	if c == ".." || strings.HasPrefix(c, "../") {
+		return nil, fmt.Errorf("the path %q leaves the repository, as %q, and errata looks at nothing outside it", p, c)
+	}
+	return types.Bool(re.MatchString(c)), nil
 }
 
 // compileGlobMatch is the regex of the glob g, compiled.

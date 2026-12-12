@@ -191,7 +191,7 @@ func TestDescribeLabel(t *testing.T) {
 		{Of(dockerfile.Kind, dockerfile.Spec{OneFile: core.OneFile{File: "Dockerfile"}, Instruction: "FROM"}), "dockerfile"},
 		{Of(kustomize.Kind, kustomize.Spec{OneFile: core.OneFile{File: "k"}, Read: "namespace"}), "kustomize"},
 		{Of(env.Kind, env.Spec{Name: "X", Files: []string{".env"}}), "env"},
-		{Of(filestat.ExistsKind, filestat.Spec{File: "a"}), "exists"},
+		{Of(filestat.ExistsKind, filestat.ExistsSpec{File: "a"}), "exists"},
 		{Of(filestat.SizeKind, filestat.Spec{File: "a"}), "size"},
 		{iniSpec("etc/php.ini-production", "", "a"), "ini, php dialect on php.ini-production"},
 		{gitINI(".gitconfig", "a", nil, "k"), "ini, git dialect on .gitconfig"},

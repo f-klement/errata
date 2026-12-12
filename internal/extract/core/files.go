@@ -385,18 +385,32 @@ func (t *Tracked) Untracked(files []string) (Stray, bool, error) {
 	}
 	defer tr.close()
 	for _, f := range files {
-		if s, ok := stray(ix, tr, f); ok {
+		if s, ok := stray(ix, tr, f, false); ok {
 			return s, true, nil
 		}
 	}
 	return Stray{}, false, nil
 }
 
+// UntrackedIn is Untracked for the one file, read through r's open tree, so
+// a reader that asks it of many files opens the root once, and it asks the
+// directory a read ends at too: a clone holds a directory only where git
+// tracks a path below it (gitindex.Index.Form), so one that holds no such
+// path, the root's aside, is a Stray at itself.
+func (t *Tracked) UntrackedIn(r *Reader, file string) (Stray, bool, error) {
+	ix, err := t.index()
+	if err != nil {
+		return Stray{}, false, err
+	}
+	s, ok := stray(ix, r.t, file, true)
+	return s, ok, nil
+}
+
 // stray is where the read of f in tr takes a path ix does not list, and
-// whether it takes one: a link on its way, or the file it ends at. A route
-// that ends in an error has the links before the error asked, and the
-// error is left to the read.
-func stray(ix gitindex.Index, tr tree, f string) (Stray, bool) {
+// whether it takes one: a link on its way, or the file it ends at, and with
+// dirs the directory it ends at. A route that ends in an error has the
+// links before the error asked, and the error is left to the read.
+func stray(ix gitindex.Index, tr tree, f string, dirs bool) (Stray, bool) {
 	r, err := tr.walk(f)
 	at := r.via
 	if err == nil && !r.mode.IsDir() {
@@ -411,7 +425,30 @@ func stray(ix gitindex.Index, tr tree, f string) (Stray, bool) {
 			return Stray{File: f, At: p, Left: left}, true
 		}
 	}
+	if err == nil && dirs {
+		return strayDir(ix, f, r)
+	}
 	return Stray{}, false
+}
+
+// strayDir is the Stray of f when its read r ends at a directory ix lists
+// no path below (holdsDir), and whether it is one.
+func strayDir(ix gitindex.Index, f string, r route) (Stray, bool) {
+	at := filepath.ToSlash(r.rel)
+	if !r.mode.IsDir() || holdsDir(ix, at) {
+		return Stray{}, false
+	}
+	return Stray{File: f, At: at}, true
+}
+
+// holdsDir reports whether ix lists a path below the directory dir, or at
+// the root any path, so a clone holds the directory.
+func holdsDir(ix gitindex.Index, dir string) bool {
+	if dir == "." {
+		return len(ix.Dir(".")) > 0
+	}
+	e, ok := ix.Form(dir)
+	return ok && e.Dir()
 }
 
 // list is List under root, with the index index gives.

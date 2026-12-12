@@ -63,6 +63,31 @@ func TestValidateDependencies(t *testing.T) {
 	}
 }
 
+// An extractor that reads paths from the file that names each does not
+// load over one whose values are paths from the root, and loads over any
+// other, as does one that reads paths from the root. Planted break: the
+// refusal dropped.
+func TestValidateRootPathsReadFromAFile(t *testing.T) {
+	fromFile := func(name string, r reads) NamedExtractor {
+		x := ne(name, r)
+		x.Description.PathsFromFile = true
+		return x
+	}
+	rooted := NamedExtractor{Name: "refs", Extractor: noValues{}, Description: Description{RootPaths: true}}
+	err := ruleOf(rooted, fromFile("present", reads{"refs"})).Validate()
+	if err == nil || !strings.Contains(err.Error(), `extractor "present" reads the values of "refs" from the file that names each, but they are paths from the root: drop relative_to: file`) {
+		t.Errorf("from a file over root paths: %v", err)
+	}
+	for name, c := range map[string]Check{
+		"from a file over other paths":  ruleOf(ne("refs", nil), fromFile("present", reads{"refs"})),
+		"from the root over root paths": ruleOf(rooted, ne("present", reads{"refs"})),
+	} {
+		if err := c.Validate(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 // A cycle is named once, though every extractor on it starts a search.
 func TestValidateNamesACycleOnce(t *testing.T) {
 	err := ruleOf(ne("a", reads{"b"}), ne("b", reads{"a"})).Validate()

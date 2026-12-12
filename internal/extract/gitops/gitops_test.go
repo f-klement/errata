@@ -154,7 +154,7 @@ func TestBuildRefuses(t *testing.T) {
 		{Spec{Field: "source"}, "gitops: object.kind is required"},
 		{Spec{Object: Object{Kind: "Deployment"}, Field: "source"}, `gitops: object.kind "Deployment" is no kind errata reads; it reads AppProject, Application, ApplicationSet, GitRepository`},
 		{Spec{Object: Object{Kind: "HelmRelease"}}, "gitops: field is required; a HelmRelease writes chart, interval, namespace, source, version"},
-		{Spec{Object: Object{Kind: "AppProject"}, Field: "interval"}, `gitops: a AppProject writes no field "interval"; it writes destination, namespace, source`},
+		{Spec{Object: Object{Kind: "AppProject"}, Field: "interval"}, `gitops: an AppProject writes no field "interval"; it writes destination, namespace, source`},
 		{Spec{Object: Object{Kind: "Application", Name: long}, Field: "source"}, "gitops: object.name"},
 		{Spec{Object: Object{Kind: "Application", Namespace: long}, Field: "source"}, "gitops: object.namespace"},
 	} {

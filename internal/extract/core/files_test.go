@@ -1084,3 +1084,55 @@ func TestUntrackedBelowACollapsedDirectory(t *testing.T) {
 		t.Errorf("Untracked = %+v, %v, %v; want %+v", got, ok, err, want)
 	}
 }
+
+// UntrackedIn asks the directory a read ends at as well, where Untracked
+// does not: a clone holds a directory only where git tracks a path below
+// it, and holds the root when git tracks any path. A directory that holds
+// only untracked files is a Stray at itself, and so is the root of an
+// empty index; a tracked directory and the root of a repository that
+// tracks a file are not. Untracked leaves a directory to the read, which
+// refuses it. Without a repository UntrackedIn returns the index's error.
+// Planted breaks: stray asking the directory when dirs is false rather
+// than true; holdsDir asking the root as any other directory; holdsDir at
+// the root counting an empty index as holding it; the index's error dropped.
+func TestUntrackedInAsksTheDirectory(t *testing.T) {
+	untrackedIn := func(root, file string) (Stray, bool, error) {
+		t.Helper()
+		r, err := OpenReader(t.Context(), root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		return NewTracked(t.Context(), root).UntrackedIn(r, file)
+	}
+	root := repo(t, map[string]string{"d/a.yaml": "", "b.yaml": ""})
+	if err := os.Mkdir(filepath.Join(root, "e"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, root, "e/new.yaml", "n")
+	for _, c := range []struct {
+		file string
+		want Stray
+	}{
+		{"e", Stray{File: "e", At: "e"}},
+		{"d", Stray{}},
+		{".", Stray{}},
+		{"b.yaml", Stray{}},
+		{"e/new.yaml", Stray{File: "e/new.yaml", At: "e/new.yaml"}},
+	} {
+		got, ok, err := untrackedIn(root, c.file)
+		if err != nil || got != c.want || ok != (c.want != Stray{}) {
+			t.Errorf("UntrackedIn(%q) = %+v, %v, %v; want %+v", c.file, got, ok, err, c.want)
+		}
+	}
+	if got, ok, err := NewTracked(t.Context(), root).Untracked([]string{"e"}); err != nil || ok {
+		t.Errorf("Untracked(e) = %+v, %v, %v; want no stray", got, ok, err)
+	}
+	empty := repo(t, map[string]string{})
+	writeFile(t, empty, "new.yaml", "n")
+	if got, ok, err := untrackedIn(empty, "."); err != nil || !ok || got != (Stray{File: ".", At: "."}) {
+		t.Errorf("UntrackedIn(.) of an empty index = %+v, %v, %v; want a Stray at the root", got, ok, err)
+	}
+	_, _, err := untrackedIn(extracttest.Repo(t, map[string]string{"f": ""}), "f")
+	extracttest.WantError(t, err, "no git repository holds the root")
+}

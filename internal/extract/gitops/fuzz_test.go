@@ -27,6 +27,7 @@ func FuzzGitOps(f *testing.F) {
 		{"kind: List\napiVersion: v1\nitems:\n- {apiVersion: source.toolkit.fluxcd.io/v1, kind: GitRepository, spec: {ref: {tag: v1}}}\n", "GitRepository", "revision"},
 		{"x: &a {repoURL: u}\napiVersion: argoproj.io/v1\nkind: Application\nspec: {sources: [*a, *a]}\n", "Application", "source"},
 		{"{\"apiVersion\": \"argoproj.io/v1\", \"kind\": \"AppProject\", \"spec\": {\"sourceRepos\": [\"a\"]}}", "AppProject", "source"},
+		{"apiVersion: argoproj.io/v1alpha1\nkind: Application\nspec:\n  sources:\n  - {repoURL: https://git.example.com/a.git, path: p, helm: {valueFiles: [v.yaml, $r/w.yaml]}}\n  - {repoURL: https://git.example.com/a.git, ref: r}\n", "Application", "value_files"},
 	}
 	for _, s := range seeds {
 		f.Add(s.body, s.kind, s.field, "", "", false)
@@ -40,6 +41,12 @@ func FuzzGitOps(f *testing.F) {
 		x, err := build(s)
 		if err != nil || int64(len(body)) > s.MaxBytes {
 			return
+		}
+		if v, ok := x.(valueFiles); ok {
+			x, err = core.BuildOneOrSet(kindKey, v.spec.Where, readers(v.spec, v.parsers, &repository{remotes: []string{"https://git.example.com/a.git"}}))
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
 		got, err := x.(core.FileReader).FromShared([]byte(body), &core.Spent{})
 		if err != nil {
@@ -57,7 +64,7 @@ func FuzzGitOps(f *testing.F) {
 // Every field of every kind, written with any scalar, comes back once, at
 // a line of the file that holds its text.
 func TestPropertyGitOpsValuesSitAtTheirLine(t *testing.T) {
-	root := t.TempDir()
+	root := extracttest.Tracked(t, nil) // value_files reads the repository's remotes
 	rapid.Check(t, func(t *rapid.T) {
 		text := rapid.StringMatching(`[a-zA-Z0-9./:_-][a-zA-Z0-9./:_ -]{0,30}[a-zA-Z0-9./:_-]`).Draw(t, "text")
 		place := rapid.SampledFrom(places).Draw(t, "place")
@@ -111,6 +118,7 @@ var places = func() []place {
 		{argo, "Application", gitopsres.Destination, []any{"spec", "destination", "server"}},
 		{argo, "Application", gitopsres.Namespace, []any{"spec", "destination", "namespace"}},
 		{argo, "Application", gitopsres.SyncOptions, []any{"spec", "syncPolicy", "syncOptions", 0}},
+		{argo, "Application", gitopsres.ValueFiles, []any{"spec", "source", "helm", "valueFiles", 0}},
 		{argo, "ApplicationSet", gitopsres.Source, []any{"spec", "generators", 0, "git", "repoURL"}},
 		{argo, "ApplicationSet", gitopsres.Path, []any{"spec", "template", "spec", "source", "path"}},
 		{argo, "AppProject", gitopsres.Source, []any{"spec", "sourceRepos", 0}},

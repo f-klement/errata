@@ -12,8 +12,9 @@ import (
 // appFields are the fields of an Argo CD Application whose spec is at the
 // dotted path at: spec in an Application, spec.template.spec in an
 // ApplicationSet's template. The sources are each item of spec.sources, or
-// spec.source when spec.sources holds none (sources), and a chart's
-// version is the targetRevision of a source that names a chart.
+// spec.source when spec.sources holds none (sources), a chart's version
+// is the targetRevision of a source that names a chart, and a value file
+// is placed in a repository as Argo CD resolves it (valueFiles).
 func appFields(at string) map[string]reader {
 	return map[string]reader{
 		Source:      sourceKey(at, "repoURL"),
@@ -24,6 +25,7 @@ func appFields(at string) map[string]reader {
 		Destination: destination(at + ".destination"),
 		Namespace:   scalars(at + ".destination.namespace"),
 		SyncOptions: items(at + ".syncPolicy.syncOptions"),
+		ValueFiles:  valueFiles(at),
 	}
 }
 
@@ -70,13 +72,18 @@ func filled(v *core.Node) bool {
 	return v.Text != "" && !v.NotLiteral && !FluxVariable(v.Text)
 }
 
-// appSetFields are the fields of an ApplicationSet: its template's, each
-// filled from the list generators (generators.expand), with a git
-// generator's repoURL a source and its revision a revision after them.
+// appSetFields are the fields of an ApplicationSet: its template's but
+// value_files, each filled from the list generators (generators.expand),
+// with a git generator's repoURL a source and its revision a revision
+// after them.
 // Those are not filled: Argo CD puts one generator's parameters into
 // another only inside a matrix (InterpolateGenerator).
 func appSetFields() map[string]reader {
 	fields := appFields(appSetTemplate)
+	// Each list element may fill a template's value file, its source's
+	// path and its repoURL apart, which errata does not place yet: the
+	// field is refused at load rather than read from the template alone.
+	delete(fields, ValueFiles)
 	for f, r := range fields {
 		fields[f] = expanded(r)
 	}

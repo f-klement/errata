@@ -370,6 +370,7 @@ func (r *Rule) Validate(c Check) []error {
 	declared, byName, nameErrs := r.declaredExtractors()
 	errs = append(errs, nameErrs...)
 	errs = append(errs, r.dependencyErrors(declared)...)
+	errs = append(errs, r.pathErrors(byName)...)
 	a := agreeing{r: r, declared: declared, byName: byName, named: map[string]bool{}, compared: map[string]bool{}}
 	for _, name := range r.Agree {
 		a.entry(name)

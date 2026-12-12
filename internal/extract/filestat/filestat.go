@@ -1,6 +1,7 @@
 // Package filestat is the exists and size extractors: whether a file is at
-// a name, and how many bytes it holds, from core's Stat. Neither opens the
-// file or reads a byte of it.
+// a name, or at each path another extractor's values name, and how many
+// bytes a file holds, from core's Stat. Neither opens a file or reads a
+// byte of it.
 package filestat
 
 import (
@@ -15,7 +16,7 @@ import (
 	"github.com/f-klement/errata/internal/extract/core"
 )
 
-// Spec names the one file an exists or a size extractor looks at.
+// Spec names the one file a size extractor looks at.
 type Spec struct {
 	File string `json:"file"`
 }
@@ -24,34 +25,91 @@ type Spec struct {
 // and their values are a word or a number.
 func (Spec) Bound() int64 { return 0 }
 
+// ExistsSpec names what an exists extractor looks at: the one file File, or
+// each path the values of the extractor Paths name, read relative to the
+// root or to the file that names it (RelativeTo), where Type says whether a
+// directory counts as there.
+type ExistsSpec struct {
+	File       string `json:"file,omitempty"`
+	Paths      string `json:"paths,omitempty"`
+	RelativeTo string `json:"relative_to,omitempty"`
+	Type       string `json:"type,omitempty"`
+}
+
+// Bound is 0, as Spec's is.
+func (ExistsSpec) Bound() int64 { return 0 }
+
 // ExistsKind and SizeKind are the exists and size kinds, which a rule
 // writes under the keys exists and size. Neither has a max_bytes, since
 // neither reads a byte, so a place cleans the file and nothing else.
 var (
-	ExistsKind = core.Kind[Spec]{Key: "exists", Place: Place, Resolve: Resolve, Describe: describe("exists")}
-	SizeKind   = core.Kind[Spec]{Key: "size", Place: Place, Resolve: Resolve, Describe: describe("size")}
+	ExistsKind = core.Kind[ExistsSpec]{Key: "exists", Place: PlaceExists, Resolve: ResolveExists, Describe: DescribeExists}
+	SizeKind   = core.Kind[Spec]{Key: "size", Place: Place, Resolve: Resolve, Describe: func(Spec) check.Description { return check.Description{Label: "size"} }}
 )
 
 // Place is s with its file cleaned.
 func Place(s Spec) Spec { return Spec{File: filepath.Clean(s.File)} }
 
-// Resolve is s: exists and size have no default to write out.
+// Resolve is s: size has no default to write out.
 func Resolve(s Spec) Spec { return s }
 
-// describe is the description of a spec of the kind under key: one literal
-// flat value.
-func describe(key string) func(Spec) check.Description {
-	return func(Spec) check.Description { return check.Description{Label: key} }
+// PlaceExists is s with its file cleaned, or for paths with relative_to and
+// type written as left out where they are the defaults, root and file.
+func PlaceExists(s ExistsSpec) ExistsSpec {
+	if s.Paths == "" {
+		return ExistsSpec{File: filepath.Clean(s.File)}
+	}
+	if s.RelativeTo == RelativeToRoot {
+		s.RelativeTo = ""
+	}
+	if s.Type == TypeFile {
+		s.Type = ""
+	}
+	return s
 }
 
-// BuildExists checks s and returns the exists extractor. Its one value is
-// "true" when a regular file is at the name once its symlinks are followed,
-// and "false" when nothing is there or a link there dangles inside the
-// repository, at a location marked Missing. A directory, anything else that
-// is there, a link that leads out, and a name errata cannot look up are
-// errors.
-func BuildExists(s Spec) (check.Extractor, error) {
-	src, err := checkSpec("exists", s)
+// ResolveExists is s, and for paths with relative_to and type written out
+// where it leaves them out, for errata list.
+func ResolveExists(s ExistsSpec) ExistsSpec {
+	if s.Paths == "" {
+		return s
+	}
+	if s.RelativeTo == "" {
+		s.RelativeTo = RelativeToRoot
+	}
+	if s.Type == "" {
+		s.Type = TypeFile
+	}
+	return s
+}
+
+// DescribeExists is what s's extractor returns: literal values, flat, and
+// for paths that extractor's name in Reads, so its rule runs it first and
+// hands its values over, and with relative_to: file PathsFromFile, so the
+// rule refuses it over values that are paths from the root.
+func DescribeExists(s ExistsSpec) check.Description {
+	d := check.Description{Label: "exists", PathsFromFile: s.RelativeTo == RelativeToFile}
+	if s.Paths != "" {
+		d.Reads = []string{s.Paths}
+	}
+	return d
+}
+
+// BuildExists checks s and returns the exists extractor. For a file its one
+// value is "true" when a regular file is at the name once its symlinks are
+// followed, and "false" when nothing is there or a link there dangles
+// inside the repository, at a location marked Missing. A directory,
+// anything else that is there, a link that leads out, and a name errata
+// cannot look up are errors. For paths it is the extractor of
+// buildPaths.
+func BuildExists(s ExistsSpec) (check.Extractor, error) {
+	if s.Paths != "" {
+		return buildPaths(s)
+	}
+	if s.RelativeTo != "" || s.Type != "" {
+		return nil, errors.New("exists: relative_to and type go with paths; a file is read relative to the root, and is a file")
+	}
+	src, err := checkSpec("exists", Spec{File: s.File})
 	if err != nil {
 		return nil, err
 	}
@@ -75,6 +133,9 @@ func BuildSize(s Spec) (check.Extractor, error) {
 // so a rule that a file stays removed would hold over any file the glob
 // matched. No size limit applies, since nothing is read.
 func checkSpec(kind string, s Spec) (core.Source, error) {
+	if kind == "exists" && s.File == "" {
+		return core.Source{}, errors.New("exists: file or paths is required")
+	}
 	src, err := core.CheckSource(kind, s.File, 0)
 	if err != nil {
 		return core.Source{}, err
