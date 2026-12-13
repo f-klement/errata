@@ -68,6 +68,65 @@ func TestALockRefusesASudoLineItCannotRecord(t *testing.T) {
 	}
 }
 
+// A sudo line may record a command, a program's name and its arguments,
+// which a plugin runs through sudo -n as written (ADR 0039): Format writes
+// it back as it was, and a spec reply may declare it. A command whose
+// program names a path, or whose argument holds sudoers' syntax, a =, a
+// quote or a control character, is refused, and a word that is no
+// program's name is read as a path, so a path written without its / is
+// still refused as a path. A program with no arguments, which a sudoers
+// line grants with any, and sudo or sudoedit as the program are refused.
+// Planted breaks: addLine's command case dropped; CheckRootRead reading a
+// command as a path; commandWord taking a ,; a command with no argument
+// taken; sudo taken as the program; sudoedit taken as the program.
+func TestALockRecordsACommandAPluginRunsAsRoot(t *testing.T) {
+	text := "baremetal 0.1.0 linux/amd64 " + sumA + "\n" +
+		"baremetal sudo /etc/shadow\nbaremetal sudo auditctl -l\nbaremetal sudo nft -j list table inet crowdsec\n"
+	l, err := ParseLock([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string][]string{"baremetal": {"/etc/shadow", "auditctl -l", "nft -j list table inet crowdsec"}}; !maps.EqualFunc(l.Sudo, want, slices.Equal[[]string]) {
+		t.Fatalf("Sudo = %q, want %q", l.Sudo, want)
+	}
+	if got := string(l.Format()); got != text {
+		t.Fatalf("Format wrote\n%s\nwant\n%s", got, text)
+	}
+	for _, c := range []string{"sshd -T", "auditctl -l", "nft -j list table inet crowdsec", "sudoers -x"} {
+		if err := CheckRootRead(c); err != nil {
+			t.Errorf("CheckRootRead(%q) = %v, want it taken", c, err)
+		}
+	}
+	for c, want := range map[string]string{
+		"nft -j list table inet a,b":  `the command "nft -j list table inet a,b" holds an argument "a,b"`,
+		"nft -j list table inet a:b":  `holds an argument "a:b"`,
+		"nft -j list table inet a#b":  `holds an argument "a#b"`,
+		"nft -j list table inet a=b":  `holds an argument "a=b"`,
+		"nft -j list table inet 'a'":  `holds an argument "'a'"`,
+		"nft -j list table inet a*":   `holds an argument "a*"`,
+		"nft -j list table inet a\tb": `holds an argument "a\tb"`,
+		"nft -j  list":                `holds an argument ""`,
+		"nft -j ":                     `holds an argument ""`,
+		"usr/sbin/nft -j":             `the path "usr/sbin/nft -j" is not absolute`,
+		"Nft -j":                      `the path "Nft -j" is not absolute`,
+		"":                            `the path "" is not absolute`,
+		"auditctl":                    `the command "auditctl" has no argument`,
+		"sudo -l":                     `the command "sudo -l" runs sudo`,
+		"sudoedit /etc/shadow":        `the command "sudoedit /etc/shadow" runs sudoedit`,
+	} {
+		if err := CheckRootRead(c); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("CheckRootRead(%q) = %v, want %q", c, err, want)
+		}
+	}
+	pin := "baremetal 0.1.0 linux/amd64 " + sumA + "\n"
+	if _, err := ParseLock([]byte(pin + "baremetal sudo nft -j list table inet a,b\n")); err == nil || !strings.Contains(err.Error(), "errata.lock:2: the sudo line of baremetal: the command") {
+		t.Errorf("a lock line of a command with a ,: %v", err)
+	}
+	if _, err := ParseLock([]byte(pin + "baremetal sudo nft\n")); err == nil || !strings.Contains(err.Error(), `errata.lock:2: the sudo line of baremetal: the command "nft" has no argument`) {
+		t.Errorf("a lock line of a program alone: %v", err)
+	}
+}
+
 // WriteLock refuses a lock whose paths it would not read back: one for a
 // plugin the lock does not pin, which Format has no place for. Planted
 // break: WriteLock not comparing Sudo.
@@ -181,6 +240,18 @@ func TestCheckSudoNamesEachDifferenceInEitherDirection(t *testing.T) {
 	}
 	if _, err := l.CheckSudo(map[string][]string{"nas": {"/etc/shadow"}}); err == nil || !strings.HasSuffix(err.Error(), "install it first with errata plugin install nas") {
 		t.Errorf("an unpinned plugin: %v", err)
+	}
+}
+
+// CheckSudo names a command the lock records by its output, as it
+// names a path by the path, in either direction. Planted break: rootRead
+// naming a command as it names a path.
+func TestCheckSudoNamesACommandByItsOutput(t *testing.T) {
+	l := Lock{Pins: []Pin{{Name: "baremetal"}}, Sudo: map[string][]string{"baremetal": {"auditctl -l"}}}
+	said, err := l.CheckSudo(map[string][]string{"baremetal": {"sshd -T"}})
+	want := []string{"errata-ext-baremetal reads the output of sshd -T as root, and errata.lock does not record it", "errata.lock records the output of auditctl -l for errata-ext-baremetal, and no entry reads it as root"}
+	if err != nil || !slices.Equal(said, want) {
+		t.Errorf("CheckSudo said %q, %v; want %q", said, err, want)
 	}
 }
 

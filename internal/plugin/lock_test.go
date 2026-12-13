@@ -41,14 +41,16 @@ func TestALockPinsVersionSumsAndSource(t *testing.T) {
 
 // Each malformed line is refused with its line number and what is wrong.
 // Planted breaks: each check of add dropped in turn; checkURL taking any
-// scheme; checkURL taking user info; the line number counted from 0.
+// scheme; checkURL taking user info; the line number counted from 0;
+// addLine reading the second field of a line of one, which panics.
 func TestALockRefusesAMalformedLine(t *testing.T) {
 	for line, want := range map[string]string{
-		"csv 0.1.0 linux/amd64":                                                                          "holds 3 fields",
-		"Csv 0.1.0 linux/amd64 " + sumA:                                                                  `the plugin name "Csv"`,
-		"csv ../.. linux/amd64 " + sumA:                                                                  `csv: the version "../.." is no semantic version`,
-		"csv 0.1.0 linux " + sumA:                                                                        `the platform "linux" is none errata ships for`,
-		"csv 0.1.0 linux/amd65 " + sumA:                                                                  `the platform "linux/amd65" is none errata ships for`,
+		"csv":                           `"csv" holds 1 fields; a line is a name`,
+		"csv 0.1.0 linux/amd64":         "holds 3 fields",
+		"Csv 0.1.0 linux/amd64 " + sumA: `the plugin name "Csv"`,
+		"csv ../.. linux/amd64 " + sumA: `csv: the version "../.." is no semantic version`,
+		"csv 0.1.0 linux " + sumA:       `the platform "linux" is none errata ships for`,
+		"csv 0.1.0 linux/amd65 " + sumA: `the platform "linux/amd65" is none errata ships for`,
 		"csv 0.1.0 linux/amd64 " + sumA + " source=url:http://example.com/x":                             `the source URL "http://example.com/x" is no https URL`,
 		"csv 0.1.0 linux/amd64 " + sumA + " source=url:https://tok:x@example.com/x":                      `the source URL for example.com holds a user name or password`,
 		"csv 0.1.0 linux/amd64 " + sumA + " source=url:https://tok@example.com/x":                        `the source URL for example.com holds a user name or password`,

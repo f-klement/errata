@@ -1,0 +1,4 @@
+-w /etc/sudoers -p wa -k scope
+-w /etc/sudoers.d -p wa -k scope
+-a always,exit -F arch=b64 -S execve -F euid=0 -F key=rootcmd
+-w /etc/ssh/sshd_config -p wa -k sshd

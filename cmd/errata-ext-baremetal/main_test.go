@@ -59,13 +59,17 @@ func TestMain(m *testing.M) {
 // systemctl show of gone.service and the file unit for any other unit,
 // behind the unit mark, the file mountinfo behind the mounts mark for the
 // mount table, or the hidden mark where there is no such file, the file
-// listening, marks and all, for the sockets, the file under stat at the
+// listening, marks and all, for the sockets, the file sshd_config for a
+// read of /etc/ssh/sshd_config, the file under stat at the
 // path a stat names, behind the stat mark unless it holds a mark of its
 // own, or the missing mark where there is none, the file glob, marks and all, for any glob, and
 // replies as the plugin's script does for
 // nothing at the path to any other, each behind the script's mark. For the
 // package nginx it answers as dpkg-query with the file package, and for
-// telnetd as dpkg-query knowing no such package. errata passes the plugin
+// telnetd as dpkg-query knowing no such package. For a tool read through
+// sudo it serves the file named for the program, nft, sshd or auditctl,
+// behind the sudo mark with the program's path, and for one as the ssh
+// user it says the program needs root. errata passes the plugin
 // no PATH, so every program is named by its path, and echo is the shell's
 // own.
 const fakeSSH = `#!/bin/sh
@@ -75,9 +79,11 @@ for last; do :; done
 case "$last" in *"systemctl show"*"'gone.service'"*) echo errata-baremetal:unit; exec /bin/cat DIR/gone;; *"systemctl show"*) echo errata-baremetal:unit; exec /bin/cat DIR/unit;; esac
 case "$last" in *"/proc/1/mountinfo"*) [ -e DIR/mountinfo ] || { echo errata-baremetal:hidden; exit 0; }; echo errata-baremetal:mounts; exec /bin/cat DIR/mountinfo;; *"/proc/net/"*) exec /bin/cat DIR/listening;; esac
 case "$last" in *" 'read' '/proc/cmdline'") echo errata-baremetal:file; exec /bin/cat DIR/cmdline;; esac
+case "$last" in *" 'read' '/etc/ssh/sshd_config'") echo errata-baremetal:file; exec /bin/cat DIR/sshd_config;; esac
 case "$last" in *" 'stat' '"*|*" 'lstat' '"*) p=${last##*" '"}; f=DIR/stat${p%"'"}; [ -f "$f" ] || { echo errata-baremetal:missing; exit 0; }; case $(/bin/cat "$f") in errata-baremetal:*) exec /bin/cat "$f";; esac; echo errata-baremetal:stat; exec /bin/cat "$f";; esac
 case "$last" in *" 'contents' '"*|*" 'paths' '"*) exec /bin/cat DIR/glob;; esac
 case "$last" in *" 'sudo' '/etc/shadow'") echo errata-baremetal:sudo; exec /bin/cat DIR/shadow;; esac
+case "$last" in *" sh 'sudo' 'nft' '-j' "*|*" sh 'sudo' 'sshd' '-T'"|*" sh 'sudo' 'auditctl' '-l'") p=${last#*" sh 'sudo' '"}; p=${p%%"'"*}; echo errata-baremetal:sudo /usr/sbin/$p; exec /bin/cat DIR/$p;; *" sh 'user' '"*) p=${last#*" sh 'user' '"}; p=${p%%"'"*}; echo errata-baremetal:needroot /usr/sbin/$p; exit 0;; esac
 case "$last" in *" sh 'nginx' '"*) echo errata-baremetal:dpkg 0; exec /bin/cat DIR/package;; *" sh 'telnetd' '"*) echo errata-baremetal:dpkg 1; exit 0;; esac
 echo errata-baremetal:missing
 `

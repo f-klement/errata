@@ -136,8 +136,9 @@ var Platforms = []string{"darwin/amd64", "darwin/arm64", "linux/amd64", "linux/a
 // comments, as the file has them. errata plugin install writes Header back
 // as it was and drops every other comment (owner, 2026-11-20).
 //
-// Sudo is, for each plugin by name, the paths its read requests may read
-// as root, which the plugin declares in its spec reply (declared),
+// Sudo is, for each plugin by name, the root reads its read requests may
+// make, each a path or a command (CheckRootRead), which the plugin
+// declares in its spec reply (declared),
 // in the order the lock lists them. They belong to the repository's
 // config, not to a build, so a plugin has one list whatever its platform
 // and version, and an install leaves it as it was; errata plugin sudo
@@ -195,10 +196,12 @@ func ReadLock(root string) (Lock, error) {
 // repository, and the variables its read and predict get when it names
 // any (Pin). Every line of one name names the same version and the same
 // kind of source, and no platform twice; each line has its own env. A
-// line of three fields, after the lines that pin a plugin, records a path
-// its read requests may read as root (Lock.Sudo):
+// line whose second field is sudo, after the lines that pin a plugin,
+// records a root read its read requests may make (Lock.Sudo): a path, or a
+// command, its program's name and arguments (CheckRootRead):
 //
 //	baremetal sudo /etc/shadow
+//	baremetal sudo nft -j list table inet crowdsec
 //
 // A line that breaks any of this is refused with its number, and so is
 // the whole file. The blank and comment lines before the first line that
@@ -243,8 +246,10 @@ func (l *Lock) addLine(text string, at map[string]int) error {
 	switch {
 	case len(f) == 3 && f[1] == sudoField:
 		return l.addSudo(f[0], f[2], at)
+	case len(f) > 3 && f[1] == sudoField && !strings.HasPrefix(f[2], "/"):
+		return l.addSudo(f[0], strings.Join(f[2:], " "), at)
 	case len(f) > 1 && f[1] == sudoField:
-		return fmt.Errorf("%s holds %d fields; a sudo line is the plugin's name, sudo and one path, such as baremetal sudo /etc/shadow", strconv.Quote(text), len(f))
+		return fmt.Errorf("%s holds %d fields; a sudo line is the plugin's name, sudo and one path, such as baremetal sudo /etc/shadow, or a command, such as baremetal sudo auditctl -l", strconv.Quote(text), len(f))
 	}
 	return l.add(text, at)
 }
@@ -252,15 +257,15 @@ func (l *Lock) addLine(text string, at map[string]int) error {
 // sudoField is the second field of a sudo line, which no version is.
 const sudoField = "sudo"
 
-// addSudo records path as one plugin name's read requests may read as
-// root, from a sudo line: name, sudo and the path, after a line that pins
-// the plugin. A path that is not absolute and written clean, or one the
+// addSudo records p, a path or a command, as a root read one plugin name's
+// read requests may make, from a sudo line: name, sudo and p, after a line
+// that pins the plugin. A p that CheckRootRead refuses, or one the
 // plugin's list holds already, is refused.
 func (l *Lock) addSudo(name, p string, at map[string]int) error {
 	if _, pinned := at[name]; !pinned {
 		return fmt.Errorf("the sudo line of %s comes before any line that pins %s; write it after the plugin's lines", name, name)
 	}
-	if err := CheckRootPath(p); err != nil {
+	if err := CheckRootRead(p); err != nil {
 		return fmt.Errorf("the sudo line of %s: %w", name, err)
 	}
 	if slices.Contains(l.Sudo[name], p) {
@@ -270,6 +275,53 @@ func (l *Lock) addSudo(name, p string, at map[string]int) error {
 		l.Sudo = map[string][]string{}
 	}
 	l.Sudo[name] = append(l.Sudo[name], p)
+	return nil
+}
+
+// CheckRootRead refuses r as a root read a plugin declares: a path read
+// through sudo -n cat -- <path> (CheckRootPath), or a command run through
+// sudo -n as it is written, a program's name and its arguments
+// (checkRootCommand). r is a command when its first word is a program's
+// name, and a path otherwise, so a path the plugin wrote wrong, such as
+// etc/shadow, is refused as a path.
+func CheckRootRead(r string) error {
+	if program, _, _ := strings.Cut(r, " "); programName.MatchString(program) {
+		return checkRootCommand(r)
+	}
+	return CheckRootPath(r)
+}
+
+// programName is a program's name as a root read's command starts with
+// it: no /, so the plugin finds it on the host, and the sudoers line names
+// it by the path the host has it at.
+var programName = regexp.MustCompile(`^[a-z0-9][a-z0-9_.+-]*$`)
+
+// commandWord is an argument of a root read's command: none of the
+// characters sudoers reads as syntax in a command's arguments
+// (sudoersSyntax), nor =, which sudoers asks to escape there, nor a quote
+// or a space, so the lock's line, the sudoers line and the argument vector
+// the plugin runs are one list of words.
+var commandWord = regexp.MustCompile(`^[A-Za-z0-9._/+@-]+$`)
+
+// checkRootCommand refuses c, a root read's command, unless it is a
+// program's name and at least one argument, each joined to the next by one
+// space, each argument a commandWord. A sudoers line that names a program
+// without arguments grants it with any, so the lock's line would read as
+// one command and grant every use of the program; and sudo or sudoedit as
+// the program would grant another command, or editing a file, as root.
+func checkRootCommand(c string) error {
+	words := strings.Split(c, " ")
+	switch {
+	case words[0] == "sudo" || words[0] == "sudoedit":
+		return fmt.Errorf("the command %s runs %s, which sudoers reads as more than one fixed command", strconv.Quote(c), words[0])
+	case len(words) == 1:
+		return fmt.Errorf("the command %s has no argument, and a sudoers line that names a program without arguments grants it with any", strconv.Quote(c))
+	}
+	for _, w := range words[1:] {
+		if !commandWord.MatchString(w) {
+			return fmt.Errorf("the command %s holds an argument %s that is empty or holds a character other than letters, digits and ._/+@-, which a lock line or a sudoers line could not hold as one argument", strconv.Quote(c), strconv.Quote(w))
+		}
+	}
 	return nil
 }
 

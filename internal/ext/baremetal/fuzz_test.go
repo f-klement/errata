@@ -16,8 +16,8 @@ import (
 // cannot read as an option, and a clean absolute path whose every byte is
 // one no shell reads as syntax, so the remote command holds no text of the
 // config but the quoted path, or the quoted name of a package, which no
-// - starts. Only a file named with sudo goes through sudo, and it reads
-// the path file names.
+// - starts, or a tool's fixed command (checkToolOracle). Only a file named
+// with sudo goes through sudo cat, and it reads the path file names.
 func FuzzParseSpec(f *testing.F) {
 	for _, s := range []string{
 		`{"host":"nas1","file":"/etc/modprobe.d/zfs.conf"}`,
@@ -45,6 +45,12 @@ func FuzzParseSpec(f *testing.F) {
 		`{"host":"nas1","glob":"/sys/class/net/br0/brif/[a-z]?*"}`,
 		`{"host":"nas1","glob":"/sys/[!a]*"}`,
 		`{"host":"nas1","glob":"/*/x"}`,
+		`{"host":"admin@nas1","nftables":{"family":"inet","table":"crowdsec"},"sudo":true}`,
+		`{"host":"nas1","nftables":{"family":"inet","table":"a;flush ruleset"}}`,
+		`{"host":"nas1","nftables":{"family":"inet","table":"-x"}}`,
+		`{"host":"nas1","sshd":"effective","sudo":true}`,
+		`{"host":"nas1","audit":"rules"}`,
+		`{"host":"nas1","audit":"-D"}`,
 	} {
 		f.Add(s)
 	}
@@ -61,6 +67,10 @@ func FuzzParseSpec(f *testing.F) {
 		}
 		if s.Unit != "" {
 			checkUnitOracle(t, raw, s)
+			return
+		}
+		if s.isTool() {
+			checkToolOracle(t, raw, s)
 			return
 		}
 		if !strings.HasPrefix(s.path, "/") || path.Clean(s.path) != s.path || strings.Contains(s.path, "..") {
@@ -91,6 +101,41 @@ func FuzzParseSpec(f *testing.F) {
 			}
 		}
 	})
+}
+
+// checkToolOracle holds a tool read ParseSpec took to one of its three
+// fixed commands, whose only words from the config are a family nft knows
+// and a table's name of letters, digits, _ and -, starting with neither a
+// digit nor -, so nft, which parses its words as one line of its
+// language, reads no second command and no option in them. It is sent
+// quoted, word by word, in the mode its sudo says, and its root read is
+// that command exactly when it sets sudo.
+func checkToolOracle(t *testing.T, raw string, s Spec) {
+	t.Helper()
+	var want []string
+	switch {
+	case s.Sshd != "":
+		want = []string{"sshd", "-T"}
+	case s.Audit != "":
+		want = []string{"auditctl", "-l"}
+	default:
+		name := s.nft.Table
+		if !slices.Contains([]string{"ip", "ip6", "inet", "arp", "bridge", "netdev"}, s.nft.Family) || name == "" || strings.ContainsFunc(name, func(r rune) bool { return !safe(r) || strings.ContainsRune("/.+,:@", r) }) || strings.ContainsAny(name[:1], "-0123456789") {
+			t.Errorf("ParseSpec(%s) took the table %q %q", raw, s.nft.Family, s.nft.Table)
+		}
+		want = []string{"nft", "-j", "list", "table", s.nft.Family, name}
+	}
+	mode := "user"
+	if s.Sudo {
+		mode = "sudo"
+	}
+	command := "sh -c '" + toolScript + "' sh '" + mode + "' '" + strings.Join(want, "' '") + "'"
+	if got := s.asked(1, 1, "").command; got != command {
+		t.Errorf("ParseSpec(%s) sent %s, want %s", raw, got, command)
+	}
+	if root := s.root(); s.Sudo != slices.Equal(root, []string{strings.Join(want, " ")}) || !s.Sudo && len(root) != 0 {
+		t.Errorf("ParseSpec(%s) declares the root reads %q", raw, root)
+	}
 }
 
 // wantMode is the mode a read of s hands its script, by the keys s sets.
@@ -197,6 +242,13 @@ func FuzzSpecs(f *testing.F) {
 		{"exists", `{"host":"nas1","glob":"/sys/*/x"}`},
 		{"exists", `{"host":"nas1","glob":"/sys/*/x","contents":true}`},
 		{"regex", `{"host":"nas1","glob":"/sys/*/x","contents":true}`},
+		{"json", `{"host":"nas1","nftables":{"family":"inet","table":"crowdsec"},"sudo":true}`},
+		{"exists", `{"host":"nas1","nftables":{"family":"inet","table":"crowdsec"}}`},
+		{"regex", `{"host":"nas1","nftables":{"family":"inet","table":"crowdsec"}}`},
+		{"exists", `{"host":"nas1","sshd":"effective"}`},
+		{"etc", `{"host":"nas1","sshd":"effective","sudo":true}`},
+		{"regex", `{"host":"nas1","audit":"rules","sudo":true}`},
+		{"exists", `{"host":"nas1","audit":"rules"}`},
 	} {
 		f.Add(s.reader, s.object)
 	}
@@ -221,12 +273,16 @@ func FuzzSpecs(f *testing.F) {
 		if err != nil {
 			t.Fatalf("took %s, which ParseSpec refuses: %v", object, err)
 		}
-		document := s.Stat != "" || s.Glob != "" && !s.Contents
+		document := s.Stat != "" || s.Glob != "" && !s.Contents || s.Nftables != nil
 		if document && reader != existsReader && reader != jsonReader || reader == existsReader && !document && s.Unit == "" && s.Package == "" {
 			t.Errorf("took %s under %q", object, reader)
 		}
-		if want := []string{}; s.Sudo && !slices.Equal(r.Root, []string{s.File}) || !s.Sudo && (r.Root == nil || !slices.Equal(r.Root, want)) {
-			t.Errorf("took %s with root %q, want its file exactly when it sets sudo", object, r.Root)
+		root := s.File
+		if s.isTool() {
+			root = s.tool().line()
+		}
+		if want := []string{}; s.Sudo && !slices.Equal(r.Root, []string{root}) || !s.Sudo && (r.Root == nil || !slices.Equal(r.Root, want)) {
+			t.Errorf("took %s with root %q, want its file or its tool's command exactly when it sets sudo", object, r.Root)
 		}
 	})
 }
@@ -407,4 +463,89 @@ func FuzzGlobAnswer(f *testing.F) {
 			}
 		}
 	})
+}
+
+// Whatever a tool's command writes after the script's mark, a reply the
+// plugin makes of it is what that tool's reader can read and never empty
+// where the tool always writes something: for nft one JSON document that
+// holds the table asked for and no other, for sshd -T lines of a keyword
+// and a value, and for auditctl -l lines of rules, or no bytes only where
+// auditctl wrote No rules. A run that failed, or wrote no mark of the
+// script's, is never a file. Planted break: nftReply taking a list with no
+// table.
+func FuzzToolAnswer(f *testing.F) {
+	nft := `{"nftables": [{"metainfo": {"version": "1.1.3"}}, {"table": {"family": "inet", "name": "crowdsec", "handle": 1}}, {"chain": {"family": "inet", "table": "crowdsec", "name": "c", "hook": "forward"}}]}` + "\n"
+	for _, s := range []struct {
+		key  string
+		code int
+		out  string
+	}{
+		{"nftables", 0, mark + "sudo /usr/sbin/nft\n" + nft},
+		{"nftables", 0, mark + "run /usr/sbin/nft\n{\"nftables\": []}\n"},
+		{"nftables", 1, mark + "sudo /usr/sbin/nft\n"},
+		{"sshd", 0, mark + "sudo /usr/sbin/sshd\nport 22\npermitrootlogin no\n"},
+		{"sshd", 0, mark + "run /usr/sbin/sshd\n"},
+		{"audit", 0, mark + "sudo /usr/sbin/auditctl\nNo rules\n"},
+		{"audit", 0, mark + "sudo /usr/sbin/auditctl\n-w /etc/shadow -p wa -k identity\n"},
+		{"audit", 0, mark + "needroot /usr/sbin/auditctl\n"},
+	} {
+		f.Add(s.key, s.code, s.out)
+	}
+	f.Fuzz(func(t *testing.T, key string, code int, out string) {
+		raw := map[string]string{"nftables": `{"host":"nas1","nftables":{"family":"inet","table":"crowdsec"}}`, "sshd": `{"host":"nas1","sshd":"effective"}`, "audit": `{"host":"nas1","audit":"rules"}`}[key]
+		if raw == "" {
+			return
+		}
+		s, err := ParseSpec(json.RawMessage(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, gap, err := run{spec: s, limit: 1 << 16, out: []byte(out)}.toolAnswer(code, "x", 1<<16)
+		if err != nil || gap != "" || len(files) == 0 {
+			return
+		}
+		if len(files) != 1 || code != 0 || !strings.HasPrefix(out, mark+"run /") && !strings.HasPrefix(out, mark+"sudo /") {
+			t.Fatalf("answered %q, status %d, with %+v", out, code, files)
+		}
+		checkToolReply(t, key, out, files[0].Data)
+	})
+}
+
+// checkToolReply fails t unless data, the reply of key's tool to out, is
+// what that tool's reader can read, as FuzzToolAnswer says.
+func checkToolReply(t *testing.T, key, out string, data []byte) {
+	t.Helper()
+	switch key {
+	case "nftables":
+		var doc struct{ Nftables []map[string]json.RawMessage }
+		tables := 0
+		if json.Unmarshal(data, &doc) == nil {
+			for _, item := range doc.Nftables {
+				if t, ok := item["table"]; ok && strings.Contains(string(t), `"crowdsec"`) {
+					tables++
+				}
+			}
+		}
+		if tables != 1 {
+			t.Errorf("answered %q with %q, which holds %d tables crowdsec", out, data, tables)
+		}
+	case "audit":
+		if len(data) == 0 && !strings.HasSuffix(out, "\nNo rules\n") {
+			t.Errorf("answered %q with no rules", out)
+		}
+		for line := range strings.Lines(string(data)) {
+			if !strings.HasPrefix(line, "-") {
+				t.Errorf("answered %q with the rule %q", out, line)
+			}
+		}
+	default:
+		if len(data) == 0 {
+			t.Errorf("answered %q with no settings", out)
+		}
+		for line := range strings.Lines(string(data)) {
+			if k, _, ok := strings.Cut(line, " "); !ok || k == "" || strings.ToLower(k) != k {
+				t.Errorf("answered %q with the setting %q", out, line)
+			}
+		}
+	}
 }

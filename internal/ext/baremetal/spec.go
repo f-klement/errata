@@ -20,8 +20,9 @@ import (
 // listening, a table the plugin parses (table.go), Unit, a
 // systemd unit whose Properties systemctl show writes (unit.go), and
 // Package, a package whose installed version the read asks dpkg or rpm
-// for. Sudo reads File as root, through exactly sudo -n cat -- <File>
-// (checkSudo).
+// for, and Nftables, Sshd and Audit, each a fixed command of a host's tool
+// (tool.go). Sudo reads File as root, through exactly sudo -n cat --
+// <File>, or runs a tool's command through sudo -n (checkSudo).
 type Spec struct {
 	Host    string `json:"host"`
 	File    string `json:"file,omitempty"`
@@ -40,6 +41,14 @@ type Spec struct {
 	Type     string `json:"type,omitempty"`
 	Glob     string `json:"glob,omitempty"`
 	Contents bool   `json:"contents,omitempty"`
+
+	// Nftables names a table, {family, table}, read strictly as the
+	// object is (parseTable) into nft; Sshd takes effective and Audit
+	// rules (tool.go).
+	Nftables json.RawMessage `json:"nftables,omitempty"`
+	Sshd     string          `json:"sshd,omitempty"`
+	Audit    string          `json:"audit,omitempty"`
+	nft      nftTable
 
 	// path is the absolute path on the host the read fetches, or for a
 	// package the reply's path with a / before it (packagePath).
@@ -78,6 +87,11 @@ func ParseSpec(raw json.RawMessage) (Spec, error) {
 	if err := checkModifiers(s); err != nil {
 		return Spec{}, err
 	}
+	t, err := parseTable(s.Nftables)
+	if err != nil {
+		return Spec{}, err
+	}
+	s.nft = t
 	p, err := target(s)
 	if err != nil {
 		return Spec{}, err
@@ -104,12 +118,14 @@ func checkModifiers(s Spec) error {
 	return nil
 }
 
-// checkSudo refuses sudo on any key but file. The plugin runs exactly
-// sudo -n cat -- <file>, so a sudoers rule grants that command for the
-// paths it names and nothing wider (owner, 2026-12-05): stat would need
-// another command than cat, and a sysctl or kernel read names a path the
-// config does not write, which the sudoers rule and errata.lock would
-// have to name apart from it. It refuses a file read with sudo that holds
+// checkSudo refuses sudo on any key but file and the tool reads. The
+// plugin runs exactly sudo -n cat -- <file>, so a sudoers rule grants that
+// command for the paths it names and nothing wider (owner, 2026-12-05):
+// stat would need another command than cat, and a sysctl or kernel read
+// names a path the config does not write, which the sudoers rule and
+// errata.lock would have to name apart from it. A tool read runs its one
+// fixed command, which errata.lock records whole, as sudo -n <program>
+// <arguments> (ADR 0039). It refuses a file read with sudo that holds
 // a , or a :, the two characters checkPath takes that sudoers reads as
 // syntax in a command's arguments: the gap's sudoers line for
 // /root/x,/bin/sh grants a root shell beside the file, and visudo refuses
@@ -118,8 +134,8 @@ func checkModifiers(s Spec) error {
 // the host, and the gap's line would grant the read to each of them.
 func checkSudo(s Spec) error {
 	switch {
-	case s.Sudo && s.File == "":
-		return errors.New("sudo reads a file as root through sudo -n cat, so it goes with file alone; name the path with file, such as file: /proc/sys/kernel/kptr_restrict for a sysctl")
+	case s.Sudo && s.File == "" && !s.isTool():
+		return errors.New("sudo reads a file as root through sudo -n cat, or runs the command of nftables, sshd or audit through sudo -n, so it goes with those alone; name the path with file, such as file: /proc/sys/kernel/kptr_restrict for a sysctl")
 	case s.Sudo && sshUser(s) == "ALL":
 		return errors.New("sudo reads as the ssh user, and the sudoers line for the user ALL grants every user of the host; log in as a named user")
 	case s.Sudo && strings.ContainsAny(s.File, ",:"):
@@ -171,23 +187,44 @@ func (s Spec) existsRefusal() error {
 		return fmt.Errorf("kernel %s always replies its table, which exists would read as true whatever it holds; read it with json, such as json: {path: '%s[*]', as: record, fields: {...}}", s.Kernel, tableArray(s.Kernel))
 	case s.Contents:
 		return fmt.Errorf("exists asks whether glob %s matches anything, which the glob asks without contents; leave contents out, since a read of each match's bytes skips the rule when the ssh user may not read one", s.Glob)
-	case s.Stat == "" && s.Glob == "" && s.Unit == "" && s.Package == "":
+	case s.Sshd != "" || s.Audit != "":
+		return fmt.Errorf("%s always replies what %s writes while it runs, which exists would read as true whatever it holds; read it with %s", s.tool().key, s.tool().line(), toolReader(s))
+	case !s.asksThere():
 		return fmt.Errorf("exists asks whether a file is there, which stat asks without reading the file; write stat: %s, since a read of the file's bytes skips the rule when the ssh user may not read it, where exists says true", s.path)
 	}
 	return nil
 }
 
+// asksThere reports whether s asks whether something is there without
+// reading a file's bytes, which exists reads: stat, glob, unit, package and
+// nftables, whose table nft lists or says is not there.
+func (s Spec) asksThere() bool {
+	return s.Stat != "" || s.Glob != "" || s.Unit != "" || s.Package != "" || s.Nftables != nil
+}
+
+// toolReader is the reader a refusal of exists over s, sshd or audit,
+// names.
+func toolReader(s Spec) string {
+	if s.Sshd != "" {
+		return "regex, such as regex: {pattern: '^permitrootlogin (.+)$'}"
+	}
+	return "regex, such as regex: {pattern: '^(.+)$'}"
+}
+
 // document reports whether s replies a JSON document of its own: stat,
-// and a glob without contents.
+// a glob without contents, and nftables.
 func (s Spec) document() bool {
-	return s.Stat != "" || s.Glob != "" && !s.Contents
+	return s.Stat != "" || s.Glob != "" && !s.Contents || s.Nftables != nil
 }
 
 // documentName is the key and the value of s that reply a document, as
 // a refusal names them.
 func (s Spec) documentName() string {
-	if s.Stat != "" {
+	switch {
+	case s.Stat != "":
 		return "stat " + s.Stat
+	case s.Nftables != nil:
+		return "nftables " + s.nft.Family + " " + s.nft.Table
 	}
 	return "glob " + s.Glob
 }
@@ -195,17 +232,25 @@ func (s Spec) documentName() string {
 // documentField is a path of json into the document s replies, for a
 // refusal to name.
 func (s Spec) documentField() string {
-	if s.Stat != "" {
+	switch {
+	case s.Stat != "":
 		return "mode"
+	case s.Nftables != nil:
+		return "'nftables[*].chain.hook'"
 	}
 	return "'paths[*]'"
 }
 
-// root is the paths a read of s reads as root: its file when sudo is
-// set, which the read hands to sudo -n cat as written (checkSudo), and
-// none otherwise, since every other read runs as the ssh user.
+// root is the root reads of s, as errata.lock records them: when sudo is
+// set, a tool's command, the program's name and its arguments, which the
+// read hands to sudo -n as written, or else its file, which the read hands
+// to sudo -n cat (checkSudo); and none otherwise, since every other read
+// runs as the ssh user.
 func (s Spec) root() []string {
-	if s.Sudo {
+	switch {
+	case s.Sudo && s.isTool():
+		return []string{s.tool().line()}
+	case s.Sudo:
 		return []string{s.File}
 	}
 	return []string{}
@@ -262,9 +307,11 @@ func checkParts(h string) error {
 // (unitPath, packagePath).
 func target(s Spec) (string, error) {
 	if keys(s) != 1 {
-		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, glob, an absolute pattern, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, and package, a package's name")
+		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, glob, an absolute pattern, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, package, a package's name, nftables, a table as {family: inet, table: crowdsec}, sshd, effective, and audit, rules")
 	}
 	switch {
+	case s.isTool():
+		return toolPath(s)
 	case s.File != "":
 		return s.File, checkPath("file", s.File)
 	case s.Stat != "":
@@ -296,10 +343,13 @@ func kernelPath(kernel string) (string, error) {
 // keys is how many of the keys that name what a read asks s sets.
 func keys(s Spec) int {
 	set := 0
-	for _, v := range []string{s.File, s.Stat, s.Glob, s.Sysctl, s.Kernel, s.Unit, s.Package} {
+	for _, v := range []string{s.File, s.Stat, s.Glob, s.Sysctl, s.Kernel, s.Unit, s.Package, s.Sshd, s.Audit} {
 		if v != "" {
 			set++
 		}
+	}
+	if s.Nftables != nil {
+		set++
 	}
 	return set
 }
@@ -457,6 +507,7 @@ const (
 	kindTable               // kernel mounts and listening: mountsScript and listeningScript (table.go)
 	kindStat                // stat: statScript (stat.go)
 	kindGlob                // glob: globScript (glob.go)
+	kindTool                // nftables, sshd and audit: toolScript (tool.go)
 )
 
 // kind is the kind of read s names. ParseSpec takes exactly one key, so
@@ -473,6 +524,8 @@ func (s Spec) kind() kind {
 		return kindStat
 	case s.Glob != "":
 		return kindGlob
+	case s.isTool():
+		return kindTool
 	}
 	return kindFile
 }
@@ -512,6 +565,10 @@ func (s Spec) asked(maxBytes, limit int64, name string) ask {
 		return ask{statCommand(s.statMode(), s.path), fileBound(statWord, limit), outcome}
 	case kindGlob:
 		return ask{globCommand(s.globMode(), s.Glob), globBound(maxBytes), outcome}
+	case kindTool:
+		return ask{toolCommand(s.toolMode(), s.tool()), toolBound(limit), func(r run, err error) ([]wire.File, string, error) {
+			return r.toolOutcome(err, maxBytes, name)
+		}}
 	case kindFile:
 		return ask{remoteCommand(s.mode(), s.path), fileBound(s.fileWord(), limit), outcome}
 	}
@@ -538,6 +595,8 @@ func (s Spec) subject() string {
 		return "kernel " + s.Kernel
 	case kindGlob:
 		return "glob " + s.Glob
+	case kindTool:
+		return s.tool().line()
 	case kindFile, kindStat:
 	}
 	return s.path

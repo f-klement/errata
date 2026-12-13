@@ -134,6 +134,7 @@ func TestASpecReplyThatBreaksTheProtocolFailsClosed(t *testing.T) {
 		`{"specs":[{"root":["/etc/a\u0007"]}]}`:         "holds a space or a control character",
 		`{"specs":[{"root":["/root/x,/bin/sh"]}]}`:      "which sudoers reads as syntax",
 		`{"specs":[{"root":["/etc/a\u00a0b"]}]}`:        "holds a space or a control character",
+		`{"specs":[{"root":["nft -j a,b"]}]}`:           `the command "nft -j a,b" holds an argument "a,b"`,
 		`{"specs":[{"root":[],"ok":true}]}`:             `unknown field "ok"`,
 		`{"specs":[{"Root":[]}]}`:                       `the member "Root" must be written "root"`,
 		`{"specs":[{"root":[]}]} {"specs":[]}`:          "more than one JSON value",

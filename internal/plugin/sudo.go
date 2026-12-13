@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // rootRecorded refuses spec, a read request's spec, when the plugin may
@@ -31,9 +32,9 @@ func (p *Plugin) rootRecorded(spec json.RawMessage) error {
 		switch {
 		case slices.Contains(p.sudo, path):
 		case p.askedAtRun(spec):
-			return fmt.Errorf("plugin %s would read %s as root, which its spec reply declares for the object %s, and %s does not record that path for it: the rule asked about the object while it ran, as it does on a host another extractor gives, and errata plugin sudo records only the paths of the objects a config writes, so list the hosts in the entry's hosts to read as root on them", p.exe.label, path, spec, LockFile)
+			return fmt.Errorf("plugin %s would read %s as root, which its spec reply declares for the object %s, and %s does not record that path for it: the rule asked about the object while it ran, as it does on a host another extractor gives, and errata plugin sudo records only the paths of the objects a config writes, so list the hosts in the entry's hosts to read as root on them", p.exe.label, rootRead(path), spec, LockFile)
 		default:
-			return fmt.Errorf("plugin %s would read %s as root, which its spec reply declares for the object %s, and %s does not record that path for it: errata plugin sudo records every path the config reads as root, and the lock's review then shows it", p.exe.label, path, spec, LockFile)
+			return fmt.Errorf("plugin %s would read %s as root, which its spec reply declares for the object %s, and %s does not record that path for it: errata plugin sudo records every path the config reads as root, and the lock's review then shows it", p.exe.label, rootRead(path), spec, LockFile)
 		}
 	}
 	return nil
@@ -78,6 +79,16 @@ func (l Lock) CheckSudo(paths map[string][]string) ([]string, error) {
 	return said, nil
 }
 
+// rootRead is r, a root read the lock records (CheckRootRead), as a
+// message names what it reads: a path as it is, and a command as the
+// output of it, such as the output of auditctl -l.
+func rootRead(r string) string {
+	if strings.HasPrefix(r, "/") {
+		return r
+	}
+	return "the output of " + r
+}
+
 // rootChange is a path that an entry reads as root and the lock does not
 // record (added), or one the lock records that no entry reads.
 type rootChange struct {
@@ -89,9 +100,9 @@ type rootChange struct {
 // and the path.
 func (c rootChange) say(added, dropped string) string {
 	if c.added {
-		return fmt.Sprintf(added, c.plugin, c.path)
+		return fmt.Sprintf(added, c.plugin, rootRead(c.path))
 	}
-	return fmt.Sprintf(dropped, c.plugin, c.path)
+	return fmt.Sprintf(dropped, c.plugin, rootRead(c.path))
 }
 
 // sudoDiff is the root paths l would record for paths, by plugin name,

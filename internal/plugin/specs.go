@@ -152,7 +152,8 @@ func (p *Plugin) askSpecs(ctx context.Context, req wire.SpecRequest) ([]specVerd
 
 // readSpecs reads a spec reply for entries: one result for each, in
 // order, each the plugin's refusal or the paths its read reads as root,
-// every one of them a path errata could record (CheckRootPath).
+// every one of them a path or a command errata could record
+// (CheckRootRead).
 func (p *Plugin) readSpecs(out []byte, entries []wire.SpecEntry) ([]specVerdict, error) {
 	var reply wire.SpecReply
 	if err := wire.Decode(out, &reply); err != nil {
@@ -168,7 +169,7 @@ func (p *Plugin) readSpecs(out []byte, entries []wire.SpecEntry) ([]specVerdict,
 			continue
 		}
 		for _, root := range r.Root {
-			if err := CheckRootPath(root); err != nil {
+			if err := CheckRootRead(root); err != nil {
 				return nil, fmt.Errorf("result %d: root: %w", i, err)
 			}
 		}

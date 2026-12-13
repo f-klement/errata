@@ -38,8 +38,9 @@ func sudoArgs(t *testing.T, log string) []string {
 }
 
 // grants is a fake sudo's body that runs what it was asked to, past -n,
-// as a sudo whose sudoers rule grants it does.
-const grants = `[ "$1" = -n ] || exit 9; shift; exec "$@"`
+// as a sudo whose sudoers rule grants it does, and asked with -l whether
+// it would, writes the command on stdout and exits 0, as sudo 1.9 does.
+const grants = `[ "$1" = -n ] || exit 9; shift; if [ "$1" = -l ]; then shift; echo "$*"; exit 0; fi; exec "$@"`
 
 // secretFile is a file of the test's own, holding text, for a read
 // through sudo.
@@ -95,9 +96,9 @@ func TestAPathWithoutSudoNeverGoesThroughSudo(t *testing.T) {
 	}
 }
 
-// sudo goes with file alone: with stat, sysctl or kernel it is refused
-// before ssh starts, since the plugin would run another command than cat
-// or read a path the config does not write. A sudo of another type than
+// sudo goes with file and the tool reads alone: with stat, sysctl or
+// kernel it is refused before ssh starts, since the plugin would run
+// another command than cat or read a path the config does not write. A sudo of another type than
 // a boolean is refused by the strict decode. A file with , or : is
 // refused with sudo, since the gap's sudoers line would grant
 // /root/x,/bin/sh as two commands, the second a root shell (#342).
@@ -107,12 +108,12 @@ func TestAPathWithoutSudoNeverGoesThroughSudo(t *testing.T) {
 // review reads as sudo: false would be read, and declared, as root
 // (#342). Planted breaks: checkSudo not called; checkSudo
 // taking , and :; the strict decode taking a member in another case.
-func TestSudoGoesWithFileAlone(t *testing.T) {
+func TestSudoGoesWithFileAndToolsAlone(t *testing.T) {
 	f := fakeSSH(t, "exit 0")
 	for spec, want := range map[string]string{
-		`{"host":"nas1","stat":"/etc/shadow","sudo":true}`:             "sudo reads a file as root through sudo -n cat, so it goes with file alone",
-		`{"host":"nas1","sysctl":"kernel.cad_pid","sudo":true}`:        "goes with file alone",
-		`{"host":"nas1","kernel":"cmdline","sudo":true}`:               "goes with file alone",
+		`{"host":"nas1","stat":"/etc/shadow","sudo":true}`:             "sudo reads a file as root through sudo -n cat, or runs the command of nftables, sshd or audit through sudo -n, so it goes with those alone",
+		`{"host":"nas1","sysctl":"kernel.cad_pid","sudo":true}`:        "so it goes with those alone",
+		`{"host":"nas1","kernel":"cmdline","sudo":true}`:               "so it goes with those alone",
 		`{"host":"nas1","file":"/etc/shadow","sudo":"yes"}`:            "sudo",
 		`{"host":"nas1","file":"/etc/shadow","sudo":true,"Sudo":1}`:    `the member "Sudo" must be written "sudo"`,
 		`{"host":"nas1","file":"/etc/hosts","sudo":false,"SUDO":true}`: `the member "SUDO" must be written "sudo"`,

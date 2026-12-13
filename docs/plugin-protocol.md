@@ -867,7 +867,7 @@ The plugin replies with one result for each entry, in the request's order:
 | Member | What it is |
 |---|---|
 | `error` | why the plugin would not read the object under the reader. errata refuses the config, naming the plugin, the object, the reader and this message quoted |
-| `root` | the absolute paths a read of the object reads as root, `[]` for none. Each path is written clean, is not `/`, and holds no space, no control character and none of `,` `:` `#` `\` `*` `?` `[` `]`, which sudoers reads as syntax in a command's arguments |
+| `root` | what a read of the object reads as root, `[]` for none: absolute paths, and commands. Each path is written clean, is not `/`, and holds no space, no control character and none of `,` `:` `#` `\` `*` `?` `[` `]`, which sudoers reads as syntax in a command's arguments. A command is a program's name, lower case letters, digits and `_.+-` with no `/`, then at least one argument, each of letters, digits and `._/+@-`, joined by single spaces, such as `nft -j list table inet crowdsec`; the program is neither `sudo` nor `sudoedit`. The plugin runs it through `sudo -n` as written (ADR 0039) |
 
 A result holds exactly one of `error` and `root`, and `root` is written even when it is empty. errata
 refuses a reply that is empty, that holds a number of results other than the request's entries, or

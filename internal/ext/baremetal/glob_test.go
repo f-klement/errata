@@ -275,7 +275,7 @@ func TestAGlobThePluginWouldNotSendIsRefused(t *testing.T) {
 		globSpec("/sys/[-a]*", false):                                 `glob "/sys/[-a]*" is no pattern: syntax error in pattern`,
 		`{"host":"nas1","file":"/a","contents":true}`:                 "contents reads each file a glob matches, and the object names no glob",
 		`{"host":"nas1","glob":"/sys/*","file":"/a"}`:                 "exactly one of file",
-		`{"host":"nas1","glob":"/sys/*","contents":true,"sudo":true}`: "sudo reads a file as root through sudo -n cat, so it goes with file alone",
+		`{"host":"nas1","glob":"/sys/*","contents":true,"sudo":true}`: "sudo reads a file as root through sudo -n cat, or runs the command of nftables, sshd or audit through sudo -n, so it goes with those alone",
 	} {
 		if r := readReply(t, spec, 1<<20); r.Error == nil || !strings.Contains(*r.Error, want) {
 			t.Errorf("a read of %q replied %+v, want an error naming %q", spec, r, want)

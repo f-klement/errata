@@ -220,6 +220,8 @@ func (r run) answer(name string, maxBytes int64) ([]wire.File, string, error) {
 		return r.statAnswer(name, maxBytes)
 	case kindGlob:
 		return r.globAnswer(maxBytes)
+	case kindTool:
+		return r.toolAnswer(0, name, maxBytes)
 	case kindFile, kindPackage:
 	}
 	return r.fileAnswer(name, maxBytes)
