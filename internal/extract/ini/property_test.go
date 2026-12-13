@@ -154,3 +154,73 @@ func TestPropertyAnsibleValuesSitAtTheirLine(t *testing.T) {
 		})
 	})
 }
+
+// fail2ban reads jail.local over jail.conf, a section's own key over the
+// one [DEFAULT] gives it, and returns the value at the line and the file
+// that set it, for any line end. Each file writes a section once and a key
+// once in it, as fail2ban requires, and the values hold no % and no ;
+// after a blank. The planted break: jail.conf read after jail.local.
+func TestPropertyFail2banValuesSitAtTheirLine(t *testing.T) {
+	// git tracks both files, which each draw writes again.
+	root := extracttest.Tracked(t, map[string]string{"jail.conf": "", "jail.local": ""})
+	rapid.Check(t, func(t *rapid.T) {
+		type set struct {
+			value, file string
+			line        int
+		}
+		held := map[string]set{} // by file, section and key
+		sections := map[string]bool{}
+		files := map[string][]byte{}
+		for _, file := range []string{"jail.conf", "jail.local"} {
+			w := extracttest.LineWriter{End: anyEnd(t)}
+			for _, sec := range rapid.SliceOfDistinct(rapid.SampledFrom([]string{"DEFAULT", "sshd", "recidive"}), func(s string) string { return s }).Draw(t, "sections") {
+				w.Add("[%s]", sec)
+				sections[sec] = true
+				for _, key := range rapid.SliceOfDistinct(rapid.SampledFrom([]string{"port", "ban_time", "log.path"}), func(s string) string { return s }).Draw(t, "keys") {
+					value := rapid.StringMatching(`[a-z0-9]([a-z0-9.#=:/;-]{0,10}[a-z0-9])?`).Draw(t, "value")
+					line := w.Add("%s%s%s", key, rapid.SampledFrom([]string{" = ", "=", ": ", " :\t"}).Draw(t, "sep"), value)
+					held[file+"\x00"+sec+"\x00"+key] = set{value, file, line}
+				}
+			}
+			files[file] = []byte(w.Text.String())
+			if err := os.WriteFile(filepath.Join(root, file), files[file], 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := func(sec, key string) (set, bool) {
+			for _, from := range []string{sec, "DEFAULT"} {
+				for _, file := range []string{"jail.local", "jail.conf"} {
+					if s, ok := held[file+"\x00"+from+"\x00"+key]; ok {
+						return s, true
+					}
+				}
+			}
+			return set{}, false
+		}
+		keys := map[string]bool{}
+		for id := range held {
+			keys[strings.Split(id, "\x00")[2]] = true
+		}
+		for key := range keys {
+			parts := []string{"", "", key}
+			for sec := range sections {
+				s, ok := want(sec, parts[2])
+				got := extracttest.MustExtract(t, Build, Spec{Where: core.Where{Files: []string{"jail.conf", "jail.local"}}, Section: sec, Key: parts[2]}, root)
+				if !ok {
+					if len(got) != 0 {
+						t.Fatalf("%s %s: got %v, want none", sec, parts[2], got)
+					}
+					continue
+				}
+				if len(got) != 1 || got[0].Text != s.value || got[0].At.File != s.file || got[0].At.Line != s.line || got[0].NotLiteral {
+					t.Fatalf("%s %s: got %+v, want %s at %s:%d\n%q\n%q", sec, parts[2], got, s.value, s.file, s.line, files["jail.conf"], files["jail.local"])
+				}
+				fileLines := strings.Split(string(core.LineFeeds(files[s.file])), "\n")
+				extracttest.CheckLine(t, got[0], fileLines, files[s.file])
+				if !strings.Contains(fileLines[s.line-1], parts[2]) {
+					t.Fatalf("line %d of %s is %q, which does not hold the key", s.line, s.file, fileLines[s.line-1])
+				}
+			}
+		}
+	})
+}

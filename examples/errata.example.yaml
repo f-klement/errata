@@ -61,6 +61,7 @@ required:
   - icons-path-agrees
   - ssh-port-agrees
   - sshd-listens-on-the-inventory-port
+  - repeat-offenders-stay-banned
   - deploy-logs-in-with-a-key
   - only-the-api-runs-without-a-password
   - sudo-asks-again-soon
@@ -71,10 +72,14 @@ required:
   - base-image-knows-deploy-and-web1
   - larder-owns-its-devices
   - larder-device-links
+  - larder-config-is-audited
+  - larder-api-starts-are-audited
   - larder-images-one-release
   - larder-overlay-pins-the-release
   - larder-prod-logs-as-the-env-file
   - larder-web-probe-and-cache
+  - larder-jobs-clean-up
+  - larder-web-mounts-its-pods-volumes
   - podinfo-one-chart-version
   - podinfo-one-source-and-namespace
   - larder-chart-ships-its-app-version
@@ -94,6 +99,7 @@ required:
   - ports-list-is-current
   - authors-list-is-current
   - deployed-image-matches-chart
+  - cluster-jobs-keep-the-charts-ttl
   - ingress-answers
   - apply-changes-nothing
   - no-field-kept-by-another-manager
@@ -950,10 +956,10 @@ checks:
       guide: {rst: {file: docs/admin.rst, target: table, column: SSH port, key: Host, row: web1}}
     agree: [inventory, second, guide]
 
-  # Claim: sshd listens on the port Ansible connects on. etc reads sshd_config as sshd does, the
-  # drop-ins its Include names too; the second time names the dialect, and with match: takes the
-  # port sshd applies to the deploy user's connection.
-  # See docs/reference.md#etc; #includes; #match-the-values-openssh-applies; #ini.
+  # Claim: sshd listens on the port Ansible connects on, the port fail2ban's sshd jail bans.
+  # etc reads sshd_config as sshd does, the drop-ins its Include names too; the second time names
+  # the dialect, and with match: takes the port sshd applies to the deploy user's connection.
+  # See docs/reference.md#etc; #includes; #match-the-values-openssh-applies; #ini; #fail2ban.
   - id: sshd-listens-on-the-inventory-port
     reason: >
       Ansible connects on the inventory's port. When sshd moves to another, every playbook run
@@ -963,7 +969,24 @@ checks:
       sshd: {etc: {file: deploy/ssh/sshd_config, key: Port}}
       deploy: {etc: {file: deploy/ssh/sshd_config, dialect: sshd, key: port, match: {user: deploy, address: 10.0.0.5}}}
       inventory: {ini: {file: inventory/hosts, section: web, host: web1, key: ansible_port}}
-    agree: [sshd, deploy, inventory]
+      jail: {ini: {files: [deploy/fail2ban/jail.conf, deploy/fail2ban/jail.d/*.local], section: sshd, key: port}}
+    agree: [sshd, deploy, inventory, jail]
+
+  # Claim: a host fail2ban bans five times in a day stays out for weeks. recidive takes
+  # [DEFAULT]'s maxretry of 5 in its findtime of a day, and its bantime is -1, for good, or a week
+  # or more. files: reads a jail's files in fail2ban's order, jail.conf, jail.local, then the
+  # .local drop-ins of jail.d, the last that sets the key winning; the witness
+  # recidive-banned-an-hour adds a later drop-in that cuts the ban to an hour.
+  # See docs/reference.md#fail2ban.
+  - id: repeat-offenders-stay-banned
+    reason: >
+      recidive bans a host fail2ban has banned before. A short ban lets a scanner come back every
+      hour and try the passwords it has not tried yet.
+    scope: repo
+    extract:
+      recidive: {ini: {files: [deploy/fail2ban/jail.conf, deploy/fail2ban/jail.d/*.local], section: recidive, key: bantime}}
+    assert: recidive.all(v, v == '-1' || duration(v) >= duration('1w'))
+    witness: [recidive-banned-an-hour]
 
   # Claim: no one logs in to the web hosts with a password, the deploy user least of all. block:
   # reads the deploy user's Match block and the lines outside any block as written; match: reads
@@ -1125,6 +1148,36 @@ checks:
       printer: {udev: {files: [deploy/udev/rules.d/*.rules], key: SYMLINK, op: "+=", tests: {"ATTR{idVendor}": "0a5f"}}}
     assert: scale == ['larder-scale'] && printer == ['larder-printer']
 
+  # Claim: the host records every change to the Larder config, and nothing can switch that off
+  # until it reboots. audit merges the rules.d as augenrules does, so the -e 2 of the last file
+  # is the value the rules end at.
+  # See docs/reference.md#audit; #merging-a-rulesd; #reading-a-line.
+  - id: larder-config-is-audited
+    reason: >
+      The config holds the payment provider's endpoint. A change nobody recorded cannot be
+      traced, and rules left unlocked can be dropped by anyone who gains root.
+    scope: repo
+    extract:
+      watches: {audit: {files: [deploy/audit/rules.d/*], rules: watch, as: record}}
+      locked: {audit: {files: [deploy/audit/rules.d/*], option: e}}
+    assert: >-
+      watches.exists(w, w.path == '/etc/larder' && w.perms.contains('w') && 'larder-config' in w.key) &&
+      locked == ['2']
+
+  # Claim: every start of the API is recorded, and a burst of starts does not overflow the queue.
+  # See docs/reference.md#audit; #what-a-line-may-not-hold.
+  - id: larder-api-starts-are-audited
+    reason: >
+      A start the kernel drops for a full queue leaves a gap exactly where an incident needs
+      the record.
+    scope: repo
+    extract:
+      calls: {audit: {file: deploy/audit/rules.d/30-larder.rules, rules: syscall, as: record}}
+      backlog: {audit: {file: deploy/audit/rules.d/10-base.rules, option: b}}
+    assert: >-
+      calls.exists(r, 'execve' in r.syscalls && 'larder-exec' in r.key) &&
+      int(backlog[0]) >= 8192
+
   # Claim: the web and worker Deployments run images of one release. k8s picks each container by
   # name in its Deployment, so a sidecar added before it does not move the read, and files: reads
   # every manifest, adding nothing for a file with no worker Deployment.
@@ -1213,6 +1266,39 @@ checks:
       mount: {k8s: {files: ['deploy/*.yaml'], object: {apiVersion: apps/v1, kind: Deployment, namespace: default, name: web}, container: web, volume: cache, path: mountPath}}
       medium: {k8s: {file: deploy/manifests.yaml, object: {kind: Deployment, name: web}, volume: cache, path: emptyDir.medium}}
     assert: port == probe && protocol == ['TCP'] && mount == ['/var/cache/larder'] && medium == ['Memory']
+
+  # Claim: every CronJob deletes its finished Jobs within the hour, and runs the api image. as:
+  # record keeps each object's name beside its ttl, so a false names the CronJob that lacks one, at
+  # its line. A record of each container reads the CronJob's name through object_fields.
+  # See docs/reference.md#kubernetes-objects-whole.
+  - id: larder-jobs-clean-up
+    reason: >
+      A CronJob without ttlSecondsAfterFinished keeps every Job and pod it ran, and after a few
+      months the namespace holds thousands of them. One that runs another image than the api's
+      runs code the api's migrations were never tested against.
+    scope: repo
+    extract:
+      jobs: {k8s: {files: ['deploy/jobs/*.yaml'], object: {kind: CronJob}, as: record, fields: {name: metadata.name, ttl: spec.jobTemplate.spec.ttlSecondsAfterFinished}}}
+      runs: {k8s: {files: ['deploy/jobs/*.yaml'], object: {kind: CronJob}, path: 'spec.jobTemplate.spec.template.spec.containers[*]', as: record, fields: {image: image}, object_fields: {job: metadata.name}}}
+    assert: |
+      size(jobs) == 2 && jobs.all(j, has(j.ttl) && int(j.ttl) >= 600 && int(j.ttl) <= 3600) &&
+      jobs.all(j, runs.exists(r, r.job == j.name)) && runs.all(r, r.image.startsWith('registry.example.com/larder/api:'))
+
+  # Claim: the web container mounts only volumes its pod declares, and serves TCP on each port. A
+  # record of the container reads its object_fields from the Deployment that holds it, and as: map
+  # hands each port over whole.
+  # See docs/reference.md#kubernetes-objects-whole.
+  - id: larder-web-mounts-its-pods-volumes
+    reason: >
+      A mount of a volume the pod does not declare is refused by the API server at apply, and the
+      rollout stops with the old pods still serving.
+    scope: repo
+    extract:
+      web: {k8s: {file: deploy/manifests.yaml, object: {kind: Deployment, name: web}, container: web, as: record, fields: {mounts: volumeMounts}, object_fields: {deployment: metadata.name, volumes: spec.template.spec.volumes}}}
+      ports: {k8s: {file: deploy/manifests.yaml, object: {kind: Deployment, name: web}, container: web, path: 'ports[*]', as: map}}
+    assert: |
+      size(web) == 1 && web.all(w, w.deployment == 'web' && w.mounts.all(m, w.volumes.exists(v, v.name == m.name))) &&
+      size(ports) > 0 && ports.all(p, p.protocol == 'TCP')
 
   # Claim: the chart's production values run the image of the release its Chart.yaml names. helm
   # merges values-prod.yaml over the chart's values.yaml as helm install -f does, so the tag is
@@ -1452,6 +1538,21 @@ checks:
     run: [sh, checks/live/deployed-image.sh]
     timeout: 20s
     in_place: true
+
+  # Claim: the cluster's CronJobs keep the ttl the jobs chart renders for them. live and rendered
+  # both read records, so each CronJob the chart renders is compared with the running one of its
+  # name. A chart that renders no CronJob leaves chart empty, and the rule is unknown.
+  # See docs/reference.md#kubernetes-objects-whole.
+  - id: cluster-jobs-keep-the-charts-ttl
+    reason: >
+      A ttl patched by hand in the cluster outlives the next sync only until someone deletes the
+      CronJob, and until then the chart describes a cleanup the cluster does not run.
+    scope: live
+    provider: kubernetes
+    extract:
+      running: {live: {provider: kubernetes, object: {kind: CronJob, namespace: larder}, as: record, fields: {name: metadata.name, ttl: spec.jobTemplate.spec.ttlSecondsAfterFinished}}}
+      chart: {rendered: {provider: kubernetes, dir: deploy/jobs-chart, files: ['deploy/jobs-chart/**'], settings: {namespace: larder}, object: {kind: CronJob}, as: record, fields: {name: metadata.name, ttl: spec.jobTemplate.spec.ttlSecondsAfterFinished}}}
+    assert: chart.all(c, running.exists(r, r.name == c.name && has(r.ttl) == has(c.ttl) && (!has(c.ttl) || r.ttl == c.ttl)))
 
   # Claim: the public host answers on HTTPS. Another live check, this one taking defaults.run.
   # See docs/reference.md#scopes; #defaults.

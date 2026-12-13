@@ -1,0 +1,4 @@
+# A host banned five times in a day stays out for four weeks.
+[recidive]
+enabled = true
+bantime = 4w

@@ -71,7 +71,7 @@ func TestDescribe(t *testing.T) {
 // match; FirstOfEachName taking a template's name with its suffix.
 func TestOddLines(t *testing.T) {
 	runReads(t, []readCase{
-		{"escaped #", map[string]string{"sshd_config": "Banner a\\ #b #c\n"}, one("sshd_config", "banner"), "sshd_config:1=a\\ #b"},
+		{"escaped #", map[string]string{"sshd_config": "Banner a\\ #b #c\n"}, one("sshd_config", "banner"), "sshd_config:1=a #b"},
 		{"negated user", map[string]string{"sshd_config": "X 0\nMatch User *,!root\n X 1\n"}, matching("sshd_config", "x", map[string]string{"user": "root"}), "sshd_config:1=0"},
 		{"negated address", map[string]string{"sshd_config": "X 0\nMatch Address 10.0.0.0/8,!10.0.0.9\n X 1\n"}, matching("sshd_config", "x", map[string]string{"address": "10.0.0.9"}), "sshd_config:1=0"},
 		{"sysctl without sysctl.conf", map[string]string{"d/b.conf": "a=2\n", "d/a.conf": "a=1\n"},

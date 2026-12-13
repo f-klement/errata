@@ -252,8 +252,10 @@ type dialect struct {
 	// dialect with no blocks.
 	foldBlock func(string) string
 	// includes are the keywords whose value names files to read in place,
-	// and how.
+	// and how, and words splits such a value into its paths: includeWords
+	// when nil.
 	includes map[string]includeKind
+	words    func([]byte) []string
 	// homes are, for the file the spec names, the directories of the host
 	// an include may name, longest first, each with the directory of the
 	// repository that stands for it (homeOf).
@@ -338,7 +340,7 @@ func chooseDialect(s Spec) (*dialect, error) {
 
 // otherKinds names the kinds that read the Unix files no dialect of etc
 // reads, for the refusal of a file whose name chooses no dialect.
-const otherKinds = "the table kind reads a field table such as fstab or passwd, the sudoers kind a sudoers file, and the udev kind udev rules"
+const otherKinds = "the table kind reads a field table such as fstab or passwd, the sudoers kind a sudoers file, the udev kind udev rules, and the audit kind audit rules"
 
 // inDir reports whether dirs ends in a directory named name.
 func inDir(dirs []string, name string) bool { return len(dirs) > 0 && dirs[len(dirs)-1] == name }

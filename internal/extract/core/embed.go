@@ -138,10 +138,11 @@ type reading struct {
 	Reading
 	chain    string // every path of the reading, for a message
 	m        meter
-	expanded int   // the nodes YAML aliases and merge keys added so far
-	bytes    int64 // the bytes of the documents in strings parsed so far
-	nodes    int64 // the nodes they can hold, each counted as its format's bytes per node
-	limit    int64 // what bytes and nodes may reach: the file's max_bytes, or its set's
+	expanded int     // the nodes YAML aliases and merge keys added so far
+	bytes    int64   // the bytes of the documents in strings parsed so far
+	nodes    int64   // the nodes they can hold, each counted as its format's bytes per node
+	limit    int64   // what bytes and nodes may reach: the file's max_bytes, or its set's
+	owners   []*Node // the object of each node the path selected, for Reading.Objects; nil without
 }
 
 // lineMap gives the line of the file a line of a document stands at. A
@@ -183,6 +184,15 @@ type Reading struct {
 	// Fields turns each node the path selects into a record of these
 	// fields (as: record), in place of Maps; nil for no record.
 	Fields []Field
+	// Objects, when set, holds the object each root is part of, in the
+	// order of the roots, for a reader whose roots may be parts of an
+	// object, as k8s's containers are. A field of object_fields
+	// (CheckObjectFields) then reads from the object of the root its
+	// element was selected in, so a record of a container can name its
+	// object; every other field, $ included, reads from the element. It
+	// applies with no embedded step only; nil reads object_fields from
+	// the element.
+	Objects []*Node
 }
 
 // line is the file's line for line k of the document m maps, kept inside
@@ -222,7 +232,7 @@ func (s Source) EmbeddedValues(p Path, e Embedding, f Reading, spent *Spent, roo
 	for _, st := range e.steps {
 		r.chain += " then " + st.format + " path " + Quote(st.path.text)
 	}
-	nodes, err := r.eval(p, roots)
+	nodes, err := r.selectNodes(p, len(e.steps) > 0, roots)
 	if err != nil {
 		return nil, err
 	}
@@ -239,6 +249,31 @@ func (s Source) EmbeddedValues(p Path, e Embedding, f Reading, spent *Spent, roo
 		return r.whole(nodes, at)
 	}
 	return r.values(nodes, at)
+}
+
+// selectNodes evaluates p on roots, as eval does. For records whose
+// roots are parts of objects (Reading.Objects), read with no embedded
+// step, it evaluates p on each root in turn and keeps the object of each
+// node it selects in r.owners, in the order of the nodes; the order of
+// the nodes is eval's, which also takes the roots in turn.
+func (r *reading) selectNodes(p Path, embedded bool, roots []*Node) ([]*Node, error) {
+	if r.Objects == nil || r.Fields == nil || embedded {
+		return r.eval(p, roots)
+	}
+	var nodes []*Node
+	for i, root := range roots {
+		sel, err := r.eval(p, []*Node{root})
+		if err != nil {
+			return nil, err
+		}
+		if nodes = append(nodes, sel...); len(nodes) > MaxValues {
+			return nil, TooManyValues(r.File)
+		}
+		for range sel {
+			r.owners = append(r.owners, r.Objects[i])
+		}
+	}
+	return nodes, nil
 }
 
 // eval evaluates p on roots against the reading's filter budget.

@@ -5,7 +5,7 @@
 // toml, regex, text, comment, literal, code, markdown, asciidoc, rst, html, marker, xml, ini and
 // systemd, properties, toolversion,
 // packageversion, dependency, envfile, gitlabci, shell, githubactions, jenkins, k8senv,
-// etc, sudoers, table, udev, k8s, dockerfile, compose, gitops, helm, kustomize, and filestat for exists and size), and the readers share
+// etc, sudoers, table, udev, audit, k8s, dockerfile, compose, gitops, helm, kustomize, and filestat for exists and size), and the readers share
 // internal/extract/core; no reader imports another. The env
 // kind asks those that declare themselves env readers for one variable
 // across several files, and the image kind those that declare themselves
@@ -31,6 +31,7 @@ import (
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/asciidoc"
+	"github.com/f-klement/errata/internal/extract/audit"
 	"github.com/f-klement/errata/internal/extract/code"
 	"github.com/f-klement/errata/internal/extract/comment"
 	"github.com/f-klement/errata/internal/extract/compose"
@@ -125,6 +126,9 @@ var kinds = registry(
 	// udev reads udev rules files, and the files of rules.d directories in
 	// udev's order, by its own logic.
 	register(udev.Kind, udev.Build),
+	// audit reads audit rules files, and the files of a rules.d directory
+	// merged in augenrules' order, by its own logic.
+	register(audit.Kind, audit.Build),
 	// k8s reads the objects of Kubernetes manifests with the yaml and json
 	// readers' parsers.
 	register(k8s.Kind, with(k8s.Build, parsers)),

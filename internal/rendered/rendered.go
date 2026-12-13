@@ -32,13 +32,17 @@ const Key = "rendered"
 // the plugin that renders them; Dir is the directory to render; Settings
 // are the provider's, each a value or a list of values, sent in the order
 // of their keys and each list in its order. Select says what to read, as
-// the k8s kind's selectors do.
+// the k8s kind's selectors do, and As, Fields and ObjectFields hand over
+// each node it selects whole, as the k8s kind's do.
 type Spec struct {
 	core.Where
 	Provider string              `json:"provider"`
 	Dir      string              `json:"dir"`
 	Settings map[string]Settings `json:"settings,omitempty"`
 	Select
+	As           string            `json:"as,omitempty"`
+	Fields       map[string]string `json:"fields,omitempty"`
+	ObjectFields map[string]string `json:"object_fields,omitempty"`
 }
 
 // Settings are the values of one setting: one string, or a list.
@@ -72,21 +76,27 @@ func cloned(m map[string]Settings) map[string]Settings {
 // core.Where.Place writes them.
 func Place(s Spec) Spec {
 	s.Where = s.Place()
+	s.Path = k8s.PathOf(s.As, s.Path)
 	return s
 }
 
-// Resolve is s with its max_bytes written out and its files and settings
-// copied, for errata list.
+// Resolve is s with its max_bytes and its path written out and its files,
+// settings, fields and object_fields copied, for errata list.
 func Resolve(s Spec) Spec {
 	s.Where = s.Resolved()
 	s.Settings = cloned(s.Settings)
+	s.Path = k8s.PathOf(s.As, s.Path)
+	s.Fields = maps.Clone(s.Fields)
+	s.ObjectFields = maps.Clone(s.ObjectFields)
 	return s
 }
 
-// Describe is what the kind's extractor returns: flat values, some not
-// literal, as the k8s kind's are.
-func Describe(Spec) check.Description {
-	return check.Description{Label: Key, NotLiteral: true}
+// Describe is what the kind's extractor returns: values, each flat, a
+// mapping or a record as its as key says, some not literal, as the k8s
+// kind's are.
+func Describe(s Spec) check.Description {
+	shape, fields := core.TreeShape(s.As, s.Fields, s.ObjectFields)
+	return check.Description{Label: Key, NotLiteral: true, Shape: shape, Fields: fields}
 }
 
 // Build checks s and returns its extractor, which renders through p, the
@@ -105,7 +115,7 @@ func Build(s Spec, p provider.Provider) (check.Extractor, error) {
 	if err != nil {
 		return nil, err
 	}
-	reader, err := selector(Key, s.Dir, s.MaxBytes, s.Select)
+	reader, err := wholeSelector(Key, s.Dir, s.MaxBytes, s.Select, whole{as: s.As, fields: s.Fields, objectFields: s.ObjectFields})
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +135,27 @@ type Select struct {
 // selector is the k8s reader of sel, for the kind key, whose objects a
 // message places at name.
 func selector(key, name string, maxBytes int64, sel Select) (core.FileReader, error) {
-	x, err := k8s.Build(k8s.Spec{Where: core.Where{File: name, MaxBytes: maxBytes}, Object: sel.Object, Container: sel.Container, Port: sel.Port, Volume: sel.Volume, Path: sel.Path}, extract.Parsers())
+	return wholeSelector(key, name, maxBytes, sel, whole{})
+}
+
+// whole is how a rendered entry hands over each node it selects: its as,
+// fields and object_fields; the zero value reads flat values.
+type whole struct {
+	as                   string
+	fields, objectFields map[string]string
+}
+
+// wholeSelector is selector with w, checked under the name of the kind key
+// first, so a refusal reads as the yaml kind's does with key in place of
+// yaml.
+func wholeSelector(key, name string, maxBytes int64, sel Select, w whole) (core.FileReader, error) {
+	if _, err := core.CheckAs(key, w.as); err != nil {
+		return nil, err
+	}
+	if _, err := core.CheckObjectFields(key, w.as, w.fields, w.objectFields); err != nil {
+		return nil, err
+	}
+	x, err := k8s.Build(k8s.Spec{Where: core.Where{File: name, MaxBytes: maxBytes}, Object: sel.Object, Container: sel.Container, Port: sel.Port, Volume: sel.Volume, Path: sel.Path, As: w.as, Fields: w.fields, ObjectFields: w.objectFields}, extract.Parsers())
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", key, err)
 	}
@@ -411,12 +441,14 @@ func escapeBreaks(doc []byte) []byte {
 // line 0, and not literal when that object is not. With substitutes, a
 // value that holds a variable Flux replaces is not literal, unless its
 // object turns the substitution off. Every value of the stream documents
-// writes is on an object's line.
+// writes is on an object's line. A value handed over whole is placed with
+// every node of it, and holds a variable when a key or a scalar of it does.
 func placed(vs []check.Value, objs []provider.Object, substitutes bool) []check.Value {
 	for i := range vs {
 		o := objs[vs[i].At.Line/2-1]
 		vs[i].At = check.Location{File: o.File}
-		flux := substitutes && gitopsres.FluxVariable(vs[i].Text) && !gitopsres.SubstitutionOffIn(o.Doc)
+		vs[i].Data.MoveTo(vs[i].At)
+		flux := substitutes && vs[i].AnyText(gitopsres.FluxVariable) && !gitopsres.SubstitutionOffIn(o.Doc)
 		vs[i].NotLiteral = vs[i].NotLiteral || o.NotLiteral || flux
 	}
 	return vs

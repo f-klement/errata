@@ -128,8 +128,14 @@ func (dec *decider) obtain(hits []hit, key string, many bool) ([]hit, error) {
 }
 
 // all is whether every block of blocks holds: no when one does not, and
-// undecided when none says no and one cannot be told.
+// undecided when none says no and one cannot be told. A block errata
+// cannot evaluate (block.why) is undecided whatever the others say, as
+// a value read under it is (loader.keep); it reaches here as a block a
+// setter is under.
 func (dec *decider) all(blocks []block) (verdict, error) {
+	if i := slices.IndexFunc(blocks, func(b block) bool { return b.why != "" }); i >= 0 {
+		return verdict{why: core.Quote(blocks[i].text) + " " + blocks[i].why}, nil
+	}
 	out := verdict{holds: true}
 	for _, b := range blocks {
 		v, err := dec.cached(b)
@@ -190,9 +196,11 @@ func (dec *decider) shadow(name string) string {
 }
 
 // block decides one block's line, a Host or a Match line as
-// foldOpenSSHBlock writes it.
+// foldOpenSSHBlock writes it, split into the words OpenSSH matches: a
+// split at white space would read the pattern list of Match User "a b",git
+// as the pattern a.
 func (dec *decider) block(line string) (verdict, error) {
-	words := strings.Fields(line)
+	words := openSSHWords([]byte(line))
 	if words[0] == "Host" {
 		return dec.host(words[1:])
 	}
@@ -224,10 +232,12 @@ func (dec *decider) host(patterns []string) (verdict, error) {
 
 // matchLine decides the criteria of a Match line, which all must hold, as
 // match_cfg_line in readconf.c and servconf.c reads them: no when one does
-// not hold, else undecided when one cannot be told.
+// not hold, else undecided when one cannot be told. A criterion that starts
+// with #, quoted or not, ends them, as there: Match User git "#x" User
+// nomatch holds for git.
 func (dec *decider) matchLine(words []string) (verdict, error) {
 	out := verdict{holds: true}
-	for i := 0; i < len(words); {
+	for i := 0; i < len(words) && !strings.HasPrefix(words[i], "#"); {
 		v, n, err := dec.criterionAt(words, i)
 		if err != nil {
 			return verdict{}, err
@@ -245,7 +255,9 @@ func (dec *decider) matchLine(words []string) (verdict, error) {
 
 // criterionAt decides the criterion at words[i], and how many words it
 // takes: one for a criterion that takes no argument (alone) and for one
-// written name=argument, two for any other.
+// written name=argument, two for any other. OpenSSH refuses a criterion
+// whose argument is missing, empty or starts with #, as Match User "#git"
+// and Match User="".
 func (dec *decider) criterionAt(words []string, i int) (verdict, int, error) {
 	name, arg, joined := strings.Cut(words[i], "=")
 	name, neg := dec.criterionName(name)
@@ -253,11 +265,11 @@ func (dec *decider) criterionAt(words []string, i int) (verdict, int, error) {
 		return negated(v, neg), 1, nil
 	}
 	n := 1
-	if !joined {
-		if i+1 == len(words) {
-			return verdict{why: "Match " + core.Quote(name) + " has no argument, which OpenSSH refuses"}, 1, nil
-		}
+	if !joined && i+1 < len(words) {
 		arg, n = words[i+1], 2
+	}
+	if arg == "" || arg[0] == '#' {
+		return verdict{why: "Match " + core.Quote(name) + " has no argument, which OpenSSH refuses"}, n, nil
 	}
 	v, err := dec.decide(name, arg)
 	return negated(v, neg), n, err
@@ -325,8 +337,8 @@ func (dec *decider) criterion(name, value, arg string) (bool, string, error) {
 		return holds, "", err
 	case "address", "localaddress":
 		r, err := addrList(value, arg, dec.m)
-		if errors.Is(err, errNetwork) {
-			return false, "Match " + name + " " + core.Quote(arg) + " holds " + errNetwork.Error(), nil
+		if errors.Is(err, errNetwork) || errors.Is(err, errZone) {
+			return false, "Match " + name + " " + core.Quote(arg) + " holds " + err.Error(), nil
 		}
 		return r == 1, "", err
 	case "localport":
@@ -387,18 +399,21 @@ func patternList(s, list string, lower bool, m *core.Meter) (int, error) {
 }
 
 // addrList is OpenSSH's addr_match_list: the address addr against a list
-// split at commas of networks, written address/length, and patterns, each
-// negated by a ! before it. It is 1 when one matches and no negated one,
-// -1 when a negated one matches, and 0 when none does; a network sshd
-// refuses is errNetwork, and a read past the work budget core.ErrWork.
+// split at commas of networks, written address/length, addresses and
+// patterns, each negated by a ! before it. It is 1 when one matches and
+// no negated one, -1 when a negated one matches, and 0 when none does; a
+// network sshd refuses is errNetwork, a pattern met with a zone sshd
+// may write otherwise errZone, and a read past the work budget
+// core.ErrWork.
 func addrList(addr, list string, m *core.Meter) (int, error) {
 	a, _ := netip.ParseAddr(addr) // checked at Build
 	a = a.Unmap()
+	text := sshdText(a)
 	got := 0
 	for p := range strings.SplitSeq(list, ",") {
 		neg := strings.HasPrefix(p, "!")
 		p = strings.TrimPrefix(p, "!")
-		ok, err := addrOne(a, addr, p, m)
+		ok, err := addrOne(a, text, p, m)
 		if err != nil {
 			return 0, err
 		}
@@ -416,11 +431,51 @@ func addrList(addr, list string, m *core.Meter) (int, error) {
 // sets bits past its length.
 var errNetwork = errors.New("a network sshd refuses")
 
-// addrOne reports whether a, written addr, is in the network p, written
-// address/length, or matches the pattern p.
-func addrOne(a netip.Addr, addr, p string, m *core.Meter) (bool, error) {
+// errZone refuses a zone of match: address that sshd's getnameinfo may
+// write otherwise, when a pattern is matched against its text.
+var errZone = errors.New(
+	"a pattern, and sshd may write the zone of match: address otherwise")
+
+// sshdText is the unmapped address a as sshd matches a pattern against
+// it: getnameinfo's numeric host, which glibc's inet_ntop writes as
+// netip does, but for an IPv6 address whose first 96 bits are zero and
+// whose next 16 are not, written :: and then the last 32 bits as IPv4
+// (::1.2.3.4 where netip writes ::102:304). getnameinfo writes a link
+// local address's zone as the interface's name and any other's as its
+// index, so a zone of digits on a link local address, or of a name on
+// another, is "", which no address is written as.
+func sshdText(a netip.Addr) string {
+	if z := a.Zone(); z != "" {
+		digits := strings.Trim(z, "0123456789") == ""
+		local := a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast()
+		if digits == local {
+			return ""
+		}
+	}
+	b := a.As16()
+	if !a.Is6() || [12]byte(b[:12]) != [12]byte{} || b[12]|b[13] == 0 {
+		return a.String()
+	}
+	s := "::" + netip.AddrFrom4([4]byte(b[12:])).String()
+	if z := a.Zone(); z != "" {
+		s += "%" + z
+	}
+	return s
+}
+
+// addrOne reports whether a is in the network p, written address/length,
+// is the address p, or, written text, matches the pattern p. a is
+// unmapped and p is not, as sshd unmaps the connection's address and
+// compares an IPv4 one with no IPv6 entry.
+func addrOne(a netip.Addr, text, p string, m *core.Meter) (bool, error) {
 	if !strings.Contains(p, "/") {
-		return wild(addr, p, m)
+		if e, err := netip.ParseAddr(p); err == nil {
+			return e == a, nil
+		}
+		if text == "" {
+			return false, errZone
+		}
+		return wild(text, p, m)
 	}
 	n, err := netip.ParsePrefix(p)
 	if err != nil || n.Masked() != n {

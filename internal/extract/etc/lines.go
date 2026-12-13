@@ -21,6 +21,9 @@ type entry struct {
 	// header marks the line that opens a block, an OpenSSH Match or Host
 	// line, whose block is the entry's block: the loader notes where it is.
 	header bool
+	// opaque is, on a header, why errata cannot evaluate a criterion of
+	// the line (matchGrammar.opaque), "" when it can.
+	opaque string
 }
 
 // eachLine calls f with each line of data, without its line end, and its
@@ -80,22 +83,20 @@ func lower(buf, b []byte) []byte {
 }
 
 // The OpenSSH dialects, sshd for sshd_config and ssh for ssh_config, as
-// readconf.c and servconf.c read a line: white space around it is taken
-// off, an empty line and one that starts with # are skipped, the keyword
-// runs to white space or =, and an = with white space around it may stand
-// between keyword and arguments. A # that starts a word outside double
-// quotes ends the line. Keywords are matched in any case. Match, and for ssh
-// Host, open a block that runs to the next one or to the end of the file.
+// servconf.c and readconf.c of OpenSSH 10.0p2 read a line (readOpenSSH).
+// Keywords are matched in any case. Match, and for ssh Host, open a block
+// that runs to the next one or to the end of the file.
 
 var sshdDialect = &dialect{
 	name:      "sshd",
 	names:     func(dirs []string, base string) bool { return base == "sshd_config" || inDir(dirs, "sshd_config.d") },
-	read:      readOpenSSH("match"),
+	read:      readOpenSSH("sshd", true, "match"),
 	foldKey:   strings.ToLower,
 	checkKey:  oneWord,
 	wants:     sameKey,
 	foldBlock: foldOpenSSHBlock,
 	includes:  map[string]includeKind{"include": includeGlob},
+	words:     openSSHWords,
 	homes:     homeOf("/etc/ssh"),
 	criteria:  []string{"address", "group", "host", "localaddress", "localport", "rdomain", "user"},
 	// The keywords whose lines append rather than the first winning, as
@@ -113,12 +114,13 @@ var sshDialect = &dialect{
 	names: func(dirs []string, base string) bool {
 		return base == "ssh_config" || inDir(dirs, "ssh_config.d") || base == "config" && inDir(dirs, ".ssh")
 	},
-	read:      readOpenSSH("match", "host"),
+	read:      readOpenSSH("ssh", false, "match", "host"),
 	foldKey:   strings.ToLower,
 	checkKey:  oneWord,
 	wants:     sameKey,
 	foldBlock: foldOpenSSHBlock,
 	includes:  map[string]includeKind{"include": includeGlob},
+	words:     openSSHWords,
 	homes:     sshHomes,
 	criteria:  []string{"host", "localuser", "originalhost", "tagged", "user"},
 	// readconf.c's match_cfg_line matches user against the User, host
@@ -136,19 +138,21 @@ func manyOf(keys ...string) func(string) bool {
 }
 
 // foldOpenSSHBlock is a Match or Host line in the form a block: compares
-// it: its words joined by one space, the keyword written Match or Host.
+// it: its words as argv_split reads them, written as assembleWords writes
+// them, the keyword written Match or Host. A block: whose quote is never
+// closed is read to its end: a spec is no file OpenSSH refuses.
 func foldOpenSSHBlock(s string) string {
-	f := strings.Fields(s)
+	f, _ := argvSplit(nil, []byte(s))
 	if len(f) == 0 {
 		return ""
 	}
-	switch strings.ToLower(f[0]) {
+	switch string(lower(nil, f[0])) {
 	case "match":
-		f[0] = "Match"
+		f[0] = []byte("Match")
 	case "host":
-		f[0] = "Host"
+		f[0] = []byte("Host")
 	}
-	return strings.Join(f, " ")
+	return string(assembleWords(nil, f))
 }
 
 // expandsOpenSSH reports a value OpenSSH expands before it uses it: a %
@@ -168,92 +172,6 @@ func expandsOpenSSH(e *entry) bool {
 		}
 	}
 	return false
-}
-
-// readOpenSSH is the reader of an OpenSSH file whose blocks the keywords
-// in blocks open.
-func readOpenSSH(blocks ...string) func([]byte, *core.Meter, func(*entry) error) error {
-	return func(data []byte, m *core.Meter, visit func(*entry) error) error {
-		var e entry
-		var block, key []byte
-		return eachLine(data, m, func(n int, line []byte) error {
-			s := bytes.Trim(line, " \t\f")
-			if len(s) == 0 || s[0] == '#' {
-				return nil
-			}
-			kw, rest := s, []byte(nil)
-			if i := bytes.IndexAny(s, " \t="); i >= 0 {
-				kw, rest = s[:i], trim(s[i:])
-				if len(rest) > 0 && rest[0] == '=' {
-					rest = trim(rest[1:])
-				}
-			}
-			value := cutOpenSSHComment(rest)
-			key = lower(key, kw)
-			if slices.Contains(blocks, string(key)) {
-				block = append(append(append(block[:0], kw...), ' '), value...)
-				e = entry{key: key, block: block, line: n, header: true}
-				return visit(&e)
-			}
-			e = entry{key: key, value: value, line: n}
-			if block != nil {
-				e.block = block
-			}
-			return visit(&e)
-		})
-	}
-}
-
-// cutOpenSSHComment is the arguments b up to a # that starts a word
-// outside quotes, as argv_split ends a line, with the white space before it
-// taken off.
-func cutOpenSSHComment(b []byte) []byte {
-	var q argv
-	for i := 0; i < len(b); i++ {
-		if b[i] == '#' && q.quote == 0 && !q.inWord {
-			return trim(b[:i])
-		}
-		next := -1
-		if i+1 < len(b) {
-			next = int(b[i+1])
-		}
-		i += q.step(b[i], next)
-	}
-	return b
-}
-
-// argv is where argv_split is in a line: inside a quote, " or ', or not,
-// and inside a word or between words.
-type argv struct {
-	quote  byte
-	inWord bool
-}
-
-// step reads c, which next follows, and returns how many bytes after it it
-// takes too: one for a \ that escapes next, as argv_split drops a \ only
-// before a quote, a \ and, outside quotes, a space. Before any other byte
-// the \ is a byte of the word.
-func (q *argv) step(c byte, next int) int {
-	switch {
-	case c == '\\' && q.escapes(next):
-		q.inWord = true
-		return 1
-	case q.quote != 0:
-		if c == q.quote {
-			q.quote = 0
-		}
-	case c == '"' || c == '\'':
-		q.quote, q.inWord = c, true
-	default:
-		q.inWord = !isSpace(c)
-	}
-	return 0
-}
-
-// escapes reports whether a \ before next, -1 at the end of the line,
-// escapes it.
-func (q *argv) escapes(next int) bool {
-	return next == '"' || next == '\'' || next == '\\' || next == ' ' && q.quote == 0
 }
 
 // The sysctl dialect, for sysctl.conf and the files of sysctl.d, as

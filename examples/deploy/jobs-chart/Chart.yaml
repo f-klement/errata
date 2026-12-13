@@ -1,0 +1,5 @@
+apiVersion: v2
+name: larder-jobs
+description: The CronJobs that keep the larder database tidy.
+version: 0.3.0
+appVersion: "1.4.0"

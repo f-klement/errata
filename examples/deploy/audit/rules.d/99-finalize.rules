@@ -1,0 +1,2 @@
+## Lock the rules until the next boot.
+-e 2

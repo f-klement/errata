@@ -1,0 +1,5 @@
+## Larder audit base: start clean, size the queue, and log rather than panic.
+-D
+-b 8192
+-f 1
+--backlog_wait_time 60000

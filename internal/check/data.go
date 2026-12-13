@@ -79,6 +79,27 @@ func (d *Data) Normalized(f func(string) string) *Data {
 	return out
 }
 
+// MoveTo puts d and every node below it at at, for a reader whose values
+// stand at no line of a file of their own, as an object a render or a
+// live system returns does. A nil d stays nil.
+func (d *Data) MoveTo(at Location) {
+	if d == nil {
+		return
+	}
+	d.At = at
+	for _, it := range d.Items {
+		it.MoveTo(at)
+	}
+}
+
+// AnyText reports whether f holds for a key or a scalar of d or below it.
+func (d *Data) AnyText(f func(string) bool) bool {
+	if d.Kind == DataScalar {
+		return f(d.Text)
+	}
+	return slices.ContainsFunc(d.Keys, f) || slices.ContainsFunc(d.Items, func(it *Data) bool { return it.AnyText(f) })
+}
+
 // ShownBytes is how many bytes of a whole value Show writes for a message,
 // a report and a value's Text; assert reads the value itself.
 const ShownBytes = 256

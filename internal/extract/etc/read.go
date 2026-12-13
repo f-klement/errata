@@ -215,7 +215,8 @@ func (l *loader) read(file string, outer []block, depth int, optional, templated
 type reading struct {
 	file       string
 	outer      []block
-	headerSeq  int // the seq of the line that opened the block the file is in
+	headerSeq  int    // the seq of the line that opened the block the file is in
+	headerWhy  string // why errata cannot evaluate that line (entry.opaque)
 	depth      int
 	templated  bool // an include inside a template's block read the file
 	blocks     *core.Blocks
@@ -271,12 +272,12 @@ func (l *loader) load(file string, optional bool) (data []byte, found bool, err 
 func (l *loader) visit(r *reading, e *entry) error {
 	l.seq++
 	if e.header {
-		r.headerSeq = l.seq
+		r.headerSeq, r.headerWhy = l.seq, e.opaque
 		return nil
 	}
 	in := r.outer
 	if e.block != nil {
-		in = append(slices.Clip(r.outer), block{l.x.d.foldBlock(string(e.block)), r.headerSeq})
+		in = append(slices.Clip(r.outer), block{l.x.d.foldBlock(string(e.block)), r.headerSeq, r.headerWhy})
 	}
 	if err := l.noteSetter(r, e, in); err != nil {
 		return err
@@ -294,8 +295,13 @@ func (l *loader) visit(r *reading, e *entry) error {
 }
 
 // keep keeps the value of e, an entry of r under the blocks in, to the
-// value limit.
+// value limit. A value under a block errata cannot evaluate is unknown,
+// with match: or without: the block may hold or not, and errata does not
+// let another criterion of its line decide it.
 func (l *loader) keep(r *reading, e *entry, in []block) error {
+	if i := slices.IndexFunc(in, func(b block) bool { return b.why != "" }); i >= 0 {
+		return fmt.Errorf("line %d sets %s under %s, and that Match line %s, so errata cannot tell whether the block holds", e.line, l.x.key, core.Quote(in[i].text), in[i].why)
+	}
 	if len(l.hits) == l.x.maxValues() {
 		return namedError{core.TooManyValues(r.file)}
 	}
@@ -438,11 +444,13 @@ func (l *loader) noteSetter(r *reading, e *entry, in []block) error {
 	return nil
 }
 
-// block is a block a value is under: its line, folded, and the seq of
-// that line among the lines the loader read.
+// block is a block a value is under: its line, folded, the seq of that
+// line among the lines the loader read, and why errata cannot evaluate the
+// line, "" when it can (entry.opaque).
 type block struct {
 	text string
 	seq  int
+	why  string
 }
 
 // setter is a line that sets a keyword the dialect's shadows name: its
@@ -519,7 +527,11 @@ func (l *loader) include(r *reading, e *entry, k includeKind, in []block) error 
 	if k == includeApt {
 		return inc.apt(string(e.value))
 	}
-	for _, arg := range includeWords(e.value) {
+	words := includeWords
+	if l.x.d.words != nil {
+		words = l.x.d.words
+	}
+	for _, arg := range words(e.value) {
 		if err := inc.arg(k, arg); err != nil {
 			return err
 		}

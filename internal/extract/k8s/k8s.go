@@ -12,6 +12,7 @@ package k8s
 import (
 	"errors"
 	"fmt"
+	"maps"
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
@@ -21,7 +22,10 @@ import (
 // selects. With Container, Path is read in that container of the object's
 // pod spec, with Port in that port of the container, and with Volume in
 // the pod's volume of that name, or with Container in the container's
-// mount of it.
+// mount of it. As and Fields hand over each node Path selects whole, as
+// the yaml kind's do; with either, a Path left out is $, the node those
+// selectors choose. ObjectFields adds to a record fields read from the
+// object that holds the node.
 type Spec struct {
 	core.Where
 	Object    Object `json:"object"`
@@ -29,6 +33,29 @@ type Spec struct {
 	Port      string `json:"port,omitempty"`
 	Volume    string `json:"volume,omitempty"`
 	Path      string `json:"path"`
+	// As is map to hand assert each node Path selects whole, or record to
+	// read Fields from each into one, as core.CheckAs says; "" for each
+	// scalar.
+	As string `json:"as,omitempty"`
+	// Fields names each path read from a selected node into its record,
+	// for as: record, as core.CheckFields says.
+	Fields map[string]string `json:"fields,omitempty"`
+	// ObjectFields names each path read from the object that holds a
+	// selected node into its record, so a record of a container can name
+	// its object, as core.CheckObjectFields says. When the node is the
+	// object, they read the node, as Fields do.
+	ObjectFields map[string]string `json:"object_fields,omitempty"`
+}
+
+// PathOf is the path an entry whose as key is as reads, written path: $,
+// the node the selectors choose, for a path left out under as: map or as:
+// record, and path itself otherwise, which Build refuses when it is empty.
+// rendered and live read their path by it too.
+func PathOf(as, path string) string {
+	if path == "" && (as == "map" || as == "record") {
+		return "$"
+	}
+	return path
 }
 
 // Object selects objects by the fields they write: Kind always, and each of
@@ -55,21 +82,26 @@ var Kind = core.Kind[Spec]{Key: kindKey, Place: Place, Resolve: Resolve, Describ
 // core.Where.Place writes it.
 func Place(s Spec) Spec {
 	s.Where = s.Place()
+	s.Path = PathOf(s.As, s.Path)
 	return s
 }
 
-// Resolve is s with its max_bytes written out and its files copied, for
-// errata list.
+// Resolve is s with its max_bytes and its path written out, and its files,
+// fields and object_fields copied, for errata list.
 func Resolve(s Spec) Spec {
 	s.Where = s.Resolved()
+	s.Path = PathOf(s.As, s.Path)
+	s.Fields = maps.Clone(s.Fields)
+	s.ObjectFields = maps.Clone(s.ObjectFields)
 	return s
 }
 
-// Describe is what the kind's extractor returns: flat values, some not
-// literal, since the kubelet expands $(NAME) and a template file computes
-// what its tags hold.
-func Describe(Spec) check.Description {
-	return check.Description{Label: kindKey, NotLiteral: true}
+// Describe is what the kind's extractor returns: values, each flat, a
+// mapping or a record as its as key says, some not literal, since the
+// kubelet expands $(NAME) and a template file computes what its tags hold.
+func Describe(s Spec) check.Description {
+	shape, fields := core.TreeShape(s.As, s.Fields, s.ObjectFields)
+	return check.Description{Label: kindKey, NotLiteral: true, Shape: shape, Fields: fields}
 }
 
 // maxName is the longest apiVersion, kind, namespace, name, container, port
@@ -85,13 +117,21 @@ func Build(s Spec, p core.Parsers) (check.Extractor, error) {
 	if err := checkSelectors(s); err != nil {
 		return nil, err
 	}
-	path, err := core.CheckPath(kindKey, s.Path)
+	whole, err := core.CheckAs(kindKey, s.As)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := core.CheckObjectFields(kindKey, s.As, s.Fields, s.ObjectFields)
+	if err != nil {
+		return nil, err
+	}
+	path, err := core.CheckPath(kindKey, PathOf(s.As, s.Path))
 	if err != nil {
 		return nil, err
 	}
 	return buildScoped(s.Where, p, func(substitutes bool) core.BuildOne {
 		return func(src core.Source, inSet bool) (core.FileReader, error) {
-			return extractor{Source: src, spec: s, path: path, parsers: p, inSet: inSet, substitutes: substitutes}, nil
+			return extractor{Source: src, spec: s, path: path, whole: whole, fields: fields, parsers: p, inSet: inSet, substitutes: substitutes}, nil
 		}
 	})
 }

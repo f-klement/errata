@@ -61,6 +61,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [`sudoers`](#sudoers)
   - [`table`](#table)
   - [`udev`](#udev)
+  - [`audit`](#audit)
   - [`k8s`](#k8s)
   - [`rendered`](#rendered)
   - [`live`](#live)
@@ -1220,7 +1221,7 @@ An extractor reads one file of the repository and returns a list of values, each
 the line where it starts, or the file alone for `exists` and `size`; `yaml`, `json`, `jsonc`,
 `json5`, `toml` and `regex` read every file `files:` names instead of one (see [A set of files](#a-set-of-files)),
 `tool_version` reads every file that pins one tool, `package_version` each manifest of the package,
-`dependency` one package in every manifest and lockfile a rule lists, `env` one variable in every file a rule lists, `image` every container image in every file a rule lists, `etc` a configuration file and the files it includes, or the drop-ins `files:` names, and `marker` the markers that name its rule in every
+`dependency` one package in every manifest and lockfile a rule lists, `env` one variable in every file a rule lists, `image` every container image in every file a rule lists, `etc` a configuration file and the files it includes, or the drop-ins `files:` names, `ini` in the `fail2ban` dialect a jail's files in fail2ban's order (see [fail2ban](#fail2ban)), and `marker` the markers that name its rule in every
 file git tracks (see [`marker`](#marker)); `exists` and `size` look at one file, or `exists` at
 each path another extractor's values name, and read none of it. A rule names its extractors under `extract:` and sets exactly one key in each, the
 extractor's kind:
@@ -1304,7 +1305,7 @@ extract:
 | [`html`](#html) | `file`, `target` (`comment`, `section`, `code` or `table`), `section` for a heading path, `pattern`, `language` for code, and `column`, `key` and `row` for a table | each comment, section, pre block or table cell of an HTML file, whole or capture group 1 of every match in it (see [`html`](#html)) |
 | [`marker`](#marker) | nothing, or `files` to narrow the walk | the value of every marker that names the rule, in the files git tracks (see [`marker`](#marker)) |
 | [`xml`](#xml) | `file`, `path`, and `namespaces` for a file with namespaces | every node the path selects: an element's text, an attribute's value or a text node |
-| [`ini`](#ini) | `file`, `key`, `section`, and `dialect`, `subsection` (git) or `host` (ansible) | every value of the key in the section, or the hosts or child groups of an ansible group |
+| [`ini`](#ini) | `file`, `key`, `section`, and `dialect`, `subsection` (git), `host` (ansible) or `files` (fail2ban) | every value of the key in the section, or the hosts or child groups of an ansible group, or in fail2ban the one value fail2ban resolves |
 | [`properties`](#properties) | `file`, `key`, and `encoding` for a key or value that is not ASCII | every value of the key |
 | [`tool_version`](#tool_version) | `tool`, and `files` to name the files | every version of the tool in the files that pin it (see [`tool_version`](#tool_version)) |
 | [`package_version`](#package_version) | `files` to name the files, `tag` to read the git tags on HEAD too, or nothing | the version the package gives itself in each manifest (see [`package_version`](#package_version)) |
@@ -1314,6 +1315,7 @@ extract:
 | [`shell`](#shell) | `file`, `name`, and `language` to name the dialect | every value the script assigns the variable, and every default an expansion gives it (see [`shell`](#shell)) |
 | [`github-actions`](#github-actions) | `file`, `job`, `step` for a step by its id or name, and `variable` or `key` | the value the step, or the job, sees of an environment variable or a key such as `runs-on` or `with.node-version`, one for each job of a matrix (see [`github-actions`](#github-actions)) |
 | [`jenkins`](#jenkins) | `file`, `variable`, and `stage` | the value a stage of a declarative Jenkinsfile sees of an environment variable (see [`jenkins`](#jenkins)) |
+| [`audit`](#audit) | `file` or `files`, `rules` or `option`, and `as: record` | each watched path, a record of each watch or syscall rule, or the value of one setting, as auditctl loads audit rules files and augenrules merges a rules.d (see [`audit`](#audit)) |
 | [`dockerfile`](#dockerfile) | `file`, `instruction`, `key` for one key, and `stage` | the values one instruction of a Dockerfile sets: each stage's image, each port, or each value of a label, an environment variable or a build argument (see [`dockerfile`](#dockerfile)) |
 | [`kustomize`](#kustomize) | `file`, `read`, and `name`, `field` or `key` as `read` needs | the value `kustomize build` gives one field, worked out from a kustomization file and the kustomization files of its local resources and components: an image's `newName`, `newTag` or `digest`, the namespace, the name prefix, a ConfigMap generator's key, or a Helm chart's version (see [`kustomize`](#kustomize)) |
 | [`gitops`](#gitops) | `file` or `files`, `object` with its `kind`, and `field` | one field of the Argo CD and Flux resources the object selector matches: a source, a revision, a chart or its version, a path, a destination or namespace, sync options, an interval, or an Application's values files as paths from the root (see [`gitops`](#gitops)) |
@@ -1851,7 +1853,8 @@ A path selects scalars, so a list of objects reaches assert as one flat list for
 which value belonged to which object is lost. Renovate's `packageRules` need the objects whole:
 Renovate applies them in order, and a later rule's `automerge` overrides an earlier one's. With
 `as: map`, a `yaml`, `json`, `jsonc`, `json5` or `toml` extractor hands assert each mapping its path selects, in
-file order. This rule says that no rule after Renovate's never-automerge rule turns automerge back
+file order, and so do [`k8s`](#k8s), [`rendered`](#rendered) and [`live`](#live) with `provider: kubernetes`
+([Kubernetes objects whole](#kubernetes-objects-whole)). This rule says that no rule after Renovate's never-automerge rule turns automerge back
 on for the charts it names:
 
 ```yaml
@@ -1942,13 +1945,86 @@ runs over, so an `all` over 16000 maps takes 1.5 s, as one over 16000 strings do
 [ADR 0009](adr/0009-as-map-hands-assert-each-mapping-whole.md) says why a scalar stays a
 string and how a record of several paths uses the same maps.
 
+#### Kubernetes objects whole
+
+`k8s`, `rendered` and `live` with `provider: kubernetes` take `as: map`, and `as: record` with
+`fields`, with the meaning and the refusals they have on `yaml`, and `object_fields` beside them;
+a refusal names the kind in place of `yaml`. The node is what `object`, `container`, `port`, `volume` and `path` select. With either
+`as`, a `path` left out is `$`, so the entry hands over the object whole, or with `container` the
+container whole:
+
+```yaml
+extract:
+  jobs:
+    k8s:
+      files: [deploy/*.yaml]
+      object: {kind: CronJob}
+      as: record
+      fields: {name: metadata.name, ttl: spec.jobTemplate.spec.ttlSecondsAfterFinished}
+allow_empty: [jobs]
+assert: jobs.all(j, has(j.ttl) && int(j.ttl) >= 600)
+```
+
+A false assert then names the CronJob that has no ttl, at its line:
+
+```text
+          jobs[1] = {"name": "prune"} at deploy/jobs.yaml:8
+```
+
+A field's path starts at the node, `$` included, as on `yaml`. Under `as: record`, these three kinds
+also take `object_fields`, a name for each path read from the object that holds the node, so a
+record of a container pairs the container's fields with its object's and its pod's:
+
+```yaml
+extract:
+  api:
+    k8s:
+      files: [deploy/*.yaml]
+      object: {kind: Deployment}
+      container: api
+      as: record
+      fields: {drop: securityContext.capabilities.drop}
+      object_fields: {name: metadata.name, volumes: 'spec.template.spec.volumes[*].name'}
+```
+
+gives one record for each container `api`, naming the Deployment that holds it. Without
+`container`, `port`, `volume` or a deeper `path`, the node is the object, and `object_fields` reads
+the same node as `fields`. `object_fields` is checked as `fields` is, under its own name: the same
+path grammar, the same refusals of a name or of two fields over one path, and at read time a field
+that selects more than one node makes the rule unknown. A field of `fields` and one of
+`object_fields` over one path when the node is the object make the rule unknown too, since agree
+over them would compare the node with itself. Two different paths that reach one node, such as
+`name` beside `spec.containers[0].name` in a container's record, are read and compared, as on
+`yaml`. A field of
+`object_fields` does not count toward what the node holds: a scalar or a sequence that holds none
+of `fields` is unknown, as on `yaml`. A name in both `fields` and `object_fields` does not load,
+nor does `object_fields` without `as: record`; a record of `object_fields` alone needs no
+`fields`. Every other kind refuses the key as unknown. A field of
+`object_fields` reads the object as the file writes it, so the pod spec is at the path the kind
+gives it (`spec.jobTemplate.spec.template.spec` for a CronJob).
+
+A map or a record is not literal when any value in it would be not literal read flat: a `$(NAME)`
+the kubelet expands, a template's marks or a node inside one of its blocks, a tag errata does not
+know, a `${name}` Flux substitutes in a key or a scalar, an object the plugin cannot vouch for, or an object chosen by
+a field the file only computes, which marks every value the entry reads. A key or a scalar past
+the 256 bytes the message shows counts too. A `k8s` map or record is at its file and line, and
+each node of it at its own line. A node that a later object shares through an alias, such as a
+pod spec, stands at the earlier object's lines, so the later object's record of it is at the
+later object's line, and its nodes stay at their own. A `rendered` one, and every node of it, is at the file its object
+came from, line 0, and a `live` one at its object's reply path, line 0, which is no file of the
+repository. A render that fails or a read that fails makes the rule unknown, and a cluster errata
+cannot reach skips it, as for flat values.
+
 ### Records
 
 Two fields of one element are often a pair: a Gatus endpoint's `name` and `group` make the key an
 app pushes to, and a regex match's name and source groups belong together. Two flat lists lose
 the pairing. A record keeps it: one mapping for each element, whose keys are the
 fields the rule names. A `yaml`, `json`, `jsonc`, `json5` or `toml` extractor with `as: record` reads each path in
-`fields` from every node its path selects, after any `embedded` step:
+`fields` from every node its path selects, after any `embedded` step. [`k8s`](#k8s),
+[`rendered`](#rendered) and [`live`](#live) with `provider: kubernetes` read records of the objects,
+containers, ports and volumes they select the same way, and their `object_fields` read from the
+object that holds each ([Kubernetes objects whole](#kubernetes-objects-whole)):
 
 ```yaml
 checks:
@@ -3688,6 +3764,7 @@ file's name chooses:
 | `ansible` | `hosts`, `hosts.ini`, `inventory`, `inventory.ini`, any file under a directory named `inventory` or `inventories` | ansible-core's ini inventory plugin (2.21) |
 | `tox` | `tox.ini` | tox 4 |
 | `php` | `php.ini` and a name that starts with `php.ini`, such as `php.ini-production`, `php.ini-development` and `php.ini.dist`; and a name ending in `.ini` under a directory named `php` | PHP 8.4, in the mode PHP reads php.ini in |
+| `fail2ban` | `jail.conf`, `jail.local`, `fail2ban.conf`, `fail2ban.local`, and any file in a directory named `jail.d` or `fail2ban.d` | fail2ban 1.1's own reader, with its files' order, `[DEFAULT]`, `%(name)s` and `[INCLUDES]` ([fail2ban](#fail2ban)); before this release these files were read in `plain`, which `dialect: plain` still reads them in |
 | `systemd` | a unit of a type systemd reads (`.service`, `.socket`, `.timer`, `.mount` and the rest), a Podman Quadlet file (`.container`, `.volume`, `.network`, `.kube`, `.image`, `.pod`, `.build`), and a `.conf` file in a drop-in directory such as `api.service.d` or `service.d` | systemd 257's unit file parser, and for a Quadlet file and its drop-ins Podman 5.4.0's ([`systemd`](#systemd)); before this release these files were read in `plain`, which `dialect: plain` still reads them in |
 | `plain` | every other file: `setup.cfg`, `pytest.ini`, `mypy.ini`, `.flake8` | Python's configparser |
 
@@ -3708,8 +3785,8 @@ extract:
     ini: {file: inventory/hosts, section: web, host: web1, key: ansible_host}
 ```
 
-A `dialect` that is not one of these six does not load. Neither does `subsection` outside git,
-`host` outside ansible, or a spec without `key`, except in ansible, where the table below says
+A `dialect` that is not one of these seven does not load. Neither does `subsection` outside git,
+`host` outside ansible, `files` outside fail2ban, or a spec without `key`, except in ansible, where the table below says
 when `key` is left out. git, ansible and systemd also need `section`. The systemd dialect
 reads the one file named; the [`systemd`](#systemd) kind reads a unit with its drop-ins, as
 systemd does, and splits `Environment=` into variables. In plain and php, leaving
@@ -3893,6 +3970,86 @@ and `r'a\tb'` keeps its backslash. A string errata cannot decode exactly, one wi
 surrogate escape, makes the rule unknown. A value that is no literal is the text written, a `#`
 in it too, as in `pool.org # c` and `f'x'`. A byte that is not UTF-8 is kept, and so is the value
 that holds it. errata does not check that a group a vars or children section names is declared.
+
+#### fail2ban
+
+`fail2ban` reads a jail's configuration as fail2ban 1.1's `ConfigReader` reads it, and returns the
+one value fail2ban uses for the key in the section, or none. `section` is required:
+`section: DEFAULT` reads the defaults. Keys are compared in lower case, as fail2ban lowers them;
+sections as written.
+
+```yaml
+extract:
+  port:      {ini: {files: [etc/fail2ban/jail.d/*.local], section: sshd, key: port}}
+  banaction: {ini: {files: [etc/fail2ban/jail.d/*.local], section: sshd, key: banaction}}
+```
+
+- Each file is read as configparser reads it in strict mode, with a `;` that a blank comes before
+  starting a comment, so `port = 2222 ; ssh` is `2222` and `[a ;b]` is no header. A key or a
+  section written twice in one file, a key before the first header and a line with no `=` or `:`
+  make the rule unknown, as fail2ban refuses to start on them. A file that is not UTF-8 makes the
+  rule unknown too: fail2ban logs it and starts without it, so its values would be ones fail2ban
+  never reads.
+- With `files:`, errata reads every file fail2ban reads beside the ones named, in fail2ban's order,
+  the last write winning: `jail.conf`, then each `.conf` of `jail.d` by name, then `jail.local`,
+  then each `.local` of `jail.d` by name, and the same for `fail2ban.conf`. A file of `jail.d`
+  whose name starts with a dot, or ends in neither `.conf` nor `.local`, is passed over. So
+  `files: [etc/fail2ban/jail.d/*.local]` also reads the `jail.local` beside it, which an earlier
+  file cannot override. A file of neither family, files of both families, files in two
+  directories, and two files that stand for one name, such as `jail.local` and `jail.local.j2`,
+  make the rule unknown. `file:` reads the one file and what it includes.
+- The host always holds `jail.conf` (or `fail2ban.conf`), which fail2ban's package ships and reads
+  first. When the files errata reads do not hold it, as a repository that keeps only `jail.local`
+  and `jail.d` does not, a value written last in a `.local` file is literal, since every `.local`
+  overrides every `.conf`. One written last in a `.conf` of `jail.d` is not, since a drop-in only
+  the host holds may sort after it, as Debian's `defaults-debian.conf` overrides a `custom.conf`.
+  A value the section takes from `[DEFAULT]` is not literal either, and the rule's message says
+  why: the host's `jail.conf` may set the key in the section, as Debian's sets
+  `[sshd] port = ssh`, which wins over a `[DEFAULT] port = 2222` in `jail.local`. So is a value
+  that reads a name `[DEFAULT]` gives the section, or a `%(sec/key)s` name, which `jail.conf`
+  could hold under that name. Under `section: DEFAULT`, `[DEFAULT]`'s own keys a `.local` file
+  writes are literal, as `jail.local` overrides `jail.conf`. errata reads only the repository: a
+  section or a key that only the host's files write has no value.
+- A section has every key of `[DEFAULT]` it does not set itself, so a jail that sets no `port`
+  has the default's. A section no file writes has no keys.
+- `%(name)s` is resolved after every file is read, against the section, then `[DEFAULT]`, through
+  any number of levels up to configparser's ten: a default `action` of
+  `%(banaction)s[port="%(port)s"]` reads the jail's own `port`. `%(sec/key)s` reads another
+  section's key, `%(default/key)s` the default's, `%(__name__)s` is the section's name, and `%%`
+  is `%`. configparser looks a name up in lower case, so `%(Sshd/port)s` resolves only where
+  `%(sshd/port)s` is written in the same value, as fail2ban resolves it.
+- A value whose name errata cannot resolve is returned as written and marked not literal: a name
+  no file sets, a name under `known/`, which fail2ban fills from the jail's filter at run time,
+  `fail2ban_version` and `fail2ban_confpath`, which fail2ban-client sets, and `%(__name__)s` under
+  `section: DEFAULT`, since each jail reads it as its own name. A key under `known/` or of those two
+  names does not load, nor does a section `KNOWN/<section>`, which fail2ban fills as it reads. A
+  value that refers past ten levels, as a name that refers to itself does, and a `%` that is
+  neither `%%` nor `%(name)s` make the rule unknown, as fail2ban refuses them.
+- Where the filter does not set the key of `%(known/key)s`, fail2ban reads a key of that name, else
+  the section's key as it was before the last file that set it, else `[DEFAULT]`'s. errata resolves
+  that value as fail2ban would, and when fail2ban would refuse it, as `[DEFAULT] k = %(known/k)s`
+  loops, the rule is unknown, not merely not literal. errata leaves the value not literal without
+  refusing it when a file writes the key in the section `[KNOWN/<section>]`, which fail2ban mixes
+  in, and when the files read do not hold `jail.conf`, which may give the section the key.
+- `[INCLUDES]` `before` and `after` read the files they name, one a line, before and after the
+  file, each followed by the `.local` beside it when there is one. A relative path is read from the
+  file's directory, and a path under `/etc/fail2ban` below the directory that stands for it: the
+  directory of `jail.conf`, or the one above `jail.d`. A missing `.local` is passed over, as
+  fail2ban's own files name `paths-overrides.local` without shipping it. Any other missing file, a
+  path outside the repository and a path with a `%` make the rule unknown: fail2ban passes over a
+  missing file, but the host may hold it, as Debian's `paths-debian.conf`, so add it to the
+  repository. Includes that nest more than 32 deep, as a file that includes itself by another path
+  such as `./jail.conf` does, and files read more than 10000 times in all, the includes counted at
+  each read, make the rule unknown. fail2ban has neither bound: it nests such a file until Python's
+  recursion limit ends the read.
+- An action with parameters, such as `nftables[type=allports]`, is returned as written, so a rule
+  can compare it or `split` it. In a template, a value inside one of the engine's blocks is not
+  literal, and so is a default under a section that only such a block writes, and every key of a
+  file that an include inside such a block names.
+
+errata does not read the conditional sections of action and filter files (`[Init?family=inet6]`),
+which make the rule unknown, nor the filter and actions a jail names. Each refusal names the file
+and the line.
 
 ### `properties`
 
@@ -4968,8 +5125,8 @@ a template suffix is taken off:
 
 A file whose name chooses no dialect is refused at load; write `dialect:`. The field tables
 (`fstab`, `passwd`, `hosts` and the like) are read by the [`table`](#table) kind, sudoers files by
-the [`sudoers`](#sudoers) kind and udev rules by the [`udev`](#udev) kind, and the refusal names
-them.
+the [`sudoers`](#sudoers) kind, udev rules by the [`udev`](#udev) kind and audit rules by the
+[`audit`](#audit) kind, and the refusal names them.
 
 ```yaml
 extract:
@@ -4984,11 +5141,56 @@ extract:
 
 Each dialect reads a line as its tool does:
 
-- `sshd` and `ssh`: the keyword runs to white space or `=`, an `=` may stand between keyword and
-  arguments, and a `#` that starts a word outside double or single quotes ends the line; a `\`
-  escapes a quote, a `\` and, outside quotes, a space after it, and is kept before anything else. Keywords match in
-  any case. `Match`, and for `ssh` `Host`, opens a block that runs to the next one or to the end of
-  its file. The value is the arguments as written, quotes kept.
+- `sshd` and `ssh`: a line is split as OpenSSH 10.0p2 splits it. The keyword runs to white space
+  or `=`, and an `=` may stand between keyword and arguments. A lone CR around the keyword is white
+  space, and a double quote in the keyword is dropped and ends it at the next one, so
+  `"Match"User git` and `Ma"tch" User git` open a Match block, as they do for sshd. sshd takes
+  spaces, tabs and CRs off the start of a line and ssh does not, so ` ""Match User x` opens a block
+  only for sshd. The arguments split at spaces and tabs; double or single quotes keep white space
+  in a word and are dropped, and a `#` that starts a word outside quotes ends the line. A `\`
+  escapes a quote, a `\` and, outside quotes, a space after it, and is kept before anything else.
+  Keywords match in any case. `Match`, and for `ssh` `Host`, opens a block that runs to the next one
+  or to the end of its file. A word that starts with `#`, quoted or not, ends a `Match` line's
+  criteria, as it does for OpenSSH: `Match User git "#x" User y` is `Match User git`.
+- `sshd` and `ssh` values: a value is its words without their quotes and escapes, joined by one
+  space, as `sshd -T` writes them, so `Banner "/a b"` is `/a b`. A few keywords take the rest of
+  the line as written instead, quotes and any comment included, as `sshd -T` and `ssh -G` print
+  them: for `sshd` `ForceCommand`, `VersionAddendum`, `AuthorizedKeysCommand` and
+  `AuthorizedPrincipalsCommand`; for `ssh` `ProxyCommand`, `LocalCommand`, `RemoteCommand` and
+  `KnownHostsCommand` (without the spaces and `=` at its start), and `VersionAddendum`. So
+  `ForceCommand echo "a  b" # c` is `echo "a  b" # c`. A value of `none` reads as `none`, as ssh
+  reads it before it applies the file, though `ssh -G` prints no line for it (and an empty
+  `VersionAddendum`). sshd's `Subsystem` is its name, then its
+  command and arguments with each `\`, `'` and `"` escaped and a word holding white space in
+  double quotes, as sshd keeps it: `Subsystem sftp "/usr/lib/sftp server" -l INFO` is
+  `sftp "/usr/lib/sftp server" -l INFO`. ssh's `ProxyJump` runs to its first `#` or white space,
+  as ssh reads it: `ProxyJump a b` is `a`.
+- `sshd` and `ssh` refusals: a line the tool refuses for its form makes the rule unknown rather
+  than give a value. These are a keyword with nothing after it, a quote that is not closed, a
+  `Match` with no criterion, an empty word on a `Match` or `Host` line, and, for a keyword read as
+  words, only a comment or an empty word as its arguments (`PasswordAuthentication #x`,
+  `PasswordAuthentication ""`). A `Match` criterion with no argument, or only a comment or an
+  empty word, refuses the file wherever it stands on the line, as the tools read every criterion
+  when they load it: `Match User nomatch User` and `Match User "#git" User nomatch`. So does `all`
+  beside another criterion. A `Subsystem` with no name or command, a `ProxyJump` with no host
+  before its comment, and an `AuthorizedKeysCommand` or `AuthorizedPrincipalsCommand` that is
+  neither an absolute path nor `none` are refused too. errata does not check a value against what
+  its keyword takes, so `PasswordAuthentication maybe`, which sshd refuses, reads as `maybe`. A
+  `Match` criterion errata cannot evaluate gives unknown, with `match:` or without, whatever the
+  line's other criteria say. A name the tool does not know (`Match Usr git User nomatch`) is a
+  refusal the tool always makes, so it refuses the file, as above. A value errata cannot read
+  need not mean the tool refuses the file, so it makes unknown only a rule that reads a value
+  under its block: an `Address` or `LocalAddress` list errata does not read as sshd does (an
+  empty entry, a `/` that is no network sshd takes, such as `1.2.3.4/99`, or an entry sshd may
+  read as an address and errata does not, such as the legacy IPv4 forms `010.0.0.1` and
+  `16909060` or an address with a zone, `fe80::1%lo`), an ssh `localnetwork` list that is not
+  addresses and networks errata reads (`10/8`), and a `LocalPort` that is no port number, which
+  sshd looks up as a service name of the host. A line with a template engine's marks reads in
+  each case, since the engine may write the missing text. sshd's `PubkeyAuthOptions #x` and ssh's
+  `GlobalKnownHostsFile #x`, `UserKnownHostsFile #x`, `LogVerbose #x` and `Include #x` load, as
+  the default, and errata still refuses them. A CR inside a word or inside a whole line value,
+  which OpenSSH reads as a byte of it, makes the rule unknown, and so does a NUL byte, at which
+  OpenSSH stops reading the line.
 - `sysctl`: a line that starts with `#` or `;` is a comment, the key runs to the `=`, a `-` before
   it is dropped, and white space around key and value is taken off. A key written with `/`, such
   as `net/ipv4/ip_forward`, is the key with `.`, in the file and in `key` alike. A key with a glob,
@@ -5020,8 +5222,10 @@ Each dialect reads a line as its tool does:
 - `ntp`: a `#` ends the line.
 - `apt`: a grammar of scopes and statements rather than lines, read as [`apt`](#apt) says.
 
-Lines end at `\n`, `\r\n` and a lone `\r` in every dialect, as the [XML values](#xml-values) says every
-kind numbers them, though the C tools end a line at `\n` alone. `apt` refuses a file with a lone
+Lines end at `\n`, `\r\n` and a lone `\r` in every dialect but `sshd` and `ssh`, as the
+[XML values](#xml-values) says every kind numbers them, though the C tools end a line at `\n`
+alone. `sshd` and `ssh` end a line at `\n` alone, as OpenSSH does, so a lone `\r` does not end a
+comment; a value's line is still counted as every kind counts it. `apt` refuses a file with a lone
 `\r`, which apt reads inside a line, where a comment that runs to the line's end would end at it.
 
 #### Drop-in directories
@@ -5083,8 +5287,9 @@ that includes itself is refused.
 #### Blocks and conditions
 
 A value under a block carries the block as its condition, which a report names after its place:
-an `sshd` or `ssh` `Match` or `Host` line, with its words joined by one space and the keyword
-written `Match` or `Host`, and for an included block the outer and inner lines joined by `; `;
+an `sshd` or `ssh` `Match` or `Host` line, with its words as OpenSSH splits them joined by one
+space, a word that is empty, starts with `#`, or holds white space, a quote or `\\` written in double
+quotes with a `\` before each `"` and `\` in it, and the keyword written `Match` or `Host`, and for an included block the outer and inner lines joined by `; `;
 a logrotate block's paths; a limits domain and type; a modprobe module. `block:` keeps only the
 values of one block, compared in that form: `block: Match User git`, `block: /var/log/nginx/*.log`,
 `block: '@admin'` or `block: snd-hda-intel`. The words after `Match` and `Host` are compared as
@@ -5107,22 +5312,29 @@ block it matches sets the keyword.
 | `ssh` | `host`, `originalhost`, `user`, `localuser`, `tagged` | `IdentityFile`, `CertificateFile`, `LocalForward`, `RemoteForward`, `DynamicForward`, `SendEnv` |
 
 Patterns match as OpenSSH matches them: `*` and `?`, lists split at commas with `!` to negate an
-entry, a host in any case, and for an address a network such as `10.0.0.0/8` too. A `Host` line
-holds when the host matches one of its patterns and no negated one; `ssh` also takes `!` before a
-Match criterion. A criterion may be written `User=git` as well as `User git`. `match: {host: ...}`
-is the name the `Host` lines and `Match host` see; errata does not apply canonicalization. ssh
-matches `Match user`, `Match host` and `Match tagged` against the `User`, `Hostname` and `Tag` a
-line before the Match line sets, rather than the connection's own: when such a line may apply to
-the connection, that criterion is one errata cannot decide.
+entry, a host in any case, and for an address a network such as `10.0.0.0/8` too. An address entry
+is compared as an address, so `2001:DB8::1` and `2001:db8:0::1` match `2001:db8::1`. A pattern is
+matched against `match: {address: ...}` as sshd writes the connection's address, in any spelling the
+rule gives: lower case, compressed, and IPv4 for `::ffff:1.2.3.4`, so `2001:db8::*` matches
+`2001:DB8::1`. A zone sshd may write otherwise (an index on a link local address, a name on another)
+makes a pattern's block unknown. A `Host` line holds when the host matches one of its patterns and
+no negated one; `ssh` also takes `!` before a Match criterion. A criterion may be written `User=git`
+as well as `User git`. `match: {host: ...}` is the name the `Host` lines and `Match host` see;
+errata does not apply canonicalization. ssh matches `Match user`, `Match host` and `Match tagged`
+against the `User`, `Hostname` and `Tag` a line before the Match line sets, rather than the
+connection's own: when such a line may apply to the connection, that criterion is one errata cannot
+decide.
 
-What a block holds may depend on the connecting client or the host in ways the file does not
-show. When a block errata cannot decide sets the keyword before the value errata would return, or
-anywhere for a keyword of several values, the rule is unknown, and the message names the block and
-why: a criterion `match:` does not give; `Match exec`, which runs a command errata never runs;
-`Match canonical` and `Match final`, which hold on a pass of ssh's reading errata does not model;
-sshd's `Match invalid-user`, which holds for a user the host does not know; `localnetwork`,
-`version`, `sessiontype`, `command` and any other criterion errata does not read; a `user`, `host`
-or `tagged` a line before shadows, as above; and an address list with a network sshd refuses.
+What a block holds may depend on the connecting client or the host in ways the file does not show.
+When a block errata cannot decide sets the keyword before the value errata would return, or anywhere
+for a keyword of several values, the rule is unknown, and the message names the block and why: a
+criterion `match:` does not give; ssh's `Match exec`, which runs a command errata never runs; `Match
+canonical` and `Match final`, which hold on a pass of ssh's reading errata does not model; sshd's
+`Match invalid-user`, which holds for a user the host does not know; `localnetwork`, `version`,
+`sessiontype`, `command` and the other criteria the tool knows and errata does not read; a `user`,
+`host` or `tagged` a line before shadows, as above; and a block whose line holds a criterion errata
+cannot evaluate (refusals, above). A `User`, `Hostname` or `Tag` line in such a block may apply, so
+it shadows its criterion as above.
 sshd keeps the first `Subsystem` of each name and lets a Match block's replace the global one of
 its name; errata returns every `Subsystem` line that applies, so an `assert` names the one it
 means. A value is the file's, not the host's, wherever
@@ -5663,6 +5875,166 @@ read:
 - The rules a package installs under `/usr/lib/udev/rules.d` are not in the repository unless it
   holds them, and a file of theirs may mask or be masked by one errata reads.
 
+### `audit`
+
+`audit` reads Linux audit rules as auditctl 4.2 loads them into the kernel, and returns the
+watches, the syscall rules or one setting that the files leave loaded, each at the file and the
+line that wrote it. `rules: watch` returns the path of each watch a `-w` line adds;
+`rules: watch` with `as: record` returns a record of each watch, and `rules: syscall` with
+`as: record` a record of each `-a` or `-A` rule. `option` names a setting without its dashes, one
+of `e`, `f`, `b`, `r`, `backlog_wait_time` and `loginuid-immutable`, and returns the value the
+last line that sets it gives, or no value when no line does. Write exactly one of `rules` and
+`option`.
+
+```yaml
+extract:
+  ufw:     {audit: {files: [etc/audit/rules.d/*], rules: watch}}
+  watches: {audit: {files: [etc/audit/rules.d/*], rules: watch, as: record}}
+  calls:   {audit: {file: etc/audit/audit.rules, rules: syscall, as: record}}
+  locked:  {audit: {files: [etc/audit/rules.d/*], option: e}}
+```
+
+A watch's record has the fields `path`, the path without its trailing slashes; `perms`, the
+letters of `-p` in the order `rwxa`, and `rwxa` when the line gives none; and `key`, the list of
+its keys in order. A syscall rule's record has `list` and `action`, such as `exit` and `always`;
+`fields`, the `-F` and `-C` fields as written, in order; `syscalls`, the names and numbers `-S`
+gives, in order, `all` when the rule names none, and none on the `task` list; and `key`, as for a
+watch, a `-F key=` among them. These are the rules and fields auditctl(8) describes under `-w`,
+`-p`, `-k`, `-a`, `-S`, `-F` and `-C`. A setting is the value auditctl sends: `-e` and `-f` as
+written; `-b`, `-r` and `--backlog_wait_time` read as C's strtoul reads them, so `0x2000` is
+8192, `010` is 8 and `100k` is 100, kept to 32 bits; and `--loginuid-immutable` as `true`.
+
+```yaml
+assert: >-
+  ufw.exists(p, p == '/etc/ufw') &&
+  watches.exists(w, w.path == '/etc/ufw' && w.perms.contains('w')) &&
+  locked[0] == '2'
+```
+
+#### Reading a line
+
+errata reads each line as auditctl(8) `-R` reads a rules file: as the words of a command line,
+which auditctl's options are.
+
+- A line whose first word starts with `#` is a comment, and so is an empty line. A `#` after a
+  word is no comment: auditctl refuses the words after it.
+- Words are split at spaces, and a tab is part of a word. `\ ` writes a space inside a word and
+  `\\` a backslash, except in the first word.
+- Options are read as GNU getopt_long reads them: a short option's argument is the rest of its
+  word or the next word, whatever it starts with; options with no argument may share a word; a
+  long option may be written as any prefix that names one
+  alone, as `--backlog=8192`, its argument after `=` or in the next word. `--` ends the options.
+- `-D` deletes every rule loaded so far, and `-D -k key` every rule one of whose keys holds
+  `key`. `-W` deletes the watch of its path, permissions and keys, and `-d` the syscall rule of
+  its list, action, fields and syscalls.
+- `-A` adds its rule before the rules of its list, so the last `-A` comes first.
+
+#### What a line may not hold
+
+auditctl stops loading at a line it refuses, so neither that line nor any after it loads, and
+errata never reads such a line as a rule: it makes the rule unknown, naming the file and the line.
+auditctl(8) and auditctl's messages name each of these.
+
+- An option auditctl does not have, a word that is no option and no option's argument, an
+  option with no argument after it, and an argument auditctl does not take: `-e` and `-f` other
+  than `0`, `1` or `2`; `-b`, `-r` and `--backlog_wait_time` that do not start with a digit or
+  pass 64 bits; a watch path that does not start with `/`, of 4096 bytes or more, or whose last
+  name passes 255 bytes; `-p`
+  letters other than `r`, `w`, `x` and `a`, or more than 4.
+- A list and action other than those auditctl takes, written in either order around one comma,
+  such as `exit,always`; the action `possible`, which auditctl drops or refuses; a field name,
+  operator or value auditctl does not take for its field, such as `exit=EBOGUS` or `a0=x`, or a
+  field on a list that does not take it, such as `path` off the `exit` list; a `-C` that does
+  not compare two different user IDs or two different group IDs; a syscall the rule's arch does
+  not name, a syscall before the arch, or on the `task`, `user`, `filesystem` or `exclude` list.
+- A value of a user ID field (`uid`, `euid`, `suid`, `fsuid`, `auid`, `loginuid`, `obj_uid`) or
+  a group ID field (`gid`, `egid`, `sgid`, `fsgid`, `obj_gid`) that is no number and no name a
+  host resolves or a tool creates. auditctl reads a value that starts with a digit as a number,
+  and any other as a name it looks up, and stops the load at a name the host does not resolve.
+  glibc's files lookup returns no name that starts with `-`, `+`, `#` or white space, so such a
+  value stops the load on every host. useradd and groupadd create no name that holds a `:` or a
+  control byte, or starts with `=`, `!`, `<`, `>` or `&`; such a value, as the `=1000` of
+  `auid==1000`, is far more often a slip than a user's name. A user ID field also takes `unset`
+  and a `-` before a number, such as `-1`; a group ID field reads `-1` as a group name, which
+  no host resolves.
+- A key before a watch, or before a syscall or a `perm`, `path`, `dir`, `exe` or `fstype` field;
+  a key holding the byte 0x01, which joins keys, or any of `!=`, `>=`, `<=` and `&=`, at which
+  auditctl splits the field it adds the keys as; keys of more than 256 bytes together; more than
+  63 fields.
+- `-D` with any word but `-k` and a key, and a line that gives a rule after `-e 2`, or `-e` after
+  `-e 2` on its line: the kernel refuses every change once the rules are locked.
+- A rule written the same as one the kernel holds already, which it refuses as it adds the
+  rule, and a delete of one it does not hold. errata compares rules as written, so two rules the
+  kernel holds as one are read as two, as What the host decides below says.
+
+errata refuses some lines auditctl would read, rather than read them otherwise: a line that gives
+a setting and a rule; `-i`, `-c` or `--loginuid-immutable` beside another option, after which
+auditctl reads no more of the line and loads no rule it gives; an empty key; `-p` on a syscall
+rule; a watch with options other than `-w`, `-W`, `-p` and `-k`; the options that list, send,
+or read rules, such as `-l`, `-s`, `-m` and `-R`. `-i` and `-c` alone are read, and set nothing.
+
+A line is read up to its LF. A NUL byte, the bytes 0x07 and 0x04, which auditctl uses to mark its
+escapes, a line of 6143 bytes or more, which auditctl reads as two, and a CR anywhere but right
+before the LF, make the rule unknown. Right before the LF, a CR stays in the line's last word in a
+file auditctl reads alone, as auditctl reads it. In a rules.d file it makes the rule unknown
+unless the line is a comment: augenrules 3.1.1 and later take the CR off, and earlier ones, such
+as the 3.0.9 of Debian 12 and the 3.0.7 of Ubuntu 22.04, leave it in the line's last word.
+auditctl then reads `-e 2` and a CR as no `-e 2`, so the rules are never locked, and stops the
+load at `-p wa` and a CR.
+
+#### Merging a rules.d
+
+`file:` reads one file. A file in a directory named `rules.d` is read as augenrules(8) merges a
+rules.d holding that file alone; any other, such as `audit.rules`, as auditctl `-R` reads it.
+`files:` reads the files of one `rules.d` directory, a list or a glob matched against the files
+git tracks, as [A set of files](#a-set-of-files) says, as augenrules 4.2 merges them into
+`audit.rules`:
+
+- the files whose names end in `.rules` and do not start with `.`, in the order of `sort -V`,
+  so `9.rules` comes before `10.rules`, whatever order `files:` lists them in;
+- joined, so a file that does not end in a line end joins its last line to the next file's
+  first, which errata refuses;
+- with a CR before a comment's LF taken off (a CR on any other line makes the rule unknown, as
+  [What a line may not hold](#what-a-line-may-not-hold) says), and empty lines and lines that
+  start with `#`, after white space, dropped;
+- with the last bare `-D` line moved first, then the last `-b` line, then the last `-f` line, and
+  the last `-e` line moved to the end; every other line keeps its place.
+
+So a bare `-D` in a later file does not drop the rules of an earlier one: augenrules moves it to
+the top, before them. `-D -k key` and `-W` stay in place, and drop the rules before them. In a
+lone `audit.rules`, which auditctl reads in its own order, a bare `-D` drops every rule before it.
+
+augenrules finds those lines with awk, and mawk reads `\s` as the letter s where gawk and busybox
+read white space, so the classes of some lines differ by the awk a host has: a comment or a `-e`,
+`-f` or `-b` line after white space, and `-D` with white space after it. errata refuses such a
+line. errata refuses a name with white space, which augenrules up to 4.1 splits, files in two
+directories, and a template as `file:`; `files:` passes over a template, as augenrules passes
+over any name that does not end in `.rules`.
+
+#### What the host decides
+
+errata reads the files; the host loads them, in ways errata does not read:
+
+- Whether a host merges its rules.d with augenrules or loads `audit.rules` alone is its init
+  system's choice, and so is the awk augenrules runs with.
+- auditctl turns a watch of a directory into a rule of its `dir` field, by what the host holds
+  at the path; errata returns either as a watch.
+- auditctl reads a syscall without an arch in the host's own table; errata takes a name any
+  table auditctl knows has, and refuses one none of them has, or one the rule's arch does not.
+- The host's auditctl version decides which syscall names it knows. errata reads the names of
+  auditctl 4.2.2's tables, and an older auditctl stops the load at a name added since its
+  release, such as `fchmodat2`, `mseal`, `statmount`, `listmount` or `map_shadow_stack`; errata
+  does not refuse those names. Debian 12 ships auditd 3.0.9 and Debian 13 ships 4.0.2.
+- auditctl resolves a user or group name on the host, and stops the load at one the host does
+  not know, such as `-F uid=chrony` on a host without a `chrony` user. errata takes any value
+  that can be a name.
+- The kernel compares rules by value, not as written: `-F auid!=unset` and `-F auid!=-1` are one
+  rule to it, and so are `-S open` and `-S 2` on x86_64. It refuses the second of two such rules
+  with the same key, and auditctl stops the load there, where errata reads both.
+- An earlier `-i` or `-c` makes auditctl read on past a line it refuses; errata refuses the line
+  regardless.
+- The kernel holds the rules loaded before the files, and refuses a rule over its own limits.
+
 ### `k8s`
 
 `k8s` reads a path in the Kubernetes objects of manifest files, each object selected by the fields
@@ -5699,7 +6071,9 @@ file with no object the selector matches adds no value. With `file:`, such a fil
 unknown, as does a file that does not parse.
 
 Without `container` or `volume`, `path` is read from the object, in the path grammar of
-[Paths](#paths), so a custom resource is read as any other object. `container` names a container
+[Paths](#paths), so a custom resource is read as any other object. `as: map`, and `as: record` with
+`fields` and `object_fields`, hand over each node the selectors and `path` choose whole, and `path`
+may then be left out for the node itself ([Kubernetes objects whole](#kubernetes-objects-whole)). `container` names a container
 of the object's pod spec, among its `containers`, `initContainers` and `ephemeralContainers`, and
 `path` is read from it. The pod spec is `spec` of a `Pod`, `template.spec` of a `PodTemplate`,
 `spec.jobTemplate.spec.template.spec` of a `CronJob`, and `spec.template.spec` of every other
@@ -5804,6 +6178,7 @@ extract:
 | `files`, `max_bytes` | list, required; number | every file the render may read, as globs or names, every file git tracks under `dir` among them (`file` is refused, since a render reads many files), and the most bytes they hold together |
 | `settings` | mapping | the plugin's settings, each a string or a list of strings, sent in the order of their keys |
 | `object`, `container`, `port`, `volume`, `path` | | as for [`k8s`](#k8s) |
+| `as`, `fields`, `object_fields` | string; mapping; mapping | `as: map`, or `as: record` with `fields` and `object_fields`, as for [`k8s`](#k8s) ([Kubernetes objects whole](#kubernetes-objects-whole)) |
 
 A render reads only the files `files` names, and `files` must name every file git tracks under
 `dir`: Helm renders a chart from its whole directory, so a file left out, such as the
@@ -5861,6 +6236,7 @@ records.
 | `provider` | string, required | the plugin that reads the running system, pinned in `errata.lock`; one the rule's `provider` names |
 | `object` | mapping, required | for `kubernetes`, `kind`, required, and `apiVersion`, `namespace` and `name`, each optional, as for [`k8s`](#k8s); the plugin reads only the objects they select. For another provider, its own keys |
 | `container`, `port`, `volume`, `path` | | for `kubernetes` alone, as for [`k8s`](#k8s) |
+| `as`, `fields`, `object_fields` | string; mapping; mapping | for `kubernetes` alone: `as: map`, or `as: record` with `fields` and `object_fields`, as for [`k8s`](#k8s) ([Kubernetes objects whole](#kubernetes-objects-whole)); not with `pinned` or `orphans` |
 | `read` | mapping | for a provider other than `kubernetes` alone, and required there: one reader and its keys, such as `{ini: {key: options}}` |
 | `max_bytes` | number | the most bytes the read returns, 32 MiB when left out |
 | `pinned` | mapping | for `kubernetes` alone: `file` or `files`, and `max_bytes`, as for [`k8s`](#k8s): the manifests that pin the images of the pods `object` selects, in place of `path` (see [A pod whose spec names another digest than git pins](#a-pod-whose-spec-names-another-digest-than-git-pins)) |

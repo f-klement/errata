@@ -8,8 +8,9 @@ import (
 )
 
 // Every kind numbers a value's line at a LF, a CRLF and a lone CR alike, as
-// the HTML standard reads a file's line ends (core/lineend). TOML is not
-// here: it refuses a lone CR anywhere in a file. Each file puts
+// the HTML standard reads a file's line ends (core/lineend). TOML and
+// audit are not here: each refuses a lone CR anywhere in a file, audit
+// since auditctl reads none as a line end. Each file puts
 // its value on a line that only a lone CR starts, so a reader that counts
 // LF alone reports it a line or more too early. The planted breaks: a lone
 // CR not counted by lineend.Count, which moves every kind but those that
@@ -46,7 +47,7 @@ func TestEveryKindNumbersALoneCRsLine(t *testing.T) {
 		"h.html":         "<p>a\r\r<pre>v</pre>",
 		"a.adoc":         "= T\r\r----\rv\r----\r",
 		"d.rst":          "a\r\r.. v\r",
-		"sshd_config":    "# c\rPort 1\rv 1\r",
+		"sshd_config":    "# c\n\rv 1\n", // OpenSSH ends a line at a LF alone, and takes a CR for white space
 		"fstab":          "# c\r/a / x y\r/b v z w\r",
 		"u.rules":        "# c\rMODE=\"0\",\\\rMODE=\"1\"\r",
 		"Dockerfile":     "# c\rx\nFROM a\nLABEL a=0\rv=1\n",

@@ -20,6 +20,7 @@ import (
 func iniReplays(size int) []extracttest.Replay[Spec] {
 	fill := func(unit string) string { return strings.Repeat(unit, size/len(unit)) }
 	name := strings.Repeat("a", size/16)
+	f2bSpec := func(key string) Spec { return Spec{Where: core.Where{File: "jail.conf"}, Section: "s", Key: key} }
 	range999 := "h" + strings.Repeat("[0:9]", 999) + " v=1\n"
 	nines := "h[0:" + strings.Repeat("9", 4300) + "] v=1\n"
 	return []extracttest.Replay[Spec]{
@@ -107,6 +108,28 @@ func iniReplays(size int) []extracttest.Replay[Spec] {
 				n := size / 8
 				return "a = " + strings.Repeat("${ab:-", n) + "x" + strings.Repeat("}", n) + "\n"
 			}, Refused: "php.ini: line 1: nested more than 1000 levels deep, the limit"},
+		// fail2ban keeps every key of every file, and resolves the one value
+		// asked for; each name it resolves is charged, so a value whose
+		// names fan out through ten levels is refused rather than built.
+		{Name: "fail2ban: keys", Spec: f2bSpec("b"),
+			Body: func() string { return "[s]\n" + extracttest.KeyLines(size/7, " = ") }},
+		{Name: "fail2ban: sections of one key, then a default", Spec: f2bSpec("d"),
+			Body: func() string {
+				return "[DEFAULT]\nd = 1\n" + extracttest.RepeatLines(size/16, func(i int) string { return "[" + strconv.FormatInt(int64(i), 16) + "]\na=1\n" }) + "[s]\n"
+			}, Values: 1, Last: "1"},
+		{Name: "fail2ban: a value of many names", Spec: f2bSpec("k"),
+			Body: func() string { return "[s]\nb = x\nk = " + fill("%(b)s") + "\n" }, Values: 1, Last: strings.Repeat("x", size/5)},
+		{Name: "fail2ban: a value of many section names", Spec: f2bSpec("k"),
+			Body: func() string { return "[s]\nb = x\nk = " + fill("%(s/b)s") + "\n" }, Values: 1, Last: strings.Repeat("x", size/7)},
+		{Name: "fail2ban: names never closed", Spec: f2bSpec("k"),
+			Body:    func() string { return "[s]\nk = %(a)s" + fill("%(a/") + "\na = 1\n" },
+			Refused: "jail.conf: line 2: k in section \"s\": a % is not followed by % or (name)s"},
+		{Name: "fail2ban: names ten deep, eight a level", Spec: f2bSpec("a0"),
+			Body: func() string {
+				return "[s]\n" + extracttest.RepeatLines(10, func(i int) string {
+					return "a" + strconv.Itoa(i) + " = " + strings.Repeat("%(a"+strconv.Itoa(i+1)+")s", 8) + "\n"
+				}) + "a10 = " + fill("x")[:size/2] + "\n"
+			}, Refused: "jail.conf: reading the files and resolving the value take more than 128 units of work"},
 		{Name: "php: a reference 1000 deep around a long text", Spec: ini("php.ini", "", "a"),
 			Body: func() string {
 				return "a = " + strings.Repeat("${ab:-", core.MaxDepth) + fill("x") + strings.Repeat("}", core.MaxDepth) + "\n"

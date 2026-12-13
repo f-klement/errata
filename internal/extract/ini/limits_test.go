@@ -111,10 +111,11 @@ func TestPlace(t *testing.T) {
 			t.Errorf("%+v and %+v: one place", p[0], p[1])
 		}
 	}
-	for in, want := range map[Spec]Spec{
-		{File: "./f.ini", Dialect: "toml", Key: "k", MaxBytes: 5}: {File: "f.ini", Dialect: "toml", Key: "k"},
-		{File: "./f.ini", Section: "s", MaxBytes: 5}:              {File: "f.ini", Dialect: "plain", Section: "s"},
+	for _, c := range [][2]Spec{
+		{{File: "./f.ini", Dialect: "toml", Key: "k", MaxBytes: 5}, {File: "f.ini", Dialect: "toml", Key: "k"}},
+		{{File: "./f.ini", Section: "s", MaxBytes: 5}, {File: "f.ini", Dialect: "plain", Section: "s"}},
 	} {
+		in, want := c[0], c[1]
 		if got := Place(in); !reflect.DeepEqual(got, want) {
 			t.Errorf("%+v: %+v, want %+v", in, got, want)
 		}

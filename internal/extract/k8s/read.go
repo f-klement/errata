@@ -17,11 +17,15 @@ import (
 // refused: a glob over every manifest holds the kind in some of them.
 // substitutes marks a read in a repository where Flux substitutes the
 // ${name} of its manifests (scoped), whose values Flux replaces are not
-// literal (markSubstituted).
+// literal (markSubstituted). whole and fields are the spec's as and
+// fields checked: whole for as: map or as: record, and the fields of a
+// record.
 type extractor struct {
 	core.Source
 	spec        Spec
 	path        core.Path
+	whole       bool
+	fields      []core.Field
 	parsers     core.Parsers
 	inSet       bool
 	substitutes bool
@@ -58,11 +62,12 @@ func (e extractor) FromShared(data []byte, spent *core.Spent) ([]check.Value, er
 	if len(objs) == 0 && !e.inSet {
 		return nil, fmt.Errorf("%s: no object is %s", e.File, e.spec.Object)
 	}
-	roots, computed, err := e.rootsOf(objs)
+	roots, owners, computed, err := e.rootsOf(objs)
 	if err != nil {
 		return nil, err
 	}
-	vs, err := e.EmbeddedValues(e.path, core.Embedding{}, core.Reading{Last: core.LastLine(data)}, spent, roots...)
+	reading := core.Reading{Last: core.LastLine(data), Maps: e.whole, Fields: e.fields, Objects: owners}
+	vs, err := e.EmbeddedValues(e.path, core.Embedding{}, reading, spent, roots...)
 	if err != nil {
 		return nil, spent.SharedAliases(err)
 	}
@@ -72,23 +77,26 @@ func (e extractor) FromShared(data []byte, spent *core.Spent) ([]check.Value, er
 	return workload.MarkTemplated(e.File, data, vs)
 }
 
-// rootsOf are the roots of each of objs in turn, and whether one was
-// chosen through a field the file only computes, such as a kind or a
-// container's name under a tag errata does not know: errata may then be
-// reading another object than the tool that fills the tag in, so every
-// value read is not literal.
-func (e extractor) rootsOf(objs []*core.Node) ([]*core.Node, bool, error) {
-	var roots []*core.Node
+// rootsOf are the roots of each of objs in turn, the object of each root
+// in the same order, and whether one was chosen through a field the file
+// only computes, such as a kind or a container's name under a tag errata
+// does not know: errata may then be reading another object than the tool
+// that fills the tag in, so every value read is not literal.
+func (e extractor) rootsOf(objs []*core.Node) ([]*core.Node, []*core.Node, bool, error) {
+	var roots, owners []*core.Node
 	computed := false
 	for _, obj := range objs {
 		r, chosen, err := e.roots(obj)
 		if err != nil {
-			return nil, false, fmt.Errorf("%s: %w", e.File, err)
+			return nil, nil, false, fmt.Errorf("%s: %w", e.File, err)
 		}
 		roots = append(roots, r...)
+		for range r {
+			owners = append(owners, obj)
+		}
 		computed = computed || chosen || e.spec.Object.computed(obj)
 	}
-	return roots, computed, nil
+	return roots, owners, computed, nil
 }
 
 // selected is every object of objs the spec's Object matches, in the

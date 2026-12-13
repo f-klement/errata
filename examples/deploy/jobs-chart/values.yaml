@@ -1,0 +1,4 @@
+image: registry.example.com/larder/api:1.4.0
+jobs:
+  prune-sessions: {schedule: "15 3 * * *", ttl: 3600}
+  rebuild-search: {schedule: "0 4 * * 0", ttl: 600}

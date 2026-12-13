@@ -347,6 +347,8 @@ var describes = []string{
 	`{"table": {"file": "roles/x/templates/exports.j2", "column": "options"}}`,
 	`{"udev": {"file": "99-x.rules", "key": "MODE", "tests": {"SUBSYSTEM": "usb"}}}`,
 	`{"udev": {"files": ["etc/udev/rules.d/*.rules"], "key": "SYMLINK", "op": "+="}}`,
+	`{"audit": {"file": "etc/audit/audit.rules", "option": "e"}}`,
+	`{"audit": {"files": ["etc/audit/rules.d/*"], "rules": "syscall", "as": "record"}}`,
 	`{"k8s": {"file": "deploy.yaml", "object": {"kind": "Deployment", "name": "api"}, "container": "api", "path": "image"}}`,
 	`{"k8s": {"files": ["deploy/*.yaml"], "object": {"kind": "Service"}, "path": "spec.type"}}`,
 	`{"dockerfile": {"file": "Dockerfile", "instruction": "FROM", "stage": "build"}}`,
@@ -588,7 +590,8 @@ func TestDescribeCarriesMaxBytes(t *testing.T) {
 // kinds that find their files by their own logic are the exceptions,
 // gitlab-ci among them since it reads the files a pipeline includes, and
 // etc since it reads the files a configuration file includes, udev, which
-// reads rules.d directories in udev's order, kustomize, which reads the
+// reads rules.d directories in udev's order, audit, which merges a
+// rules.d in augenrules' order, kustomize, which reads the
 // kustomization files of a tree,
 // systemd, which reads a unit's drop-ins, compose, which reads the
 // files a project includes and extends, helm, which reads a chart's
@@ -598,7 +601,7 @@ func TestDescribeCarriesMaxBytes(t *testing.T) {
 // regex that searches for another extractor's values, which reads once
 // those values are known. Planted break: text's FromShared removed.
 func TestEveryOneFileReaderIsAFileReader(t *testing.T) {
-	ownFiles := map[string]bool{"tool_version": true, "package_version": true, "dependency": true, "env": true, "image": true, "exists": true, "size": true, "gitlab-ci": true, "marker": true, "etc": true, "systemd": true, "sudoers": true, "udev": true, "compose": true, "helm": true, "kustomize": true}
+	ownFiles := map[string]bool{"tool_version": true, "package_version": true, "dependency": true, "env": true, "image": true, "exists": true, "size": true, "gitlab-ci": true, "marker": true, "etc": true, "systemd": true, "sudoers": true, "udev": true, "audit": true, "compose": true, "helm": true, "kustomize": true}
 	seen := map[string]bool{}
 	// describes holds json only as a file set.
 	for _, raw := range append(slices.Clone(describes), `{"json": {"file": "a.json", "path": "a"}}`) {

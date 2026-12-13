@@ -1,0 +1,33 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: prune-sessions
+spec:
+  schedule: "15 3 * * *"
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 3600
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: prune
+              image: registry.example.com/larder/api:1.4.0
+              args: [prune-sessions]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: rebuild-search
+spec:
+  schedule: "0 4 * * 0"
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 600
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: rebuild
+              image: registry.example.com/larder/api:1.4.0
+              args: [rebuild-search]

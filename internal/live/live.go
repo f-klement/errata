@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/f-klement/errata/internal/check"
@@ -46,7 +47,12 @@ type Spec struct {
 	Port      string          `json:"port,omitempty"`
 	Volume    string          `json:"volume,omitempty"`
 	Path      string          `json:"path,omitempty"`
-	MaxBytes  int64           `json:"max_bytes,omitempty"`
+	// As, Fields and ObjectFields hand over each node a kubernetes
+	// entry's selectors choose whole, as the k8s kind's do.
+	As           string            `json:"as,omitempty"`
+	Fields       map[string]string `json:"fields,omitempty"`
+	ObjectFields map[string]string `json:"object_fields,omitempty"`
+	MaxBytes     int64             `json:"max_bytes,omitempty"`
 	// Pinned, when set, names the manifests that pin the images of the
 	// pods Object selects, and the entry returns each container whose
 	// confirmed digest is not its pin's, in place of Path (ADR 0028).
@@ -65,6 +71,7 @@ type Spec struct {
 // the rest of a live entry names no file of the repository, so all of it
 // decides what it reads.
 func Place(s Spec) Spec {
+	s.Path = kubernetesPath(s)
 	if s.Pinned != nil {
 		p := s.Pinned.Place()
 		s.Pinned = &p
@@ -76,6 +83,9 @@ func Place(s Spec) Spec {
 // for errata list.
 func Resolve(s Spec) Spec {
 	s.MaxBytes = core.MaxBytes(s.MaxBytes)
+	s.Path = kubernetesPath(s)
+	s.Fields = maps.Clone(s.Fields)
+	s.ObjectFields = maps.Clone(s.ObjectFields)
 	if s.Pinned != nil {
 		p := s.Pinned.Resolved()
 		s.Pinned = &p
@@ -99,7 +109,18 @@ func Describe(s Spec) check.Description {
 		}
 		return d
 	}
-	return check.Description{Label: Key, NotLiteral: true, MaxBytes: s.MaxBytes, Scope: check.ScopeLive, Provider: s.Provider}
+	shape, fields := core.TreeShape(s.As, s.Fields, s.ObjectFields)
+	return check.Description{Label: Key, NotLiteral: true, Shape: shape, Fields: fields, MaxBytes: s.MaxBytes, Scope: check.ScopeLive, Provider: s.Provider}
+}
+
+// kubernetesPath is the path s reads, k8s.PathOf its as and path, for an
+// entry of kubernetes that reads a path: one with no pinned and no orphans,
+// which take no path. Any other entry's path is its own.
+func kubernetesPath(s Spec) string {
+	if s.Provider != Kubernetes || s.Pinned != nil || s.Orphans != nil {
+		return s.Path
+	}
+	return k8s.PathOf(s.As, s.Path)
 }
 
 // stream is the name the k8s reader gives the objects it reads, in a
@@ -127,11 +148,8 @@ func Build(s Spec, p provider.Provider) (check.Extractor, error) {
 // reads through p: the objects its object selects, and a path in them or
 // the images pinned names.
 func buildKubernetes(s Spec, p provider.Provider) (check.Extractor, error) {
-	if err := checkHosts(s); err != nil {
+	if err := checkKubernetes(s); err != nil {
 		return nil, err
-	}
-	if s.Read != nil {
-		return nil, fmt.Errorf("%s: read reads the files a provider other than kubernetes replies with; kubernetes selects objects with object's kind, apiVersion, namespace and name, and reads path in them as k8s does: leave out read", Key)
 	}
 	if s.Orphans != nil {
 		return buildOrphans(s, p)
@@ -148,7 +166,7 @@ func buildKubernetes(s Spec, p provider.Provider) (check.Extractor, error) {
 		x.provider = p
 		return x, nil
 	}
-	x, err := k8s.Build(k8s.Spec{Where: core.Where{File: stream, MaxBytes: s.MaxBytes}, Object: sel, Container: s.Container, Port: s.Port, Volume: s.Volume, Path: s.Path}, extract.Parsers())
+	x, err := k8s.Build(k8s.Spec{Where: core.Where{File: stream, MaxBytes: s.MaxBytes}, Object: sel, Container: s.Container, Port: s.Port, Volume: s.Volume, Path: s.Path, As: s.As, Fields: s.Fields, ObjectFields: s.ObjectFields}, extract.Parsers())
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", Key, err)
 	}
@@ -157,6 +175,31 @@ func buildKubernetes(s Spec, p provider.Provider) (check.Extractor, error) {
 		return nil, fmt.Errorf("%s: the k8s reader reads no bytes it is handed", Key)
 	}
 	return &extractor{s: s, sel: sel, reader: reader, provider: p, settle: reconcile}, nil
+}
+
+// checkKubernetes refuses what s, an entry of kubernetes, may not hold:
+// hosts, read, and as, fields and object_fields that do not load. It
+// checks them under the kind's name, so a refusal reads as the yaml kind's
+// does with live in place of yaml. pinned and orphans return values of
+// their own, so they take none of them; fields and object_fields need as:
+// record, so testing as covers them.
+func checkKubernetes(s Spec) error {
+	if err := checkHosts(s); err != nil {
+		return err
+	}
+	if s.Read != nil {
+		return fmt.Errorf("%s: read reads the files a provider other than kubernetes replies with; kubernetes selects objects with object's kind, apiVersion, namespace and name, and reads path in them as k8s does: leave out read", Key)
+	}
+	if _, err := core.CheckAs(Key, s.As); err != nil {
+		return err
+	}
+	if _, err := core.CheckObjectFields(Key, s.As, s.Fields, s.ObjectFields); err != nil {
+		return err
+	}
+	if (s.Pinned != nil || s.Orphans != nil) && s.As != "" {
+		return fmt.Errorf("%s: pinned and orphans return values of their own; leave out as, fields and object_fields", Key)
+	}
+	return nil
 }
 
 // extractor runs one entry of the kind for kubernetes, whose object
@@ -275,10 +318,12 @@ func documents(objs []provider.Object) ([]byte, error) {
 }
 
 // placed is vs, each at the reply path of the object whose line it was
-// read on, line 0, marked Missing: no file of the repository is there.
+// read on, line 0, marked Missing: no file of the repository is there. A
+// value handed over whole is placed with every node of it.
 func placed(vs []check.Value, objs []provider.Object) []check.Value {
 	for i := range vs {
 		vs[i].At = check.Location{File: objs[vs[i].At.Line/2-1].File, Missing: true}
+		vs[i].Data.MoveTo(vs[i].At)
 	}
 	return vs
 }

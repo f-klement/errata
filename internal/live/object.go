@@ -69,7 +69,7 @@ func kubernetesKeys(s Spec) []string {
 	for _, k := range []struct {
 		name string
 		set  bool
-	}{{"container", s.Container != ""}, {"port", s.Port != ""}, {"volume", s.Volume != ""}, {"path", s.Path != ""}, {"pinned", s.Pinned != nil}, {"orphans", s.Orphans != nil}} {
+	}{{"container", s.Container != ""}, {"port", s.Port != ""}, {"volume", s.Volume != ""}, {"path", s.Path != ""}, {"as", s.As != ""}, {"fields", s.Fields != nil}, {"object_fields", s.ObjectFields != nil}, {"pinned", s.Pinned != nil}, {"orphans", s.Orphans != nil}} {
 		if k.set {
 			out = append(out, k.name)
 		}

@@ -72,7 +72,7 @@ func one(file, key string) Spec { return Spec{Where: where(file), Key: key} }
 func TestDialectsReadTheirLines(t *testing.T) {
 	runReads(t, []readCase{
 		{"sshd separators and case", map[string]string{"sshd_config": "# Port 1\nport=22\n  PORT = 2222 # admin\nPort\t\"a #b\" #c\n"},
-			one("sshd_config", "Port"), "sshd_config:2=22 | sshd_config:3=2222 | sshd_config:4=\"a #b\""},
+			one("sshd_config", "Port"), "sshd_config:2=22 | sshd_config:3=2222 | sshd_config:4=a #b"},
 		{"sshd blocks", map[string]string{"etc/ssh/sshd_config": "PasswordAuthentication no\nMatch User git\n  PasswordAuthentication yes\nmatch   Address 10.0.0.0/8\nPasswordAuthentication yes\n"},
 			one("etc/ssh/sshd_config", "passwordauthentication"), "etc/ssh/sshd_config:1=no | etc/ssh/sshd_config:3=yes [Match User git] | etc/ssh/sshd_config:5=yes [Match Address 10.0.0.0/8]"},
 		{"sshd tokens are not literal", map[string]string{"sshd_config": "AuthorizedKeysFile .ssh/keys %h/.ssh/x\nBanner /etc/100%%\n"},
@@ -115,10 +115,13 @@ func TestDialectsReadTheirLines(t *testing.T) {
 }
 
 // A lone CR, a CRLF and a LF each end a line, in every dialect, as every
-// kind numbers lines. Planted break: eachLine's lines cut at a LF alone.
+// kind numbers lines. sshd and ssh end a line at a LF alone, so their
+// values sit at errata's line but a lone CR ends no comment: Port 22 is
+// part of one (measured with sshd -T, 10.0p2). Planted break: eachLine's
+// lines cut at a LF alone.
 func TestLoneCRLines(t *testing.T) {
 	runReads(t, []readCase{
-		{"sshd", map[string]string{"sshd_config": "# c\rPort 22\r\nPort 23"}, one("sshd_config", "port"), "sshd_config:2=22 | sshd_config:3=23"},
+		{"sshd", map[string]string{"sshd_config": "# c\rPort 22\r\nPort 23"}, one("sshd_config", "port"), "sshd_config:3=23"},
 		{"sysctl", map[string]string{"sysctl.conf": "a=1\rb=2\rc=3"}, one("sysctl.conf", "c"), "sysctl.conf:3=3"},
 		{"modprobe", map[string]string{"modprobe.d/m.conf": "#\roptions m a=1 \\\r b=2\roptions m c=3"}, one("modprobe.d/m.conf", "options"), "modprobe.d/m.conf:2=a=1  b=2 [m] | modprobe.d/m.conf:4=c=3 [m]"},
 	})

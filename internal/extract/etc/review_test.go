@@ -74,7 +74,7 @@ func TestOpenSSHForms(t *testing.T) {
 	runReads(t, []readCase{
 		{"name=value", map[string]string{"sshd_config": "X 0\nMatch User=git Address=10.0.0.0/8\n X 1\n"}, matching("sshd_config", "x", map[string]string{"user": "git", "address": "10.0.0.1"}), "sshd_config:3=1 [Match User=git Address=10.0.0.0/8]"},
 		{"!all", map[string]string{"ssh_config": "Match !all\n User a\nHost *\n User b\n"}, matching("ssh_config", "user", map[string]string{"host": "h"}), "ssh_config:4=b [Host *]"},
-		{"single quotes", map[string]string{"sshd_config": "Banner '/x #y' #z\n"}, one("sshd_config", "banner"), "sshd_config:1='/x #y'"},
+		{"single quotes", map[string]string{"sshd_config": "Banner '/x #y' #z\n"}, one("sshd_config", "banner"), "sshd_config:1=/x #y"},
 		{"single quoted include", map[string]string{"sshd_config": "Include 'a b.conf'\n", "a b.conf": "Port 7\n"}, one("sshd_config", "port"), "a b.conf:1=7"},
 		{"mask", map[string]string{"modprobe.d/a.conf": "mask pcspkr\n"}, one("modprobe.d/a.conf", "mask"), "modprobe.d/a.conf:1=pcspkr"},
 	})

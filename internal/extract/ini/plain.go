@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/f-klement/errata/internal/extract/core"
 )
@@ -94,20 +95,49 @@ func configparserQuery(lower bool) func(Spec) (core.Query, error) {
 var newToxKeys = func() map[string]bool { return map[string]bool{} }
 
 // configparser is what differs between the readers built on configparser.
+// tox and fail2ban each read in strict mode, with keys in lower case and no
+// keys before a header; tox then puts each value through process_raw, and
+// fail2ban cuts a value at an inline ; comment.
 type configparser struct {
-	tox bool // strict, keys in lower case, no keys before a header, process_raw
+	tox      bool
+	fail2ban bool
+	// header, when set, is called with each section header and its line,
+	// for a reader that must know a section with no keys is there.
+	header func(section []byte, line int) error
+}
+
+// strict reports a reader in configparser's strict mode, keys lowered and
+// a header first.
+func (c configparser) strict() bool { return c.tox || c.fail2ban }
+
+// tool names the reader's tool in a refusal.
+func (c configparser) tool() string {
+	switch {
+	case c.tox:
+		return "tox"
+	case c.fail2ban:
+		return "fail2ban"
+	}
+	return "configparser"
+}
+
+// undecodable is what the reader's tool does with a file that is not
+// UTF-8, for the refusal: configparser and tox refuse it, and fail2ban
+// logs it and starts without it (__getIncludesUncached), whose values
+// errata would then read where the host has none.
+func (c configparser) undecodable() string {
+	if c.fail2ban {
+		return "which fail2ban logs and passes over, starting without any value it sets; errata refuses it rather than return values fail2ban never reads"
+	}
+	return "which " + c.tool() + " refuses"
 }
 
 func readConfigparser(data []byte, c configparser, m *core.Meter, visit func(*core.Entry) error) error {
-	tool := "configparser"
-	if c.tox {
-		tool = "tox"
-	}
-	if err := notUTF8(data, tool); err != nil {
+	if err := notUTF8(data, c.undecodable()); err != nil {
 		return err
 	}
 	r := &cpReader{c: c, m: m, visit: visit}
-	if c.tox {
+	if c.strict() {
 		r.sections, r.deflt = map[string]bool{}, map[string]bool{}
 	}
 	if err := eachTextLine(data, m, r.line); err != nil {
@@ -128,9 +158,9 @@ type cpReader struct {
 	open       bool       // cur has a value that an indented line may continue
 	value      []byte
 	indent     int    // the indent of the last header or key
-	keyBuf     []byte // a tox key in lower case
+	keyBuf     []byte // a strict reader's key in lower case
 	raw        []byte // a tox value after process_raw
-	// tox refuses a section or a key written twice. A section is hashed
+	// A strict reader refuses a section or a key written twice. A section is hashed
 	// once, at its header, and a key only among its section's keys, a new
 	// map at each header, since only DEFAULT may be written again: the
 	// memory is the sections' names and one section's keys, and a long
@@ -162,6 +192,9 @@ func (r *cpReader) line(n int, line []byte) error {
 	clean := pyStrip(line)
 	if r.skipBlankOrComment(clean) {
 		return nil
+	}
+	if r.c.fail2ban {
+		clean = inlineCut(clean)
 	}
 	lead := pyIndent(line)
 	if r.open && lead > r.indent {
@@ -204,15 +237,20 @@ func (r *cpReader) header(n int, clean []byte) (bool, error) {
 	}
 	r.section, r.inSection = clean[1:end], true
 	r.sectionSeq++
-	if !r.c.tox {
+	if r.c.header != nil {
+		if err := r.c.header(r.section, n); err != nil {
+			return true, err
+		}
+	}
+	if !r.c.strict() {
 		return true, nil
 	}
-	return true, r.toxSection(n)
+	return true, r.strictSection(n)
 }
 
-// toxSection starts tox's record of the keys of the section just read, and
-// refuses a section written twice other than DEFAULT.
-func (r *cpReader) toxSection(n int) error {
+// strictSection starts a strict reader's record of the keys of the section
+// just read, and refuses a section written twice other than DEFAULT.
+func (r *cpReader) strictSection(n int) error {
 	if string(r.section) == "DEFAULT" {
 		r.keys = r.deflt
 		return nil
@@ -221,7 +259,7 @@ func (r *cpReader) toxSection(n int) error {
 		return err
 	}
 	if r.sections[string(r.section)] {
-		return core.LineError(n, "the section %s is written twice, which tox refuses", core.Quote(string(r.section)))
+		return core.LineError(n, "the section %s is written twice, which %s refuses", core.Quote(string(r.section)), r.c.tool())
 	}
 	r.sections[string(r.section)] = true
 	r.keys = newToxKeys() // a map's clear costs its size at its largest
@@ -231,8 +269,8 @@ func (r *cpReader) toxSection(n int) error {
 // key reads clean as a key, = or :, and the start of its value, which it
 // opens.
 func (r *cpReader) key(n int, clean []byte) error {
-	if r.c.tox && !r.inSection {
-		return core.LineError(n, "a key before the first section header, which tox refuses")
+	if r.c.strict() && !r.inSection {
+		return core.LineError(n, "a key before the first section header, which %s refuses", r.c.tool())
 	}
 	at := bytes.IndexAny(clean, "=:")
 	if at < 0 {
@@ -242,9 +280,9 @@ func (r *cpReader) key(n int, clean []byte) error {
 	if len(key) == 0 {
 		return core.LineError(n, "%s sets a value with no key", core.Quote(string(clean)))
 	}
-	if r.c.tox {
+	if r.c.strict() {
 		var err error
-		if key, err = r.toxKey(n, key); err != nil {
+		if key, err = r.strictKey(n, key); err != nil {
 			return err
 		}
 	}
@@ -254,9 +292,9 @@ func (r *cpReader) key(n int, clean []byte) error {
 	return nil
 }
 
-// toxKey is key in lower case, as tox reads it, and refuses a key its
-// section already set.
-func (r *cpReader) toxKey(n int, key []byte) ([]byte, error) {
+// strictKey is key in lower case, as configparser's optionxform makes it,
+// and refuses a key its section already set.
+func (r *cpReader) strictKey(n int, key []byte) ([]byte, error) {
 	r.keyBuf = append(r.keyBuf[:0], strings.ToLower(string(key))...)
 	key = r.keyBuf
 	if err := r.m.Charge(mapWork + len(key)); err != nil {
@@ -264,7 +302,7 @@ func (r *cpReader) toxKey(n int, key []byte) ([]byte, error) {
 	}
 	id := string(key)
 	if r.keys[id] {
-		return nil, core.LineError(n, "the key %s is set twice in section %s, which tox refuses", core.Quote(string(key)), core.Quote(string(r.section)))
+		return nil, core.LineError(n, "the key %s is set twice in section %s, which %s refuses", core.Quote(string(key)), core.Quote(string(r.section)), r.c.tool())
 	}
 	r.keys[id] = true
 	return key, nil
@@ -316,4 +354,20 @@ func toxProcess(out, value []byte) (processed []byte, factors bool) {
 		}
 	}
 	return bytes.ReplaceAll(out, []byte("\\\n"), nil), factors
+}
+
+// inlineCut is clean, a stripped line that is no comment, up to the first ;
+// that white space comes before, without the white space at its end: the
+// line as configparser reads it with fail2ban's inline_comment_prefixes,
+// before it looks for a header or a key, so [a ;b] is no header.
+func inlineCut(clean []byte) []byte {
+	for i := 1; i < len(clean); i++ {
+		if clean[i] != ';' {
+			continue
+		}
+		if r, _ := utf8.DecodeLastRune(clean[:i]); pySpace(r) {
+			return pyTrimRight(clean[:i])
+		}
+	}
+	return clean
 }

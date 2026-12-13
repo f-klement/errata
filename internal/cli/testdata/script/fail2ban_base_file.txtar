@@ -1,0 +1,89 @@
+# fail2ban's package ships jail.conf, which jail.local overrides. With no
+# jail.conf in the repository, a jail's value from [DEFAULT] is not literal:
+# the host's jail.conf may set the key in the jail, as Debian's sets
+# [sshd] port = ssh, so fail2ban bans port 22 whatever jail.local's
+# [DEFAULT] says. The rule is unknown, never true, and says why.
+env GIT_CONFIG_NOSYSTEM=1
+env GIT_CONFIG_GLOBAL=/dev/null
+exec git init -q
+exec git add local ssh
+
+! exec errata check -c local.yaml
+stdout '^UNKNOWN jail-bans-the-sshd-port \(repo\)$'
+stdout '^          "2222" at local/fail2ban/jail.local:2: the host''s jail.conf or fail2ban.conf, which errata did not read, may set a key it reads in the section$'
+stdout '^0 errata, 1 unknown. '
+
+# With jail.conf in the repository, [DEFAULT]'s port is the jail's, and the
+# rule holds.
+exec git add base
+exec errata check -c base.yaml
+stdout '^0 errata, 0 unknown. Coverage: ran 1, skipped 0.$'
+
+# Without jail.conf, a jail's own key in a .conf of jail.d is not literal
+# either: a drop-in only the host holds may sort after it, as Debian's
+# defaults-debian.conf sorts after custom.conf. The same key in a .local
+# overrides every .conf, and the rule holds.
+exec git add dropin
+! exec errata check -c dropin.yaml
+stdout '^UNKNOWN jail-bans-the-sshd-port \(repo\)$'
+stdout '^          "2222" at dropin/fail2ban/jail.d/custom.conf:2: a .conf drop-in only the host holds, which errata did not read, may sort after the one that sets it; a .local file overrides every .conf$'
+exec git add local-dropin
+exec errata check -c local-dropin.yaml
+stdout '^0 errata, 0 unknown. Coverage: ran 1, skipped 0.$'
+-- ssh/sshd_config --
+Port 2222
+-- local/fail2ban/jail.local --
+[DEFAULT]
+port = 2222
+[sshd]
+enabled = true
+-- base/fail2ban/jail.conf --
+[DEFAULT]
+port = 0:65535
+-- base/fail2ban/jail.local --
+[DEFAULT]
+port = 2222
+[sshd]
+enabled = true
+-- dropin/fail2ban/jail.d/custom.conf --
+[sshd]
+port = 2222
+-- local-dropin/fail2ban/jail.d/custom.local --
+[sshd]
+port = 2222
+-- local.yaml --
+checks:
+  - id: jail-bans-the-sshd-port
+    reason: fail2ban must ban the port sshd listens on.
+    scope: repo
+    extract:
+      sshd: {etc: {file: ssh/sshd_config, key: Port}}
+      jail: {ini: {files: [local/fail2ban/jail.local, local/fail2ban/jail.d/*.local], section: sshd, key: port}}
+    agree: [sshd, jail]
+-- base.yaml --
+checks:
+  - id: jail-bans-the-sshd-port
+    reason: fail2ban must ban the port sshd listens on.
+    scope: repo
+    extract:
+      sshd: {etc: {file: ssh/sshd_config, key: Port}}
+      jail: {ini: {files: [base/fail2ban/jail.local, base/fail2ban/jail.d/*.local], section: sshd, key: port}}
+    agree: [sshd, jail]
+-- dropin.yaml --
+checks:
+  - id: jail-bans-the-sshd-port
+    reason: fail2ban must ban the port sshd listens on.
+    scope: repo
+    extract:
+      sshd: {etc: {file: ssh/sshd_config, key: Port}}
+      jail: {ini: {files: [dropin/fail2ban/jail.d/*.conf], section: sshd, key: port}}
+    agree: [sshd, jail]
+-- local-dropin.yaml --
+checks:
+  - id: jail-bans-the-sshd-port
+    reason: fail2ban must ban the port sshd listens on.
+    scope: repo
+    extract:
+      sshd: {etc: {file: ssh/sshd_config, key: Port}}
+      jail: {ini: {files: [local-dropin/fail2ban/jail.d/*.local], section: sshd, key: port}}
+    agree: [sshd, jail]

@@ -1,0 +1,60 @@
+# sshd reads a Match Address entry without a / as an address, in any
+# spelling: 2001:db8:0::1 holds for 2001:db8::1, and !2001:DB8::1 does not
+# hold for it, so sshd -T prints passwordauthentication yes for both files
+# and the deny rules fail. 010.0.0.1 is 8.0.0.1 to sshd's getaddrinfo, a
+# form errata does not read, so that rule is unknown. Measured with
+# OpenSSH_10.0p2 Debian-7+deb13u4. A pattern sees the address as sshd
+# writes it, so 2001:db8::* holds for 2001:DB8::1, as sshd -T says with
+# addr=2001:db8::1, and the deny rule on pattern.conf fails. Planted breaks:
+# a bare entry matched as a pattern, and a pattern matched against match:'s
+# spelling.
+! exec errata check
+stdout '^FALSE spelled \(repo\)$'
+stdout '^FALSE negated \(repo\)$'
+stdout '^UNKNOWN legacy \(repo\)$'
+stdout '^FALSE pattern \(repo\)$'
+stdout 'gives Match address "010.0.0.1", which errata does not read as sshd reads an address list'
+stdout '^3 errata, 1 unknown\.'
+
+-- errata.yaml --
+checks:
+  - id: spelled
+    reason: r
+    scope: repo
+    extract:
+      pw: {etc: {file: spelled.conf, dialect: sshd, key: PasswordAuthentication, match: {address: "2001:db8::1"}}}
+    assert: pw.all(v, v != 'yes')
+  - id: negated
+    reason: r
+    scope: repo
+    extract:
+      pw: {etc: {file: negated.conf, dialect: sshd, key: PasswordAuthentication, match: {address: "2001:db8::1"}}}
+    assert: pw.all(v, v != 'yes')
+  - id: legacy
+    reason: r
+    scope: repo
+    extract:
+      pw: {etc: {file: legacy.conf, dialect: sshd, key: PasswordAuthentication, match: {address: 8.0.0.1}}}
+    assert: pw.all(v, v != 'yes')
+  - id: pattern
+    reason: r
+    scope: repo
+    extract:
+      pw: {etc: {file: pattern.conf, dialect: sshd, key: PasswordAuthentication, match: {address: "2001:DB8::1"}}}
+    assert: pw.all(v, v != 'yes')
+-- spelled.conf --
+PasswordAuthentication no
+Match Address 2001:db8:0::1
+  PasswordAuthentication yes
+-- negated.conf --
+PasswordAuthentication yes
+Match Address !2001:DB8::1,*
+  PasswordAuthentication no
+-- legacy.conf --
+PasswordAuthentication no
+Match Address 010.0.0.1
+  PasswordAuthentication yes
+-- pattern.conf --
+PasswordAuthentication no
+Match Address 2001:db8::*
+  PasswordAuthentication yes

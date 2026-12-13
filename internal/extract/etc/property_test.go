@@ -57,7 +57,8 @@ var gens = map[string]lineGen{
 		v := words(t, "word", `[a-z0-9/.,*!-][a-z0-9/.,=*!-]{0,4}`, 3, " ", "\t", "  ")
 		sep := rapid.SampledFrom([]string{" ", "=", " = ", "\t"}).Draw(t, "sep")
 		tail := rapid.SampledFrom([]string{"", " # c", "\t#", "  "}).Draw(t, "tail")
-		return item{text: rapid.SampledFrom([]string{"", "  ", "\t"}).Draw(t, "indent") + casing(t, k) + sep + v + tail, key: k, value: v}
+		// sshd joins the words of a value by one space, as sshd -T writes them.
+		return item{text: rapid.SampledFrom([]string{"", "  ", "\t"}).Draw(t, "indent") + casing(t, k) + sep + v + tail, key: k, value: strings.Join(strings.Fields(v), " ")}
 	}},
 	"sysctl": {file: "sysctl.d/10-a.conf", skipped: []string{"# a=1", "; a=1", "noequals", " "}, directive: func(t *rapid.T) item {
 		k := words(t, "part", `[a-z0-9_]{1,3}`, 3, ".")
@@ -140,15 +141,16 @@ var gens = map[string]lineGen{
 // case and comments, with lines that end in a LF, a CRLF or a lone CR and
 // lines the tool passes over between them; each key returns its values in
 // file order. The ssh dialect reads as sshd does outside blocks. apt
-// refuses a lone CR, which it reads as no line end, so its lines end in a
-// LF or a CRLF.
+// refuses a lone CR, which it reads as no line end, and OpenSSH ends no
+// line at one (TestOpenSSHSpellings), so the lines of apt and sshd end in
+// a LF or a CRLF.
 func TestPropertyEtcValuesSitAtTheirLine(t *testing.T) {
 	root := t.TempDir()
 	rapid.Check(t, func(t *rapid.T) {
 		name := rapid.SampledFrom([]string{"apt", "chrony", "limits", "logrotate", "modprobe", "nsswitch", "ntp", "resolv", "sshd", "sysctl"}).Draw(t, "dialect")
 		g := gens[name]
 		ends := []string{"\n", "\r\n", "\r"}
-		if name == "apt" {
+		if name == "apt" || name == "sshd" {
 			ends = ends[:2]
 		}
 		w := extracttest.LineWriter{End: func() string { return rapid.SampledFrom(ends).Draw(t, "end") }}

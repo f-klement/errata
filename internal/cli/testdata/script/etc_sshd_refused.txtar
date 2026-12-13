@@ -1,0 +1,26 @@
+# A keyword sshd refuses for its missing argument makes a deny rule unknown,
+# with match: or without, rather than pass on an empty value: sshd -t refuses
+# the file, so the config errata would pass is not the one sshd runs.
+# Planted break: the etc reader taking a keyword with only a comment.
+! exec errata check
+stdout '^UNKNOWN password-off \(repo\)$'
+stdout '^UNKNOWN password-off-for-git \(repo\)$'
+stdout -count=2 'line 1 gives "PasswordAuthentication" no argument but a comment or an empty word, which sshd refuses'
+stdout '^0 errata, 2 unknown\.'
+
+-- errata.yaml --
+checks:
+  - id: password-off
+    reason: r
+    scope: repo
+    extract:
+      pw: {etc: {file: sshd_config, key: PasswordAuthentication}}
+    assert: pw.all(v, v != 'yes')
+  - id: password-off-for-git
+    reason: r
+    scope: repo
+    extract:
+      pw: {etc: {file: sshd_config, key: PasswordAuthentication, match: {user: git, address: 1.2.3.4}}}
+    assert: pw.all(v, v != 'yes')
+-- sshd_config --
+PasswordAuthentication #x

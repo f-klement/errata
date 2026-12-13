@@ -478,7 +478,9 @@ func Parse(src core.Source, parsers core.Parsers, data []byte, spent *core.Spent
 // MarkTemplated marks not literal each of vs, read from file, whose bytes
 // are data, that a template file computes: one holding its engine's tags,
 // or inside one of its blocks, such as {% if %}, which the rendered file
-// may not hold. Any other file's values are vs.
+// may not hold. A value handed over whole, a map or a record, is marked
+// when any node of it is: a key or a scalar with the tags, or a node on a
+// line inside a block. Any other file's values are vs.
 func MarkTemplated(file string, data []byte, vs []check.Value) ([]check.Value, error) {
 	test := core.TemplateNotLiteral(file, nil)
 	if test == nil {
@@ -488,14 +490,72 @@ func MarkTemplated(file string, data []byte, vs []check.Value) ([]check.Value, e
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
+	held, err := heldLines(blocks, vs)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	tagged := func(text string) bool { return test(&core.Entry{Value: []byte(text)}) }
 	for i, v := range vs {
-		in, err := blocks.Holds(v.At.Line)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", file, err)
-		}
-		vs[i].NotLiteral = v.NotLiteral || in || test(&core.Entry{Value: []byte(v.Text)})
+		vs[i].NotLiteral = v.NotLiteral || templated(v, held, tagged)
 	}
 	return vs, nil
+}
+
+// heldLines is, for each line a value of vs or a node of one handed over
+// whole stands at, whether blocks holds it. It asks the lines in rising
+// order, since Blocks scans the file again from its start for a line
+// below the last it was asked, and the nodes of a map need not rise: an
+// alias goes back to its anchor.
+func heldLines(blocks *core.Blocks, vs []check.Value) (map[int]bool, error) {
+	var lines []int
+	for _, v := range vs {
+		lines = append(lines, v.At.Line)
+		lines = dataLines(v.Data, lines)
+	}
+	slices.Sort(lines)
+	lines = slices.Compact(lines)
+	held := make(map[int]bool, len(lines))
+	for _, l := range lines {
+		in, err := blocks.Holds(l)
+		if err != nil {
+			return nil, err
+		}
+		held[l] = in
+	}
+	return held, nil
+}
+
+// dataLines appends to lines the line of d and of every node below it.
+func dataLines(d *check.Data, lines []int) []int {
+	if d == nil {
+		return lines
+	}
+	lines = append(lines, d.At.Line)
+	for _, it := range d.Items {
+		lines = dataLines(it, lines)
+	}
+	return lines
+}
+
+// templated reports whether the template computes v, by the lines held
+// marks and the test tagged of a text: a flat value by its line and its
+// text, a value handed over whole by each of its nodes (dataTemplated).
+// The text of a whole value is the map shown, whose quotes and braces are
+// errata's, so its nodes are tested instead.
+func templated(v check.Value, held map[int]bool, tagged func(string) bool) bool {
+	if v.Data == nil {
+		return held[v.At.Line] || tagged(v.Text)
+	}
+	return held[v.At.Line] || dataTemplated(v.Data, held, tagged)
+}
+
+// dataTemplated reports whether d, or a node below it, is on a line held
+// marks, or is a key or a scalar whose text tagged finds the tags in.
+func dataTemplated(d *check.Data, held map[int]bool, tagged func(string) bool) bool {
+	if held[d.At.Line] || d.Kind == check.DataScalar && tagged(d.Text) || slices.ContainsFunc(d.Keys, tagged) {
+		return true
+	}
+	return slices.ContainsFunc(d.Items, func(it *check.Data) bool { return dataTemplated(it, held, tagged) })
 }
 
 // Objects is every object of docs, the documents a reader parsed from one

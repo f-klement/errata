@@ -200,6 +200,16 @@ func (v Value) Size() (nodes int, bytes int64) {
 	return 1, int64(len(v.Text))
 }
 
+// AnyText reports whether f holds for v's text, or for a key or a scalar
+// of its Data: the Text of a value handed over whole is the map shown and
+// cut, so a test of it would miss what lies past the cut.
+func (v Value) AnyText(f func(string) bool) bool {
+	if v.Data != nil {
+		return v.Data.AnyText(f)
+	}
+	return f(v.Text)
+}
+
 // maxNote is the most bytes of a key or a condition a note quotes.
 const maxNote = 64
 

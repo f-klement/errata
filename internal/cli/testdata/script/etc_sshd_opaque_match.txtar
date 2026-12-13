@@ -1,0 +1,56 @@
+# A Match criterion errata cannot evaluate makes a deny rule unknown, with
+# match: or without, rather than let the criterion User nomatch decide the
+# block: with match: the rule passed on the global value before. sshd
+# refuses the name Usr, so errata refuses the file. It refuses the network
+# 1.2.3.4/99 too, and reads LocalPort ssh as a service name of the host;
+# errata cannot read either value, so a value under that block is unknown.
+# Planted breaks: the unknown name taken; the etc reader keeping a value
+# under a block it cannot evaluate.
+! exec errata check
+stdout '^UNKNOWN name \(repo\)$'
+stdout '^UNKNOWN name-for-git \(repo\)$'
+stdout '^UNKNOWN network-for-git \(repo\)$'
+stdout '^UNKNOWN port-for-git \(repo\)$'
+stdout -count=2 'sshd_config.d/name.conf: line 2 names a Match criterion sshd does not know, "usr", which sshd refuses'
+stdout 'line 3 sets passwordauthentication under "Match Address 1.2.3.4/99 User nomatch", and that Match line gives Match address "1.2.3.4/99", which errata does not read as sshd reads an address list'
+stdout 'line 3 sets passwordauthentication under "Match LocalPort ssh User nomatch", and that Match line gives Match localport "ssh", which is no port number'
+stdout '^0 errata, 4 unknown\.'
+
+-- errata.yaml --
+checks:
+  - id: name
+    reason: r
+    scope: repo
+    extract:
+      pw: {etc: {file: sshd_config.d/name.conf, key: PasswordAuthentication}}
+    assert: pw.all(v, v != 'yes')
+  - id: name-for-git
+    reason: r
+    scope: repo
+    extract:
+      pw: {etc: {file: sshd_config.d/name.conf, key: PasswordAuthentication, match: {user: git, address: 1.2.3.4, localport: "22"}}}
+    assert: pw.all(v, v != 'yes')
+  - id: network-for-git
+    reason: r
+    scope: repo
+    extract:
+      pw: {etc: {file: sshd_config.d/network.conf, key: PasswordAuthentication, match: {user: git, address: 1.2.3.4, localport: "22"}}}
+    assert: pw.all(v, v != 'yes')
+  - id: port-for-git
+    reason: r
+    scope: repo
+    extract:
+      pw: {etc: {file: sshd_config.d/port.conf, key: PasswordAuthentication, match: {user: git, address: 1.2.3.4, localport: "22"}}}
+    assert: pw.all(v, v != 'yes')
+-- sshd_config.d/name.conf --
+PasswordAuthentication no
+Match Usr git User nomatch
+  PasswordAuthentication yes
+-- sshd_config.d/network.conf --
+PasswordAuthentication no
+Match Address 1.2.3.4/99 User nomatch
+  PasswordAuthentication yes
+-- sshd_config.d/port.conf --
+PasswordAuthentication no
+Match LocalPort ssh User nomatch
+  PasswordAuthentication yes

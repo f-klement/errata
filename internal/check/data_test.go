@@ -117,3 +117,53 @@ func TestDataField(t *testing.T) {
 		t.Errorf("a sequence's Field = %v, want nil", got)
 	}
 }
+
+// MoveTo puts a value and every node below it at one location, and a nil
+// Data is left as it is. Planted break: the nil test inverted, which
+// returned before moving any node and dereferenced the nil one.
+func TestDataMoveTo(t *testing.T) {
+	at := Location{File: "rendered", Line: 7}
+	d := sample()
+	d.MoveTo(at)
+	var walk func(d *Data)
+	walk = func(d *Data) {
+		if d.At != at {
+			t.Errorf("node %q at %v, want %v", d.Text, d.At, at)
+		}
+		for _, it := range d.Items {
+			walk(it)
+		}
+	}
+	walk(d)
+	var none *Data
+	none.MoveTo(at)
+}
+
+// AnyText tests every key and scalar of a value, a scalar alone by its
+// text, and a value with no Data by its Text; the Text of a value with
+// Data is not tested, since it is the map shown and cut. Planted breaks:
+// the scalar test inverted, which tested a mapping's empty Text and a
+// scalar's keys; the Data test inverted, which tested a whole value's
+// Text alone.
+func TestAnyText(t *testing.T) {
+	is := func(s string) func(string) bool { return func(t string) bool { return t == s } }
+	d := sample()
+	for _, c := range []struct {
+		text string
+		want bool
+	}{{"name", true}, {"y", true}, {"k", true}, {"v", true}, {"a", true}, {"", false}, {"z", false}} {
+		if got := d.AnyText(is(c.text)); got != c.want {
+			t.Errorf("Data.AnyText(%q) = %v, want %v", c.text, got, c.want)
+		}
+	}
+	if !scalar("x").AnyText(is("x")) || scalar("x").AnyText(is("")) {
+		t.Error("a scalar is tested by its text")
+	}
+	whole := Value{Text: "shown", Data: d}
+	if whole.AnyText(is("shown")) || !whole.AnyText(is("v")) {
+		t.Error("a value with Data is tested by its Data, not its Text")
+	}
+	if !(Value{Text: "x"}).AnyText(is("x")) || (Value{Text: "x"}).AnyText(is("v")) {
+		t.Error("a value with no Data is tested by its Text")
+	}
+}

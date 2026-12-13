@@ -158,6 +158,8 @@ internal/ext/encrypted             85        85      5
 internal/extract                   85        85      5
 # asciidoc: new in v0.2.5 (#86), held to the floor every reader has.
 internal/extract/asciidoc          85        85      5
+# audit: new in v0.8.0 (#362), held to the floor every reader has.
+internal/extract/audit             85        85      5
 # code: new in v0.3.0 (#85), held to the floor every reader has.
 internal/extract/code              85        85      5
 internal/extract/comment           85        85      5

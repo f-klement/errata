@@ -18,9 +18,11 @@ import (
 
 // Spec returns every value of Key in Section of an INI file. Dialect names
 // the INI the file is written in, as the tool that reads it reads it:
-// plain (Python's configparser), tox, php, git, ansible or systemd. Left out, it is
-// chosen by the file's name (dialectFor). Subsection is read only by git and
-// Host only by ansible.
+// plain (Python's configparser), tox, php, git, ansible, systemd or
+// fail2ban. Left out, it is chosen by the file's name (dialectFor).
+// Subsection is read only by git and Host only by ansible. Files, read only
+// by fail2ban, names the files of a jail's configuration, which it reads in
+// fail2ban's order and resolves to the one value fail2ban reads.
 //
 // Section and Key are matched as text, never parsed as a path: an INI file
 // is two levels deep, a section name holds the characters the path grammar
@@ -28,7 +30,7 @@ import (
 // and a key repeated in a section has every one of its values, where a key
 // step of a path selects one node.
 type Spec struct {
-	core.OneFile
+	core.Where
 	Dialect    string  `json:"dialect,omitempty"`
 	Section    string  `json:"section,omitempty"`
 	Subsection *string `json:"subsection,omitempty"`
@@ -78,7 +80,7 @@ const (
 
 // iniDialects are the dialects in the order a file name is tried against
 // them; plain comes last and takes every file.
-var iniDialects = []*iniDialect{gitDialect, ansibleDialect, toxDialect, phpDialect, systemdDialect, plainDialect}
+var iniDialects = []*iniDialect{gitDialect, ansibleDialect, toxDialect, phpDialect, systemdDialect, fail2banDialect, plainDialect}
 
 // dialectNames lists the dialects in a message.
 func dialectNames() string {
@@ -97,7 +99,9 @@ func dialectNames() string {
 // .ini under a directory named php, as /etc/php/8.3/fpm/conf.d/10-opcache.ini
 // is; systemd for a unit or Quadlet file by its type, such as api.service
 // or web.container, and a .conf file in a drop-in directory such as
-// api.service.d; plain for every other file.
+// api.service.d; fail2ban for jail.conf, jail.local, fail2ban.conf,
+// fail2ban.local and any file in a directory named jail.d or fail2ban.d;
+// plain for every other file.
 func dialectFor(file string) *iniDialect {
 	for _, d := range iniDialects {
 		if d.files == nil || d.files(file) {
@@ -114,12 +118,14 @@ func dialectFor(file string) *iniDialect {
 // plain dialect on pytest.ini". The label is "" when i names no dialect
 // errata reads.
 func Describe(i Spec) check.Description {
-	d, err := chooseDialect(i.Dialect, i.File)
+	file := firstFile(i.Where)
+	d, err := chooseDialect(i.Dialect, file)
 	if err != nil {
 		return check.Description{}
 	}
-	_, base := core.FileParts(i.File)
-	return check.Description{Label: "ini, " + d.name + " dialect on " + base, NotLiteral: d.notLiteralIn(i.File) != nil}
+	_, base := core.FileParts(file)
+	notLiteral := d.notLiteralIn(file) != nil || d == fail2banDialect
+	return check.Description{Label: "ini, " + d.name + " dialect on " + base, NotLiteral: notLiteral}
 }
 
 // notLiteralIn is the test of an entry of file whose value the dialect's
@@ -177,11 +183,21 @@ func hostMatches(host, want []byte, m *core.Meter) (bool, error) {
 // Build checks i and returns its extractor, in the dialect it names or the
 // file's name chooses.
 func Build(i Spec) (check.Extractor, error) {
-	src, err := i.Check(Kind.Key)
+	d, err := chooseDialect(i.Dialect, firstFile(i.Where))
 	if err != nil {
 		return nil, err
 	}
-	d, err := chooseDialect(i.Dialect, i.File)
+	if d == fail2banDialect {
+		q, err := d.query(i)
+		if err != nil {
+			return nil, fmt.Errorf("ini: %s: %w", d.name, err)
+		}
+		return buildFail2ban(i, q)
+	}
+	if i.Files != nil {
+		return nil, fmt.Errorf("ini: files is read only by the fail2ban dialect, which reads a jail's files in fail2ban's order; the %s dialect reads one file, so write file", d.name)
+	}
+	src, err := core.CheckSource(Kind.Key, i.File, i.MaxBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -283,8 +299,9 @@ func chargedLine(m *core.Meter, f func(n int, line []byte) error, n int, line []
 }
 
 // notUTF8 refuses data that is not UTF-8 for a dialect whose tool decodes it
-// strictly, at the line of the first byte that is not.
-func notUTF8(data []byte, tool string) error {
+// strictly, at the line of the first byte that is not; refusal says what
+// the tool does with such a file.
+func notUTF8(data []byte, refusal string) error {
 	if utf8.Valid(data) {
 		return nil
 	}
@@ -296,7 +313,7 @@ func notUTF8(data []byte, tool string) error {
 		}
 		i += w
 	}
-	return core.LineError(core.LineOf(data, i), "the file is not UTF-8, which %s refuses", tool)
+	return core.LineError(core.LineOf(data, i), "the file is not UTF-8, %s", refusal)
 }
 
 // pySpace is white space as Python's str.strip and \s read it, which the
@@ -368,9 +385,9 @@ func pyIndent(line []byte) int {
 func onlyDialect(i Spec, subsection, host bool) error {
 	switch {
 	case i.Subsection != nil && !subsection:
-		return fmt.Errorf("subsection is read only by the git dialect; set dialect: git to read %s as a git config file", core.Quote(i.File))
+		return fmt.Errorf("subsection is read only by the git dialect; set dialect: git to read %s as a git config file", core.Quote(firstFile(i.Where)))
 	case i.Host != "" && !host:
-		return fmt.Errorf("host is read only by the ansible dialect; set dialect: ansible to read %s as an inventory", core.Quote(i.File))
+		return fmt.Errorf("host is read only by the ansible dialect; set dialect: ansible to read %s as an inventory", core.Quote(firstFile(i.Where)))
 	}
 	return nil
 }
@@ -383,14 +400,14 @@ var Kind = core.Kind[Spec]{Key: "ini", Place: Place, Resolve: Resolve, Describe:
 // dialect stays as written when i names none errata reads, which Build
 // refuses. A subsection is copied.
 func Resolve(i Spec) Spec {
-	if d, err := chooseDialect(i.Dialect, i.File); err == nil {
+	if d, err := chooseDialect(i.Dialect, firstFile(i.Where)); err == nil {
 		i.Dialect = d.name
 	}
 	if i.Subsection != nil {
 		sub := *i.Subsection
 		i.Subsection = &sub
 	}
-	i.OneFile = i.Resolved()
+	i.Where = i.Resolved()
 	return i
 }
 
@@ -398,8 +415,8 @@ func Resolve(i Spec) Spec {
 // says: the file cleaned, no max_bytes, the dialect the file reads in, and
 // the names in the form the dialect compares them in.
 func Place(i Spec) Spec {
-	i.OneFile = i.Place()
-	d, err := chooseDialect(i.Dialect, i.File)
+	i.Where = i.Place()
+	d, err := chooseDialect(i.Dialect, firstFile(i.Where))
 	if err != nil {
 		return i
 	}
@@ -411,8 +428,9 @@ func Place(i Spec) Spec {
 	switch d {
 	case gitDialect:
 		i.Section, i.Subsection, i.Key = string(q.Section), nil, string(q.Key)
-	case ansibleDialect, toxDialect:
-		// ansible's web and web:hosts are one section, and tox lowers keys.
+	case ansibleDialect, toxDialect, fail2banDialect:
+		// ansible's web and web:hosts are one section, and tox and
+		// fail2ban lower keys.
 		i.Section, i.Key = string(q.Section), string(q.Key)
 	}
 	return i
@@ -428,3 +446,11 @@ var newline = []byte("\n")
 
 // isDigit reports whether c is an ASCII digit.
 func isDigit(c byte) bool { return '0' <= c && c <= '9' }
+
+// firstFile is the file w names, or the first entry of its files.
+func firstFile(w core.Where) string {
+	if w.File == "" && len(w.Files) > 0 {
+		return w.Files[0]
+	}
+	return w.File
+}

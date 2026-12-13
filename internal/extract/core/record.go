@@ -33,6 +33,12 @@ func checkFieldName(what, name string) error {
 type Field struct {
 	Name string
 	path Path
+	// text is the path as the config writes it, which yaml's refusal of
+	// two fields over one path compares (checkPathsOnce, checkPicks).
+	text string
+	// object is whether the field is one of object_fields, read from the
+	// object that holds the element (Reading.Objects), not the element.
+	object bool
 }
 
 // CheckFields checks the fields key of a kind's extractor against its as
@@ -49,47 +55,109 @@ func CheckFields(kind, as string, fields map[string]string) ([]Field, error) {
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("%s: as: record takes fields, a name for each path read from the element the path selects, such as fields: {name: name, url: url}", kind)
 	}
-	out, err := readFields(kind, fields)
+	return checkedFields(kind, "fields", fields, false)
+}
+
+// CheckObjectFields is CheckFields for a kind whose element may be part of
+// an object, as k8s's container is: beside fields, object_fields names
+// each path read from the object that holds the element (Reading.Objects).
+// object_fields takes as: record, is checked as fields is, and names no
+// field fields names; a record of object_fields alone needs no fields
+// (checkRecordKeys). It returns the fields of both sorted by name.
+func CheckObjectFields(kind, as string, fields, objectFields map[string]string) ([]Field, error) {
+	if err := checkRecordKeys(kind, as, fields, objectFields); err != nil {
+		return nil, err
+	}
+	if objectFields == nil {
+		return CheckFields(kind, as, fields)
+	}
+	var own []Field
+	if fields != nil {
+		var err error
+		if own, err = CheckFields(kind, as, fields); err != nil {
+			return nil, err
+		}
+	}
+	objs, err := checkedFields(kind, "object_fields", objectFields, true)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkPathsOnce(kind, out, fields); err != nil {
+	for _, f := range objs {
+		if _, ok := fields[f.Name]; ok {
+			return nil, fmt.Errorf("%s: %s is in both fields and object_fields; a record holds each field once, so name one of them otherwise", kind, Quote(f.Name))
+		}
+	}
+	return sortedFields(append(own, objs...)), nil
+}
+
+// checkRecordKeys refuses what CheckFields would refuse in words that do
+// not know object_fields: as: record with neither key, which takes either,
+// object_fields without as: record, and fields or object_fields with no
+// field in it beside the other.
+func checkRecordKeys(kind, as string, fields, objectFields map[string]string) error {
+	switch {
+	case objectFields == nil:
+		if as == "record" && len(fields) == 0 {
+			return fmt.Errorf("%s: as: record takes fields, a name for each path read from the element the path selects, such as fields: {name: name, url: url}, or object_fields, a name for each path read from the object that holds it, such as object_fields: {name: metadata.name}", kind)
+		}
+	case as != "record":
+		return fmt.Errorf("%s: object_fields takes as: record, which reads each field from the object that holds the element the path selects into one record", kind)
+	case len(objectFields) == 0:
+		return fmt.Errorf("%s: object_fields names no field; name a path read from the object that holds the element, such as object_fields: {name: metadata.name}, or leave it out", kind)
+	case fields != nil && len(fields) == 0:
+		return fmt.Errorf("%s: fields names no field; name a path read from the element the path selects, such as fields: {name: name}, or leave it out beside object_fields", kind)
+	}
+	return nil
+}
+
+// checkedFields reads the fields of the key key (readFields) and refuses
+// two of them over one path (checkPathsOnce).
+func checkedFields(kind, key string, fields map[string]string, object bool) ([]Field, error) {
+	out, err := readFields(kind, key, fields, object)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkPathsOnce(kind, key, out, fields); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
 // readFields checks each field's name and parses its path, and returns the
-// fields sorted by name.
-func readFields(kind string, fields map[string]string) ([]Field, error) {
+// fields sorted by name. key names them in a refusal, and object says they
+// read from the element's object.
+func readFields(kind, key string, fields map[string]string, object bool) ([]Field, error) {
 	out := make([]Field, 0, len(fields))
 	for name, p := range fields {
-		if err := checkFieldName(kind+": fields:", name); err != nil {
+		if err := checkFieldName(kind+": "+key+":", name); err != nil {
 			return nil, err
 		}
-		path, err := CheckPath(kind+": fields: "+name, p)
+		path, err := CheckPath(kind+": "+key+": "+name, p)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Field{Name: name, path: path})
+		out = append(out, Field{Name: name, path: path, text: p, object: object})
 	}
-	slices.SortFunc(out, func(a, b Field) int {
-		if a.Name < b.Name {
-			return -1
-		}
-		return 1 // names are a map's keys, so no two are equal
-	})
-	return out, nil
+	return sortedFields(out), nil
 }
 
-// checkPathsOnce refuses two fields over one path, taken in the order of
-// out. Two fields over one path hold the same node in every record, so an
-// agree over both would compare each node with itself and hold.
-func checkPathsOnce(kind string, out []Field, fields map[string]string) error {
+// sortedFields is out sorted by name, the order of a record's keys. No
+// two of its names are equal: each is a map's key, and CheckObjectFields
+// refuses a name in both of its maps.
+func sortedFields(out []Field) []Field {
+	slices.SortFunc(out, func(a, b Field) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// checkPathsOnce refuses two fields of the key key over one path, taken in
+// the order of out. Two fields over one path hold the same node in every
+// record, so an agree over both would compare each node with itself and
+// hold.
+func checkPathsOnce(kind, key string, out []Field, fields map[string]string) error {
 	byPath := make(map[string]string, len(out))
 	for _, f := range out {
 		if first, ok := byPath[fields[f.Name]]; ok {
-			return fmt.Errorf("%s: fields: %s and %s both read the path %s; two fields of one path hold the same node, so agree over them would compare it with itself; name the path once", kind, Quote(first), Quote(f.Name), Quote(fields[f.Name]))
+			return fmt.Errorf("%s: %s: %s and %s both read the path %s; two fields of one path hold the same node, so agree over them would compare it with itself; name the path once", kind, key, Quote(first), Quote(f.Name), Quote(fields[f.Name]))
 		}
 		byPath[fields[f.Name]] = f.Name
 	}
@@ -112,7 +180,11 @@ func (r *reading) records(nodes []*Node, at []lineMap) ([]check.Value, error) {
 	w := wholeWalk{r: r}
 	out := make([]check.Value, 0, len(nodes))
 	for i, n := range nodes {
-		v, err := r.record(&w, n, at[i])
+		owner := n
+		if r.owners != nil {
+			owner = r.owners[i]
+		}
+		v, err := r.record(&w, n, owner, at[i])
 		if err != nil {
 			return nil, err
 		}
@@ -122,59 +194,128 @@ func (r *reading) records(nodes []*Node, at []lineMap) ([]check.Value, error) {
 }
 
 // record is the record of the element n, whose lines at maps, counted
-// through w.
-func (r *reading) record(w *wholeWalk, n *Node, at lineMap) (check.Value, error) {
+// through w. owner is the node a field of object_fields reads from: the
+// object n is part of (Reading.Objects), or n itself. The record is at n's
+// line, or at its object's when n stands before it: a node an alias shares
+// from an earlier object, whose record belongs to the object that reads it.
+func (r *reading) record(w *wholeWalk, n, owner *Node, at lineMap) (check.Value, error) {
 	w.computed = false
-	d := &check.Data{Kind: check.DataMap, At: check.Location{File: r.File, Line: r.line(at, n.Line)}}
+	line := n.Line
+	if line < owner.Line {
+		line = owner.Line
+	}
+	d := &check.Data{Kind: check.DataMap, At: check.Location{File: r.File, Line: r.line(at, line)}}
 	if err := w.count(1, 0); err != nil {
 		return check.Value{}, err
 	}
-	for _, f := range r.Fields {
-		if err := r.addField(w, d, f, n, at); err != nil {
+	picks := make([]pick, len(r.Fields))
+	for i, f := range r.Fields {
+		from := n
+		if f.object {
+			from = owner
+		}
+		sel, err := r.addField(w, d, f, from, at)
+		if err != nil {
 			return check.Value{}, err
 		}
+		picks[i] = pick{f, sel}
 	}
-	if len(d.Keys) == 0 && n.Shape != Mapping {
-		return check.Value{}, r.noFieldsError(n, d.At.Line)
+	if err := r.checkPicks(n, owner, picks, at); err != nil {
+		return check.Value{}, err
 	}
 	return check.Value{Text: d.Show(check.ShownBytes), At: d.At, Data: d, NotLiteral: w.computed}, nil
 }
 
-// addField adds to the record d the field f, the node its path selects
-// from the element n, if it selects one, counted through w.
-func (r *reading) addField(w *wholeWalk, d *check.Data, f Field, n *Node, at lineMap) error {
-	sel, err := f.path.eval(&r.m, []*Node{n})
-	if err != nil {
-		return fmt.Errorf("%s: %s, field %s: %w", r.File, r.chain, Quote(f.Name), clipTooMany(err))
+// pick is a field of a record and the node it selected, nil for none.
+type pick struct {
+	f Field
+	n *Node
+}
+
+// checkPicks refuses the record of the element n, whose object is owner
+// and whose fields selected picks, when n is the object and a field of
+// fields and one of object_fields over one path selected a node, since
+// agree over them would compare it with itself, as yaml refuses two fields
+// over one path; and when n is a scalar or a sequence that holds none of
+// fields, as yaml refuses it. Two different paths that reach one node, as
+// an alias or an index can, are compared, as on yaml. A field of
+// object_fields reads the object, so it does not count toward what n
+// holds, unless the record has object_fields alone.
+func (r *reading) checkPicks(n, owner *Node, picks []pick, at lineMap) error {
+	var own []string
+	held := false
+	for _, p := range picks {
+		if !p.f.object {
+			own = append(own, p.f.Name)
+			held = held || p.n != nil
+		} else if q := samePath(p, picks); q != nil && owner == n {
+			return fmt.Errorf("%s: %s: field %s of fields and %s of object_fields both read the path %s of the object, at line %d; two fields of one path hold the same node, so agree over them would compare it with itself; name the path once",
+				r.File, r.chain, Quote(q.f.Name), Quote(p.f.Name), Quote(p.f.text), r.line(at, p.n.Line))
+		}
 	}
-	if len(sel) == 0 {
+	if own == nil {
+		own, held = r.fieldNames(), slices.ContainsFunc(picks, func(p pick) bool { return p.n != nil })
+	}
+	if held || n.Shape == Mapping {
 		return nil
 	}
-	if len(sel) > 1 {
-		return fmt.Errorf("%s: %s: field %s selects %d nodes in the element at line %d; a field holds one value, so select one, such as [0]",
-			r.File, r.chain, Quote(f.Name), len(sel), d.At.Line)
+	return r.noFieldsError(n, r.line(at, n.Line), own)
+}
+
+// samePath is the field of fields among picks whose path is the text of
+// p's, a field of object_fields that selected a node, or nil for none.
+func samePath(p pick, picks []pick) *pick {
+	if p.n == nil {
+		return nil
 	}
-	if err := w.count(0, int64(len(f.Name))); err != nil {
-		return err
+	for i, q := range picks {
+		if !q.f.object && q.f.text == p.f.text {
+			return &picks[i]
+		}
 	}
-	v, err := w.data(sel[0], at)
-	if err != nil {
-		return err
-	}
-	d.Keys = append(d.Keys, f.Name)
-	d.Items = append(d.Items, v)
 	return nil
 }
 
+// addField adds to the record d the field f, the node its path selects
+// from n, the element or its object, if it selects one, counted through w,
+// and returns that node, or nil when it selects none.
+func (r *reading) addField(w *wholeWalk, d *check.Data, f Field, n *Node, at lineMap) (*Node, error) {
+	sel, err := f.path.eval(&r.m, []*Node{n})
+	if err != nil {
+		return nil, fmt.Errorf("%s: %s, field %s: %w", r.File, r.chain, Quote(f.Name), clipTooMany(err))
+	}
+	if len(sel) == 0 {
+		return nil, nil
+	}
+	if len(sel) > 1 {
+		where := "the element"
+		if f.object {
+			where = "its object"
+		}
+		return nil, fmt.Errorf("%s: %s: field %s selects %d nodes in %s at line %d; a field holds one value, so select one, such as [0]",
+			r.File, r.chain, Quote(f.Name), len(sel), where, r.line(at, n.Line))
+	}
+	if err := w.count(0, int64(len(f.Name))); err != nil {
+		return nil, err
+	}
+	v, err := w.data(sel[0], at)
+	if err != nil {
+		return nil, err
+	}
+	d.Keys = append(d.Keys, f.Name)
+	d.Items = append(d.Items, v)
+	return sel[0], nil
+}
+
 // noFieldsError refuses the element n at line, a scalar or a sequence that
-// holds none of the fields.
-func (r *reading) noFieldsError(n *Node, line int) error {
+// holds none of the fields names.
+func (r *reading) noFieldsError(n *Node, line int, names []string) error {
 	what := "a scalar"
 	if n.Shape == Sequence {
 		what = n.Shape.String()
 	}
 	return fmt.Errorf("%s: %s selects %s at line %d, which holds none of the fields %s; as: record reads each field's path from the element, so check the paths, or select the elements that hold them",
-		r.File, r.chain, what, line, strings.Join(r.fieldNames(), ", "))
+		r.File, r.chain, what, line, strings.Join(names, ", "))
 }
 
 // fieldNames are the names of the reading's fields, in a record's order.

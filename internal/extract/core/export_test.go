@@ -21,3 +21,6 @@ func Select(p Path, roots []*Node) ([]*Node, error) {
 	var m meter
 	return p.eval(&m, roots)
 }
+
+// IsObjectField is whether f is a field of object_fields.
+func IsObjectField(f Field) bool { return f.object }

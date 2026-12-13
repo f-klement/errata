@@ -3,6 +3,7 @@ package gitopsres
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/f-klement/errata/internal/check"
@@ -235,9 +236,10 @@ func SubstitutionOffIn(doc map[string]any) bool {
 
 // MarkSubstituted marks not literal, in place, each scalar of obj, a
 // manifest's object, that holds a variable Flux's substitution replaces
-// (FluxVariable), unless obj turns the substitution off (SubstitutionOff).
+// (FluxVariable), and each mapping with a key that holds one, unless obj
+// turns the substitution off (SubstitutionOff).
 // A reader calls it only where Substitutes holds. In place is safe: Flux
-// substitutes in every field of the object, so a scalar an alias shares
+// substitutes in every field of the object, so a node an alias shares
 // within it is substituted wherever it stands, and one a List's item
 // shares with an item that turns substitution off errs toward not
 // literal.
@@ -248,10 +250,14 @@ func MarkSubstituted(obj *core.Node) {
 }
 
 // markVariables marks not literal each scalar below n that FluxVariable
-// holds.
+// holds, and each mapping with a key that holds one: Flux substitutes the
+// whole text, keys included, so such a mapping's keys are not the file's.
 func markVariables(n *core.Node) {
 	switch n.Shape {
 	case core.Mapping:
+		if slices.ContainsFunc(n.Keys, FluxVariable) {
+			n.NotLiteral = true
+		}
 		for _, v := range n.Vals {
 			markVariables(v)
 		}

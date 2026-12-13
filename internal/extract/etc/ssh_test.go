@@ -2,6 +2,7 @@ package etc
 
 import (
 	"errors"
+	"net/netip"
 	"testing"
 
 	"github.com/f-klement/errata/internal/extract/core"
@@ -51,6 +52,99 @@ func TestSSHDMatch(t *testing.T) {
 	})
 }
 
+// An Address or LocalAddress entry without a / that sshd reads as an
+// address is compared as one, in whatever spelling it is written, and the
+// connection's address is unmapped where the entry is not. A pattern is
+// matched against the address as sshd writes it, whatever spelling match:
+// gives. Each row was measured with OpenSSH_10.0p2 Debian-7+deb13u4,
+// sshd -T given that text (-C addr=2001:db8::1, fe80::1, fe80::1%lo,
+// ::1.2.3.4 or 1.2.3.4, laddr likewise), but for the row 1.2.3.4 for
+// ::ffff:1.2.3.4: sshd -T does not unmap the address -C gives, so that
+// row is the answer a real connection gets, whose address sshd unmaps.
+// Planted breaks: a bare entry matched as a pattern again, and a pattern
+// matched against match:'s spelling.
+func TestSSHDAddressSpellings(t *testing.T) {
+	key := map[string]string{"Address": "address", "LocalAddress": "localaddress"}
+	var cases []readCase
+	for _, c := range []struct {
+		crit, entry, addr string
+		holds             bool
+	}{
+		{"Address", "2001:DB8::1", "2001:db8::1", true},
+		{"Address", "2001:db8:0::1", "2001:db8::1", true},
+		{"Address", "2001:0db8:0000:0000:0000:0000:0000:0001", "2001:db8::1", true},
+		{"Address", "2001:db8::0.0.0.1", "2001:db8::1", true},
+		{"Address", "FE80::1", "fe80::1", true},
+		{"Address", "!2001:DB8::1,*", "2001:db8::1", false},
+		{"Address", "!2001:DB8::1,*", "fe80::1", true},
+		{"Address", "2001:db8::*", "2001:db8::1", true},
+		{"Address", "::ffff:1.2.3.4", "1.2.3.4", false},
+		{"Address", "1.2.3.4", "::ffff:1.2.3.4", true},
+		{"Address", "2001:db8::*", "2001:DB8::1", true},
+		{"Address", "!2001:db8::*,*", "2001:db8:0::1", false},
+		{"Address", "FE80::?", "FE80::1", false},
+		{"Address", "1.2.3.*", "::ffff:1.2.3.4", true},
+		{"Address", "*:*", "::FFFF:1.2.3.4", false},
+		{"Address", "*.2.3.4", "::102:304", true},
+		{"Address", "*::1.2.3.4", "::0102:0304", true},
+		{"Address", "fe80::*", "fe80::1%lo", true},
+		{"LocalAddress", "2001:DB8::1", "2001:db8::1", true},
+		{"LocalAddress", "2001:DB8::1", "1.2.3.4", false},
+	} {
+		file := "X 0\nMatch " + c.crit + " " + c.entry + "\n X 1\n"
+		want := "sshd_config:1=0"
+		if c.holds {
+			want = "sshd_config:3=1 [Match " + c.crit + " " + c.entry + "]"
+		}
+		cases = append(cases, readCase{c.crit + " " + c.entry + " for " + c.addr, map[string]string{"sshd_config": file},
+			matching("sshd_config", "x", map[string]string{key[c.crit]: c.addr}), want})
+	}
+	runReads(t, cases)
+}
+
+// sshdText writes an address as glibc's inet_ntop does, which these rows
+// were measured with (Python's socket.inet_ntop on Debian 13), and a zone
+// only where getnameinfo writes one of that form: a name on a link local
+// address, an index on any other. Planted break: netip's String alone.
+func TestSSHDText(t *testing.T) {
+	for addr, want := range map[string]string{
+		"::102:304":        "::1.2.3.4",
+		"::1.0.0.0":        "::1.0.0.0",
+		"::0.1.0.0":        "::0.1.0.0",
+		"::1":              "::1",
+		"::ff":             "::ff",
+		"::":               "::",
+		"::1:0:0":          "::1:0:0",
+		"2001:DB8:0::1":    "2001:db8::1",
+		"::ffff:0:1":       "::ffff:0.0.0.1",
+		"1.2.3.4":          "1.2.3.4",
+		"fe80::1%eth0":     "fe80::1%eth0",
+		"ff02::1%eth0":     "ff02::1%eth0",
+		"2001:db8::1%2":    "2001:db8::1%2",
+		"::102:304%2":      "::1.2.3.4%2",
+		"fe80::1%2":        "",
+		"2001:db8::1%eth0": "",
+	} {
+		if got := sshdText(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("sshdText(%s) = %q; want %q", addr, got, want)
+		}
+	}
+}
+
+// A pattern met with a zone sshd may write otherwise makes the block
+// unknown; an address or network entry does not need the text. Planted
+// break: the text taken as match: spells it.
+func TestSSHDAddressZoneUnknown(t *testing.T) {
+	file := map[string]string{"sshd_config": "X 0\nMatch Address fe80::1,*2\n X 1\n"}
+	_, err := extract(t, file, matching("sshd_config", "x", map[string]string{"address": "fe80::1%2"}))
+	extracttest.WantError(t, err, `Match address "fe80::1,*2" holds a pattern, and sshd may write the zone of match: address otherwise`)
+	got, err := extract(t, map[string]string{"sshd_config": "X 0\nMatch Address fe80::/10\n X 1\n"},
+		matching("sshd_config", "x", map[string]string{"address": "fe80::1%2"}))
+	if err != nil || got != "sshd_config:1=0" {
+		t.Errorf("network entry: got %s, %v", got, err)
+	}
+}
+
 // A Match block errata cannot decide makes the read an error, naming the
 // block and why, when it comes before the value OpenSSH would apply; one
 // after that value does not. Planted break: an undecided block taken as
@@ -69,12 +163,12 @@ func TestSSHDMatchUndecided(t *testing.T) {
 		extracttest.WantError(t, err, c.want)
 	}
 	for file, want := range map[string]string{
-		"Match LocalAddress 10.0.0.1/8\n X a\n":  "holds a network sshd refuses",
-		"Match LocalAddress 10.0.0.0/33\n X a\n": "holds a network sshd refuses",
-		"Match LocalPort ssh\n X a\n":            `Match localport "ssh" is no port`,
-		"Match User\n X a\n":                     `Match "user" has no argument`,
+		"Match LocalAddress 10.0.0.1/8\n X a\n":  `gives Match localaddress "10.0.0.1/8", which errata does not read as sshd reads an address list`,
+		"Match LocalAddress 10.0.0.0/33\n X a\n": `gives Match localaddress "10.0.0.0/33", which errata does not read`,
+		"Match LocalPort ssh\n X a\n":            `gives Match localport "ssh", which is no port number`,
+		"Match User\n X a\n":                     `gives the Match criterion "user" no argument, which sshd refuses`,
 		"Match Version 9\n X a\n":                `errata does not read the criterion "version"`,
-		"Match Exec true\n X a\n":                "Match exec runs a command",
+		"Match Exec true\n X a\n":                `names a Match criterion sshd does not know, "exec", which sshd refuses`,
 		"Match User a\nInclude b\n":              "", // nothing sets X
 		"Match User a Address 1.1.1.1\n X a\n":   "Match address needs",
 	} {
@@ -117,9 +211,9 @@ Host *
 	_, err := extract(t, files, matching("ssh_config", "user", map[string]string{"user": "x"}))
 	extracttest.WantError(t, err, "a Host line matches the host, which match: does not give")
 	for line, want := range map[string]string{
-		"Match canonical\n User a\n":       "Match canonical holds on a pass",
-		"Match final all\n User a\n":       "Match final holds on a pass",
-		"Match localnetwork 10/8\n User a": `errata does not read the criterion "localnetwork"`,
+		"Match canonical\n User a\n":             "Match canonical holds on a pass",
+		"Match final all\n User a\n":             "Match final holds on a pass",
+		"Match localnetwork 10.0.0.0/8\n User a": `errata does not read the criterion "localnetwork"`,
 	} {
 		_, err := extract(t, map[string]string{"ssh_config": line}, matching("ssh_config", "user", map[string]string{"host": "h"}))
 		extracttest.WantError(t, err, want)
@@ -162,4 +256,100 @@ func TestBlockEndsWithItsFile(t *testing.T) {
 		{"included Match", map[string]string{"sshd_config": "Include a.conf\nPort 1\n", "a.conf": "Match User x\nPort 2\n"},
 			one("sshd_config", "port"), "a.conf:2=2 [Match User x] | sshd_config:2=1"},
 	})
+}
+
+// A Match criterion errata cannot evaluate never lets a criterion that
+// does not hold decide its block. A name the tool does not know is a
+// refusal the tool always makes, so it refuses the file, every value
+// unknown with match: or without. A value errata cannot read, which need
+// not mean the tool refuses the file, makes only a value read under its
+// block unknown: an address list errata does not read as addr_match_list
+// does, a localnetwork list it does not read as addr_match_cidr_list does,
+// and a LocalPort that is no port number. Each line was measured with
+// OpenSSH_10.0p2 Debian-7+deb13u4 (sshd -T -C
+// user=git,addr=1.2.3.4,lport=22 and ssh -G h): sshd and ssh refuse the
+// unknown names (sshd has no exec, and reads "Match"=User as the criterion
+// =User); sshd refuses 1.2.3.4/99, "1.2.3.4," and "!", and takes
+// 10.0.0.*/8 as a pattern, LocalPort ssh as port 22 and LocalPort +22 as
+// 22; ssh refuses each localnetwork row, fe80::1%lo for its %. sshd reads
+// 010.0.0.1 as 8.0.0.1, 16909060 and 0x01020304 as 1.2.3.4 and 10.1 as
+// 10.0.0.1, and fe80::1%lo by the host's interface lo; errata reads none
+// of them, nor an entry with a colon netip refuses, which getaddrinfo may
+// read. A criterion the tool knows and errata does not read (sessiontype,
+// a localnetwork list errata reads) is no such criterion. Planted breaks:
+// the unknown name refusal, and the address, bare address, localnetwork
+// and port checks, each dropped; keep reading a value under such a block;
+// all deciding such a block by its criteria.
+func TestOpenSSHOpaqueCriteria(t *testing.T) {
+	git := map[string]string{"user": "git", "address": "1.2.3.4", "localport": "22"}
+	host := map[string]string{"host": "h"}
+	specs := func(file, key string) []Spec {
+		if file == "ssh_config" {
+			return []Spec{one(file, key), matching(file, key, host)}
+		}
+		return []Spec{one(file, key), matching(file, key, git)}
+	}
+	for _, c := range []struct{ file, line, want string }{
+		{"sshd_config", "Match Usr git User nomatch", `sshd_config: line 3 names a Match criterion sshd does not know, "usr", which sshd refuses`},
+		{"sshd_config", "Match User nomatch Usr git", `line 3 names a Match criterion sshd does not know, "usr"`},
+		{"sshd_config", "Match !User nomatch", `line 3 names a Match criterion sshd does not know, "!user"`},
+		{"sshd_config", `"Match"=User nomatch`, `line 3 names a Match criterion sshd does not know, "=user"`},
+		{"sshd_config", "Match==User nomatch", `line 3 names a Match criterion sshd does not know, "=user"`},
+		{"sshd_config", "Match Exec true User nomatch", `line 3 names a Match criterion sshd does not know, "exec"`},
+		{"ssh_config", "Match hots h host nomatch", `ssh_config: line 3 names a Match criterion ssh does not know, "hots", which ssh refuses`},
+		{"ssh_config", "Match hots h all", `line 3 names a Match criterion ssh does not know, "hots"`},
+		{"ssh_config", "Match host nomatch sessiontype=shell x", `line 3 names a Match criterion ssh does not know, "sessiontype=shell"`},
+	} {
+		// The key y is set outside the block, and still unknown.
+		for _, key := range []string{"x", "y"} {
+			for _, s := range specs(c.file, key) {
+				_, err := extract(t, map[string]string{c.file: "Y 0\nX 0\n" + c.line + "\n X 1\n"}, s)
+				extracttest.WantError(t, err, c.want)
+			}
+		}
+	}
+	for _, c := range []struct{ file, line, want string }{
+		{"sshd_config", "Match Address 1.2.3.4/99 User nomatch", `sshd_config: line 4 sets x under "Match Address 1.2.3.4/99 User nomatch", and that Match line gives Match address "1.2.3.4/99", which errata does not read as sshd reads an address list, so errata cannot tell whether the block holds`},
+		{"sshd_config", "Match Address 1.2.3.4, User nomatch", `gives Match address "1.2.3.4,", which errata does not read`},
+		{"sshd_config", "Match Address ! User nomatch", `gives Match address "!", which errata does not read`},
+		{"sshd_config", "Match User nomatch LocalAddress 10.0.0.*/8", `gives Match localaddress "10.0.0.*/8", which errata does not read`},
+		{"sshd_config", "Match LocalPort ssh User nomatch", `gives Match localport "ssh", which is no port number, and sshd reads it as a service name of the host or refuses it`},
+		{"sshd_config", "Match LocalPort +22 User nomatch", `gives Match localport "+22", which is no port number`},
+		{"sshd_config", "Match LocalPort 65536 User nomatch", `gives Match localport "65536", which is no port number`},
+		{"sshd_config", "Match Address 010.0.0.1 User nomatch", `gives Match address "010.0.0.1", which errata does not read as sshd reads an address list`},
+		{"sshd_config", "Match Address !010.0.0.1,* User nomatch", `gives Match address "!010.0.0.1,*", which errata does not read`},
+		{"sshd_config", "Match Address 16909060 User nomatch", `gives Match address "16909060", which errata does not read`},
+		{"sshd_config", "Match Address 0x01020304 User nomatch", `gives Match address "0x01020304", which errata does not read`},
+		{"sshd_config", "Match Address 10.1 User nomatch", `gives Match address "10.1", which errata does not read`},
+		{"sshd_config", "Match Address 1:2:3:4:5:6:7:8:9 User nomatch", `gives Match address "1:2:3:4:5:6:7:8:9", which errata does not read`},
+		{"sshd_config", "Match Address fe80::1::2 User nomatch", `gives Match address "fe80::1::2", which errata does not read`},
+		{"sshd_config", "Match Address fe80::1%lo User nomatch", `gives Match address "fe80::1%lo", which errata does not read`},
+		{"sshd_config", "Match User nomatch LocalAddress 01.2.3.4", `gives Match localaddress "01.2.3.4", which errata does not read`},
+		{"ssh_config", "Match localnetwork 10/8 host nomatch", `ssh_config: line 4 sets x under "Match localnetwork 10/8 host nomatch", and that Match line gives Match localnetwork "10/8", which errata does not read as ssh reads a list of networks, so errata cannot tell whether the block holds`},
+		{"ssh_config", "Match localnetwork 10.0.0.1/8 host nomatch", `gives Match localnetwork "10.0.0.1/8", which errata does not read`},
+		{"ssh_config", "Match localnetwork 10.0.0.0/8, host nomatch", `gives Match localnetwork "10.0.0.0/8,", which errata does not read`},
+		{"ssh_config", "Match localnetwork !10.0.0.0/8 host nomatch", `gives Match localnetwork "!10.0.0.0/8", which errata does not read`},
+		{"ssh_config", "Match localnetwork 10/8 all", `gives Match localnetwork "10/8", which errata does not read`},
+		{"ssh_config", "Match localnetwork fe80::1%lo host nomatch", `gives Match localnetwork "fe80::1%lo", which errata does not read`},
+		{"ssh_config", "Match host nomatch localnetwork=10.0.0.*", `gives Match localnetwork "10.0.0.*", which errata does not read`},
+	} {
+		for _, s := range specs(c.file, "x") {
+			_, err := extract(t, map[string]string{c.file: "Y 0\nX 0\n" + c.line + "\n X 1\n"}, s)
+			extracttest.WantError(t, err, c.want)
+		}
+	}
+	runReads(t, []readCase{
+		{"outside the block", map[string]string{"sshd_config": "Y 0\nMatch Address 1.2.3.4/99\n X 1\n"}, matching("sshd_config", "y", git), "sshd_config:1=0"},
+		{"outside the block, no match:", map[string]string{"sshd_config": "Y 0\nMatch LocalPort ssh\n X 1\n"}, one("sshd_config", "y"), "sshd_config:1=0"},
+		{"outside the block, localnetwork", map[string]string{"ssh_config": "Y 0\nMatch localnetwork 10/8\n X 1\n"}, matching("ssh_config", "y", host), "ssh_config:1=0"},
+		{"known criterion", map[string]string{"ssh_config": "Match host nomatch sessiontype shell\n X 1\nHost *\n X 0\n"}, matching("ssh_config", "x", host), "ssh_config:4=0 [Host *]"},
+		{"networks errata reads", map[string]string{"ssh_config": "Match localnetwork 10.0.0.0/8,::1 host nomatch\n X 1\nHost *\n X 0\n"}, matching("ssh_config", "x", host), "ssh_config:4=0 [Host *]"},
+		{"port number", map[string]string{"sshd_config": "X 0\nMatch LocalPort 022 User git\n X 1\nMatch LocalPort 0\n X 2\n"}, matching("sshd_config", "x", git), "sshd_config:3=1 [Match LocalPort 022 User git]"},
+		{"network", map[string]string{"sshd_config": "X 0\nMatch Address !10.0.0.0/8,1.2.3.0/24\n X 1\n"}, matching("sshd_config", "x", git), "sshd_config:3=1 [Match Address !10.0.0.0/8,1.2.3.0/24]"},
+		{"pattern", map[string]string{"sshd_config": "X 0\nMatch Address abc,1.2.3.* User git\n X 1\n"}, matching("sshd_config", "x", git), "sshd_config:3=1 [Match Address abc,1.2.3.* User git]"},
+	})
+	// A User line under such a block may apply, so ssh's Match user after
+	// it is undecided rather than matched against the connection's user.
+	_, err := extract(t, map[string]string{"ssh_config": "Match localnetwork 10/8 host nomatch\n User git\nMatch user git\n X 1\nX 0\n"}, matching("ssh_config", "x", map[string]string{"host": "h", "user": "git"}))
+	extracttest.WantError(t, err, `ssh_config:2 sets user before the Match line, and ssh matches user against what it sets`)
 }

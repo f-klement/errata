@@ -149,6 +149,7 @@ var rules = []rule{
 	// generated and that no rule here claims.
 	{bucket: generated, exact: "docs/cli.md"},                        // make cli-doc, from the help
 	{bucket: generated, exact: "internal/minimatch/unicode_node.go"}, // testdata/unicode/gen.mjs
+	{bucket: generated, exact: "internal/extract/audit/tables.go"},   // testdata/tables/gen.go
 	{bucket: generated, exact: "go.sum"},                             // go mod tidy
 	{bucket: generated, exact: "internal/rule/zoneinfo.zip"},         // copied from the Go toolchain
 	{bucket: generated, exact: "internal/rule/zoneinfo.version"},     // the toolchain's tz version line

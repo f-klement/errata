@@ -21,10 +21,13 @@ var lineDialects = slices.DeleteFunc(slices.Clone(dialects), func(d *dialect) bo
 // at a line inside the file that holds its keyword, with a value that holds
 // no line end. A value is a part of its line, in lower case for limits,
 // which lowers it, and where chrony folds white space, each of its words is; modprobe, whose \ joins lines, is held to
-// the lines and the line ends alone. A read stops on no file but one past
-// its work budget.
+// the lines and the line ends alone. sshd and ssh read a line to its LF,
+// and drop quotes and escapes (checkOpenSSHEntry). A read stops on no file
+// but one past its work budget, and for sshd and ssh one the tool refuses.
 func FuzzEtc(f *testing.F) {
 	f.Add("Port=22 #c\nMatch User git\n  X \"a #b\"\r\nHost=*\rInclude a b\n", uint8(0))
+	f.Add("Subsystem s 'a\"b' \"c d\" e\\f #x\nForceCommand x # y\n", uint8(0))
+	f.Add("ProxyJump = a b\nProxyCommand==x # c\n", uint8(1))
 	f.Add("net/ipv4/ip_forward = 1\n -a.b=c=d\n;x\nnoequals\r\n", uint8(2))
 	f.Add("nameserver 1.1.1.1#x\ndomain a b\nsearch\ta  b \n", uint8(3))
 	f.Add("* soft nofile 1 # c\n@a\t-\tnproc 2\n", uint8(4))
@@ -49,7 +52,7 @@ func FuzzEtc(f *testing.F) {
 			checkFuzzEntry(t, d, raw, e)
 			return nil
 		})
-		if err != nil && !errors.Is(err, core.ErrWork) {
+		if err != nil && !errors.Is(err, core.ErrWork) && !refusedByOpenSSH(d, err) {
 			t.Fatalf("%s: %v", d.name, err)
 		}
 	})
@@ -62,8 +65,12 @@ func checkFuzzEntry(t *testing.T, d *dialect, raw []byte, e *entry) {
 	if bytes.ContainsAny(e.value, "\r\n") {
 		t.Fatalf("%s: the value %q at line %d holds a line end", d.name, e.value, e.line)
 	}
-	if d == modprobeDialect {
+	switch {
+	case d == modprobeDialect:
 		return // a \ joins lines, so the directive's words may be on the lines after
+	case isOpenSSH(d):
+		checkOpenSSHEntry(t, d, raw, e)
+		return
 	}
 	line := extracttest.RawLine(raw, e.line)
 	if d != sysctlDialect && !strings.Contains(strings.ToLower(line), strings.ToLower(string(e.key))) {
@@ -146,4 +153,50 @@ func checkFuzzApt(t *testing.T, raw []byte, e *entry) {
 		}
 	}
 	t.Fatalf("line %d is %q, which does not hold the start of the value %q", e.line, line, e.value)
+}
+
+func isOpenSSH(d *dialect) bool { return d == sshdDialect || d == sshDialect }
+
+// refusedByOpenSSH reports a read of d that stopped on a line sshd or ssh
+// refuses (sshRefusal).
+func refusedByOpenSSH(d *dialect, err error) bool {
+	var refused sshRefusal
+	return isOpenSSH(d) && errors.As(err, &refused)
+}
+
+// checkOpenSSHEntry holds an entry of raw, read in sshd or ssh, to the line
+// OpenSSH reads, which runs from LF to LF and holds errata's line e.line:
+// the line, its double quotes dropped, holds the key, and its bytes hold
+// the value's, but its spaces, in order, as the words keep their bytes and
+// drop only quotes and escapes, and sshd's Subsystem writes some back. A
+// header has no value: its block is the words written again
+// (assembleWords).
+func checkOpenSSHEntry(t *testing.T, d *dialect, raw []byte, e *entry) {
+	t.Helper()
+	off := 0
+	for range e.line - 1 {
+		off = core.NextLine(raw, off)
+	}
+	start := bytes.LastIndexByte(raw[:off], '\n') + 1
+	end := len(raw)
+	if i := bytes.IndexByte(raw[off:], '\n'); i >= 0 {
+		end = off + i
+	}
+	line := string(raw[start:end])
+	if !strings.Contains(string(lower(nil, []byte(strings.ReplaceAll(line, `"`, "")))), string(e.key)) { // ASCII only, as the reader lowers: strings.ToLower rewrites bytes that are not UTF-8
+		t.Fatalf("%s: the line at %d is %q, which does not hold the key %q", d.name, e.line, line, e.key)
+	}
+	rest := line
+	value := strings.ReplaceAll(string(e.value), " ", "")
+	if string(e.key) == "subsystem" && d == sshdDialect {
+		// argv_assemble writes quotes and escapes of its own.
+		value = strings.NewReplacer(`"`, "", `\`, "").Replace(value)
+	}
+	for _, c := range []byte(value) {
+		i := strings.IndexByte(rest, c)
+		if i < 0 {
+			t.Fatalf("%s: the line at %d is %q, which does not hold the value %q", d.name, e.line, line, e.value)
+		}
+		rest = rest[i+1:]
+	}
 }

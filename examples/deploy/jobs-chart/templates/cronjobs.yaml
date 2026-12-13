@@ -1,0 +1,19 @@
+{{- range $name, $job := .Values.jobs }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+spec:
+  schedule: {{ $job.schedule | quote }}
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: {{ $job.ttl }}
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: {{ $name }}
+              image: {{ $.Values.image }}
+              args: [{{ $name }}]
+{{- end }}

@@ -81,16 +81,24 @@ func PlaceFiles(file string, files []string) (string, []string) {
 // values, and the fields of a record sorted by name, the order of a
 // record's keys: as: map hands over each mapping whole, as: record each
 // record of fields, and any other as, which Build refuses, flat values.
-// A record with no fields, which Build also refuses, has none.
-func TreeShape(as string, fields map[string]string) (check.Shape, []string) {
+// A record with no fields, which Build also refuses, has none. A kind
+// with object_fields passes them too, and the fields are those of every
+// map.
+func TreeShape(as string, fields ...map[string]string) (check.Shape, []string) {
 	if as == "map" {
 		return check.ShapeMap, nil
 	}
 	if as != "record" {
 		return check.ShapeFlat, nil
 	}
-	if len(fields) == 0 {
+	names := map[string]bool{}
+	for _, m := range fields {
+		for name := range m {
+			names[name] = true
+		}
+	}
+	if len(names) == 0 {
 		return check.ShapeRecord, nil
 	}
-	return check.ShapeRecord, slices.Sorted(maps.Keys(fields))
+	return check.ShapeRecord, slices.Sorted(maps.Keys(names))
 }
