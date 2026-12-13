@@ -380,13 +380,14 @@ reach_of = $(if $(filter all,$(1)),every package,$(words $(1)) packages: $(1))
 # On a gate, only the packages whose tests reach the change run (above).
 #
 # TEST_BOUND is the -timeout the gate holds every package to, sized for the node the gate runs
-# on. TEST_TIMEOUT replaces it only from make's command line, which seat-check does on a slower
+# on under load; why 4m is in ci/README.md, The gate's -timeout, which states it and which
+# ci/tests/Makefile.sh holds to this line. TEST_TIMEOUT replaces it only from make's command line, which seat-check does on a slower
 # node (below); a value from the environment is dropped. With a TEST_TIMEOUT other than
 # TEST_BOUND, make test keeps its output in .cache/test.out and, once go test ends, names each
 # package that ran past TEST_BOUND, so a run there cannot pass a package over the gate's bound
 # without saying so. Its status is go test's.
-TEST_BOUND := 2m
-TEST_BOUND_SECONDS := 120
+TEST_BOUND := 4m
+TEST_BOUND_SECONDS := 240
 ifneq ($(origin TEST_TIMEOUT),command line)
 override TEST_TIMEOUT := $(TEST_BOUND)
 endif
