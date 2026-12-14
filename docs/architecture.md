@@ -303,9 +303,10 @@ leaves the entry unknown. A plugin of protocol 2 or 3 is never asked, so it refu
 entry. A provider that cannot reach its system is `check.Unreached`, which `rule` makes the rule's
 gap. `config` sets it beside an entry's built in kinds as it sets `rendered`, and its description's
 scope holds it to a live rule of the same provider. With `pinned`, it reads pods and the manifests
-that pin their images (`k8s.Pins`), follows each pod to the object above it that a manifest holds,
-and compares the digest the pod's spec names, as the runtime confirms it, with the pin's, read with
-`internal/imageref` (ADR 0028).
+that pin their images (`k8s.Pins`), or the objects a render of a chart returns, rendered with the
+`rendered` kind's own code (`rendered.CheckSource`) and read with `k8s.PinsOf`, follows each pod
+to the object above it that a manifest holds, and compares the digest the pod's spec names, as the
+runtime confirms it, with the pin's, read with `internal/imageref` (ADR 0028).
 
 **report** (`internal/report`) writes a `check.Report` as text, JUnit or SARIF, and a listing as
 text or JSON.
@@ -448,6 +449,7 @@ flowchart TB
     live --> imageref
     live --> program
     live --> repourl
+    live --> rendered
     plugin --> program
     plugin --> wire
     plugin --> core

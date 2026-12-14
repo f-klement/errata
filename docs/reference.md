@@ -6239,7 +6239,7 @@ records.
 | `as`, `fields`, `object_fields` | string; mapping; mapping | for `kubernetes` alone: `as: map`, or `as: record` with `fields` and `object_fields`, as for [`k8s`](#k8s) ([Kubernetes objects whole](#kubernetes-objects-whole)); not with `pinned` or `orphans` |
 | `read` | mapping | for a provider other than `kubernetes` alone, and required there: one reader and its keys, such as `{ini: {key: options}}` |
 | `max_bytes` | number | the most bytes the read returns, 32 MiB when left out |
-| `pinned` | mapping | for `kubernetes` alone: `file` or `files`, and `max_bytes`, as for [`k8s`](#k8s): the manifests that pin the images of the pods `object` selects, in place of `path` (see [A pod whose spec names another digest than git pins](#a-pod-whose-spec-names-another-digest-than-git-pins)) |
+| `pinned` | mapping | for `kubernetes` alone: `file` or `files`, and `max_bytes`, as for [`k8s`](#k8s): the manifests that pin the images of the pods `object` selects, in place of `path`; with `render`, the chart or kustomization whose render pins them (see [A pod whose spec names another digest than git pins](#a-pod-whose-spec-names-another-digest-than-git-pins)) |
 | `hosts` | list or mapping | for a provider other than `kubernetes` alone: the hosts the entry reads `object` on, once each, as a list such as `[nas1, nas2]`, or `{from: <extractor>}`, an extractor of the rule whose values are the hosts (see [On each host of a list](#on-each-host-of-a-list)) |
 | `orphans` | mapping | for `kubernetes` alone: `application`, an Argo CD Application as `<namespace>/<name>`: the entry returns each object the Application tracks that the checked commit no longer holds, in place of `object` and `path` (see [Orphans: live objects git no longer holds](#orphans-live-objects-git-no-longer-holds)) |
 
@@ -6369,10 +6369,31 @@ errata does not know, such as `name: !Ref api`, when a document is such a tag, s
 `pinned` reads the manifests as the files write them, not as kustomize or Helm render them. A
 kustomize base reads with its own images, so a digest the kustomization's `images:` sets is not
 seen, and a `namePrefix` or `namespace:` changes names the pods' owners carry. Point `pinned` at
-files that hold the objects as they are applied. Init containers match the
+files that hold the objects as they are applied, or name a render. Init containers match the
 manifest's init containers. A container no manifest pins, such as an injected sidecar, is passed
 over, as are an ephemeral container, a container that has not started, and a pod that succeeded or
 failed.
+
+A chart pins its images in its values files, which no manifest holds. `render` takes the
+`provider`, `dir` and `settings` of a [`rendered`](#rendered) entry, and `pinned`'s `files` and
+`max_bytes` are then the render's: errata renders the chart or the kustomization through the
+provider and reads the pins from the objects the render returns, as it reads them from manifests.
+
+```yaml
+running: {live: {provider: kubernetes, object: {kind: Pod, namespace: prod}, pinned: {files: ["deploy/chart/**", deploy/values-prod.yaml], render: {provider: kubernetes, dir: deploy/chart, settings: {release: api, namespace: prod, values: [deploy/chart/values.yaml, deploy/values-prod.yaml]}}}}}
+```
+
+The files are checked as a `rendered` entry's are, and a render that fails, a provider that does not
+render and one that is not installed make the rule unknown. Each pin is at the template or the
+resource file its object came from, with no line, as a `rendered` value is, and is not literal
+where the provider marks its object as one it cannot vouch for. A rendered object that writes no
+namespace is in the namespace the `kubernetes` plugin's `namespace` setting names, where Helm
+installs it; with no such setting, or through another provider, it pins no pod, as a manifest's
+object with no namespace does. A kustomization takes no setting, so it gives its objects a
+namespace with its own `namespace:` field. Settings must render what the reconciler applies: a
+release name or a values file left out renders other names or other pins, and a pod no rendered
+object is above is passed over. When the render pins none of the pods read, the message names the
+release and namespace settings, since Helm names a release `release` when `release` is not set.
 
 A pin with a tag and no digest, such as `nginx:1.27`, is a value too, unpinned, and is not
 compared. A pin a template file computes, and one that is no image reference errata reads, such as

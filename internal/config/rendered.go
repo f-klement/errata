@@ -97,8 +97,7 @@ func liveKind(ctx context.Context, set *plugin.Set) *check.ExtractorKind {
 			return s, err
 		},
 		Build: func(spec any) (check.Extractor, error) {
-			s := spec.(live.Spec)
-			return live.Build(s, providerOf(ctx, set, s.Provider))
+			return live.BuildWith(spec.(live.Spec), func(name string) provider.Provider { return providerOf(ctx, set, name) })
 		},
 		Place:    func(spec any) any { return live.Place(spec.(live.Spec)) },
 		Resolve:  func(spec any) any { return live.Resolve(spec.(live.Spec)) },

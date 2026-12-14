@@ -144,18 +144,21 @@ type containerKey struct {
 
 // pinIndex is the pins of the manifests by container, the objects that
 // pin any, and the objects that write no namespace, by group, kind and
-// name, each with the file that writes it.
+// name, each with the file that writes it; fix says how to give such an
+// object a namespace.
 type pinIndex struct {
 	pins     map[containerKey][]k8s.Pin
 	objects  map[workloadKey]bool
 	unscoped map[workloadKey]string
+	fix      string
 }
 
-// indexPins indexes ps. A pin of an object that writes no namespace pins
-// no pod: kubectl's context, a kustomization or an Argo destination puts
-// the object in a namespace the file does not name.
-func indexPins(ps []k8s.Pin) pinIndex {
-	idx := pinIndex{pins: map[containerKey][]k8s.Pin{}, objects: map[workloadKey]bool{}, unscoped: map[workloadKey]string{}}
+// indexPins indexes ps, where fix gives an object that writes no namespace
+// one. A pin of such an object pins no pod: kubectl's context, a
+// kustomization or an Argo destination puts the object in a namespace the
+// file does not name.
+func indexPins(ps []k8s.Pin, fix string) pinIndex {
+	idx := pinIndex{pins: map[containerKey][]k8s.Pin{}, objects: map[workloadKey]bool{}, unscoped: map[workloadKey]string{}, fix: fix}
 	for _, p := range ps {
 		w := workloadKey{group: apiGroup(p.APIVersion), kind: p.Kind, namespace: p.Namespace, name: p.Name}
 		if p.Namespace == "" {
@@ -179,7 +182,7 @@ func (idx pinIndex) holds(w workloadKey, p pod) (*workloadKey, error) {
 	u := w
 	u.namespace = ""
 	if file, ok := idx.unscoped[u]; ok {
-		return nil, fmt.Errorf("%s: %s comes from %s %s, which %s writes with no namespace: kubectl's context, a kustomization's namespace or an Argo destination decides its namespace outside the file, so errata cannot tell whether it is this pod's; write the namespace in the manifest", Key, p, w.kind, core.Quote(w.name), file)
+		return nil, fmt.Errorf("%s: %s comes from %s %s, which %s writes with no namespace: kubectl's context, a kustomization's namespace or an Argo destination decides its namespace outside the file, so errata cannot tell whether it is this pod's; %s", Key, p, w.kind, core.Quote(w.name), file, idx.fix)
 	}
 	if idx.objects[w] {
 		return &w, nil

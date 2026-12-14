@@ -102,7 +102,7 @@ spec:
 
 // pinnedSpec is a pinned entry over the pods of prod and the manifests
 // under deploy.
-var pinnedSpec = Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod", Namespace: "prod"}), Pinned: &core.Where{Files: []string{"deploy/*"}}}
+var pinnedSpec = Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod", Namespace: "prod"}), Pinned: &Pinned{Where: core.Where{Files: []string{"deploy/*"}}}}
 
 // runPinned extracts pinnedSpec from c in a repository of files.
 func runPinned(t *testing.T, c cluster, files map[string]string) ([]check.Value, error) {
@@ -306,7 +306,7 @@ func TestNoPinOrTwoPinsFail(t *testing.T) {
 	c.queries = &queries
 	c.byKind["Pod"] = append(c.byKind["Pod"], podDoc("mirror", ref("v1", "Node", "n1", "n"), run))
 	_, err := runPinned(t, c, map[string]string{"deploy/api.yaml": noNamespace})
-	if err == nil || !strings.Contains(err.Error(), "none of the 2 pods read is pinned by the files pinned names") {
+	if err == nil || !strings.Contains(err.Error(), "none of the 2 pods read is pinned by the files pinned names; name the manifests of their workloads") {
 		t.Errorf("no pin: %v", err)
 	}
 	if len(queries) != 2 {
@@ -354,24 +354,24 @@ func TestBuildRefusesAPinnedEntryOfAnotherShape(t *testing.T) {
 		s    Spec
 		want string
 	}{
-		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Path: "a", Pinned: &core.Where{File: "a.yaml"}}, "leave out path, container, port and volume"},
-		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Container: "a", Pinned: &core.Where{File: "a.yaml"}}, "leave out path"},
-		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Deployment"}), Pinned: &core.Where{File: "a.yaml"}}, "pinned reads pods"},
-		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{APIVersion: "apps/v1", Kind: "Pod"}), Pinned: &core.Where{File: "a.yaml"}}, "pinned reads pods"},
-		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Pinned: &core.Where{}}, "live: pinned: k8s:"},
+		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Path: "a", Pinned: &Pinned{Where: core.Where{File: "a.yaml"}}}, "leave out path, container, port and volume"},
+		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Container: "a", Pinned: &Pinned{Where: core.Where{File: "a.yaml"}}}, "leave out path"},
+		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Deployment"}), Pinned: &Pinned{Where: core.Where{File: "a.yaml"}}}, "pinned reads pods"},
+		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{APIVersion: "apps/v1", Kind: "Pod"}), Pinned: &Pinned{Where: core.Where{File: "a.yaml"}}}, "pinned reads pods"},
+		{Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Pinned: &Pinned{Where: core.Where{}}}, "live: pinned: k8s:"},
 	} {
 		if _, err := Build(c.s, cluster{}); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%+v: %v, want %q", c.s, err, c.want)
 		}
 	}
-	if _, err := Build(Spec{Provider: Kubernetes, Object: obj(k8s.Object{APIVersion: "v1", Kind: "Pod"}), Pinned: &core.Where{File: "a.yaml"}}, cluster{}); err != nil {
+	if _, err := Build(Spec{Provider: Kubernetes, Object: obj(k8s.Object{APIVersion: "v1", Kind: "Pod"}), Pinned: &Pinned{Where: core.Where{File: "a.yaml"}}}, cluster{}); err != nil {
 		t.Errorf("v1 Pod: %v", err)
 	}
-	s := Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Pinned: &core.Where{Files: []string{"b/*.yaml", "./a/*.yaml"}, MaxBytes: 7}}
+	s := Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod"}), Pinned: &Pinned{Where: core.Where{Files: []string{"b/*.yaml", "./a/*.yaml"}, MaxBytes: 7}}}
 	if p := Place(s); p.Pinned.MaxBytes != 0 || strings.Join(p.Pinned.Files, ",") != "a/*.yaml,b/*.yaml" {
 		t.Errorf("Place %+v", p.Pinned)
 	}
-	if r := Resolve(Spec{Pinned: &core.Where{File: "a.yaml"}}); r.Pinned.MaxBytes != check.DefaultMaxBytes || r.MaxBytes != check.DefaultMaxBytes {
+	if r := Resolve(Spec{Pinned: &Pinned{Where: core.Where{File: "a.yaml"}}}); r.Pinned.MaxBytes != check.DefaultMaxBytes || r.MaxBytes != check.DefaultMaxBytes {
 		t.Errorf("Resolve %+v", r.Pinned)
 	}
 	if s.Pinned.MaxBytes != 7 {

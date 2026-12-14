@@ -108,3 +108,64 @@ func TestErrataReportsARunningImageThatIsNotThePin(t *testing.T) {
 		}
 	}
 }
+
+// chartPinnedConfig holds two live rules over the pods of prod whose pins
+// are a chart's render: deploy/api, which renders, and deploy/broken,
+// whose template the render cannot parse.
+var chartPinnedConfig = `checks:
+` + chartPinnedRule("chart-pin", "api") + chartPinnedRule("broken-chart", "broken") +
+	strings.Replace(chartPinnedRule("other-renderer", "api"), "render: {provider: kubernetes", "render: {provider: helm", 1)
+
+// chartPinnedRule is the rule id of chartPinnedConfig, over the chart at
+// deploy/<dir> rendered as the release api in prod.
+func chartPinnedRule(id, dir string) string {
+	return `  - id: ` + id + `
+    reason: every pod in prod runs the digest the chart pins for it
+    scope: live
+    provider: kubernetes
+    extract:
+      running: {live: {provider: kubernetes, object: {kind: Pod, namespace: prod}, pinned: {files: ["deploy/` + dir + `/**"], render: {provider: kubernetes, dir: deploy/` + dir + `, settings: {release: api, namespace: prod}}}}}
+    allow_empty: [running]
+    assert: size(running) == 0
+`
+}
+
+// errata renders the chart through the plugin, reads the image its values
+// pin from the rendered Deployment, which writes no namespace and so is in
+// the release's, and reports the pod that runs another digest, naming the
+// pod, the container, both digests and the template. A chart whose render
+// fails makes its rule unknown, never true. Planted breaks: the render's
+// objects read as manifests, so the template's text was the pin; a failed
+// render read as no pin.
+func TestErrataReportsARunningImageThatIsNotTheChartsPin(t *testing.T) {
+	s := running(t, "nginx@"+digest("b"))
+	t.Setenv("KUBERNETES_SERVICE_HOST", "")
+	t.Setenv("KUBERNETES_SERVICE_PORT", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("KUBECONFIG", clustertest.WriteKubeconfig(t, s.URL))
+	deployment := "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: {{ .Release.Name }}}\nspec:\n  template:\n    spec:\n      containers:\n      - name: api\n        image: \"{{ .Values.image.repository }}@{{ .Values.image.digest }}\"\n"
+	root := repo(t, map[string]string{
+		"errata.yaml":                         chartPinnedConfig,
+		"deploy/api/Chart.yaml":               "apiVersion: v2\nname: api\nversion: 0.1.0\n",
+		"deploy/api/values.yaml":              "image: {repository: nginx, digest: \"" + digest("a") + "\"}\n",
+		"deploy/api/templates/deploy.yaml":    deployment,
+		"deploy/broken/Chart.yaml":            "apiVersion: v2\nname: broken\nversion: 0.1.0\n",
+		"deploy/broken/values.yaml":           "image: {repository: nginx, digest: \"" + digest("b") + "\"}\n",
+		"deploy/broken/templates/deploy.yaml": strings.Replace(deployment, "{{ .Release.Name }}", "{{ .Release.Name ", 1),
+	})
+	code, out := check(t, root)
+	if code != cli.ExitErrata || !strings.Contains(out, "1 erratum, 2 unknown. Coverage: ran 3, skipped 0") {
+		t.Fatalf("exit %d, want 1 with one erratum and one unknown:\n%s", code, out)
+	}
+	for _, want := range []string{
+		`"nginx@` + digest("a") + `" at deploy/api/templates/deploy.yaml from pod "prod/api-7d-x" container "api", whose spec names ` + digest("b") + ` where git pins ` + digest("a") + `, as the runtime confirms`,
+		"broken-chart",
+		"could not render deploy/broken",
+		"other-renderer",
+		"render: errata-ext-helm is not installed",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want\n%s\nin:\n%s", want, out)
+		}
+	}
+}

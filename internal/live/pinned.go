@@ -11,23 +11,134 @@ import (
 	"github.com/f-klement/errata/internal/extract/k8s"
 	"github.com/f-klement/errata/internal/imageref"
 	"github.com/f-klement/errata/internal/provider"
+	"github.com/f-klement/errata/internal/rendered"
 )
+
+// Pinned is what an entry with pinned reads its pins from: the manifests
+// Where names, as the k8s kind reads them, or with Render, the objects a
+// render of the chart or the kustomization they hold returns, as an entry
+// of the rendered kind renders them (rendered.CheckSource).
+type Pinned struct {
+	core.Where
+	Render *provider.RenderSource `json:"render,omitempty"`
+}
 
 // buildPinned is the extractor of a spec with pinned: the pods its object
 // selects, each container's running image compared with the image the
-// manifests pinned names pin for it (ADR 0028).
-func buildPinned(s Spec, sel k8s.Object) (*pinnedExtractor, error) {
+// manifests pinned names pin for it (ADR 0028), or the objects their
+// render returns, through the provider providerOf gives for its name.
+func buildPinned(s Spec, sel k8s.Object, providerOf func(string) provider.Provider) (*pinnedExtractor, error) {
 	switch {
 	case s.Path != "" || s.Container != "" || s.Port != "" || s.Volume != "":
 		return nil, fmt.Errorf("%s: pinned compares each container's image itself; leave out path, container, port and volume", Key)
 	case sel.Kind != "Pod" || sel.APIVersion != "" && sel.APIVersion != "v1":
 		return nil, fmt.Errorf("%s: pinned reads pods; write object.kind: Pod, and apiVersion v1 or none", Key)
 	}
-	pins, err := k8s.NewPins(*s.Pinned, extract.Parsers())
+	pins, err := pinsFrom(*s.Pinned, providerOf)
 	if err != nil {
 		return nil, fmt.Errorf("%s: pinned: %w", Key, err)
 	}
 	return &pinnedExtractor{s: s, sel: sel, pins: pins}, nil
+}
+
+// pinSource reads the pins of an entry with pinned. unscoped says what
+// gives a namespace to an object of its pins that writes none, and
+// unpinned what to check when its pins pin none of the pods read.
+type pinSource interface {
+	Read(ctx context.Context, root string) ([]k8s.Pin, error)
+	unscoped() string
+	unpinned() string
+}
+
+// pinsFrom is the source of the pins pd names: its manifests, or the
+// objects their render returns.
+func pinsFrom(pd Pinned, providerOf func(string) provider.Provider) (pinSource, error) {
+	if pd.Render == nil {
+		ps, err := k8s.NewPins(pd.Where, extract.Parsers())
+		return manifestPins{ps}, err
+	}
+	r, err := rendered.CheckSource("render", *pd.Render, pd.Where)
+	if err != nil {
+		return nil, err
+	}
+	return renderPins{r: r, src: *pd.Render, p: providerOf(pd.Render.Provider), maxBytes: pd.MaxBytes}, nil
+}
+
+// manifestPins are the pins of manifests as their files write them.
+type manifestPins struct{ k8s.Pins }
+
+// unscoped is the fix for a manifest's object that writes no namespace.
+func (manifestPins) unscoped() string { return "write the namespace in the manifest" }
+
+// unpinned is the fix for manifests that pin none of the pods read.
+func (manifestPins) unpinned() string {
+	return "name the manifests of their workloads, each writing the pods' namespace"
+}
+
+// renderPins are the pins of the objects r renders through p, as src
+// names the render, whose files hold at most maxBytes.
+type renderPins struct {
+	r        provider.Rendering
+	src      provider.RenderSource
+	p        provider.Provider
+	maxBytes int64
+}
+
+// unscoped is the fix for a rendered object that writes no namespace. A
+// kustomization takes no setting, so its fix is its own namespace field.
+func (renderPins) unscoped() string {
+	return "for a chart, set namespace in the render's settings to the namespace the release is installed in; for a kustomization, which takes no setting, write namespace in the kustomization; or write the namespace in the template"
+}
+
+// unpinned is the fix for a render that pins none of the pods read. A
+// render under another release name or namespace than the installed one
+// is the likely cause: its objects are named for a release the cluster
+// does not run.
+func (renderPins) unpinned() string {
+	return `check the render's release and namespace settings against the release as installed (with no release setting, Helm names it "release"), or the kustomization's namespace, and that files names the render's files`
+}
+
+// Read renders the chart and returns the pins of its objects, each at the
+// file its object came from, line 0, as a value of the rendered kind is,
+// and not literal when the render says its object is not (provider.Rendered).
+// Globs that match no file render nothing and give no pin, so a selector of
+// pods fails as one no manifest pins. An object that writes no namespace is
+// in the namespace setting's of a Helm render by the kubernetes plugin,
+// since Helm installs it there, as an Argo CD destination does; with no
+// such setting it stays without one, and pins no pod.
+func (rp renderPins) Read(ctx context.Context, root string) ([]k8s.Pin, error) {
+	out, err := rp.r.Render(ctx, root, rp.p)
+	if err != nil || out == nil {
+		return nil, err
+	}
+	namespace := rp.namespace()
+	var all []k8s.Pin
+	for _, f := range out.Files() {
+		ps, err := k8s.PinsOf(f.Path+" as rendered", f.Data, rp.maxBytes, extract.Parsers())
+		if err != nil {
+			return nil, err
+		}
+		for i := range ps {
+			img := &ps[i].Image
+			img.NotLiteral = img.NotLiteral || out.NotLiteral(f.Path, img.At.Line, img.Text)
+			img.At = check.Location{File: f.Path}
+			if ps[i].Namespace == "" {
+				ps[i].Namespace = namespace
+			}
+		}
+		all = append(all, ps...)
+	}
+	return all, nil
+}
+
+// namespace is the release namespace a render by the kubernetes plugin
+// names in its settings, or "" when it names none, or the render is
+// another provider's, whose settings errata cannot read.
+func (rp renderPins) namespace() string {
+	if ns := rp.src.Settings["namespace"]; rp.src.Provider == Kubernetes && len(ns) == 1 {
+		return ns[0]
+	}
+	return ""
 }
 
 // pinnedExtractor runs one entry with pinned, whose object selects sel.
@@ -35,7 +146,7 @@ func buildPinned(s Spec, sel k8s.Object) (*pinnedExtractor, error) {
 type pinnedExtractor struct {
 	s        Spec
 	sel      k8s.Object
-	pins     k8s.Pins
+	pins     pinSource
 	provider provider.Provider
 }
 
@@ -70,7 +181,7 @@ func (x *pinnedExtractor) ExtractWith(ctx context.Context, root string, _ map[st
 	if err != nil {
 		return nil, fmt.Errorf("%s: pinned: %w", Key, err)
 	}
-	return compareAll(ctx, &rd, podsOf(objs), indexPins(pins))
+	return compareAll(ctx, &rd, podsOf(objs), indexPins(pins, x.pins.unscoped()), x.pins.unpinned())
 }
 
 // reads asks the provider for objects, each read bounded by maxBytes and in
@@ -109,8 +220,8 @@ func (rd reads) selected(ctx context.Context, o k8s.Object) ([]provider.Object, 
 
 // compareAll compares every running container of pods with its pin, and
 // fails when none of pods is pinned at all, so a files glob that names no
-// manifest of theirs is not a pass.
-func compareAll(ctx context.Context, rd *reads, pods []pod, idx pinIndex) ([]check.Value, error) {
+// manifest of theirs is not a pass; fix says what to check then.
+func compareAll(ctx context.Context, rd *reads, pods []pod, idx pinIndex, fix string) ([]check.Value, error) {
 	owners := ownerIndex{}
 	out := []check.Value{}
 	pinned := 0
@@ -130,7 +241,7 @@ func compareAll(ctx context.Context, rd *reads, pods []pod, idx pinIndex) ([]che
 		out = append(out, vs...)
 	}
 	if pinned == 0 {
-		return nil, fmt.Errorf("%s: none of the %d pods read is pinned by the files pinned names; name the manifests of their workloads, each writing the pods' namespace", Key, len(pods))
+		return nil, fmt.Errorf("%s: none of the %d pods read is pinned by the files pinned names; %s", Key, len(pods), fix)
 	}
 	return out, nil
 }
@@ -204,8 +315,9 @@ func unconfirmed(who string, c container, pin check.Location, g string) error {
 	return fmt.Errorf("%s: %s, whose spec names %s, runs %s, and %s pins %s: errata cannot tell from the cluster whether that is the image %s names, such as one platform's manifest of an index, without asking the registry; %s", Key, who, core.Quote(c.spec), c.held(), at(pin), g, g, fix)
 }
 
-// at is l as a message names a place in the repository: file:line.
-func at(l check.Location) string { return fmt.Sprintf("%s:%d", l.File, l.Line) }
+// at is l as a message names a place in the repository: file:line, or
+// the file alone for a pin a render returned, which is at no line of it.
+func at(l check.Location) string { return l.String() }
 
 // String names the pod for a message: pod "prod/api-7d9f8c-x2v".
 func (p pod) String() string { return "pod " + core.Quote(p.namespace+"/"+p.name) }

@@ -21,6 +21,7 @@ import (
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/k8s"
 	"github.com/f-klement/errata/internal/provider"
+	"github.com/f-klement/errata/internal/rendered"
 )
 
 // Key is the kind's key.
@@ -54,9 +55,10 @@ type Spec struct {
 	ObjectFields map[string]string `json:"object_fields,omitempty"`
 	MaxBytes     int64             `json:"max_bytes,omitempty"`
 	// Pinned, when set, names the manifests that pin the images of the
-	// pods Object selects, and the entry returns each container whose
-	// confirmed digest is not its pin's, in place of Path (ADR 0028).
-	Pinned *core.Where `json:"pinned,omitempty"`
+	// pods Object selects, or the chart whose render does, and the entry
+	// returns each container whose confirmed digest is not its pin's, in
+	// place of Path (ADR 0028).
+	Pinned *Pinned `json:"pinned,omitempty"`
 	// Orphans, when set, names a reconciler, and the entry returns each
 	// object it tracks that the checked commit no longer holds, in place
 	// of Object and Path.
@@ -73,21 +75,27 @@ type Spec struct {
 func Place(s Spec) Spec {
 	s.Path = kubernetesPath(s)
 	if s.Pinned != nil {
-		p := s.Pinned.Place()
+		p := *s.Pinned
+		p.Where = p.Place()
 		s.Pinned = &p
 	}
 	return s
 }
 
 // Resolve is s with its max_bytes, and its pinned manifests', written out,
-// for errata list.
+// and its pinned render's settings copied, for errata list.
 func Resolve(s Spec) Spec {
 	s.MaxBytes = core.MaxBytes(s.MaxBytes)
 	s.Path = kubernetesPath(s)
 	s.Fields = maps.Clone(s.Fields)
 	s.ObjectFields = maps.Clone(s.ObjectFields)
 	if s.Pinned != nil {
-		p := s.Pinned.Resolved()
+		p := *s.Pinned
+		p.Where = p.Resolved()
+		if p.Render != nil {
+			r := rendered.Cloned(*p.Render)
+			p.Render = &r
+		}
 		s.Pinned = &p
 	}
 	return s
@@ -131,6 +139,19 @@ const stream = "live objects"
 // provider s names. A provider that is not installed is one all the same,
 // whose Lacks says how to install it, and the extractor fails saying so.
 func Build(s Spec, p provider.Provider) (check.Extractor, error) {
+	return BuildWith(s, func(name string) provider.Provider {
+		if name == s.Provider {
+			return p
+		}
+		return nil
+	})
+}
+
+// BuildWith is Build with providerOf, the provider of each name, or nil
+// for none: the one s names reads, and the one its pinned render names
+// renders.
+func BuildWith(s Spec, providerOf func(string) provider.Provider) (check.Extractor, error) {
+	p := providerOf(s.Provider)
 	switch {
 	case s.Provider == "":
 		return nil, fmt.Errorf("%s: provider names no plugin; write the provider that reads the live system, such as kubernetes", Key)
@@ -141,13 +162,13 @@ func Build(s Spec, p provider.Provider) (check.Extractor, error) {
 	case s.Provider != Kubernetes:
 		return buildOwn(s, p)
 	}
-	return buildKubernetes(s, p)
+	return buildKubernetes(s, p, providerOf)
 }
 
 // buildKubernetes is the extractor of s, an entry of kubernetes, which
 // reads through p: the objects its object selects, and a path in them or
-// the images pinned names.
-func buildKubernetes(s Spec, p provider.Provider) (check.Extractor, error) {
+// the images pinned names, whose render providerOf finds the provider of.
+func buildKubernetes(s Spec, p provider.Provider, providerOf func(string) provider.Provider) (check.Extractor, error) {
 	if err := checkKubernetes(s); err != nil {
 		return nil, err
 	}
@@ -159,7 +180,7 @@ func buildKubernetes(s Spec, p provider.Provider) (check.Extractor, error) {
 		return nil, err
 	}
 	if s.Pinned != nil {
-		x, err := buildPinned(s, sel)
+		x, err := buildPinned(s, sel, providerOf)
 		if err != nil {
 			return nil, err
 		}

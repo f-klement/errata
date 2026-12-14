@@ -231,7 +231,7 @@ func TestBuildRefusesTheWrongFormOfLive(t *testing.T) {
 		want string
 	}{
 		{"path", Spec{Provider: "baremetal", Object: json.RawMessage(modprobe), Read: text, Path: "a"}, "live: only a kubernetes object takes path; " + form},
-		{"selectors", Spec{Provider: "baremetal", Object: json.RawMessage(modprobe), Container: "a", Port: "p", Volume: "v", Pinned: &core.Where{File: "a.yaml"}}, "live: only a kubernetes object takes container, port, volume, pinned; "},
+		{"selectors", Spec{Provider: "baremetal", Object: json.RawMessage(modprobe), Container: "a", Port: "p", Volume: "v", Pinned: &Pinned{Where: core.Where{File: "a.yaml"}}}, "live: only a kubernetes object takes container, port, volume, pinned; "},
 		{"orphans", Spec{Provider: "baremetal", Object: json.RawMessage(modprobe), Read: text, Orphans: &Orphans{Application: "argocd/shop"}}, "live: only a kubernetes object takes orphans; " + form},
 		{"no object", Spec{Provider: "baremetal", Read: text}, "live: object names nothing to read; " + form},
 		{"empty object", Spec{Provider: "baremetal", Object: json.RawMessage(`{}`), Read: text}, "object names nothing to read"},

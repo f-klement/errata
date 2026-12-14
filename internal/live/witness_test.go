@@ -216,7 +216,7 @@ func TestAWitnessRefusesAReplyItCannotStandBy(t *testing.T) {
 func TestPinnedAndOrphansAreNotWitnessedYet(t *testing.T) {
 	n := 0
 	p := called{name: Kubernetes, n: &n}
-	pinned := Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod", Namespace: "prod"}), Pinned: &core.Where{File: "deploy.yaml"}}
+	pinned := Spec{Provider: Kubernetes, Object: obj(k8s.Object{Kind: "Pod", Namespace: "prod"}), Pinned: &Pinned{Where: core.Where{File: "deploy.yaml"}}}
 	orphans := Spec{Provider: Kubernetes, Orphans: &Orphans{Application: "argocd/web"}}
 	for _, s := range []Spec{pinned, orphans} {
 		x, err := Build(s, p)

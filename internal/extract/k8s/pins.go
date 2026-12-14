@@ -63,6 +63,22 @@ func (ps Pins) Read(ctx context.Context, root string) ([]Pin, error) {
 	return out, nil
 }
 
+// PinsOf returns the pins of data, objects a render returned as one YAML
+// stream rather than a file of the repository, with the bounds and the
+// refusals Read holds a manifest to. Each image is at its line in data, and
+// a message names name, which the caller chooses so that no suffix of it
+// reads as a template's or a JSON file's: the stream is YAML whatever file
+// its objects came from, and a template's marks would hold the rendered
+// text to tags it no longer has.
+func PinsOf(name string, data []byte, maxBytes int64, p core.Parsers) ([]Pin, error) {
+	var out []Pin
+	x := pins{extractor: extractor{Source: core.Source{File: name, Limit: core.MaxBytes(maxBytes)}, parsers: p}, sink: &out}
+	if _, err := x.FromShared(data, &core.Spent{}); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // buildPins is the extractor of w whose files each add their pins to sink.
 func buildPins(w core.Where, p core.Parsers, sink *[]Pin) (check.Extractor, error) {
 	return buildScoped(w, p, func(substitutes bool) core.BuildOne {

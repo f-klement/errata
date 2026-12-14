@@ -219,3 +219,19 @@ spec:
 		}
 	}
 }
+
+// PinsOf reads the pins of a render's objects, one JSON object on a line
+// after each ---, each image at its line in the stream, with the refusals
+// Read holds a manifest to, under the name the caller gives. Planted
+// breaks: the stream's limit left at zero; a nameless object let through.
+func TestPinsOfReadsARenderedStream(t *testing.T) {
+	stream := "---\n" + `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"api","namespace":"prod"},"spec":{"template":{"spec":{"containers":[{"name":"api","image":"nginx:1.27"}]}}}}` + "\n"
+	ps, err := PinsOf("c/templates/api.yaml as rendered", []byte(stream), 0, parsers)
+	if err != nil || len(ps) != 1 || ps[0].Namespace != "prod" || ps[0].Name != "api" || ps[0].Container != "api" || ps[0].Image.Text != "nginx:1.27" || ps[0].Image.At.Line != 2 || ps[0].Image.At.File != "c/templates/api.yaml as rendered" {
+		t.Fatalf("got %+v, %v", ps, err)
+	}
+	nameless := strings.Replace(stream, `"name":"api","namespace"`, `"namespace"`, 1)
+	if _, err := PinsOf("x as rendered", []byte(nameless), 0, parsers); err == nil || !strings.HasPrefix(err.Error(), "x as rendered: line 2: an object with a pin writes no name") {
+		t.Errorf("nameless: %v", err)
+	}
+}
