@@ -78,10 +78,43 @@ func TestFilterKeepsOrderAsReference(t *testing.T) {
 	})
 }
 
+// Draws on which a property test above once failed, held as rows so that
+// they run whatever the seed.
+func TestFilterAgreesWithReferenceOnPastDraws(t *testing.T) {
+	// {"b": [{"a": 1}]}
+	doc := value{keys: []string{"b"}, field: map[string]value{"b": {list: true, items: []value{
+		{keys: []string{"a"}, field: map[string]value{"a": {text: "1"}}},
+	}}}}
+	for _, path := range []string{
+		// The reference's v0.13.1 read the number 1 as equal to the
+		// string "1" when the string came first, which RFC 9535 does not.
+		`$[*][0][?"1" == @]`,
+		`$[*][0][?@ == "1"]`,
+		`$[*][0][?1 == @]`,
+	} {
+		agreeWithReference(t, doc, path, false)
+	}
+}
+
+// fatalT is what agreeWithReference needs of a test: a *rapid.T in a
+// property test, a *testing.T in a row.
+type fatalT interface {
+	Helper()
+	Fatal(args ...any)
+	Fatalf(format string, args ...any)
+}
+
 // agreeWithReference fails unless errata and the reference agree on path:
 // on whether it loads, and on what it selects from doc, in order, through
 // each of the three readers.
-func agreeWithReference(t *rapid.T, doc value, path string, outside bool) {
+//
+// The reference runs on doc's numbers as float64, which hold every number
+// drawn exactly. It is not given them as json.Number: its v0.13.1 compares
+// a json.Number to a string by their text when the string comes first, so
+// "1" == @ held on the number 1. The nodes it selects are then read from the
+// json.Number copy, so that each keeps the spelling errata gives it.
+func agreeWithReference(t fatalT, doc value, path string, outside bool) {
+	t.Helper()
 	ref, refErr := jsonpath.Parse(path)
 	p, err := core.ParsePath(path)
 	switch {
@@ -94,10 +127,13 @@ func agreeWithReference(t *rapid.T, doc value, path string, outside bool) {
 	case err != nil:
 		return
 	}
-	var v any
+	var v, spelled any
+	if err := json.Unmarshal([]byte(toJSON(doc)), &v); err != nil {
+		t.Fatal(err)
+	}
 	dec := json.NewDecoder(strings.NewReader(toJSON(doc)))
 	dec.UseNumber()
-	if err := dec.Decode(&v); err != nil {
+	if err := dec.Decode(&spelled); err != nil {
 		t.Fatal(err)
 	}
 	located := ref.SelectLocated(v)
@@ -136,7 +172,7 @@ func agreeWithReference(t *rapid.T, doc value, path string, outside bool) {
 		})
 		var want []string
 		for _, l := range ordered {
-			want = append(want, marshal(t, l.Node))
+			want = append(want, marshal(t, at(spelled, l.Path)))
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("%s on %s %s: errata selects %v, the reference %v", path, format, data, got, want)
@@ -425,7 +461,20 @@ func toAny(n *core.Node) any {
 	}
 }
 
-func marshal(t *rapid.T, v any) string {
+// at is the node of v that a normalized path names.
+func at(v any, p spec.NormalizedPath) any {
+	for _, sel := range p {
+		switch s := sel.(type) {
+		case spec.Name:
+			v = v.(map[string]any)[string(s)]
+		case spec.Index:
+			v = v.([]any)[int(s)]
+		}
+	}
+	return v
+}
+
+func marshal(t fatalT, v any) string {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)

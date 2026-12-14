@@ -38,7 +38,7 @@ type Spec struct {
 }
 
 // Kind is the yaml kind, which a rule writes under the key yaml.
-var Kind = core.Kind[Spec]{Key: "yaml", Place: Place, Resolve: Resolve, Describe: Describe}
+var Kind = core.Kind[Spec]{Key: "yaml", Place: Place, Resolve: Resolve, Describe: Describe, Steps: func(y *Spec) *[]core.Embedded { return &y.Embedded }}
 
 // Place is y with only what decides where it reads: its where part as
 // core.Where.Place writes it.
@@ -60,7 +60,7 @@ func Resolve(y Spec) Spec {
 // such as !Ref, is not literal (unknownTag).
 func Describe(y Spec) check.Description {
 	shape, fields := core.TreeShape(y.As, y.Fields)
-	return check.Description{Label: "yaml", NotLiteral: true, Shape: shape, Fields: fields}
+	return core.DescribeSteps(check.Description{Label: "yaml", NotLiteral: true, Shape: shape, Fields: fields}, y.Embedded)
 }
 
 // yamlExtractor reads a path in the documents of a YAML file that its kind
@@ -86,7 +86,7 @@ func Build(y Spec, p core.Parsers) (check.Extractor, error) {
 		if err != nil {
 			return nil, err
 		}
-		embedded, err := core.CheckEmbedded("yaml", y.Embedded, p)
+		embedded, err := core.CheckEmbedded("yaml", y.Embedded, y.As, p)
 		if err != nil {
 			return nil, err
 		}

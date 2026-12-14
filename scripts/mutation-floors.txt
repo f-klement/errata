@@ -141,6 +141,8 @@ internal/ext/proto                 85        85      5
 internal/ext/gemspec               85        85      5
 # ext/editorconfig: new with the EditorConfig plugin (#71), held to the same floor.
 internal/ext/editorconfig          85        85      5
+# ext/codeowners: new with the CODEOWNERS plugin (#52), held to the same floor.
+internal/ext/codeowners            85        85      5
 # ext/istio: new with the Istio routing plugin (#317), held to the same floor.
 internal/ext/istio                 85        85      5
 # ext/prometheus and ext/alertmanager: new with the Prometheus and Alertmanager plugins (#314),
@@ -272,6 +274,8 @@ internal/extract/properties        85        85      5
 internal/extract/regex             85        85      5
 # rst: new in v0.2.5 (#86), held to the floor every reader has.
 internal/extract/rst               85        85      5
+# rsyslog: new in v0.8.0 (#365), held to the floor every reader has.
+internal/extract/rsyslog           85        85      5
 # shell: 99.59% on a dry run, 1 not covered.
 internal/extract/shell             85        85      5
 # sudoers: new in v0.4.0 (#104), held to the floor every reader has.

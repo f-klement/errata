@@ -252,6 +252,12 @@ the promise by deriving `reads` and the reading from one parse of its spec, as t
 errata sends one extract request for each entry each time a rule reads it: once for the
 repository and once for each witness the rule's check names.
 
+An `embedded` step whose format is the plugin's kind is an entry too, and its extract request is
+the same: its `files` are the strings the step reads, each under a path errata makes from the file
+that holds it and the string's key, such as `charts/values.yaml/server/standalone/config`, which no
+file of the repository has. errata places the values it returns itself ([ADR
+0040](adr/0040-a-plugin-reads-an-embedded-string-as-a-file-under-the-outer-file-and-its-key.md)).
+
 ```json
 {
   "protocol": 1,

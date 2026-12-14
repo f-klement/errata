@@ -46,6 +46,7 @@ func kindOf(key string) core.Kind[Spec] {
 		Place:    Place,
 		Resolve:  Resolve,
 		Describe: func(s Spec) check.Description { return describe(s, key) },
+		Steps:    func(s *Spec) *[]core.Embedded { return &s.Embedded },
 	}
 }
 
@@ -84,5 +85,5 @@ func Resolve(s Spec) Spec {
 // step reads YAML (core.EmbedsYAML).
 func describe(s Spec, kind string) check.Description {
 	shape, fields := core.TreeShape(s.As, s.Fields)
-	return check.Description{Label: kind, NotLiteral: core.EmbedsYAML(s.Embedded), Shape: shape, Fields: fields}
+	return core.DescribeSteps(check.Description{Label: kind, NotLiteral: core.EmbedsYAML(s.Embedded), Shape: shape, Fields: fields}, s.Embedded)
 }

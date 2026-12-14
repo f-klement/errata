@@ -35,7 +35,7 @@ type Spec struct {
 }
 
 // Kind is the json kind, which a rule writes under the key json.
-var Kind = core.Kind[Spec]{Key: "json", Place: Place, Resolve: Resolve, Describe: Describe}
+var Kind = core.Kind[Spec]{Key: "json", Place: Place, Resolve: Resolve, Describe: Describe, Steps: func(s *Spec) *[]core.Embedded { return &s.Embedded }}
 
 // Place is s with only what decides where it reads: its where part as
 // core.Where.Place writes it.
@@ -57,7 +57,7 @@ func Resolve(s Spec) Spec {
 // YAML (core.EmbedsYAML).
 func Describe(s Spec) check.Description {
 	shape, fields := core.TreeShape(s.As, s.Fields)
-	return check.Description{Label: "json", NotLiteral: core.EmbedsYAML(s.Embedded), Shape: shape, Fields: fields}
+	return core.DescribeSteps(check.Description{Label: "json", NotLiteral: core.EmbedsYAML(s.Embedded), Shape: shape, Fields: fields}, s.Embedded)
 }
 
 // Build checks s and returns its extractor, which reads the documents

@@ -5,7 +5,7 @@
 // toml, regex, text, comment, literal, code, markdown, asciidoc, rst, html, marker, xml, ini and
 // systemd, properties, toolversion,
 // packageversion, dependency, envfile, gitlabci, shell, githubactions, jenkins, k8senv,
-// etc, sudoers, table, udev, audit, k8s, dockerfile, compose, gitops, helm, kustomize, and filestat for exists and size), and the readers share
+// etc, sudoers, table, udev, audit, rsyslog, k8s, dockerfile, compose, gitops, helm, kustomize, and filestat for exists and size), and the readers share
 // internal/extract/core; no reader imports another. The env
 // kind asks those that declare themselves env readers for one variable
 // across several files, and the image kind those that declare themselves
@@ -63,6 +63,7 @@ import (
 	"github.com/f-klement/errata/internal/extract/properties"
 	"github.com/f-klement/errata/internal/extract/regex"
 	"github.com/f-klement/errata/internal/extract/rst"
+	"github.com/f-klement/errata/internal/extract/rsyslog"
 	"github.com/f-klement/errata/internal/extract/shell"
 	"github.com/f-klement/errata/internal/extract/sudoers"
 	etable "github.com/f-klement/errata/internal/extract/table"
@@ -129,6 +130,9 @@ var kinds = registry(
 	// audit reads audit rules files, and the files of a rules.d directory
 	// merged in augenrules' order, by its own logic.
 	register(audit.Kind, audit.Build),
+	// rsyslog reads an rsyslog config, and the files its includes name in
+	// rsyslogd's order, by its own logic.
+	register(rsyslog.Kind, rsyslog.Build),
 	// k8s reads the objects of Kubernetes manifests with the yaml and json
 	// readers' parsers.
 	register(k8s.Kind, with(k8s.Build, parsers)),
@@ -293,6 +297,9 @@ func register[S core.Bounded](k core.Kind[S], build func(S) (check.Extractor, er
 			return read(file, name, maxBytes, parsers)
 		}
 	}
+	if k.Steps != nil {
+		stepSetters[k.Key] = stepSetter(k.Steps)
+	}
 	r.Image = k.Image
 	if read := k.ImageRead; read != nil {
 		r.ImageRead = func(file string, maxBytes int64) (check.Extractor, error) {
@@ -301,6 +308,26 @@ func register[S core.Bounded](k core.Kind[S], build func(S) (check.Extractor, er
 	}
 	return r
 }
+
+// stepSetter sets step i of the steps at returns of a spec held as any,
+// which is always an S, on a copy of the steps, so the spec it was given
+// keeps its own; an i out of range leaves the spec as it was.
+func stepSetter[S any](at func(*S) *[]core.Embedded) func(any, int, core.Embedded) any {
+	return func(v any, i int, e core.Embedded) any {
+		s := v.(S)
+		steps := at(&s)
+		if i < 0 || i >= len(*steps) {
+			return v
+		}
+		*steps = slices.Clone(*steps)
+		(*steps)[i] = e
+		return s
+	}
+}
+
+// stepSetters set step i of the embedded steps of a spec held as any, by
+// the key of each kind that takes steps (core.Kind.Steps), for WithStep.
+var stepSetters = map[string]func(spec any, i int, e core.Embedded) any{}
 
 // missing names each function of k that is nil.
 func missing(k *kind) []string {
@@ -419,6 +446,21 @@ func (s Spec) With(k *check.ExtractorKind, spec any) Spec {
 	out := Spec{set: slices.Clone(s.set)}
 	out.set = append(out.set, entry{k, spec})
 	return out
+}
+
+// WithStep is s with step i of the embedded steps of its kind key set to
+// e. config sets a step whose format is a plugin's kind this way, with the
+// reader the plugin's build of the step gives it (core.PluginStep),
+// since a kind's decode does not know the plugins. s is as it was when it
+// sets no kind key, that kind takes no steps, or it has no step i.
+func (s Spec) WithStep(key string, i int, e core.Embedded) Spec {
+	return s.each(func(k *kind, v any) any {
+		set, ok := stepSetters[k.Key]
+		if !ok || k.Key != key {
+			return v
+		}
+		return set(v, i, e)
+	})
 }
 
 // UnmarshalJSON reads an extract: entry: an object whose every key is a

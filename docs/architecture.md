@@ -140,6 +140,13 @@ An entry of a plugin of protocol 5 that reads rendered objects may name a render
 imports every reader and a reader's tests import `plugin`. It renders them through the set's
 provider and sends the plugin the objects as files
 ([ADR 0036](adr/0036-a-plugin-reads-a-providers-render-as-files-under-the-paths-the-objects-came-from.md)).
+The last `embedded` step of a `yaml`, `json`, `jsonc`, `json5` or `toml` entry may name a plugin's
+kind as its format: `config` decodes the step as an entry of the plugin's kind and sends it in the
+build request, `plugin.StringReader` turns the built entry into a `core.StringReader`, and
+`config` sets it on the step (`extract.Spec.WithStep`), since a reader imports no plugin. `core`
+sends the strings the step reads as files of one extract request, each under a path made of the
+outer file and the string's key, and places every value at the line where its string starts
+([ADR 0040](adr/0040-a-plugin-reads-an-embedded-string-as-a-file-under-the-outer-file-and-its-key.md)).
 In protocol 3 an entry's description may name the paths its tool searches; the host turns them
 into paths at load and reads those that exist beside the entry's own files, with the same
 `core.Reader`, whose `Matching` lists a directory whole for a search's patterns
@@ -199,7 +206,10 @@ which reads a .NET project and the files it imports with `encoding/xml`, evaluat
 and package references in MSBuild's order from literal values alone, and runs no MSBuild;
 `editorconfig`, which reads the setting the `.editorconfig` files from a path's directory up give
 it, with a glob matcher of its own checked against EditorConfig's three reference cores, and refuses
-what they read differently; `encrypted`, which reads what a SOPS file or a Bitnami SealedSecret
+what they read differently; `codeowners`, which reads the owners GitHub or GitLab assigns a path from
+the CODEOWNERS each forge finds first, GitLab's rules, sections and patterns as its parser and Ruby's
+`File.fnmatch` read them, ported, and GitHub's as its documentation states them, a line it leaves
+open refused where it could decide the owners; `encrypted`, which reads what a SOPS file or a Bitnami SealedSecret
 states of its secrets, and which Secret keys a workload reads, without decrypting a value; and
 `prometheus` and `alertmanager`, which read Prometheus's and Alertmanager's configurations, rule
 files and `PrometheusRule` objects with `yaml.v3`, apply what a job takes from `global` and a route
@@ -362,6 +372,8 @@ flowchart TB
     extmsbuild["internal/ext/msbuild"]
     cmd_errata_ext_editorconfig["cmd/errata-ext-editorconfig"]
     exteditorconfig["internal/ext/editorconfig"]
+    cmd_errata_ext_codeowners["cmd/errata-ext-codeowners"]
+    extcodeowners["internal/ext/codeowners"]
     cmd_errata_ext_gemspec["cmd/errata-ext-gemspec"]
     extgemspec["internal/ext/gemspec"]
     cmd_errata_ext_cfn["cmd/errata-ext-cfn"]
@@ -472,6 +484,8 @@ flowchart TB
     extmsbuild --> lineend
     cmd_errata_ext_editorconfig --> exteditorconfig
     exteditorconfig --> wire
+    cmd_errata_ext_codeowners --> extcodeowners
+    extcodeowners --> wire
     cmd_errata_ext_gemspec --> extgemspec
     extgemspec --> wire
     extgemspec --> lineend
@@ -584,6 +598,7 @@ flowchart TB
         table["internal/extract/table"]
         udev["internal/extract/udev"]
         audit["internal/extract/audit"]
+        rsyslog["internal/extract/rsyslog"]
         k8s["internal/extract/k8s"]
         dockerfile["internal/extract/dockerfile"]
         kustomize["internal/extract/kustomize"]
@@ -721,6 +736,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-istio` | the Istio routing plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/istio` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, and `licences.txt` holds the reviewed licence of yaml.v3, the one module it links | anything else |
 | `cmd/errata-ext-encrypted` | the encrypted secrets plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/encrypted` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, and run the ready-made rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `cmd/errata-ext-editorconfig` | the EditorConfig plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/editorconfig` and exits with its status | anything else |
+| `cmd/errata-ext-codeowners` | the CODEOWNERS plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/codeowners` and exits with its status | anything else |
 | `cmd/errata-ext-msbuild` | the MSBuild plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/msbuild` and exits with its status | anything else |
 | `cmd/errata-ext-prometheus` | the Prometheus plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/prometheus` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, as `cmd/errata-ext-cfn`'s does | anything else |
 | `cmd/errata-ext-alertmanager` | the Alertmanager plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/alertmanager` and exits with its status; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
@@ -744,6 +760,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/hcl` | the hcl kind of plugin protocol 1: its path and the one way it is written, the parse of a file with `hclsyntax`, the walk of a path through blocks, attributes, objects and lists, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; evaluating an expression; files, programs and the network |
 | `internal/ext/msbuild` | the msbuild kind of plugin protocol 3: its property and package fields, the searches for the files MSBuild reads beside a project without its naming them, the parse of a project, props or targets file with `encoding/xml`, the evaluation of each project's properties through its imports, `Directory.Build.props`, `Directory.Build.targets` and `Directory.Packages.props` in MSBuild's order, which conditions it decides, the items pass of package references and central versions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running MSBuild, an SDK or NuGet; files, programs and the network |
 | `internal/ext/editorconfig` | the editorconfig kind of plugin protocol 3: its spec, the search for `.editorconfig` from a path's directory up, the files up to `root = true` as editorconfig-core-c, -py and -js read them, their globs, the keys the cores derive, what the cores read differently and so refuse, and the value's line | errata's other packages but `wire`; files, programs and the network |
+| `internal/ext/codeowners` | the codeowners kind of plugin protocol 3: its spec, the search for CODEOWNERS where each forge looks, GitLab's sections, entries, exclusions and owner references as its parser reads them, Ruby's `File.fnmatch` ported, GitHub's rules as its documentation states them, the lines it leaves open and so refuses, and each owner's line | errata's other packages but `wire`; files, programs and the network |
 | `internal/ext/gemspec` | the gemspec kind of plugin protocol 1: its two fields, a lexer of Ruby's tokens, the block of `Gem::Specification.new` and the calls on its parameter, which assignments are literal, RubyGems 3.6.7's writers, version and requirement grammar, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running or evaluating Ruby; files, programs and the network |
 | `internal/ext/cfn` | the cfn kind of plugin protocol 1: its selectors, key and names, the parse of a template or buildspec in YAML or JSON and of a parameter file, which values are literal, SAM's `Globals` merge, the `Ref` and `Fn::FindInMap` it resolves from the template and its parameter files, the names its functions use and declare, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; deploying or calling AWS; files, programs and the network |
 | `internal/ext/maven` | the maven kind of plugin protocol 1: its path and context, the POM as Maven 3.9's reader reads it, the parent chain by relativePath, inheritance, `${...}` interpolation with maven.config's properties, dependencyManagement with its BOM imports, pluginManagement, which values a profile or the machine can change, and each value's line as errata counts it | errata's other packages but `wire`, `core/lineend` and `core/xmlparse`; running Maven or reading a repository; files, programs and the network |
@@ -803,6 +820,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/extract/table` | one column of the rows of a Unix field table (fstab, passwd, group, hosts, exports, crypttab), split into the columns its man page names as the table's tool splits a line, a row selected by the values its columns hold, a list column's items each one value, and a template's computed cells marked | the other readers; the host the tables configure, and what it resolves: a UUID or LABEL, a netgroup, an nss compat line |
 | `internal/extract/udev` | udev rules files read as systemd-udevd reads them: rules joined over lines, match and assignment keys with the operators udev takes, the rules it drops, GOTO and LABEL, the files of rules.d directories in udev's order, and each value with its rule's match keys and the GOTOs before it as its condition | the other readers; the devices the rules apply to and the host's users and groups |
 | `internal/extract/audit` | Linux audit rules read as auditctl -R reads a file, with the files of a rules.d merged first as augenrules merges them: getopt_long's reading of each line, the fields, syscalls and keys auditctl takes, -D, -W and -d applied, the kernel's refusals of a rule twice and of any change after -e 2, each watch, syscall rule and setting at its file and line | the other readers; the kernel the rules load into |
+| `internal/extract/rsyslog` | rsyslog configs read as rsyslogd reads them: readConfFile's lines, legacy selector lines and actions, property filters, `$` directives, RainerScript's objects, statements and expressions with the parameters, functions and properties rsyslogd takes, `$IncludeConfig` and `include()` read in place in rsyslogd's order inside the repository, and each action, input and module load at its file and line with the filters, stops and calls before it as its condition, as written | the other readers; the host's environment and files a backtick reads, its users and groups, and the modules it installs |
 | `internal/extract/k8s` | the objects of Kubernetes manifest files, YAML, JSON and `List` items, selected by apiVersion, kind, namespace and name, and through core/workload's walk a container, its ports and mounts, or a pod's volume by name, with what the kubelet expands, a template computes and Flux substitutes, through core/gitopsres's scan of the repository, marked not literal | the other readers, whose parsers it gets from the facade; Helm and Kustomize renders, which `internal/rendered` hands it, and the cluster |
 | `internal/extract/gitops` | one field of the Argo CD and Flux resources of manifest files, YAML, JSON and `List` items, each object selected by its kind in its API group, namespace and name, through `core/gitopsres`, with each value's object and place as its origin, and a template's computed values marked not literal; an Application's values files as paths from the root when their source's `repoURL` names a remote of the repository, and not literal otherwise | the other readers, whose parsers it gets from the facade; the argocd and flux tools, the repositories and registries a source names, and the cluster |
 | `internal/extract/dockerfile` | the values of one instruction of a Dockerfile, FROM, EXPOSE, LABEL, ENV or ARG, in every stage or in one, parsed with BuildKit's own parser and each word expanded with BuildKit's shell lexer against the ARG and ENV values before it, each value at the line its word is on, and the values only the build knows marked not literal | the other readers; the build, the base image and the build arguments |
@@ -982,6 +1000,7 @@ flowchart LR
         k_table["table"]
         k_udev["udev"]
         k_audit["audit"]
+        k_rsyslog["rsyslog"]
         k_k8s["k8s"]
         k_dockerfile["dockerfile"]
         k_compose["compose"]

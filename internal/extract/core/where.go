@@ -76,5 +76,5 @@ func ExtractOne(ctx context.Context, root string, src Source, r FileReader) ([]c
 	if err != nil {
 		return nil, err
 	}
-	return r.FromShared(data, &Spent{})
+	return r.FromShared(data, &Spent{ctx: ctx})
 }

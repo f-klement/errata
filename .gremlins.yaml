@@ -62,6 +62,7 @@ unleash:
     - cmd/errata-ext-maven/main.go
     - cmd/errata-ext-gemspec/main.go
     - cmd/errata-ext-editorconfig/main.go
+    - cmd/errata-ext-codeowners/main.go
     - cmd/errata-ext-msbuild/main.go
     - cmd/errata-ext-istio/main.go
     - cmd/errata-ext-prometheus/main.go

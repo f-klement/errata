@@ -212,3 +212,130 @@ func TestAFilesEntryWithASplatReadsEveryFile(t *testing.T) {
 		}
 	}
 }
+
+// openbaoValues is the part of a values file of OpenBao's chart (0.30.8)
+// that configures the server: its HCL config a block scalar, as the chart
+// writes it, and its HA config a quoted string, as a user may.
+const openbaoValues = `server:
+  standalone:
+    enabled: "-"
+    config: |
+      ui = true
+
+      listener "tcp" {
+        tls_disable = 1
+        address = "[::]:8200"
+      }
+      storage "pebbledb" {
+        path = "/openbao/data/pebbledb"
+      }
+  ha:
+    config: "ui = true\nstorage \"raft\" {\n  path = \"/openbao/data\"\n}\n"
+`
+
+// storageConfig holds one rule: the server's HCL config, a string of the
+// chart's values, sets its storage backend to pebbledb, read through the
+// hcl plugin as the last embedded step.
+const storageConfig = `checks:
+  - id: storage-is-pebbledb
+    reason: the chart's default backend moved, so the values set it
+    scope: repo
+    extract:
+      pebbledb:
+        yaml:
+          file: charts/openbao.values.yaml
+          path: server.standalone.config
+          embedded: [{format: hcl, path: storage.pebbledb.path}]
+      backends:
+        yaml:
+          file: charts/openbao.values.yaml
+          path: "server[*].config"
+          embedded: [{format: hcl, path: "storage[*].path"}]
+    allow_empty: [pebbledb, backends]
+    assert: size(pebbledb) == 1 && size(backends) == 2
+`
+
+// A rule over a Helm values file reads the storage backend its HCL string
+// sets through the hcl plugin, an embedded step of the plugin's format:
+// it holds on the chart's values, every value at the line of the outer
+// file where its string starts, with the backend named in its condition,
+// and is false where the config sets no pebbledb storage. Planted breaks:
+// config not reading a step of a plugin's format, which refused hcl as no
+// format errata reads; placed keeping the plugin's line, which put the
+// value at line 8 of the file, its line in the string.
+func TestARuleReadsTheStorageAValuesStringSets(t *testing.T) {
+	files := map[string]string{"errata.yaml": storageConfig, "charts/openbao.values.yaml": openbaoValues}
+	if code, out := check(t, repo(t, files)); code != cli.ExitOK {
+		t.Fatalf("exit %d, want 0:\n%s", code, out)
+	}
+	files["errata.yaml"] = strings.Replace(storageConfig, "size(pebbledb) == 1 && size(backends) == 2", "size(pebbledb) == 0 && size(backends) == 0", 1)
+	code, out := check(t, repo(t, files))
+	for _, want := range []string{
+		`pebbledb[0] = "/openbao/data/pebbledb" at charts/openbao.values.yaml:4 key "path"`,
+		`backends[0] = "/openbao/data/pebbledb" at charts/openbao.values.yaml:4 key "path" when "storage.pebbledb.path"`,
+		`backends[1] = "/openbao/data" at charts/openbao.values.yaml:15 key "path" when "storage.raft.path"`,
+	} {
+		if code != cli.ExitErrata || !strings.Contains(out, want) {
+			t.Fatalf("exit %d, want 1 naming %s:\n%s", code, want, out)
+		}
+	}
+	files["errata.yaml"] = storageConfig
+	files["charts/openbao.values.yaml"] = strings.Replace(openbaoValues, `storage "pebbledb"`, `storage "file"`, 1)
+	if code, out := check(t, repo(t, files)); code != cli.ExitErrata || !strings.Contains(out, "FALSE storage-is-pebbledb") {
+		t.Fatalf("exit %d, want 1 with the rule false where no pebbledb storage is set:\n%s", code, out)
+	}
+	files["charts/openbao.values.yaml"] = strings.Replace(openbaoValues, "      storage \"pebbledb\" {\n        path = \"/openbao/data/pebbledb\"\n      }\n", "", 1)
+	if code, out := check(t, repo(t, files)); code != cli.ExitErrata || !strings.Contains(out, "FALSE storage-is-pebbledb") {
+		t.Fatalf("exit %d, want 1 with the rule false where the storage stanza is missing:\n%s", code, out)
+	}
+}
+
+// A string that is no HCL makes the rule unknown, with the plugin's
+// message naming the outer file and the key, the string's synthetic path.
+// Planted break: fromPlugin dropping the plugin's error.
+func TestAStringThatIsNoHCLMakesTheRuleUnknown(t *testing.T) {
+	files := map[string]string{"errata.yaml": storageConfig, "charts/openbao.values.yaml": strings.Replace(openbaoValues, "ui = true\n\n", "ui = true\n\n      listener {\n", 1)}
+	code, out := check(t, repo(t, files))
+	if code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN storage-is-pebbledb") || !strings.Contains(out, "charts/openbao.values.yaml/server/standalone/config:") {
+		t.Fatalf("exit %d, want 1 with the rule unknown, naming the string's path:\n%s", code, out)
+	}
+}
+
+// emptyStorage holds one rule that a values string sets no storage, its
+// paths empty, read through the hcl plugin from the string under key.
+const emptyStorage = `checks:
+  - id: no-storage
+    reason: r
+    scope: repo
+    extract:
+      paths:
+        yaml:
+          file: v.yaml
+          path: KEY
+          embedded: [{format: hcl, path: "storage[*].path"}]
+    allow_empty: [paths]
+    assert: size(paths) == 0
+`
+
+// A string under a tag errata does not know is one the file only computes,
+// so that the plugin finds no storage in it is not the file's, and the
+// rule over allow_empty is unknown, where a built in step refuses the same
+// string; a string the file writes holds the rule true. The plugin says
+// no_value where a path finds nothing. Planted break: fromPlugin passing
+// a no_value on, which held both rules true.
+func TestNoValueInAComputedStringIsUnknown(t *testing.T) {
+	values := "plain: |\n  ui = true\ncomputed: !Custom |\n  ui = true\n"
+	for key, want := range map[string]string{
+		"plain":    "",
+		"computed": `the plugin finds no value in the string at line 3, a string the file only computes`,
+	} {
+		files := map[string]string{"errata.yaml": strings.Replace(emptyStorage, "KEY", key, 1), "v.yaml": values}
+		code, out := check(t, repo(t, files))
+		switch {
+		case want == "" && code != cli.ExitOK:
+			t.Errorf("%s: exit %d, want 0:\n%s", key, code, out)
+		case want != "" && (code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN no-storage") || !strings.Contains(out, want)):
+			t.Errorf("%s: exit %d, want 1 with the rule unknown, naming %s:\n%s", key, code, want, out)
+		}
+	}
+}

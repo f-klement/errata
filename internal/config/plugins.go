@@ -32,6 +32,10 @@ type pluginSpec struct {
 	kind *check.ExtractorKind
 	spec any
 	err  error
+	// step is the embedded step of a built in kind's entry that spec is,
+	// for a step whose format is a plugin's kind (ADR 0040); nil for an
+	// entry under the plugin's own key.
+	step *stepSpec
 }
 
 // of is the entries of plugins' kinds of check i.
@@ -64,6 +68,7 @@ func readPlugins(ctx context.Context, set *plugin.Set, checks []json.RawMessage,
 		}
 	}
 	plugin.Build(ctx, r.built)
+	r.out.readSteps()
 	set.CheckSpecs(ctx, r.reads)
 	return r.out
 }
@@ -90,6 +95,7 @@ func (r *pluginReader) entry(i int, id, name string, entry map[string]json.RawMe
 		kind, own := r.own[key]
 		if !own {
 			if !r.set.Has(key) {
+				r.steps(i, id, name, key, entry[key])
 				continue
 			}
 			kind = r.set.Kind(r.ctx, key)
@@ -103,11 +109,16 @@ func (r *pluginReader) entry(i int, id, name string, entry map[string]json.RawMe
 		if s, ok := spec.(live.Spec); ok && err == nil {
 			r.ownRead(s)
 		}
-		if r.out[i] == nil {
-			r.out[i] = entryPlugins{}
-		}
-		r.out[i][name] = append(r.out[i][name], pluginSpec{kind, spec, err})
+		r.add(i, name, pluginSpec{kind: kind, spec: spec, err: err})
 	}
+}
+
+// add keeps s, an entry or a step of extractor name of check i.
+func (r *pluginReader) add(i int, name string, s pluginSpec) {
+	if r.out[i] == nil {
+		r.out[i] = entryPlugins{}
+	}
+	r.out[i][name] = append(r.out[i][name], s)
 }
 
 // ownRead adds s, a live entry, to the reads sent to providers' spec
@@ -269,6 +280,10 @@ func (e entryPlugins) strip(raw json.RawMessage) json.RawMessage {
 	}
 	for name, specs := range e {
 		for _, s := range specs {
+			if s.step != nil {
+				x[name][s.step.key] = stripStep(x[name][s.step.key], s.step.index, s.step.format)
+				continue
+			}
 			delete(x[name], s.kind.Key)
 		}
 	}
@@ -285,10 +300,14 @@ func (e entryPlugins) strip(raw json.RawMessage) json.RawMessage {
 func (e entryPlugins) addTo(c *checkEntry) error {
 	for _, name := range slices.Sorted(maps.Keys(e)) {
 		for _, s := range e[name] {
-			if s.err != nil {
+			switch {
+			case s.err != nil:
 				return s.err
+			case s.step != nil:
+				c.Extract[name] = c.Extract[name].WithStep(s.step.key, s.step.index, s.step.embedded())
+			default:
+				c.Extract[name] = c.Extract[name].With(s.kind, s.spec)
 			}
-			c.Extract[name] = c.Extract[name].With(s.kind, s.spec)
 		}
 	}
 	return nil

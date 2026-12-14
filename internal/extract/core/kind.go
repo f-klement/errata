@@ -56,6 +56,11 @@ type Kind[S any] struct {
 	// reference in file, each value the reference as the file writes it,
 	// reading at most maxBytes, with the parsers extract wires.
 	ImageRead func(file string, maxBytes int64, p Parsers) (check.Extractor, error)
+	// Steps, when set, is where the spec holds its embedded steps, for a
+	// kind that takes them: config sets the reader of a step whose format
+	// is a plugin's kind there (PluginStep), once the plugin has
+	// built the step's entry.
+	Steps func(*S) *[]Embedded
 }
 
 // PlaceFiles is the file or the files of a spec that takes either, as a

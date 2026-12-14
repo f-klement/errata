@@ -94,7 +94,11 @@ func describe(name string) {
 		os.Stdout.WriteString(`{"protocol": 1, "name": "broken", "version": "` + version + `", "where": "files", "fields": [], "extra": 1}`)
 		return
 	}
-	reply(wire.DescribeReply{Protocol: 1, Name: name, Version: version, Where: wire.WhereFiles, Fields: fields})
+	where := wire.WhereFiles
+	if name == "single" {
+		where = wire.WhereFile // a kind that reads one file, and no set
+	}
+	reply(wire.DescribeReply{Protocol: 1, Name: name, Version: version, Where: where, Fields: fields})
 }
 
 // spec is an entry of the fake kind as a request carries it.

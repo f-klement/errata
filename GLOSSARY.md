@@ -229,7 +229,8 @@ matches in one of those lines and `without` matches in none, each searched in ea
 **Embedded document.** A document a string of another file holds, such as a runner's
 `config.toml` in a Helm value or a JSON list in an env var's value. A `yaml`, `json` or `toml`
 extractor reads one through its `embedded` steps, each naming the string's format and a path in
-it.
+it. The last step may name a plugin's kind as its format, and the plugin then reads each string as
+a file whose synthetic path is the outer file's followed by the string's key.
 
 **File set.** The files an extractor's `files:` names: each entry a file, or a glob matched against
 the files git tracks, where `**` matches any number of path segments. The extractor reads each file

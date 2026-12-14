@@ -42,6 +42,18 @@ type Spent struct {
 	// too, as FileSet holds the values of all the files.
 	stringBytes, stringNodes int64
 	stringLimit              int64
+	// ctx is the read's, which bounds the plugin an embedded step of a
+	// plugin's format runs (ADR 0040); nil, as in a Spent a caller makes
+	// with no read under way, is context.Background.
+	ctx context.Context
+}
+
+// context is the read's context, or context.Background when s has none.
+func (s *Spent) context() context.Context {
+	if s.ctx == nil {
+		return context.Background()
+	}
+	return s.ctx
 }
 
 // SharedAliases is err with the note that the files of a set share the
@@ -152,7 +164,7 @@ func (s FileSet) Extract(ctx context.Context, root string) ([]check.Value, error
 		s: s, ctx: ctx, root: root,
 		out:   []check.Value{},
 		left:  s.limit,
-		spent: Spent{stringLimit: s.limit, deadline: time.Now().Add(s.timeLimit), timeLimit: s.timeLimit},
+		spent: Spent{ctx: ctx, stringLimit: s.limit, deadline: time.Now().Add(s.timeLimit), timeLimit: s.timeLimit},
 		read:  map[string]bool{},
 	}
 	defer r.close()

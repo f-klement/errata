@@ -2,9 +2,12 @@ package core
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/f-klement/errata/internal/check"
 )
@@ -17,6 +20,59 @@ import (
 type Embedded struct {
 	Format string `json:"format"`
 	Path   string `json:"path"`
+	// reader reads the strings of a step whose format is a plugin's kind,
+	// such as hcl (ADR 0040), and fields are that step's keys but format
+	// as written, for errata list: PluginStep makes such a step. Both are
+	// nil for a step of yaml, json or toml. They are unexported, so no
+	// walk of a spec's types takes them for keys a config writes.
+	reader StringReader
+	fields map[string]json.RawMessage
+}
+
+// PluginStep is a step whose format is a plugin's kind: config makes it
+// once it has decoded the step's keys but format, fields, as an entry of
+// the plugin's kind and the plugin has built it, with r, the reader of
+// its strings. path is the step's path when the plugin takes one, for a
+// message.
+func PluginStep(format, path string, fields map[string]json.RawMessage, r StringReader) Embedded {
+	return Embedded{Format: format, Path: path, reader: r, fields: fields}
+}
+
+// MarshalJSON writes e as the config wrote it: format and path, or for a
+// step of a plugin's format, format and every key of the plugin's entry.
+func (e Embedded) MarshalJSON() ([]byte, error) {
+	if e.fields == nil {
+		return json.Marshal(struct {
+			Format string `json:"format"`
+			Path   string `json:"path"`
+		}{e.Format, e.Path})
+	}
+	out := make(map[string]json.RawMessage, len(e.fields)+1)
+	for k, v := range e.fields {
+		out[k] = v
+	}
+	out["format"], _ = json.Marshal(e.Format)
+	return json.Marshal(out)
+}
+
+// StringReader reads the strings the last embedded step sends a plugin
+// whose kind is the step's format, each as one file of one extract
+// request (ADR 0040).
+type StringReader interface {
+	// Describe is what the plugin's values are, as its build reply
+	// describes the step's entry.
+	Describe() check.Description
+	// ReadStrings sends files in one extract request held to maxBytes,
+	// and returns the plugin's values, each in one of files at a line of
+	// it, checked as the values of an entry of the plugin's kind are.
+	ReadStrings(ctx context.Context, files []StringFile, maxBytes int64) ([]check.Value, error)
+}
+
+// StringFile is one string a step sends a plugin: the synthetic path it
+// is sent under (stringPath) and its text.
+type StringFile struct {
+	Path string
+	Data []byte
 }
 
 // EmbedsYAML reports whether steps read a YAML document, where a scalar
@@ -35,9 +91,18 @@ func EmbedsYAML(steps []Embedded) bool {
 const MaxEmbedded = 4
 
 // Embedding is an extractor's embedded steps, checked, with the parsers each
-// step's format is read with.
+// step's format is read with, and the plugin that reads the last step when
+// its format is a plugin's kind.
 type Embedding struct {
-	steps []embedStep
+	steps  []embedStep
+	plugin *pluginStep
+}
+
+// pluginStep is the last step of an Embedding when its format is a
+// plugin's kind: the format and the path for a message, and the reader.
+type pluginStep struct {
+	format, path string
+	reader       StringReader
 }
 
 type embedStep struct {
@@ -49,14 +114,26 @@ type embedStep struct {
 
 // CheckEmbedded checks the embedded steps of a kind's extractor: at most
 // MaxEmbedded of them, each with a format errata reads and a path that
-// parses. p are the parsers the formats are read with.
-func CheckEmbedded(kind string, steps []Embedded, p Parsers) (Embedding, error) {
+// parses, or a plugin's format, which only the last step may name, as
+// a plugin returns values and no string a step after it could read. as
+// is the extractor's as key, which shapes what the last step selects and
+// so does not apply to a plugin's values. p are the parsers the formats
+// are read with.
+func CheckEmbedded(kind string, steps []Embedded, as string, p Parsers) (Embedding, error) {
 	if len(steps) > MaxEmbedded {
 		return Embedding{}, fmt.Errorf("%s: embedded takes %d steps, over the limit of %d", kind, len(steps), MaxEmbedded)
 	}
 	var e Embedding
 	for i, s := range steps {
 		at := fmt.Sprintf("%s: embedded[%d]", kind, i)
+		if s.reader != nil {
+			ps, err := checkPluginStep(at, s, i == len(steps)-1, as)
+			if err != nil {
+				return Embedding{}, err
+			}
+			e.plugin = ps
+			continue
+		}
 		st, err := p.step(at, s.Format)
 		if err != nil {
 			return Embedding{}, err
@@ -67,6 +144,40 @@ func CheckEmbedded(kind string, steps []Embedded, p Parsers) (Embedding, error) 
 		e.steps = append(e.steps, st)
 	}
 	return e, nil
+}
+
+// checkPluginStep checks s, a step whose format is a plugin's kind, at
+// at: the last step, last, of an extractor whose as is unset.
+func checkPluginStep(at string, s Embedded, last bool, as string) (*pluginStep, error) {
+	if !last {
+		return nil, PluginStepNotLast(at, s.Format)
+	}
+	if as != "" {
+		return nil, fmt.Errorf("%s: format %s is a plugin's kind, whose values the plugin shapes as its description says, so as: %s does not apply; leave out as", at, s.Format, as)
+	}
+	return &pluginStep{format: s.Format, path: s.Path, reader: s.reader}, nil
+}
+
+// PluginStepNotLast is the refusal of a step at at whose format, a
+// plugin's kind, is not the last step's. config refuses such a step before
+// it asks the plugin, and CheckEmbedded refuses one config gave a reader.
+func PluginStepNotLast(at, format string) error {
+	return fmt.Errorf("%s: format %s is a plugin's kind, which only the last step may name: the plugin returns values, not a string the next step could read", at, format)
+}
+
+// DescribeSteps is d, what a kind's extractor returns, with what its
+// steps change: when the last step's format is a plugin's kind, the values
+// are the plugin's, of the shape and fields its description gives, and
+// not literal where the plugin or the string marks them.
+func DescribeSteps(d check.Description, steps []Embedded) check.Description {
+	if len(steps) == 0 || steps[len(steps)-1].reader == nil {
+		return d
+	}
+	p := steps[len(steps)-1].reader.Describe()
+	d.Label += ", then " + p.Label
+	d.NotLiteral = true
+	d.Shape, d.Fields = p.Shape, slices.Clone(p.Fields)
+	return d
 }
 
 // step is the step that reads format, with its node limit and its parser.
@@ -103,7 +214,7 @@ func (p Parsers) step(at, format string) (embedStep, error) {
 	if format == "" {
 		return embedStep{}, fmt.Errorf("%s: format is required; write yaml, json or toml", at)
 	}
-	return embedStep{}, fmt.Errorf("%s: format %s is not one errata reads; write yaml, json or toml", at, Quote(format))
+	return embedStep{}, fmt.Errorf("%s: format %s is not one errata reads; write yaml, json or toml, or the kind of a plugin errata.lock pins", at, Quote(format))
 }
 
 // unset is whether format is one errata reads and p has no parser for it.
@@ -138,11 +249,12 @@ type reading struct {
 	Reading
 	chain    string // every path of the reading, for a message
 	m        meter
-	expanded int     // the nodes YAML aliases and merge keys added so far
-	bytes    int64   // the bytes of the documents in strings parsed so far
-	nodes    int64   // the nodes they can hold, each counted as its format's bytes per node
-	limit    int64   // what bytes and nodes may reach: the file's max_bytes, or its set's
-	owners   []*Node // the object of each node the path selected, for Reading.Objects; nil without
+	expanded int             // the nodes YAML aliases and merge keys added so far
+	bytes    int64           // the bytes of the documents in strings parsed so far
+	nodes    int64           // the nodes they can hold, each counted as its format's bytes per node
+	limit    int64           // what bytes and nodes may reach: the file's max_bytes, or its set's
+	owners   []*Node         // the object of each node the path selected, for Reading.Objects; nil without
+	ctx      context.Context // the read's, which bounds a plugin's step
 }
 
 // lineMap gives the line of the file a line of a document stands at. A
@@ -221,7 +333,7 @@ func (r *reading) line(m lineMap, k int) int {
 // and at the line where the outermost string that is not starts otherwise.
 func (s Source) EmbeddedValues(p Path, e Embedding, f Reading, spent *Spent, roots ...*Node) ([]check.Value, error) {
 	r := &reading{Source: s, Reading: f, chain: "path " + Quote(p.text), m: meter(spent.Filter), expanded: spent.Expanded,
-		bytes: spent.stringBytes, nodes: spent.stringNodes, limit: s.Limit}
+		bytes: spent.stringBytes, nodes: spent.stringNodes, limit: s.Limit, ctx: spent.context()}
 	if spent.stringLimit != 0 {
 		r.limit = spent.stringLimit
 	}
@@ -229,26 +341,52 @@ func (s Source) EmbeddedValues(p Path, e Embedding, f Reading, spent *Spent, roo
 		spent.Filter, spent.Expanded = int64(r.m), r.expanded
 		spent.stringBytes, spent.stringNodes = r.bytes, r.nodes
 	}()
-	for _, st := range e.steps {
-		r.chain += " then " + st.format + " path " + Quote(st.path.text)
-	}
-	nodes, err := r.selectNodes(p, len(e.steps) > 0, roots)
+	r.chain += e.chain()
+	nodes, err := r.selectNodes(p, len(e.steps) > 0 || e.plugin != nil, roots)
 	if err != nil {
 		return nil, err
 	}
 	at := make([]lineMap, len(nodes))
+	var names []string // the key of each node, for the synthetic path a plugin's step sends it under
+	if e.plugin != nil {
+		names = keyNames(roots, nodes, "")
+	}
 	for _, st := range e.steps {
-		if nodes, at, err = r.step(st, nodes, at); err != nil {
+		if nodes, at, names, err = r.step(st, nodes, at, names); err != nil {
 			return nil, err
 		}
 	}
-	if f.Fields != nil {
+	return r.emit(e.plugin, nodes, at, names)
+}
+
+// emit is the values of nodes, the strings or nodes the last step reached:
+// what plugin reads from the strings when a plugin's step ends the chain,
+// and otherwise the records, whole maps or values the reading asks for.
+func (r *reading) emit(plugin *pluginStep, nodes []*Node, at []lineMap, names []string) ([]check.Value, error) {
+	switch {
+	case plugin != nil:
+		return r.fromPlugin(*plugin, nodes, at, names)
+	case r.Fields != nil:
 		return r.records(nodes, at)
-	}
-	if f.Maps {
+	case r.Maps:
 		return r.whole(nodes, at)
 	}
 	return r.values(nodes, at)
+}
+
+// chain is every step of e, as a message names them after the path.
+func (e Embedding) chain() string {
+	var b strings.Builder
+	for _, st := range e.steps {
+		b.WriteString(" then " + st.format + " path " + Quote(st.path.text))
+	}
+	if e.plugin != nil {
+		b.WriteString(" then " + e.plugin.format)
+		if e.plugin.path != "" {
+			b.WriteString(" path " + Quote(e.plugin.path))
+		}
+	}
+	return b.String()
 }
 
 // selectNodes evaluates p on roots, as eval does. For records whose
@@ -289,32 +427,47 @@ func (r *reading) eval(p Path, roots []*Node) ([]*Node, error) {
 }
 
 // step parses the document each of nodes holds in st's format and returns
-// what st's path selects in them, each with the lineMap of its document.
-func (r *reading) step(st embedStep, nodes []*Node, at []lineMap) ([]*Node, []lineMap, error) {
+// what st's path selects in them, each with the lineMap of its document,
+// and with names, the key of each of nodes, the key of each node it
+// selects after its string's; nil names stay nil.
+func (r *reading) step(st embedStep, nodes []*Node, at []lineMap, names []string) ([]*Node, []lineMap, []string, error) {
 	var next []*Node
 	var nextAt []lineMap
+	var nextNames []string
 	for i, n := range nodes {
 		line := r.line(at[i], n.Line)
-		if n.Shape != Scalar || n.Type != TypeString || n.Form != FormText {
-			return nil, nil, fmt.Errorf("%s: %s: the value at line %d is %s, not a string that holds a %s document", r.File, r.chain, line, describe(n), st.format)
+		if err := r.isText(n, line, st.format); err != nil {
+			return nil, nil, nil, err
 		}
 		docs, err := r.docsIn(st, n, line)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		sel, err := r.eval(st.path, docs)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		inner := at[i].into(n)
 		for range sel {
 			nextAt = append(nextAt, inner)
 		}
+		if names != nil {
+			nextNames = append(nextNames, keyNames(docs, sel, names[i])...)
+		}
 		if next = append(next, sel...); len(next) > MaxValues {
-			return nil, nil, TooManyValues(r.File)
+			return nil, nil, nil, TooManyValues(r.File)
 		}
 	}
-	return next, nextAt, nil
+	return next, nextAt, nextNames, nil
+}
+
+// isText refuses n, at line, when it is no string of text that could hold
+// a document in format.
+func (r *reading) isText(n *Node, line int, format string) error {
+	if n.Shape != Scalar || n.Type != TypeString || n.Form != FormText {
+		return fmt.Errorf("%s: %s: the value at line %d is %s, not a string that holds a %s document", r.File, r.chain, line, describe(n), format)
+	}
+	return nil
 }
 
 // docsIn parses the documents the string n, at line, holds in st's format,

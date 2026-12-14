@@ -58,6 +58,7 @@ func TestFilterRFC9535Examples(t *testing.T) {
 		{"t17.json", "$[?@ == 1]", "1@1"},
 		{"t17.json", "$[?@ == null]", "null@1"},
 		{"t11.json", "$.arr[?@ == '2']", ""}, // 13 == '13' is false
+		{"t11.json", "$.arr[?'2' == @]", ""}, // and so is '13' == 13
 		{"t11.json", "$.arr[?@ == 2]", "2@1"},
 		{"t11.json", "$[?@ == 17]", ""},         // $.obj == 17 is false
 		{"t11.json", "$[?@.absent == 'g']", ""}, // $.absent == 'g' is false

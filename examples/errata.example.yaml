@@ -74,6 +74,8 @@ required:
   - larder-device-links
   - larder-config-is-audited
   - larder-api-starts-are-audited
+  - larder-logs-reach-the-collector
+  - larder-hosts-take-no-remote-logs
   - larder-images-one-release
   - larder-overlay-pins-the-release
   - larder-prod-logs-as-the-env-file
@@ -1177,6 +1179,40 @@ checks:
     assert: >-
       calls.exists(r, 'execve' in r.syscalls && 'larder-exec' in r.key) &&
       int(backlog[0]) >= 8192
+
+  # Claim: every log line of the host reaches the collector over TLS, and the API's lines land in
+  # its own file. rsyslog reads rsyslog.conf and the files its $IncludeConfig names, in
+  # rsyslogd's order, and gives each action its filters as written: the API's file is under the
+  # if, and the forward is not, since the stop before it is inside that if.
+  # See docs/reference.md#rsyslog; #conditions; #includes.
+  - id: larder-logs-reach-the-collector
+    reason: >
+      The collector alerts on the API's errors. A forward over udp drops lines when the network is
+      busy, and one stopped by a filter before it leaves the API silent there.
+    scope: repo
+    extract:
+      forward: {rsyslog: {files: [deploy/rsyslog/rsyslog.conf, deploy/rsyslog/rsyslog.d/*.conf], action: omfwd, as: record}}
+      api: {rsyslog: {files: [deploy/rsyslog/rsyslog.conf, deploy/rsyslog/rsyslog.d/*.conf], action: omfile, param: file}}
+    assert: >-
+      forward.all(f, f.params.protocol == 'tcp' && f.params.port == ['6514'] && f.params.streamdriver == 'gtls') &&
+      forward.exists(f, f.condition == 'unless if $programname startswith \'larder\'') &&
+      '/var/log/larder/api.log' in api
+
+  # Claim: the Larder hosts send logs and take none from the network. rsyslog returns each
+  # input() and each module() or $ModLoad of a module, so no udp or tcp listener is loaded.
+  # See docs/reference.md#rsyslog.
+  - id: larder-hosts-take-no-remote-logs
+    reason: >
+      A listener on 514 lets any host on the network write lines into the hosts' logs, and the
+      collector would forward them as the hosts' own.
+    scope: repo
+    extract:
+      udp: {rsyslog: {file: deploy/rsyslog/rsyslog.conf, input: imudp, as: record}}
+      tcp: {rsyslog: {file: deploy/rsyslog/rsyslog.conf, input: imtcp, param: port}}
+      udp_module: {rsyslog: {file: deploy/rsyslog/rsyslog.conf, module: imudp, as: record}}
+      tcp_module: {rsyslog: {file: deploy/rsyslog/rsyslog.conf, module: imtcp, param: maxsessions}}
+    allow_empty: [udp, tcp, udp_module, tcp_module]
+    assert: size(udp) + size(tcp) + size(udp_module) + size(tcp_module) == 0
 
   # Claim: the web and worker Deployments run images of one release. k8s picks each container by
   # name in its Deployment, so a sidecar added before it does not move the read, and files: reads

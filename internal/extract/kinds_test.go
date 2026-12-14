@@ -132,6 +132,12 @@ func change(v reflect.Value) {
 		}
 	case reflect.Struct:
 		for i := range v.NumField() {
+			// An unexported nil interface, such as an embedded step's reader,
+			// which config alone sets (core.PluginStep), holds nothing a copy
+			// could share.
+			if f := v.Field(i); !v.Type().Field(i).IsExported() && f.Kind() == reflect.Interface && f.IsNil() {
+				continue
+			}
 			change(v.Field(i))
 		}
 	default:
@@ -349,6 +355,8 @@ var describes = []string{
 	`{"udev": {"files": ["etc/udev/rules.d/*.rules"], "key": "SYMLINK", "op": "+="}}`,
 	`{"audit": {"file": "etc/audit/audit.rules", "option": "e"}}`,
 	`{"audit": {"files": ["etc/audit/rules.d/*"], "rules": "syscall", "as": "record"}}`,
+	`{"rsyslog": {"file": "etc/rsyslog.conf", "action": "omfwd", "param": "target"}}`,
+	`{"rsyslog": {"files": ["etc/rsyslog.conf", "etc/rsyslog.d/*.conf"], "input": "imudp", "as": "record"}}`,
 	`{"k8s": {"file": "deploy.yaml", "object": {"kind": "Deployment", "name": "api"}, "container": "api", "path": "image"}}`,
 	`{"k8s": {"files": ["deploy/*.yaml"], "object": {"kind": "Service"}, "path": "spec.type"}}`,
 	`{"dockerfile": {"file": "Dockerfile", "instruction": "FROM", "stage": "build"}}`,
@@ -399,6 +407,9 @@ var mayNotLiteral = map[string]bool{
 	`{"table": {"file": "roles/x/templates/exports.j2", "column": "options"}}`:                          true,
 	`{"udev": {"file": "99-x.rules", "key": "MODE", "tests": {"SUBSYSTEM": "usb"}}}`:                    true,
 	`{"udev": {"files": ["etc/udev/rules.d/*.rules"], "key": "SYMLINK", "op": "+="}}`:                   true,
+	// rsyslog marks a value a backtick computes.
+	`{"rsyslog": {"file": "etc/rsyslog.conf", "action": "omfwd", "param": "target"}}`:                        true,
+	`{"rsyslog": {"files": ["etc/rsyslog.conf", "etc/rsyslog.d/*.conf"], "input": "imudp", "as": "record"}}`: true,
 	// k8s marks a value the kubelet expands, or a template computes.
 	`{"k8s": {"file": "deploy.yaml", "object": {"kind": "Deployment", "name": "api"}, "container": "api", "path": "image"}}`: true,
 	`{"k8s": {"files": ["deploy/*.yaml"], "object": {"kind": "Service"}, "path": "spec.type"}}`:                              true,
@@ -591,7 +602,8 @@ func TestDescribeCarriesMaxBytes(t *testing.T) {
 // gitlab-ci among them since it reads the files a pipeline includes, and
 // etc since it reads the files a configuration file includes, udev, which
 // reads rules.d directories in udev's order, audit, which merges a
-// rules.d in augenrules' order, kustomize, which reads the
+// rules.d in augenrules' order, rsyslog, which reads the
+// files an rsyslog config includes, kustomize, which reads the
 // kustomization files of a tree,
 // systemd, which reads a unit's drop-ins, compose, which reads the
 // files a project includes and extends, helm, which reads a chart's
@@ -601,7 +613,7 @@ func TestDescribeCarriesMaxBytes(t *testing.T) {
 // regex that searches for another extractor's values, which reads once
 // those values are known. Planted break: text's FromShared removed.
 func TestEveryOneFileReaderIsAFileReader(t *testing.T) {
-	ownFiles := map[string]bool{"tool_version": true, "package_version": true, "dependency": true, "env": true, "image": true, "exists": true, "size": true, "gitlab-ci": true, "marker": true, "etc": true, "systemd": true, "sudoers": true, "udev": true, "audit": true, "compose": true, "helm": true, "kustomize": true}
+	ownFiles := map[string]bool{"tool_version": true, "package_version": true, "dependency": true, "env": true, "image": true, "exists": true, "size": true, "gitlab-ci": true, "marker": true, "etc": true, "systemd": true, "sudoers": true, "udev": true, "audit": true, "rsyslog": true, "compose": true, "helm": true, "kustomize": true}
 	seen := map[string]bool{}
 	// describes holds json only as a file set.
 	for _, raw := range append(slices.Clone(describes), `{"json": {"file": "a.json", "path": "a"}}`) {

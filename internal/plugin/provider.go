@@ -96,7 +96,7 @@ func (s *Set) Providers(ctx context.Context, names []string) []provider.Provider
 // provider is the provider name names.
 func (s *Set) provider(ctx context.Context, name string) *Provider {
 	if !s.Has(name) {
-		missing := notPinned(name)
+		missing := NotPinned(name)
 		return &Provider{p: &Plugin{pin: Pin{Name: name}, exe: exe{label: "errata-ext-" + name}, unusable: errors.New(missing)}, missing: missing}
 	}
 	p := s.plugin(ctx, name)

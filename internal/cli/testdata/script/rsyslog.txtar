@@ -1,0 +1,63 @@
+# The rsyslog extractor reads rsyslog.conf and the files its includes name,
+# in rsyslogd's order. A rule that every forward reaches the collector on
+# 6514 over tcp holds for a config that forwards so, and is false for one
+# that forwards over udp. A program-name route written as a property
+# filter and as an if gives the file it writes to, and the files of the
+# include are read in name order, each forward under the filters before
+# it.
+exec git init -q
+exec git add etc
+exec errata check -c tcp.yaml
+stdout '^0 errata, 0 unknown. Coverage: ran 3, skipped 0.$'
+
+! exec errata check -c udp.yaml
+stdout '^FALSE forwards-reach-the-collector \(repo\)$'
+stdout '^          protocol\[1\] = "udp" at etc/udp/rsyslog.conf:3 when "\*\.\*"$'
+
+-- etc/rsyslog.conf --
+module(load="imuxsock")
+$IncludeConfig /etc/rsyslog.d/*.conf
+*.* @@collector.example.com:6514
+-- etc/rsyslog.d/30-forward.conf --
+if $programname startswith 'nginx' then action(type="omfwd" target="collector.example.com" port="6514" protocol="tcp")
+-- etc/rsyslog.d/10-fail2ban.conf --
+:programname, startswith, "fail2ban" /var/log/fail2ban.log
+& stop
+-- etc/rsyslog.d/20-sshd.conf --
+if $programname startswith 'sshd' then /var/log/sshd.log
+-- etc/udp/rsyslog.conf --
+module(load="imuxsock")
+*.* @@collector.example.com:6514
+*.* @collector.example.com:6514
+-- tcp.yaml --
+checks:
+  - id: forwards-reach-the-collector
+    reason: The collector listens on 6514 over tcp alone.
+    scope: repo
+    extract:
+      protocol: {rsyslog: {file: etc/rsyslog.conf, action: omfwd, param: protocol}}
+      port: {rsyslog: {file: etc/rsyslog.conf, action: omfwd, param: port}}
+    assert: protocol.all(p, p == 'tcp') && port.all(p, p == '6514') && size(protocol) == 2
+  - id: program-routes-write-their-file
+    reason: fail2ban and sshd each log to a file of their own.
+    scope: repo
+    extract:
+      files: {rsyslog: {file: etc/rsyslog.conf, action: omfile, param: file}}
+    assert: files == ['/var/log/fail2ban.log', '/var/log/sshd.log']
+  - id: includes-read-in-name-order
+    reason: The forward reads after the routes, which stop before it.
+    scope: repo
+    extract:
+      routes: {rsyslog: {file: etc/rsyslog.conf, action: omfwd, as: record}}
+    assert: >-
+      routes.map(r, r.condition) == [
+        "if $programname startswith 'nginx'; unless :programname, startswith, \"fail2ban\"",
+        "*.*; unless :programname, startswith, \"fail2ban\""]
+-- udp.yaml --
+checks:
+  - id: forwards-reach-the-collector
+    reason: The collector listens on 6514 over tcp alone.
+    scope: repo
+    extract:
+      protocol: {rsyslog: {file: etc/udp/rsyslog.conf, action: omfwd, param: protocol}}
+    assert: protocol.all(p, p == 'tcp')

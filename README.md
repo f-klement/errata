@@ -95,8 +95,9 @@ use, from the file among `pyproject.toml`, `setup.cfg`, `tox.ini` and its own th
 gemspec assigns, `proto` what a Protocol Buffers file declares, `jsonl` a path in each document of a
 JSON Lines file, `istio` what the routes of Istio's VirtualServices name and what answers each,
 `encrypted` the keys and master keys of SOPS files and SealedSecrets, never decrypted,
-`editorconfig` the value EditorConfig gives a key for a path, `msbuild` the properties and package
-versions of .NET projects, and `prometheus` and `alertmanager` the scrape jobs, rules, receivers
+`editorconfig` the value EditorConfig gives a key for a path, `codeowners` the owners GitHub or
+GitLab assigns a path in its CODEOWNERS, `msbuild` the properties and package versions of .NET
+projects, and `prometheus` and `alertmanager` the scrape jobs, rules, receivers
 and routes of Prometheus and Alertmanager ([Plugins](docs/reference.md#plugins)). Install one
 before the first check that reads with it:
 

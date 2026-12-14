@@ -62,6 +62,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [`table`](#table)
   - [`udev`](#udev)
   - [`audit`](#audit)
+  - [`rsyslog`](#rsyslog)
   - [`k8s`](#k8s)
   - [`rendered`](#rendered)
   - [`live`](#live)
@@ -98,6 +99,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `istio` plugin](#the-istio-plugin)
   - [The `encrypted` plugin](#the-encrypted-plugin)
   - [The `editorconfig` plugin](#the-editorconfig-plugin)
+  - [The `codeowners` plugin](#the-codeowners-plugin)
   - [The `msbuild` plugin](#the-msbuild-plugin)
   - [The `prometheus` and `alertmanager` plugins](#the-prometheus-and-alertmanager-plugins)
 - [Limits](#limits)
@@ -1320,6 +1322,7 @@ extract:
 | [`kustomize`](#kustomize) | `file`, `read`, and `name`, `field` or `key` as `read` needs | the value `kustomize build` gives one field, worked out from a kustomization file and the kustomization files of its local resources and components: an image's `newName`, `newTag` or `digest`, the namespace, the name prefix, a ConfigMap generator's key, or a Helm chart's version (see [`kustomize`](#kustomize)) |
 | [`gitops`](#gitops) | `file` or `files`, `object` with its `kind`, and `field` | one field of the Argo CD and Flux resources the object selector matches: a source, a revision, a chart or its version, a path, a destination or namespace, sync options, an interval, or an Application's values files as paths from the root (see [`gitops`](#gitops)) |
 | [`systemd`](#systemd) | `file`, `section` and `key`, and `variable` for one variable of `Environment=`; `variable` alone for an environment file | every value of the key in a systemd unit or a Podman Quadlet file with its drop-ins applied, or every value the unit's `Environment=` or an environment file gives the variable (see [`systemd`](#systemd)) |
+| [`rsyslog`](#rsyslog) | `file` or `files`, one of `action`, `input` and `module`, and `param` or `as: record` | each action, input or module load of one module in an rsyslog config and the files it includes, as rsyslogd loads them: the values of one parameter, or a record of each, an action's with its conditions as written (see [`rsyslog`](#rsyslog)) |
 | [`k8s-env`](#k8s-env) | `file`, `variable`, and `container` for the containers of one name | the value each container of the manifest's Kubernetes workloads sees of an environment variable from its `env:` and `envFrom:`, each naming the object and the container (see [`k8s-env`](#k8s-env)) |
 | [`compose`](#compose) | `file`, `service`, `key`, `overrides` for the files merged over it, and `profiles` | every value below the key in the service's effective configuration, each at the file and line that set it (see [`compose`](#compose)) |
 | [`helm`](#helm) | `file`, the chart's `Chart.yaml`, `path`, and `from` and `values` | every scalar the path selects in the chart's values, its `values.yaml` with the values files merged over it in Helm's order, or in its `Chart.yaml` or `Chart.lock`, each at the file that sets it (see [`helm`](#helm)) |
@@ -1742,7 +1745,7 @@ or under its condition:
 
 - `code`, `compose`, `dependency`, `dockerfile`, `env`, `envfile`, `github-actions`, `gitlab-ci`,
   `gitops`, `helm`, `image`, `jenkins`, `k8s`, `k8s-env`, `kustomize`, `literal`, `package_version`,
-  `shell`, `tool_version`, `udev` and `yaml`: always.
+  `rsyslog`, `shell`, `tool_version`, `udev` and `yaml`: always.
 - `json`, `jsonc`, `json5` and `toml`: with a step in `embedded` that reads `yaml`.
 - `ini`: in the `ansible`, `php`, `systemd` and `tox` dialects, in the `plain` dialect on
   `setup.cfg`, `mypy.ini`, `.mypy.ini` and `.coveragerc`, and on a template file.
@@ -1811,8 +1814,8 @@ extract:
 
 A step reads every string the path, or the step before it, selected, and the values are what the
 last step selects. A document in a string in a document in a string is two steps, and
-`embedded` takes at most 4. A step past the fourth, a format left out or one errata does not read,
-and a path left out or that does not parse do not load.
+`embedded` takes at most 4. A step past the fourth, a format left out or one that errata does not
+read and no pinned plugin reads, and a path left out or that does not parse do not load.
 
 errata parses the string with the parser a file of its format goes through, with the same
 refusals: a repeated key, a depth past the limit, a tag that does not fit. A YAML string holds at
@@ -1846,6 +1849,49 @@ Limits): a string that YAML aliases repeat counts each time it is read. Over a s
 count together across every file of the set.
 [ADR 0007](adr/0007-embedded-reads-a-document-a-string-holds.md) says why the steps are a
 list and how lines are reported.
+
+The last step may name the kind of a plugin errata.lock pins as its format, for a config in a
+format only a plugin reads, such as the HCL of OpenBao's and Vault's charts:
+
+```yaml
+extract:
+  pebbledb:
+    yaml:
+      file: charts/openbao.values.yaml
+      path: server.standalone.config
+      embedded: [{format: hcl, path: storage.pebbledb.path}]
+```
+
+Every key of such a step but `format` is the plugin's, read as an entry of the plugin's kind
+(here [`hcl`](#the-hcl-plugin)'s `path`), and none of `file`, `files`, `max_bytes` and `render`.
+errata sends every string the steps before select to the plugin as the files of one extract
+request, and the values are the plugin's, of the shape its description gives, so `as` does not go
+with such a step. Each string's file is named by the outer file and the string's key, each name a
+segment: `server.standalone.config` above is `charts/openbao.values.yaml/server/standalone/config`,
+which the plugin's messages name. A `/`, `\`, `%`, `#`, control character or byte that is not
+UTF-8 in a key is written `%XX`, the empty key `''`, a key `.` or `..` `%2E` or `%2E%2E`, the same
+key in a second document takes `#2` after it, and a key past 256 bytes keeps at most its last 256
+after `.../`, in whole segments unless its last segment alone is longer.
+
+Every value is reported at the line of the outer file where its string starts, in a block scalar
+too, and is not literal when the plugin marks it or when the file only computes the string, such
+as one under a tag errata does not know. The strings count against the outer entry's `max_bytes`
+with the documents in strings, and the request's `max_bytes` is the outer entry's. A string
+selected twice, as through an alias, is sent once. No string selected starts no plugin, so
+`allow_empty` decides, and so does the plugin's `no_value`. A string the file only computes in
+which the plugin finds no value, or of which it says `no_value`, makes the rule unknown, as a path
+that selects nothing in such a node does. A plugin's error, or a reply errata
+refuses, makes the rule unknown, and so does a pinned plugin that is not installed.
+
+A plugin's format in any step but the last does not load: the plugin returns values, not a string
+a step could read. A format that is not `yaml`, `json` or `toml` and that no pinned plugin reads
+does not load either, and the message names the command that installs the plugin. For a format
+one letter from those three, such as `yml` or errata's own `jsonl`, it also names the one it may
+be a typo of. A plugin that
+reads one file (`where: file`), one that searches the repository for its tool's files, and one
+whose entry reads other extractors' values do not load in a step.
+[ADR 0040](adr/0040-a-plugin-reads-an-embedded-string-as-a-file-under-the-outer-file-and-its-key.md)
+says why the strings go as files and how their paths and lines are made.
 
 ### Mappings whole
 
@@ -6034,6 +6080,240 @@ errata reads the files; the host loads them, in ways errata does not read:
 - An earlier `-i` or `-c` makes auditctl read on past a line it refuses; errata refuses the line
   regardless.
 - The kernel holds the rules loaded before the files, and refuses a rule over its own limits.
+
+### `rsyslog`
+
+`rsyslog` reads an rsyslog config as rsyslogd 8.2504 loads it, and returns the actions, inputs or
+module loads of one module, each at the file and the line that wrote it. `action` names an output
+module, one of `omfile`, `omfwd`, `ompipe` and `omusrmsg`, and returns each action of it, written
+as `action()` or in a legacy form such as `*.* @@collector:6514`; `input` names `imudp` or `imtcp`
+and returns each `input()` of it; `module` names a module errata reads and returns each
+`module()` or `$ModLoad` that loads it. `param` returns the values of one parameter of each,
+named as `action()`, `input()` or `module()` writes it, in any case: each element of an array is
+a value of its own. `as: record` returns a record of each instead. Write exactly one of
+`action`, `input` and `module`, and one of `param` and `as: record`.
+
+```yaml
+extract:
+  ports:   {rsyslog: {file: etc/rsyslog.conf, action: omfwd, param: port}}
+  forward: {rsyslog: {file: etc/rsyslog.conf, action: omfwd, as: record}}
+  logs:    {rsyslog: {files: [etc/rsyslog.conf, etc/rsyslog.d/*.conf], action: omfile, param: file}}
+  udp:     {rsyslog: {file: etc/rsyslog.conf, input: imudp, param: port}}
+```
+
+An action's record has the fields `condition`, as the next paragraph says, and `params`, a map of
+its parameters by name in lower case, an array's a list: `target` and `port` of `omfwd` and
+`port` of an input are always lists. An input's and a module's record has `params` alone. A legacy
+action gives the parameters `action()` would write for it: `file` or `dynafile` and `template`
+for omfile, `pipe` for ompipe, `users` for omusrmsg, and `target`, `port`, `protocol`, and from
+its option block `ziplevel` and `tcp_framing` for omfwd, then the parameters the `$` directives
+before it set, as [Directives](#directives) says. omfwd's `port` and `protocol`, when an action
+leaves them out, are `514` and `udp`, as omfwd sets them, at the line of the action. A tcp forward
+that names no `streamdriver` takes the driver that `$DefaultNetstreamDriver` or
+`global(defaultNetstreamDriver=...)` names last in the config, at that line, since omfwd reads it
+when it connects. A parameter a module sets by another default is not added.
+
+A word rsyslogd compares in any case is returned in lower case, as rsyslogd reads it: omfwd's
+`protocol`, `tcp_framing`, `compression.mode`, `streamdriverauthmode` and
+`streamdriver.permitexpiredcerts`, imtcp's `streamdriver.authmode` and
+`streamdriver.permitexpiredcerts`, omfile's `compression.driver`, imudp's `schedulingpolicy` and
+every action's `queue.type`. So `protocol="UDP"` gives `udp`. A report names each value's
+condition, such as `when "if $programname startswith 'sshd'"`.
+
+```yaml
+assert: >-
+  forward.all(f, f.params.protocol == 'tcp' && f.params.port == ['6514']) &&
+  logs.exists(l, l == '/var/log/auth.log')
+```
+
+#### Reading the config
+
+errata reads each file as readConfFile hands it to rsyslogd's lexer, and each line as the lexer
+and the grammar of
+[the basic structure](https://docs.rsyslog.com/doc/configuration/basic_structure.html) read it.
+
+- White space at a line's end is dropped, so a CRLF reads as a LF. A `\` at a line's end joins the
+  next line, its leading white space dropped, and a line of white space alone ends a join. A value
+  of a joined line sits at its first line.
+- A [legacy selector line](https://docs.rsyslog.com/doc/configuration/sysklogd_format.html) is a
+  selector, such as `mail.info;auth.none`, and an action. A
+  [property filter](https://docs.rsyslog.com/doc/configuration/filters.html), such as
+  `:programname, startswith, "fail2ban"`, takes the operators `contains`, `isequal`, `isempty`,
+  `startswith`, `regex` and `ereregex`, each with an optional `!`. A line starting with `&` runs
+  its action under the filter before it.
+- The [legacy actions](https://docs.rsyslog.com/doc/configuration/actions.html) errata reads are a
+  file (`/var/log/x`, `-/var/log/x`, `?dynafile` and `:omfile:`), a pipe (`|/path`), a forward
+  (`@host`, `@@host:port`, `@[ipv6]:port` and an option block `(o,z9)`), users
+  (`:omusrmsg:root,admin` and `:omusrmsg:*`), and `~`, each then an optional `;template`.
+- [RainerScript](https://docs.rsyslog.com/doc/rainerscript/index.html) objects:
+  [`module()`, `input()`, `action()`, `template()` and `ruleset()`](https://docs.rsyslog.com/doc/rainerscript/configuration_objects.html),
+  their parameters as `name="value"` or `name=["a", "b"]`, their names in any case;
+  [`if ... then ... else`, `foreach`, `stop`, `call`, `set` and `unset`](https://docs.rsyslog.com/doc/rainerscript/control_structures.html);
+  [expressions](https://docs.rsyslog.com/doc/rainerscript/expressions.html) with their
+  precedence, [functions](https://docs.rsyslog.com/doc/rainerscript/functions/index.html) by
+  their names as written and the counts of arguments each takes, and
+  [properties and variables](https://docs.rsyslog.com/doc/rainerscript/variable_property_types.html).
+- [Strings](https://docs.rsyslog.com/doc/rainerscript/constant_strings.html) in single and
+  double quotes read the escapes rsyslogd reads: `\n`, `\t`, `\\`, `\'`, `\"`, `\$`, `\xHH`, three
+  octal digits and the like. A `$` in a double-quoted string of an expression is written `\$`,
+  and rsyslogd reports one that is not.
+- `$` directives, as [Directives](#directives) says.
+
+#### Directives
+
+A `$` directive's name must be one that rsyslogd's core or a module loaded before it registers.
+`$ModLoad` loads a module, a trailing `.so` dropped as rsyslogd's loader drops it; `$template`
+defines a template; `$RuleSet` starts a ruleset. `$ResetConfigVariables` is refused: it drops
+every template defined before it, the built-in ones too, and rsyslogd's global settings, so that
+all three versions refuse each action after it that names no template defined after it. Any other directive's argument is read as the
+handler its module registers it with reads it (cfsysline.c): `on` or `off` in lower case, a number
+of at most 2^31 with an optional size suffix, a mode of `0` and three octal digits, a user or
+group name right after one space, a word, or a character. errata refuses an argument that handler
+refuses, text after the argument other than a comment, a queue type rsyslogd does not know, a
+`$DynaFileCacheSize` below 1, and an empty argument of a directive whose value it keeps. A
+directive with a handler of its own, such as `$outchannel` or `$AllowedSender`, is read for its
+name alone. A user or group name is the host's to resolve.
+
+These directives set a parameter of the legacy actions after them, which errata adds to each, at
+the directive's line, unless the action's line writes it; no `action()` takes them:
+
+- for every legacy action: `$ActionName` (`name`), `$ActionWriteAllMarkMessages`,
+  `$ActionExecOnlyEveryNthTime` and `$ActionExecOnlyEveryNthTimeTimeout`, which hold for the next
+  legacy action alone; `$ActionResumeRetryCount` and the `$ActionQueue...` settings (`queue.size`,
+  `queue.type` and the rest), which hold for the next action, legacy or `action()`, other than
+  `~`; `$ActionExecOnlyOnceEveryInterval`, `$ActionExecOnlyWhenPreviousIsSuspended`,
+  `$RepeatedMsgContainsOriginalMsg` and `$ActionResumeInterval`, which hold to the end;
+- for each legacy file action: `$FileCreateMode`,
+  `$DirCreateMode`, `$FileOwner`, `$FileOwnerNum`, `$FileGroup`, `$FileGroupNum`, `$DirOwner`,
+  `$DirOwnerNum`, `$DirGroup`, `$DirGroupNum` (a name and its number set one value, the later
+  wins), `$CreateDirs`, `$FailOnChownFailure`, `$DynaFileCacheSize`, `$OMFileZipLevel`,
+  `$OMFileFlushInterval`, `$OMFileASyncWriting`, `$OMFileFlushOnTXEnd`, `$OMFileIOBufferSize`, and
+  `$ActionFileEnableSync` (`sync`) for a file not written with `-`;
+- for each legacy forward: `$ActionSendStreamDriver`,
+  `$ActionSendStreamDriverAuthMode`, the `$ActionSendTCPKeepalive...` settings, and
+  `$ActionSendUDPRebindInterval` for udp; for tcp alone `$ActionSendStreamDriverMode`,
+  `$ActionSendResendLastMsgOnReconnect` and `$ActionSendTCPRebindInterval`; and the
+  `$ActionSendStreamDriverPermittedPeer` lines before it, joined by commas, for the next tcp
+  forward alone.
+
+A number is given in decimal, as rsyslogd reads it: `$ActionQueueSize 1,000k` gives `1024000`.
+`$ActionFileDefaultTemplate` and `$ActionForwardDefaultTemplate` name the template of the file and
+forward actions after them that name none, legacy or `action()`, and errata refuses one the config
+has not defined before the action, as rsyslogd disables the action. `$DefaultNetstreamDriver` sets the default stream driver
+above. No other directive sets a value errata returns.
+
+#### Conditions
+
+Each action's value carries its condition as written, never evaluated: the selector, the
+property filter, or `if` and its expression; `else of if ...` for an `else` branch; `foreach`
+and its iterator; `ruleset "name"` for an action outside the default ruleset; the run settings
+below; `unless ...` and
+the filters of a `stop` or `~` before it that it is not inside; and `after call name` after a
+call of a ruleset that may stop the message. They are joined by `; `. An action that a `stop`
+before it, under no filter of its own, always comes after is not returned: rsyslogd never runs
+it. A `stop` in the other branch of an `if` the action is in adds nothing.
+
+An action's run settings, written as `action()` parameters or set by the `$` directives above for
+a legacy action, are conditions too, so an action that runs only some of the time never reads as
+running always: `when the previous action is suspended` for
+`action.execOnlyWhenPreviousIsSuspended="on"`, such as each later action of a
+[failover chain](https://docs.rsyslog.com/doc/configuration/actions.html#failover);
+`once in every 10 times` for `action.execOnlyEveryNthTime="10"`, with `, the count started anew
+after 60 seconds` for `action.execOnlyEveryNthTimeTimeout="60"`; and `at most once every 30
+seconds` for `action.execOnlyOnceEveryInterval="30"`. A run setting from a backtick is refused,
+since the host decides when the action runs.
+
+#### Includes
+
+`file:` names the config rsyslogd reads, such as `etc/rsyslog.conf`, and errata follows its
+includes inside the repository. `files:` names a set of files, as
+[A set of files](#a-set-of-files) says: the file of the set named `rsyslog.conf` is read as
+`file:` is, the others only where its includes reach them; a set without one is read in the
+order one include of a glob reads it.
+
+[`$IncludeConfig`](https://docs.rsyslog.com/doc/configuration/global/options/rsconf1_includeconfig.html)
+and [`include(file=...)`](https://docs.rsyslog.com/doc/rainerscript/include.html) read the files
+in place, as cnfDoInclude does: a directory's files, a glob's matches sorted by their bytes, the
+files of a matched directory in turn. A path under `/etc` is read below the directory that
+stands for `/etc`: the one above an `rsyslog.d` the config is in, or the config's own directory.
+A `*` or `?` matches no name starting with `.`, as glob(3) does. These are refused:
+
+- a relative path, which rsyslogd reads from its working directory, a path outside `/etc`, one
+  that climbs through `..`, and a glob with a bracket or a backslash;
+- a literal path the repository does not hold, which the host may hold, `mode="optional"` too,
+  since what the host's file loads is unknown; a glob that matches nothing reads nothing, as
+  rsyslogd reads it;
+- a file that includes itself, a template file, and `include(text=...)`.
+
+#### What rsyslogd refuses
+
+errata refuses each of these, naming the file and the line. Each is an error rsyslogd's `-N1`
+reports, or a form rsyslogd reads in ways the text does not say. What rsyslogd checks against the
+host, such as a user name, a `$WorkDirectory` that must exist or a directive of a handler of its
+own, is the host's to decide:
+
+- a syntax error, after which rsyslogd reads no more; a BSD-style `!prog` or `+host` block;
+  `reload_lookup_table`; an object other than an action inside a script;
+- a facility or priority name a selector does not know; a property filter of an unknown property
+  or operator; an unknown property or variable; a function rsyslogd does not know by the name as
+  written or with the wrong count of arguments; a comparison of `$syslogfacility-text` or
+  `$syslogseverity-text` with a name, or of `$syslogfacility` or `$syslogseverity` with a
+  number, that names no facility or severity, which rsyslogd reports as always false;
+- `re_match`, `re_extract` and their `_i` forms, `exec_template`, `lookup`, `dyn_inc` and
+  `percentile_observe`, whose arguments rsyslogd checks against what errata does not read: for
+  `re_match` and `re_extract` the syntax of the regular expression, which rsyslogd compiles with
+  the host's regcomp when it loads the config and errata does not compile, so a refusal names the
+  function and its line rather than read a config rsyslogd may refuse; `prifilt` reads, its
+  selector checked as a legacy line's, and an argument other than one constant string is refused;
+- a `$` directive's argument its handler refuses, as [Directives](#directives) says;
+- a parameter its module does not take, given twice, missing when required, or of a value its
+  type does not take (`on` or `off`, a number in decimal or in octal after a `0`, never `0x`, a
+  size such as `10k`, a mode such as `0640`, a queue type), and the module's own checks: omfwd's
+  `protocol`, `tcp_framing`, `ziplevel` and the rest, omfile's `file` or `dynafile`, imudp's
+  `threads`, imtcp's `maxframesize`;
+- an action whose `queue.discardmark` is above its `queue.size`, both kept as a C int: a mark not
+  set is 980, as 8.2312 has it, so a `queue.size` below 980 alone is refused; a legacy action's
+  `$ActionQueueSize 2147483648` wraps below zero, and an `action()`'s size past 2147483647 is cut
+  to it;
+- a module rsyslog does not ship, a module loaded twice, an input or an action whose module no
+  `module()` or `$ModLoad` before it loads, a directive no loaded module registers;
+- a template an action names that the config does not define before it, and a `template()` of a
+  type rsyslogd does not read, without the parameter its type needs, or with a property rsyslogd
+  does not know; errata judges no more of a template than its type, its parameters and its
+  property names;
+- a call of a ruleset or an input's `ruleset` that the config never defines, and a ruleset
+  defined twice;
+- a config that loads no action, which rsyslogd refuses to start on;
+- users written without `:omusrmsg:`, which rsyslogd loads with a warning that fails its check;
+- `\v`, an octal escape of fewer than three digits and `\000`, which rsyslogd reads as no escape
+  says; a NUL byte, a CR before no LF, and a line longer than 10239 bytes, which rsyslogd reads
+  in pieces.
+
+`config.enabled` other than exactly `on` loads no object; an action's parameters are still
+checked, as rsyslogd checks them.
+
+#### What the host decides
+
+- A value in backticks is what rsyslogd runs when it loads the config: `` `echo $VAR` `` reads
+  the environment and `` `cat file` `` a host file, and no other command runs. errata returns its
+  text, such as `echo $COLLECTOR`, marked not literal, as
+  [Values a file only computes](#values-a-file-only-computes) says. A `config.enabled`, a module
+  or input name, an include path or a template name in backticks is refused.
+- errata reads the modules above and passes over the actions and inputs of any other; a legacy
+  form of a module the config loads, such as omshell's `^`, an outchannel's `$` and another
+  `:module:` form, is refused.
+- `UID` and `GID` parameters name users and groups the host resolves.
+- The packages under `/usr/lib/rsyslog` and a host's own includes are not in the repository
+  unless it holds them.
+- errata reads a config as rsyslogd 8.2504 loads it, and refuses what any of 8.2312.0 (Ubuntu
+  24.04), 8.2504.0 (Debian trixie) and 8.2604.0 (Rocky Linux 9) refuses, so no config one of them
+  refuses reads as values. 8.2312 takes omfwd's `target` and `port` as words, and refuses an
+  array of either, either holding white space, and a `` `cat file` `` in either for the newline
+  that ends the file; errata refuses those too, though 8.2504 reads an array of targets. 8.2312
+  loads an omfwd action with no `target`, which errata refuses as the later versions do.
+- Of 1500 generated configs, every one rsyslogd 8.2504.0's `-N1` refuses errata refuses too
+  (`internal/extract/rsyslog/testdata/rsyslogd-verdicts.txt`), and 198 configs of includes,
+  directives and conditions were run through all three versions.
 
 ### `k8s`
 
@@ -11032,6 +11312,99 @@ And these when the pair is the key's or one it is derived from:
   `indent_size` of `tab` takes, which editorconfig-core-c alone lowers.
 
 The matching work is bounded: a read past 8 times `max_bytes` of it makes the rule unknown.
+
+### The `codeowners` plugin
+
+`errata-ext-codeowners` provides the kind `codeowners`, which reads the owners GitHub or GitLab
+assigns a path in its CODEOWNERS file. Each forge reads its own file and its own rules, so an entry
+names the forge whose reading it asks for.
+
+```yaml
+extract:
+  infra_owners:
+    codeowners: {path: infra/main.tf, forge: gitlab}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind. Leave out `file` and `files`: the plugin has errata search for the CODEOWNERS files. `max_bytes` bounds the files the search finds, together |
+| `path` | string, required | the file whose owners to read, relative to the repository's root, as names joined by `/`. On GitLab a directory may end with `/`, such as `infra/` |
+| `forge` | string, required | `github` or `gitlab` |
+| `required` | bool, default false | GitLab only: count only the sections GitLab requires an approval from, leaving out optional sections |
+
+Each value is one owner, as the file writes it, such as `@ops`, `@org/team`, `@@maintainer` or
+`jane@example.com`, at the line of the rule that gives it. errata does not check that an owner
+exists or may approve: each forge drops such an owner, and errata cannot see its users. A path no
+rule matches, a rule that names no owner, and a repository with no CODEOWNERS give no value and say
+why, so `allow_empty` decides.
+
+The plugin speaks plugin protocol 3, so it runs under an errata that speaks protocol 3. Its entry's
+description searches the three places the forge looks, and errata sends each file that is there.
+GitHub reads the first of `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS`; GitLab the first
+of `CODEOWNERS`, `docs/CODEOWNERS` and `.gitlab/CODEOWNERS`.
+
+On GitLab the plugin reads the file as GitLab's parser reads it (gitlab-org/gitlab,
+`ee/lib/gitlab/code_owners`), and matches patterns as Ruby's `File.fnmatch?` does with the flags
+GitLab passes:
+
+- Each section gives the path the owners of its last matching entry, and the values are each
+  section's owners in the order of the file's sections, the rules before the first header first.
+  An owner from a named section has the section's name as its key.
+- A header is `[name]`, `^[name]` for an optional section and `[name][2]` for an approval count, and
+  may name default owners after it, which an entry with nothing after its pattern takes; such an
+  owner is at the header's line. Section names compare in any case, and sections of one name are
+  one section. Any line that starts with `[` or `^[` and holds a `]` is a header, whatever follows
+  it, so a pattern that starts with `[` is written `\[`.
+- A pattern without a leading `/` matches at any depth, `docs/api/` too; one that ends with `/`
+  matches every file below the directory; a trailing `/**` matches one level, as `*` does; `/docs`
+  with no `/` at its end names a file called `docs` alone. `*`, `?` and classes such as `[a-c]` and
+  `[!a]` work, braces do not, and case counts. `\#` and `\ ` escape a `#` and a space.
+- A pattern after `!` is an exclusion: when it matches, its section gives the path no owner, wherever
+  it stands in the section. A later entry of the same pattern replaces it, and the other way round.
+- The owners are what GitLab finds after the pattern, a comment's included: `@name`, `@group/sub`,
+  `@@developer`, `@@maintainer` and `@@owner`, in the plural too, and email addresses. A word GitLab
+  takes no owner from, such as `bob`, is none, and an entry that names no owner gives the path none
+  in its section.
+- A directory's path, such as `infra/`, takes the owners GitLab shows for the directory: its path
+  with its `/` matched against each pattern, which `/infra/` and `/infra/*` match and `*.tf` does
+  not.
+
+On GitHub the plugin follows GitHub's documentation, as GitHub's parser is not public: the last
+rule that matches gives the path its owners, a rule with no owners gives it none, and a pattern
+follows gitignore's rules, `apps/`, `**/logs` and `/apps/github` matching every file below the
+directory. A word that starts with `#` after the pattern starts a comment. A blank after a `\`
+stays in the pattern, as gitignore reads `\ `, so `foo\ bar @alice` is the pattern `foo\ bar`; a
+blank a `\` escapes at the end of the line stays too. A path may not be a directory, as GitHub
+assigns owners to files.
+
+The documentation says a line of invalid syntax is skipped, and not which lines are invalid. So
+each of these makes the rule unknown, naming the file and the line, when no later rule matches the
+path and one of the readings named matches it; elsewhere the line counts for nothing:
+
+- a pattern that starts with `!`, read with the `!` as a character and as gitignore's negation of
+  the rest, which the documentation says does not work;
+- a pattern that holds `[` or `]`, read as gitignore's range and as the characters, which the
+  documentation says does not make a range;
+- a pattern that holds a `\`, read as gitignore's escape of the character after it, a blank too,
+  which the documentation says does not work before a `#` and does not mention elsewhere;
+- a pattern that holds a `#` after its start, read whole and as the part before the `#`;
+- an owner that is no `@username`, `@org/team-name` or email address, read with its pattern as
+  written;
+- a pattern whose last name holds a wildcard and matches only a directory above the file, such as
+  `*.d` for `conf.d/x` or `docs/*/` for `docs/x/y`, where gitignore matches every file below the
+  directory and the documentation's `docs/*` matches only the files in `docs`.
+
+A pattern that holds a brace, which gitignore reads as a character and Ruby's `File.fnmatch` as
+choices, and a pattern of `/` alone, which names no path gitignore matches, make the rule unknown
+for every path no later rule matches.
+
+These make the rule unknown whatever the path, naming the file: a file that is not UTF-8, starts
+with a byte order mark, or holds a NUL, another control character but a tab, a CR that ends no line
+or a blank outside ASCII; a GitHub file of 3,000,000 bytes or more, which GitHub does not load,
+without saying whether it then reads the next place; a GitLab file over 10 MiB, of which GitLab
+reads the first 10 MiB; and two GitLab section names that differ and hold a character such as `ß`,
+which GitLab compares by Unicode's full case folding. The matching work is bounded: a read past 8
+steps for each byte of `max_bytes` makes the rule unknown.
 
 ### The `msbuild` plugin
 

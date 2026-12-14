@@ -205,6 +205,7 @@ its own in the reference.
 | a setting of a systemd unit or a Podman Quadlet, with its drop-ins, such as `ExecStart=`, `Environment=`, `OnCalendar=` or `Image=` | [`systemd`](reference.md#systemd) |
 | a variable a Kubernetes container sees from its `env:` and `envFrom:` | [`k8s-env`](reference.md#k8s-env) |
 | a path the Linux audit rules watch, a syscall rule, or a setting such as `-e 2`, as auditctl loads them and augenrules merges a rules.d | [`audit`](reference.md#audit) |
+| where rsyslog forwards or writes logs, such as an `omfwd` action's target, port and protocol, with the filters it runs under, as rsyslogd reads its config and includes | [`rsyslog`](reference.md#rsyslog) |
 | a Dockerfile's base image, port, label, `ENV` or `ARG`, in every stage or one | [`dockerfile`](reference.md#dockerfile) |
 | the image tag, namespace, name prefix, ConfigMap generator key or Helm chart version `kustomize build` applies | [`kustomize`](reference.md#kustomize) |
 | a value of a Docker Compose service after overrides, `extends:`, `include:`, profiles and `.env`, such as its image or an environment variable | [`compose`](reference.md#compose) |

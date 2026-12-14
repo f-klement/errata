@@ -79,7 +79,7 @@ func (s *Set) CheckSpecs(ctx context.Context, reads []OwnRead) {
 // why no request can ask it (unchecked).
 func (s *Set) checkPlugin(ctx context.Context, name string, reads []OwnRead) {
 	if !s.Has(name) {
-		s.unchecked(name, errors.New(notPinned(name)))
+		s.unchecked(name, errors.New(NotPinned(name)))
 		return
 	}
 	p := s.plugin(ctx, name)

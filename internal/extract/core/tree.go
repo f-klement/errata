@@ -276,7 +276,7 @@ func BuildTree(kind string, t Tree, f *Format, parse func([]byte) (*Node, error)
 		if err != nil {
 			return nil, err
 		}
-		embedded, err := CheckEmbedded(kind, t.Embedded, parsers)
+		embedded, err := CheckEmbedded(kind, t.Embedded, t.As, parsers)
 		if err != nil {
 			return nil, err
 		}

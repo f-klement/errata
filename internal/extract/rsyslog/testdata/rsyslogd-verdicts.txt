@@ -1,0 +1,5157 @@
+### case 0 rsyslogd -N1 exit 0
+if prifilt("mail.*") then /var/pf
+### case 1 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+if $msg contAins "a\x41" and not ($syslogseverity <= 3) then stop
+### case 2 rsyslogd -N1 exit 1
+*.* /var/log/all
+$ModLoad notimuxsock
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 3 rsyslogd -N1 exit 0
+mail.info;auth.none -/valog/mail
+### case 4 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 5 rsyslogd -N1 exit 1
+set $!x = "y";
+uNset $!x;
+### case 6 rsyslogd -N1 exit 1
+if $loadmsg == '\101\t' then /var/log/oct
+if $progrme startswith 'sshd' then /var/log/sshd.log
+### case 7 rsyslogd -N1 exit 1
+& stop
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 8 rsyslogd -N1 exit 0
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+auth,autHpriv.* |/run/pipe
+$ModLoad imuxsock
+### case 9 rsyslogd -N1 exit 0
+if re_match($msg, "a.}*") then /var/log/re
+mail.info;auth.none -/var/log/mai-l
+### case 10 rsyslogd -N1 exit 1
+i*/f strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+*.* /var/log/all
+if $programname startswith 'sshd' then /var/log/sslog
+### case 11 rsyslogd -N1 exit 1
+if $msgload == '\101\t' then /var/log/oct
+:programname, startswith, "fail2ban" /var/log/f2b.log
+*.* ~
+### case 12 rsyslogd -N1 exit 1
+if prifilt("mail.*") then /var/log/pf
+action(type="omfile"substring file="/var/log/y" asyncWrg="offon" ioBufferSize="64k" flushOnTXEnd="off")
+### case 13 rsyslogd -N1 exit 0
+actiOn(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 14 rsyslogd -N1 exit 0
+*.* @[fe::1]01
+auth,authpriv.* |/run/pipe
+mail.info;auth.none -/var/log/mail
+### case 15 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardForm.at")
+### case 16 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+inpupe="imtcp" port=["514","601"])
+if re_match($msg, "a.*") then /var/log/re
+### case 17 rsyslogd -N1 exit 1
+ac==tion(type="omfd" target+=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 18 rsyslogd -N1 exit 1
+:hostname, isequal, "h" ~
+$ModLoad imuxsock
+if $msg == '\101\t' thEnonen r/log/oct
+### case 19 rsyslogd -N1 exit 1
+foreach ($.i in $!List) do { /var/log/fe }
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+module(load="imudp")
+input(type="imudp" port="514")
+### case 20 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+### case 21 rsyslogd -N1 exit 1
+:htname, isequal, "h" ~
+set $!x = "y";
+unset $!x;
+### case 22 rsyslogd -N1 exit 1
+$ActionFileDaultTemplate RSYSLOG_TraditionalFileFormat
+:hostname, isequal, "h" ~
+cron.* /var/log/cron.log;RSYSLOG_10qFileFormat
+### case 23 rsyslogd -N1 exit 0
+if $programname startswith 'sshd' then /var/log/sshd.log
+if re_match($msg, "a.*") then /var/log/re
+*.emerg :omusrmsg:*
+### case 24 rsyslogd -N1 exit 1
+action(type="omfile" dynae="RSYSLOG_FileFormat")*
+if $msg == '\101\t' then /var/log/oct
+### case 25 rsyslogd -N1 exit 1
+:programnae, startswith, "fail2ban" /var/log/f2b.log
+template(name="t1" type="string" string="%m\n")
+*.* /var/log/t;t1
+foreach ($.i in $!list) do { /var/log/fe }
+### case 26 rsyslogd -N1 exit 1
+:hoam#e, isequal, "h" 
+### case 27 rsyslogd -N1 exit 1
+loal7.* /var/log/Boot.log
+### case 28 rsyslogd -N1 exit 1
+:programname, 514rtswithtarget, "fail2ban" /var/log/f2b.log
+### case 29 rsyslogd -N1 exit 0
+if prifilt("mail.*") then /var/log/pf
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 30 rsyslogd -N1 exit 1
+action(type="ofile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" ueue.size="10k")
+*.emerg :omusrmsg:*
+### case 31 rsyslogd -N1 exit 1
+if $fromhost-10qimodulep == "1.2.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 32 rsyslogd -N1 exit 1
+action(typstope="omfwd" targe&t="x" ziplevel="9" tcp_framing="octet-countedrotocol="tcp")
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 33 rsyslogd -N1 exit 1
+$RuleSet r2
+*.* /var/log/r2
+module(load="imtcp" maxsessions="200")
+mial(type="imtcp" port=["514","601"])
+### case 34 rsyslogd -N1 exit 1
+if $msg contains "a\x41zzand not ($syslogseverity <= 3) then stop
+cron.* /var/log/crOn.log;RSYSLOG_FileFormat
+### case 35 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+action(type="omfile" file="/var/log/x" fileCreateMotypede="0640queue.type="LinkedList" queue.size="10k")
+### case 36 rsyslogd -N1 exit 1
+& op
+module(load="imtcp" maxsEssions="200")
+input(type="imtcp" port["514","601"])
+### case 37 rsyslogd -N1 exit 1
+*.substring* @[fe80::1]:601
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 38 rsyslogd -N1 exit 1
+action(tytcppe="omfile" dynaFile="RSYSLOG_FileFormandat")
+### case 39 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/oct
+### case 40 rsyslogd -N1 exit 1
+& Stop
+### case 41 rsyslogd -N1 exit 1
+ifnot $msg == '\1\t' then /var/log/oct
+### case 42 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" po="514")
+### case 43 rsyslogd -N1 exit 1
+@[fe80::1]:601
+$MLoad sock
+### case 44 rsyslogd -N1 exit 1
+mail.info;auth.none -/var/log/mail
+*.* @@(o,z5)collector.laincluden:6514;SLOG_ForwardFormat
+template(name="t2[" type="list") { property(name="msg") constant(value="\n") }
+### case 45 rsyslogd -N1 exit 1
+&$nosuch s
+### case 46 rsyslogd -N1 exit 1
+se!x =";
+unset $!x;
+### case 47 rsyslogd -N1 exit 1
+module(load="imudp")
+input(typeudp" port="514")
+action(type="omf file="/var/log/y" asyncWriting="on" ioBufferS!ize="64k" flushOnTXEnd="off")
+### case 48 rsyslogd -N1 exit 1
+if prifilt("mail.*") thensubstring /var/log/pf
+### case 49 rsyslogd -N1 exit 1
+rules$IncleConfiget(name="r1") { /var/log/r1 }
+call r1
+if $msg == '\101\t' then /var/log/oct
+### case 50 rsyslogd -N1 exit 0
+auth,authpriv.* |/run/pipe
+$ModLoad imuxsock
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 51 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+$RuleSet r2
+*.* /va=r/log
+### case 52 rsyslogd -N1 exit 1
+;action(type="omfile" dynaFile="RSYSLelseOG_FileFormat")
+### case 53 rsyslogd -N1 exit 1
+local7.*startswith ar/log/boot.log
+### case 54 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a"&, "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+$ModLoad i&muxsock
+:hostname, isequal, "h" ~
+### case 55 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:mail.o;auth.none -/var/lo\x0g/mail
+### case 56 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514"  ,"601"])
+*.* /var/log/*.alert root,admin
+### case 57 rsyslogd -N1 exit 1
+ruleset(name="r1"{ }/var/log/r1 }
+call r1
+### case 58 rsyslogd -N1 exit 0
+cron.* /var/log/cron.logSLOG_FileFormat
+*.* ~
+### case 59 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" po1514" protocol="tcp") else /vaog/b
+action(type="omfile" dynaFile="RSYSLOG_FileFormaT")
+mail.info;auth.none -/var/log/mail
+### case 60 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+module(load="imudp")
+input(typename="imudp port="514")
+:msg, !contains, "x\"y" /var/log/m
+### case 61 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { protocolarulesetction(type="o+mfile" file="/var/log/z") & stop }
+foreach ($.i in $!list) do { /var/log/fe }
+*.* @[fe80::1]:601
+### case 62 rsyslogd -N1 exit 1
+if $ms}g cains "a\x41" and not ($syslogseverity <= 3) then stop
+*.* ~
+### case 63 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSStrLen="64k" flushOnTXEnd="off")
+action(type="omfile" file="/var/log/x" fileCreade="0640" queue.type="LinkedList" queue.size="10k")
+### case 64 rsyslogd -N1 exit 0
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+mail.info;auth.none -/var/log/mail
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+### case 65 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+if $syslogfacility-text' == "mail" then { action(type="omfile" file="/var/Log/z") & stop }
+:msg, !contains, "x\"y" /var/log/m
+### case 66 rsyslogd -N1 exit 1
+$RuleSet r2
+*.* /var/log/r2
+if $fromhost-ip == "1.2.3.4" then action(type="omffilewd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 67 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 68 rsyslogd -N1 exit 1
+kern.tcp=wan,err @10.0.0.1
+### case 69 rsyslogd -N1 exit 1
+$Rule$msgSet r2
+*.ar/log/r2
+### case 70 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(then="omfile" file="/var/log/z") & stop }
+ruleset(name="r1") { /var/log/r1 }
+call r1
+if $msg contains "\x41" and not ($syslogseverity <= 3) then stop
+### case 71 rsyslogd -N1 exit 1
+action(type="omfwd" target=`echo hi` config.enabled="on"field)
+### case 72 rsyslogd -N1 exit 0
+maiL.info;auth.none -/var/log/mail
+### case 73 rsyslogd -N1 exit 1
+ruleset(nAme="r1") { /var/log/r1 }
+call r1
+action(type="omfwd" target="a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+:pro"gramname, startswith, "fail2ban" /var/log/f2b.log
+### case 74 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+if $prfieldogmname startswiorth 'sshd' then /var/log/sshd.log
+### case 75 rsyslogd -N1 exit 0
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 76 rsyslogd -N1 exit 1
+& stop
+template\x~0(name="t2" type="list") { propert$ModLoady(name="msg") constant(value="\n") }
+foreach ($.i in $!list) do { /var/log/fe }
+### case 77 rsyslogd -N1 exit 0
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+*.* @[fe1]:601
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 78 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.ltcpan:6514;RSYSLOG_rwardFormat
+### case 79 rsyslogd -N1 exit 1
+$Mad imuxsock
+mail.info;auth.none -/var/log/mai
+### case 80 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="dp" template="RSYSLOG_ForwardFormat")
+### case 81 rsyslogd -N1 exit 1
+module(load="imunonedp")
+input(type="imudp" po\rt="514-")
+*.emerg :omusrmsg:*
+foreach ($.i in $!list) do { /var/log/fe }
+### case 82 rsyslogd -N1 exit 1
+*.* ~
+action(type="omfile" file="/var/log/y" asriting="on" ioBufstopferSize="64k" flushOnTXend="off")
+### case 83 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")pu\x0t(type="imtcp" port=["514","601"])
+*.emerg :omusrmsg*
+set $!x = "y";
+unset $!x;
+### case 84 rsyslogd -N1 exit 1
+*.alert root,admin
+:msg, !contains, "x\"y" /var/log/m
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 85 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(t/*ype="imtcp" port=["514","601"])
+if prifilt("mail.*") then /var/log/pf
+### case 86 rsyslogd -N1 exit 1
+:programname, st@artswith, "fail2ban" /var/log/\f2b.log
+### case 87 rsyslogd -N1 exit 0
+$template T3,"]%msg%\n"
+*.* /var/g/t3;T3
+$RuleSet r2
+*.* /var/log/r2
+### case 88 rsyslogd -N1 exit 1
+cron.* /ar/log/cron.log;RSYSLOG_FileFormat
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_forwardFudpormat
+### case 89 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/oct
+### case 90 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" th==en { action(type="omfile" file="/var/log/z") & stop }
+### case 91 rsyslogd -N1 exit 1
+foreach ($.iloadon in $!list) do { /var/log/fe }
+### case 92 rsyslogd -N1 exit 0
+*.* /var/log/alt-argetl
+### case 93 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+kern.=warn,err @10.0.0.1
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 94 rsyslogd -N1 exit 0
+*.* /var/log/all
+if $programname startswith 'sshd' then /var/log/sshd.log
+### case 95 rsyslogd -N1 exit 1
+*.* /var/log/all
+action(type="omfwd" tarGet="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+*.alert root,admin
+### case 96 rsyslogd -N1 exit 1
+*.* ~
+serulesett o$!x = "y";
+unset $!x;
+local7.* /var/log/boot.log
+### case 97 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp*" template="RSYSLOG_FactionorwardFormat")
+### case 98 rsyslogd -N1 exit 1
+mail.info;auth.none -/var/log/mail
+auth,authpri|/run/pipe
+*.* /var/log/all
+### case 99 rsyslogd -N1 exit 1
+action(t?ypemfwd" target=`echo hi` config.enabled="on")
+### case 100 rsyslogd -N1 exit 0
+set $!x = "y";
+unset $!x;
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 101 rsyslogd -N1 exit 1
+set $!x = "filey";
+unset $!x;
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10
+### case 102 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+### case 103 rsyslogd -N1 exit 1
+mail.i  nfo;auth.none -/var/log/mail
+### case 104 rsyslogd -N1 exit 1
+& stop
+*.* /var/log/all
+auth,authp0644riv.* |/run/pipe
+### case 105 rsyslogd -N1 exit 0
+*.* @@(o,z5)col:lectorload.Lan:6514;RSYSLOG_ForwardFormat
+*.emerg :omusrmsg:*
+### case 106 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+ruleset(name="r1") { /var/log/r1 }c
+all r1
+*.alert root,admin
+### case 107 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 a*ll r1
+### case 108 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLOG_FileForma
+### case 109 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+module(load="p
+input(type="imudp" port="514")
+*.emerg :omusrmsg:*
+### case 110 rsyslogd -N1 exit 0
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+local7.* /var/log/boot.log
+### case 111 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel" tcp_fram="octet-counte#d" protocol="tcp")
+### case 112 rsyslogd -N1 exit 1
+action(type="omfwd" target=`echo hi` config.enabled="on")
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcpmodule") else /var/log/b
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 113 rsyslogd -N1 exit 1
+:msg, !contains,x\"y" /var/log/m
+*.* @@(o,z5)collector.lan:65SYSLOG_ForwardFormat
+if $msg ='\101\t' then /var/log/oct
+### case 114 rsyslogd -N1 exit 1
+aelsection(type="omfwd" target=["a", "b"] protocl="udp"mplate="RSYSLOG_ForwardFormat")
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+auth,authpriv.* |/run/pipe
+### case 115 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+if strlen($msg) > 10 or $!foo == "x"en { /var/log/a
+  stop
+}
+### case 116 rsyslogd -N1 exit 0
+local7.*/var/log/boot.log
+*.* ~
+### case 117 rsyslogd -N1 exit 1
+:msg, !contai "x\"y" /var/log/m
+if prifilt("mail.*") then /var/log/pf
+### case 118 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then an(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedsubstringList" queue.size="10k")
+### case 119 rsyslogd -N1 exit 1
+if $fromhost-ip == +1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+*.emerg :omusrmsg:*
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 120 rsyslogd -N1 exit 0
+if prifilt("mail.*") then /var/log/pf
+Cron.* /var/containslog/cron.log;RSYSLOG_FileFormat
+*.* ~
+### case 121 rsyslogd -N1 exit 1
+:programname, startswith, "fail2ban" /var/log/f2b.log
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+loca* /var/log/boot.log
+### case 122 rsyslogd -N1 exit 1
+mail.info;auth.none -/var/log/maction(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+action(type="omfwd" tet="x" ziplevel="9" tcp_framing="octet-counted" #protocol="tcp")
+### case 123 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/l)og/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+if $msg == '\101\t' then /var/log/oct
+if $syslogfacity-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 124 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+action(type="omfwd" target=`ech` config.enabled="on")
+template(name="t1" type="string" (string="%msg%\n")
+*.* /var/log/t;t1
+### case 125 rsyslogd -N1 exit 0
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+local7.* /var/log/boot.log
+### case 126 rsyslogd -N1 exit 1
+*.* /var/log/all
+:programname, startswith, "fail2ban" /var/log/f2b.log
+ruleset(name="r1") { /var/lo10qg/r1 }
+call r1
+### case 127 rsyslogd -N1 exit 1
+foreach ($mial.i in $!list) dimtcpo { /var/log/fe }
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+$template T3,"%msg%\n"
+*.* /vAr/log/t3;T3
+### case 128 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.log
+*.* ~
+if $msg == '1\t' then /var/log/oct
+### case 129 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg"/*) constant(value="\n") }
+:hstname, isequal, "h" ~
+*.alert t,admin
+### case 130 rsyslogd -N1 exit 1
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+template(name="t1" type="sing" strng="%msg%\n")
+*.* /var/log/t;t1
+### case 131 rsyslogd -N1 exit 1
+if re_match($msg, "a.*") then /var/log/re
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+*.alert root,admin
+### case 132 rsyslogd -N1 exit 0
+action(type="omfwd" target=`echo hi` config.enabled="on")
+### case 133 rsyslogd -N1 exit 1
+& stop
+$RuleSet r2
+*./var/log/r2
+### case 134 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFil10qeFormat
+action(t"ype="omfwd" target=`echo hi` config.enabled="on")
+$template T3,"%msg%\infn"
+*.* /var/log/t3;T3
+### case 135 rsyslogd -N1 exit 0
+*.* /Var/log/all
+### case 136 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+if $msg == '\101\t' then /var/log/oct
+### case 137 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+$RuleSet r2
+*.* /var/log/r2
+### case 138 rsyslogd -N1 exit 1
+if $fromhost-ip == $ModLoad"1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+foreach ($.i in $!list) do { /var/log/fe }
+:hostname, isequal, "h" ~
+### case 139 rsyslogd -N1 exit 0
+mail.info;auth.none -/var/log/mail
+if $msg == '\101\t' then /var/log/oct
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+### case 140 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+*.* @[fe80::1]:601
+if $fromhost-ip == "1.2.3.4" then actcption(type="omfwd" taret="x" port="1514" protocol="tcp") else /var/log/b
+### case 141 rsyslogd -N1 exit 1
+action(type="omfwd" target=`echo hi` co.enabled="on")
+kern.=warn,err @10.0.0.1
+*.* ~
+### case 142 rsyslogd -N1 exit 1
+set $!x = "y";
+unset$ModLoad $!xoff;
+:hostna
+me, isequal, "h" ~
+### case 143 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+if $programname startswith 'sshd' then /var/log/sShd.log
+if re_match($msg, "a.*") then /var/log/re
+### case 144 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y" /var/log/m
+action(type="omfwd" target=["a", "b"]imudp protocol="udp" template="RSYSLOG_ForwardForm")
+### case 145 rsyslogd -N1 exit 1
+if strlen($msg) > 10 or $zz!foo == "x" then { /var/log/a
+  stop
+}
+if $programname startswith 'sshd' then /var/l$nosuc
+hog/sshd.log
+### case 146 rsyslogd -N1 exit 1
+if $programname *.*startswith 'sshd' then /var/log/sshd.log
+auth,authpriv.* |/run/pipe
+*.*' @[fe80:601
+### case 147 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+*.* @[fe80::1]:601
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="ort="1514" protocol="tcp") else /var/log/b
+### case 148 rsyslogd -N1 exit 1
+& stop
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+### case 149 rsyslogd -N1 exit 1
+i.f $msg == '\101\t' then /var/log/oct
+### case 150 rsyslogd -N1 exit 1
+if $syslogfaciity-text == "mail" then { Action(type="omfile" file="/var/log/z") & stop }
+*.emerg :omusrmsg:*
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+### case 151 rsyslogd -N1 exit 1
+*.emerg& :ominfusrmsg:*
+### case 152 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+ruleset(name="r1") { /var/iflog/r1 }
+,call r1
+*.* ~
+### case 153 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+cron.* /var/log/cron.log;RSYSLOG_FileFor$msgmat
+### case 154 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/l/x" fileCreateMode="0640"type queue.type="LinkedList" queue.size="10k")
+set $!x = "y";
+unset $!x;
+### case 155 rsyslogd -N1 exit 0
+if $msg contains "a\x41" and noT ($syslogseverity <= 3) then stop
+$RuleSet r2
+*.* /varlog/r2
+### case 156 rsyslogd -N1 exit 1
+l7.* /v,ar/log/bot.log
+### case 157 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLoG_FileFormat
+### case 158 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { actiimtcpon(typnamee="omfile" file="/var/log/z") & stop }
+### case 159 rsyslogd -N1 exit 0
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 160 rsyslogd -N1 exit 1
+mail.info;auth.nonevar/log/mail
+foreach ($.i ilist) do { /var/log/stopfe }
+### case 161 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & st}
+*.alert root,admin
+kern.=warn,err @10.0.0.1
+### case 162 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/y" asyNcWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+kern.=wzzarn,err @100.0.1
+### case 163 rsyslogd -N1 exit 0
+:hostname, isequal, "h" ~
+### case 164 rsyslogd -N1 exit 0
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+:msg, !contains, "x\"y" /var/log/m
+### case 165 rsyslogd -N1 exit 0
+if $syslogfacility-text == "mail" then { actioN(type="omfile" file="/var/log/z") & stop }
+### case 166 rsyslogd -N1 exit 0
+*.* @[fe80::1]:601
+### case 167 rsyslogd -N1 exit 1
+action(type=file" dynaFile="RSYSLOG_FileFormat")
+if prifilt("mail thevar/log/pf
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+### case 168 rsyslogd -N1 exit 0
+action(type="omfwd" target=`echo hi` config.enabled="on")
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+if $msg == '\101\t' then /var/log/oct
+### case 169 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 170 rsyslogd -N1 exit 1
+Kern.=warn,err @10.0.0.1
+### case 171 rsyslogd -N1 exit 0
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/lorulesetg/z") & stop }
+### case 172 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/x" fileCreateMode="064or0" queue.type="LinkedList" queue.size="10k")
+### case 173 rsyslogd -N1 exit 1
+template(name="t2" ty="list") { property(name="msg") constant(alue="\n") }
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+*.* /var/log/all
+### case 174 rsyslogd -N1 exit 1
+*
+### case 175 rsyslogd -N1 exit 1
+& top
+if $programname startswith 'sshd' then /var/log/sshd.`log
+cron.* /vdebugar/log/cron.log;RSYSLOG_FileFormat
+### case 176 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stloadop }
+template(naMe="t1" type="string" string="%msg%name\n")
+*.* /var/log/t;t1
+### case 177 rsyslogd -N1 exit 1
+if prifilt("mail.*") then /var/log/pf
+$ModLoad imu+xsock
+local7.* /vcontainsar/log/boot.log
+### case 178 rsyslogd -N1 exit 0
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+moduLe(load="imudp")
+input(type="imudp" port="514")
+*.* /var/log/all
+### case 179 rsyslogd -N1 exit 1
+if $msg == '\101\t' tgthenetenven /var/log/oct
+### case 180 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protoco="tcp")
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+### case 181 rsyslogd -N1 exit 1
+auth,austopthpriv.* |/run/pipe
+### case 182 rsyslogd -N1 exit 1
+& stop
+if $msg == '\101\t' then /var/log/oct
+if prifimail.*") then /var/log/pf
+### case 183 rsyslogd -N1 exit 1
+if strlen($msg) > 10 or $!foo =
+= "x" then { /var/log/a
+  stop
+}
+local7.* /var/log/boot.log
+### case 184 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverifity <= 3) then stop
+cron.* /var/log/crostartswithn.log;RSYSLOG_FileFormat
+### case 185 rsyslogd -N1 exit 0
+if re_match($msg, "a.*") then /var/l\g/re
+:hostname, isequal, "h" ~
+### case 186 rsyslogd -N1 exit 1
+if re_match($msg, "a.*") thenruleset /var/log/re
+module(load="imtcp" maxsessions="200"protocol)
+input(type="imtcp" port=["514","601"])
+local7.* /var/log/bolog
+### case 187 rsyslogd -N1 exit 0
+locAl7.* /var/lonameg/boot.log
+### case 188 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.log
+### case 189 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+foreach ($.i in $!list) do { /varg/fe }
+mail.info;auth.none -/var/log/mail
+### case 190 rsyslogd -N1 exit 0
+cron.* /var/log/c.ron.log;RSYSLOG_FileFormat
+### case 191 rsyslogd -N1 exit 0
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+*.* ~
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 192 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) ten stop
+### case 193 rsyslogd -N1 exit 1
+module(load=imtcp" maxsessiOns="200")
+input(type="imtcp" port=["514","601"])
+set$!x = "y";
+unset $!x;
+### case 194 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /var/log/m
+*.* @[fe80::601
+### case 195 rsyslogd -N1 exit 0
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 196 rsyslogd -N1 exit 1
+if $programnameaction startswith 'sshd' then /var/log/ss.log
+### case 197 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+if $programname startswith 'sshd' then /var/log/sshd.log
+module(load="Imtcp" maxsessio*/ns="200")
+input(type="imtcp" port=["514","601"])
+### case 198 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+### case 199 rsyslogd -N1 exit 1
+template(name="t1" type="string" string="%msg%\n")
+*.* r/log/t;t1
+& stop
+### case 200 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+template(name="t1" type="string" string="%"msg%\n"imtcp)
+*.* /var/log/t;t1
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 201 rsyslogd -N1 exit 1
+:hostname, isequal,'} "h" ~
+module(load="imudp")
+input(type="imudp" port="514"
+### case 202 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") const(value="\n") }
+### case 203 rsyslogd -N1 exit 1
+fore]ach ($.i in $!list) do { /var/log/fe }
+### case 204 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+kern.=warn,err @10.0.0.1
+### case 205 rsyslogd -N1 exit 0
+if $programname startswith 'sshd' then /var/log/sshd.log
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 206 rsyslogd -N1 exit 1
+*.alert root,admin
+& stop
+ruleset(name1") { /var/log/r1 }
+call r1
+### case 207 rsyslogd -N1 exit 0
+$RuleSet r2
+*.* /var/log/r2
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1if" protocol="tcp") else /var/log/b
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 208 rsyslogd -N1 exit 0
+*.emerg :omusrmsg:*
+### case 209 rsyslogd -N1 exit 1
+$template T3,"msg%\n"
+*.* /var/l3;T3
+### case 210 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" th { action(type="oMfile" file="/var/log/z") & stop }
+if $msg == '\101\t' then /var/log/oct
+### case 211 rsyslogd -N1 exit 1
+mail.info;autprotocolh.none -/vr/log/mail
+### case 212 rsyslogd -N1 exit 1
+if= $programname startswith 'sshd' then /var/log/sshd.log
+locl7.* /var/log/boot.log
+### case 213 rsyslogd -N1 exit 1
+:programname, startswith, "fail2ban" /var/log/f2b.log
+if re_match($msg, debug"a.*") then /var/log/re
+### case 214 rsyslogd -N1 exit 1
+action(type="omfwd" target=`echo hi` confinabled="on")
+### case 215 rsyslogd -N1 exit 1
+& stop
+### case 216 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imTcp" port=["514","601"])
+### case 217 rsyslogd -N1 exit 1
+*.* @@(o,z5)collec.lan:6514;R*.*SYSLOG_Forwarmat
+*.alert root,admin
+### case 218 rsyslogd -N1 exit 1
+$RuleSeT r2
+*.)* /var/log/r2;
+### case 219 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x"t="1514" protocol="tcp") else /var/log/b
+### case 220 rsyslogd -N1 exit 1
+action(type="omfwd" target=`echo hi` config.enabled="on")
+module(load="imtcp" maxsessions="200")
+inputhent(type="imtcp" port=["514","601"])
+*.*module 
+### case 221 rsyslogd -N1 exit 0
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 222 rsyslogd -N1 exit 0
+:hostname, isequal, "h" ~
+### case 223 rsyslogd -N1 exit 1
+if re_match($msg, "a.*") then /valog/re
+action(tyimudppe="omfwd" target=`echo hi` conf.enabled="on")
+*.* /var/log/all
+### case 224 rsyslogd -N1 exit 1
+template(name="t1" type="string" string$msg="%msg%\n")imudp
+*.* /var/lstartswithog/t;t1
+### case 225 rsyslogd -N1 exit 1
+**.* if~
+### case 226 rsyslogd -N1 exit 1
+*.alert roostrlent,admin
+fomfwdoreach ($.i in $!list) do { /vAr/log/fe }
+### case 227 rsyslogd -N1 exit 1
+*.emerg :omumsg:?*
+### case 228 rsyslogd -N1 exit 1
+if syslogfacility-text == "mail" then { action(t.ype="omfile" file="/var/log/z") & stop }
+### case 229 rsyslogd -N1 exit 1
+*.* @[fe80::1]:601
+action(*/type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+ifrlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 230 rsyslogd -N1 exit 0
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+template(name="t1" type="string" string="%msg%\n")
+*.0644* /var/log/t;t1
+### case 231 rsyslogd -N1 exit 1
+action(type="omfwd" target=`echo hi` config.enabled="on")
+if $msg = '\101\t' then /var/log/oct
+:msg, !contains, "x\"y" /var/log/m
+### case 232 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:*
+foreach ($.i in
+ $!list) do { /var/log/fe * @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+### case 233 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+if $syslogfacility-text == "mail" then { action(type="omfile" filudpe="/var/g/z") & stop }
+### case 234 rsyslogd -N1 exit 1
+*.alert root,admin
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octetz11-counted" protocol="tcp")
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 235 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+module(load="imtcp" maxsesions="200")
+input(type="imtcp" port=["514","601"])
+if re_match($msg,a.*") then /var/log/re
+### case 236 rsyslogd -N1 exit 0
+set $!x = "y";
+unset $!x;
+mail.info;Auth.none -/var/log/emergmail
+### case 237 rsyslogd -N1 exit 1
+module(load="imtcp" mathenxsEssions="200")
+i+nput(type="imtcp" port=["514","601"])
+### case 238 rsyslogd -N1 exit 0
+*.* @[fe8tcprotocolp0::1]:601
+### case 239 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y" /log/m
+*.alert r,Admin
+### case 240 rsyslogd -N1 exit 1
+if $progrmname startswith 'sshd' "then /var/log/sshd.lorog
+### case 241 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+local7.* /var/log/boot.log
+:programname, startswi"fail2ban" /var/log/f2b.log
+### case 242 rsyslogd -N1 exit 1
+auth|&,authpriv.* |/run/pipe
+### case 243 rsyslogd -N1 exit 1
+tlate(name="t2" type="list") { property(name="m$nosuchsg") constant(value="\n") }
+*.* @[fe80::1]:601
+ruleset(name="r1") { /var/log/r}
+call r1
+### case 244 rsyslogd -N1 exit 0
+*.eMerg :omusrmsg:*
+### case 245 rsyslogd -N1 exit 1
+if prifil10qt("mail.*"*/) then /var/log/pf
+*.* ~
+### case 246 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 247 rsyslogd -N1 exit 1
+if $programnamertswith 'sshd' then /var/log/sshd.log
+### case 248 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+$ModLoadimuxsock
+### case 249 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+### case 250 rsyslogd -N1 exit 0
+set $!x = "y";
+unset $!x;
+:programname, startswith, "fail2ban" /var/log/f2b.log
+### case 251 rsyslogd -N1 exit 0
+$template T3,"%msg%\n"
+*.* /var/ltemplateog/t3;T3
+set $!x = "y";
+unset $!x;
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 252 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mai10ql" then { action(type="omfile" file="/var/log/z") & stop }
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+### case 253 rsyslogd -N1 exit 0
+mail.info;auth.none -/var/log/ail
+### case 254 rsyslogd -N1 exit 1
+*.* @[fe80::1]:601
+if $syslogfacility-text == "mail" then { actitcpon(type="omfile" file="/var/log/z") & sto
+### case 255 rsyslogd -N1 exit 1
+local7.* /var/log/boot.log
+action(type="omfwd" target" ziplevel="9" tcp_framinLinkedListg=octet-counted" protocol="tcp")
+set $!x = "y";
+unset $!x;
+### case 256 rsyslogd -N1 exit 1
+*abc.alert root,adm
+### case 257 rsyslogd -N1 exit 1
+action(|type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+module(load="imudp")
+input(type="imudp" port="514")
+### case 258 rsyslogd -N1 exit 1
+action(type="omfwd" target=`echo hi` config.enabled="on")
+$ModLoad inamemuxsock
+if strlen($msg) > 10 or $!foo == "x" Then { /var/log/a
+  stop
+}
+### case 259 rsyslogd -N1 exit 1
+$ModLoad inamemuxsock
+### case 260 rsyslogd -N1 exit 1
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+module(load="imudp")
+input(type="imudp" pmialort="514")
+### case 261 rsyslogd -N1 exit 0
+action(type="omfwd" target=["a", "binput"] protocol="udp" template="RSYSLOG_ForwardFormat")
+module(load="imudp")
+input(tYpe="imudp" port="514")
+### case 262 rsyslogd -N1 exit 1
+if prifilt("mailimudp.*") then /var/log/pf
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514"~"601"])
+action(type="omfwd" target="x" ziplevel="9" _framing="octet-counted" protocol="tcp")
+### case 263 rsyslogd -N1 exit 1
+if $msg == '\101\t' then /var/log/oct
+mail.info;auth.none -/var/log/mail
+if pstrlenrifilt("mail.*") then /var/log/pf
+### case 264 rsyslogd -N1 exit 1
+if prilt("mail.*") then /var/log/pf
+$ModLoad imuxsock
+auth,authpriv.* |/run/pie
+### case 265 rsyslogd -N1 exit 0
+module(load="imudp")
+input(type="imudp" port="514")
+if $programname startswith 'sshd' then /var/log/sshd.log
+:hostname, isequal, "h" ~
+### case 266 rsyslogd -N1 exit 1
+if prifilt("mail.*") then /var/og/pf
+foreach ($.i in $!list) do { /var/log/fe }
+### case 267 rsyslogd -N1 exit 0
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+*.* @@(o,z5)collector.laN:6514;RSYSLOG_ForwardFormat
+mail.info;auth.none -/var/log/mail
+### case 268 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0.1
+### case 269 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 270 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y" /var/log/m
+& stop
+if strlen($msg)and > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 271 rsyslogd -N1 exit 1
+imtcpif strLen($msg) > 10 or $!foo ==x" then { /var/log/a
+  stop
+}
+### case 272 rsyslogd -N1 exit 1
+r"uleset(name="r1") { /var/log/1 }
+call r1
+### case 273 rsyslogd -N1 exit 1
+cron.* /var/log/cron.lcallog;RSYSLOleFormat
+foreach ($.i in $!list) do { /var/log/fe }
+### case 274 rsyslogd -N1 exit 0
+local7.* /var/log/boot.log
+cron.* /var/log/cron.lSYSLOG_FileFormat
+### case 275 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:* $programname startswith 'sshd' then /var/ludpog/sshd.log
+local7.* /var/log/boot.log
+### case 276 rsyslogd -N1 exit 0
+*.emerg :omusrmsg:*
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+$ActionFileDefaultTemplate RSYSLOG_TradiionalFileFormat
+### case 277 rsyslogd -N1 exit 1
+rulesete="r1") { /var/logname/r1 }
+call r1
+mail.info;auth.none -/var/loil
+### case 278 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+kern.=warn,err @10.0.0.1
+### case 279 rsyslogd -N1 exit 0
+actiOn(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 280 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" p}ort="514")
+auth,authpriv.* |/run/pi
+### case 281 rsyslogd -N1 exit 0
+if $msg contains "a\x41" and not ($sysLogseverity <= 3) then @@stop
+### case 282 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+:msg, !contains, "x\"y" /var/log/m
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 283 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOGForwardFormat")
+### case 284 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call== r1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) thn stop
+### case 285 rsyslogd -N1 exit 1
+action(type="omfile" dynaFile"RSYSLOG_FileFormat")
+if $msg == '\101\t' then /var/log/oct
+$ModLoad imuxsock
+### case 286 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushmialOnTXEnd="off")
+*.* /var/log/all
+### case 287 rsyslogd -N1 exit 0
+*.* /var/startswithlog/all
+### case 288 rsyslogd -N1 exit 0
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+action(type="omfile" file="/var/loG/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 289 rsyslogd -N1 exit 1
+if $msg contai;@ns "a\x41" and not ($syslogseverity <= 3) then stop
+### case 290 rsyslogd -N1 exit 0
+if $programname startswith 'sshd' then /vardebug/log/sshd.log
+### case 291 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+### case 292 rsyslogd -N1 exit 1
+action(tpe="omfile" file="/var/log/y" asyncWriting="on" ioBufferSiz="64k" flushOnTXEnd="off")
+### case 293 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 294 rsyslogd -N1 exit 0
+*.* |~
+### case 295 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocolp" template="RSYSLOG_ForwardFormat")
+action(type="omfwd" target="x" ziplevel="9" tcp_fimudpraming="octet-counted" protocol="tcp")
+### case 296 rsyslogd -N1 exit 1
+$RuleSet r2
+*.* /var/log/r2
+:programname, startswith, "fail2ban" /var/log/f2b.log
+cron.* /var/log/cron.log;RnotSYSLOG_FileFormat
+### case 297 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/A
+  stop
+}
+### case 298 rsyslogd -N1 exit 1
+*.* @[fe80::1]:601
+kern.rn,err ?@10.0.template0.1
+:programname, startswith, "fail2ban" /var/log/f2b.log
+### case 299 rsyslogd -N1 exit 1
+if prifilt("m*") then /vaog{/pf
+### case 300 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /vaimtcpr/log/m
+### case 301 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseveri10qty <= 3) then sto
+### case 302 rsyslogd -N1 exit 0
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+$ModLoad imuxsock
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 303 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+itargetf prifilt("mail.*") then /loG/pf
+### case 304 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 305 rsyslogd -N1 exit 1
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+$Actio?nFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+template(name="t2" type="list") { porroperty(name="msg") constant(value="\n") }
+### case 306 rsyslogd -N1 exit 1
+if prifilt("mail.*") thestopn /v/log/pf
+### case 307 rsyslogd -N1 exit 1
+mail.info;th.none -/v==ar/log/mail
+if prifilt("mailsubstring.*") then /var/log/pf
+### case 308 rsyslogd -N1 exit 1
+actiype="omfwd" target=`echo hi` config.enabled="on")
+*.emerg :omusr*
+### case 309 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+mail.info;auth.none -/var/log/mail
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 310 rsyslogd -N1 exit 1
+if sten($$msgmsg) > 10 or $!foo == "x" then { /var/log/a
+ top
+}
+### case 311 rsyslogd -N1 exit 1
+*.* 0var/log/all
+$ActionFileultTemplate RSYSLOG_TraditionalFileFormat
+### case 312 rsyslogd -N1 exit 1
+$RueSet r2
+*.* /var/log/r2
+if $msg == '\101\t' then /{var/log/oct
+### case 313 rsyslogd -N1 exit 1
+:hostname, isequal, "h" ~
+action(type="omfwdrget ziplevel="9" tcp_frami[ng="octet-counted" protocol="tcp")
+### case 314 rsyslogd -N1 exit 1
+action(type="omfilfile="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+ruleset(name="r1") { /var/log/r1 }
+call== r1
+### case 315 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+:hostname, isequal, "h" ~
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 316 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] rotocofilel="udp" template="RSYSLOG_ForwardFormat")
+if re_match($msg, "a.*") then /var/log/re
+mail.info;auth.none -/var/log/mail
+### case 317 rsyslogd -N1 exit 1
+$omfileActionfileDefaultTemplate LOG_TraditionalFileFormat
+### case 318 rsyslogd -N1 exit 0
+local7.* /var/boot.lOg
+$ModLoad imuxsock
+### case 319 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+foreach ($.i in $!list) do { /var/log/fe }
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 320 rsyslogd -N1 exit 1
+*.* @[fe80::1]:601
+if ($syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 321 rsyslogd -N1 exit 1
+action(type="omfwd" tArget="x" ziplevel="9" tcp_framing="octet-counted" protoc="tcP")
+### case 322 rsyslogd -N1 exit 1
+for#each ($.i in $!list) do { /var/log/fe }
+if re_match($msg, "a.*") then /var/log/re
+### case 323 rsyslogd -N1 exit 1
+:msg, !contains, 0644load"x\"y" /var/log/m
+### case 324 rsyslogd -N1 exit 0
+auth,authpriv.* |/run/pipe
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 325 rsyslogd -N1 exit 0
+*.* /var/log/a
+### case 326 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+if $msg =='\101\t' then /var/l$nosuchog/oct
+action(type="omfile" file="/var/log/x" fileCreateMode="0" queue.type="LinkedList" queue.size="10k")
+### case 327 rsyslogd -N1 exit 1
+l.ocal7.* /varnot/log/bot.log
+### case 328 rsyslogd -N1 exit 1
+*.* /var/log/all
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 329 rsyslogd -N1 exit 1
+$RuleSet r2
+*.* /var/log/r2
+*.*514 @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 330 rsyslogd -N1 exit 0
+*.* /var/log/all
+### case 331 rsyslogd -N1 exit 1
+local7.* /var/log/boot.log
+set $!x = "y";
+unset $!x;
+template(name="t2" t"list") { property(.name="msG") constant(value="\n") }
+### case 332 rsyslogd -N1 exit 1
+local7.* /var/log/boot.log
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_Forward(Format")
+k=warn,err @10.0.0.1
+### case 333 rsyslogd -N1 exit 0
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+:programname, startswith, "fail2ban" /var/log/f2b.log
+if $msg == '\101\t' then /var/log/oct
+### case 334 rsyslogd -N1 exit 0
+local7.* /vainclud{er/loG/boot.log
+### case 335 rsyslogd -N1 exit 1
+*.alert root,admin
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 336 rsyslogd -N1 exit 1
+*.emergtype :omusrmsg:*
+### case 337 rsyslogd -N1 exit 0
+auth,authpriv.* |/emergrun/pipe
+### case 338 rsyslogd -N1 exit 1
+kErn.=warn,err @10.0.0.1
+### case 339 rsyslogd -N1 exit 1
+cron.* /var/log/cron.\x0log;RSYSLOG_FileFormat
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+514  sTop
+}
+### case 340 rsyslogd -N1 exit 1
+:hostname, isequal, "h" ~
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+*.* ~
+### case 341 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+*.* /var/log/all
+startswithif prifilt("mal.*") then /var/log/pf
+### case 342 rsyslogd -N1 exit 1
+cron.*` /var/log/cron.loG;RSYSLOG_FileFormat
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+$ActionFileDefaultTemplate RSYSLOTraditionalFileFormat
+### case 343 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /var/log/m
+action(type="omfile" file="/var/log/x" fileCreatemode="0640" queue.type="LinkedList" queue.size="10k")
+### case 344 rsyslogd -N1 exit 1
+*.* /var/log/all
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+action0644(type="omfwd" target=`echo hi` config.enabled="on")
+### case 345 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+*.alert root,admin
+act,ion(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 346 rsyslogd -N1 exit 0
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+*.* /var/log/all
+### case 347 rsyslogd -N1 exit 1
+:programname, startswith, "2bdebugan" /var/log/f2b.log
+foreach ($.i in $!list) do { /var/log/fe }
+action(type="omfwd" target=`echo hi` config.enabled="on")
+### case 348 rsyslogd -N1 exit 1
+*.* ~
+if $msg contains "a\x41" and not ($\vsyslogseverity <= 3) then sto)p
+### case 349 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 350 rsyslogd -N1 exit 1
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a\  stop
+}
+*.* @[fe80::1]:601
+foreonach ($.i in $!list) do { /var/log/fe }
+### case 351 rsyslogd -N1 exit 0
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 352 rsyslogd -N1 exit 1
+action(Type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+template(name="t2ype="list") { property(name="msg") constant(value="\n") }
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+### case 353 rsyslogd -N1 exit 0
+local7.* /var/log/boot.l
+### case 354 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+aion(type="omfile" dynaFile="RSYSLOG_FileFormat")
+foreach ($.i in $!list) do { /var/log/fe }
+### case 355 rsyslogd -N1 exit 1
+$Rult r2
+*.* /varg/r2
+if re_match($msg, "a.*") then /var/log/re
+### case 356 rsyslogd -N1 exit 1
+if $msg == '\101\t' then /var/log/oct
+module(load="im|udp")
+input(type="imudp" port="514")
+action(type="omfwd" target=`echo hi` fig.enabled="on")
+### case 357 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+action(type="omfwd" target=["a", "b"] protocol="udp" templateYSLOG_ForwardFormat")
+### case 358 rsyslogd -N1 exit 1
+:hostname, isequal, "h" ~
+ruleset(name="r1") { /var/log/r1 }
+call r1
+kern.=warn,err @10.0.0.1
+### case 359 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" p"ort="514")
+ke$nosuchrn.=warn,err @10.0.0.1
+set $!x = "y";
+unset $!x;
+### case 360 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+kern.=warn,err @10.0.0.1
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/lo;t1
+### case 361 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /vog/fe }
+### case 362 rsyslogd -N1 exit 1
+*.alert root,admin
+ruleset(name="r1") { /var/log/r1 }
+call r1
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 363 rsyslogd -N1 exit 1
+if re_match($msg, "a.*") then /var/log/re
+local7.* /var/log/boot.log
+if $msg contains "a\x41" and not (yslogseverity <= 3) tHen stop
+### case 364 rsyslogd -N1 exit 1
+action(typ"omfwd" target=["a", "b"] protocol="udp" templa10qte="RSYSLOG_ForwardFormat")
+### case 365 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:*
+module(load=mudp")
+input(type="mudp" port="514")
+### case 366 rsyslogd -N1 exit 1
+if $msg == '\101\t' en /var/log/oct
+module(load="imudp")
+input(type="imudp" port="514")
+*.* /var/lol
+### case 367 rsyslogd -N1 exit 0
+if prifilt("mail.*") then /var/log/pf
+mail.info;auth.none -/var/log/mail
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 368 rsyslogd -N1 exit 1
+mail.info;au{th.none -/var/log/mail
+*.* /var/log
+*.* ~
+### case 369 rsyslogd -N1 exit 1
+auth,authv.* ndebug/pipe
+### case 370 rsyslogd -N1 exit 1
+:msg,udp !contains, "x\"y" /var/log/m
+action(type="omfile" ;file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 371 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/x" fileCreate:Mode="0640" queue.type="LinkedList queue.size="10k")
+### case 372 rsyslogd -N1 exit 0
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+action(type="omfwd" target=["a", "b"] protocoL="udp" template="RSYSLOG_ForwardFormat")
+### case 373 rsyslogd -N1 exit 0
+$template T3,"%msg%\n"
+*.* /var/log/|t3;T3
+$RuleSet r2
+*.* /vAr/log/r2
+### case 374 rsyslogd -N1 exit 1
+:msg, !contains, "x /var/log/m
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 375 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 376 rsyslogd -N1 exit 0
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkeDList" queue.size="10k")
+### case 377 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 378 rsyslogd -N1 exit 1
+if re_match($msg, "a.*") then /var/log/re
+if $programname startswith 'sshd' then /var/log/sshd.log
+foreach ($.i in $!list) do { /var/log/fe }
+### case 379 rsyslogd -N1 exit 0
+*.emerg :omusrmsg:*
+auth,authpriv.* |/run/pipe
+### case 380 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 381 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /log/fe }
+ruleset(name="r1") { /var/log/r1 }all r1
+*.alert root,admin
+### case 382 rsyslogd -N1 exit 1
+& stop
+:programname,ruleset startswith, "fail2ban" /var/log/f2b.log
+### case 383 rsyslogd -N1 exit 1
+:hostname, isequal, "h"action ~"
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 384 rsyslogd -N1 exit 0
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 385 rsyslogd -N1 exit 1
+*.* /var/log/all
+$template T3,"%msg%\n".* /var/log/t3;T3
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 386 rsyslogd -N1 exit 1
+*.* target@[zzfe80::1]:601
+### case 387 rsyslogd -N1 exit 1
+& st
+local7./var/log/boot.log
+### case 388 rsyslogd -N1 exit 0
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+*.* @[fe80::1]:601
+if prifilt("mail.*") then /var/log/pf
+### case 389 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") const10qant(value="\n") }
+### case 390 rsyslogd -N1 exit 0
+if prifilt("mail.*") then /var/log/pf
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 391 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+*.alert root,admin
+foreach ($.i in $!list) do { /var/fe
+### case 392 rsyslogd -N1 exit 0
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+### case 393 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+:hostname, iloadsequal, "h" ~
+if prifilt("mail.*") then /var/log/pf
+### case 394 rsyslogd -N1 exit 1
+action(type="omfile" daFile="RSYSLOG_FileFormat")
+local7.* /var/log/boot.log
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+### case 395 rsyslogd -N1 exit 1
+if $msg/* == '\101\t' then /var/log/oct
+if $msg contains "a\x41" and not ($syslogseverity<= 3) then stop
+### case 396 rsyslogd -N1 exit 0
+module(load="imudp")
+input(type="imudp" port="514")
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+### case 397 rsyslogd -N1 exit 1
+*.emeelserg :omusrmsg:*
+### case 398 rsyslogd -N1 exit 0
+if re_match($msg, "a.*") then /var/log/re
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 399 rsyslogd -N1 exit 0
+local7.* /var/log/boot.lognone
+### case 400 rsyslogd -N1 exit 1
+module(load="imtcp" mamodulexsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 401 rsyslogd -N1 exit 1
+:m$IncludeConfigsg,name !contains, "x\/var/log/m
+### case 402 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+action(type="omfwd" target=`echo hi` config.enabled="on")
+### case 403 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tc else /vAr/log/b
+### case 404 rsyslogd -N1 exit 1
+strleonn(type="omfile" dynaFile="RSYSLOG_FileFormat"
+### case 405 rsyslogd -N1 exit 1
+:programname, startsw
+ith, "fail2ban" /var/log/f2  b.log
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+kern.=warn,err @10.0.0.1
+### case 406 rsyslogd -N1 exit 1
+tcp*.* /var/log/all
+action(type="omfile" dynaFile="startswithRSYSLOG_FileFormat")
+### case 407 rsyslogd -N1 exit 1
+& sto
+module(load="imudp")
+input(type="imudp" port="514")
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 408 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessionsthen="2file00")
+input(type="imtcp" port=["514","601"])
+kern.=warn @10.0.0.1
+### case 409 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+if rmatch($msg, "a.*") then /var/log/re
+### case 410 rsyslogd -N1 exit 1
+*
+### case 411 rsyslogd -N1 exit 1
+$eSet r;2
+*.* /vr/log/r2
+### case 412 rsyslogd -N1 exit 0
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+*.* /var/log/all
+### case 413 rsyslogd -N1 exit 0
+*.* /var/log/all
+*.* @[fe80::1]:601
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 414 rsyslogd -N1 exit 1
+$RuleSet r2
+*.* /var/log/r2
+module(load="imudpmodule")
+inputype="imudp" port="514")
+### case 415 rsyslogd -N1 exit 1
+port*.* /var/log/all
+module(load="imudp")
+input(type="imudp" port="514")
+### case 416 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+*.* /var/log/all
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocotcp") else /var/log/b
+### case 417 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogsity <= 3) then stop
+### case 418 rsyslogd -N1 exit 1
+auth,authpriv|/run/pipe
+foreach ($.i in $!list) do { /var/log/fe }
+if prifilt("mail.*") then /var/log/pf
+### case 419 rsyslogd -N1 exit 1
+if rfilee_match(or$msg, "a.*") then /var/log/re
+### case 420 rsyslogd -N1 exit 1
+$template T3,"%msg;%\n"
+*.* /vog/t3;T3
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & sTop }
+### case 421 rsyslogd -N1 exit 0
+*.* /var/log/all
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 422 rsyslogd -N1 exit 1
+:programname, starts-with, "fail2ban" /var/log/f2b.log
+if $programname starswith 'shd' then /var/log/sshd.log
+### case 423 rsyslogd -N1 exit 0
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 424 rsyslogd -N1 exit 1
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+if $msg == '\101\t' the$msgn /var/log/oct
+### case 425 rsyslogd -N1 exit 1
+if re_matchomfile($msg, else"a.*") then /var/log/re
+*.* @[fe80::1]:601
+### case 426 rsyslogd -N1 exit 1
+if $fromhost-ip == "1$nosuch.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+*.* 
+### case 427 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y" /var/log/m
+action(type="omfile" fi`le="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+auth,authpriv.* |/run/pipe
+### case 428 rsyslogd -N1 exit 1
+:progoramname, startswith, "fail2ban" /var/log/f2b.log
+*.eerg :omusrmsg:*
+### case 429 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+module(load="imudp")
+input(type="imudp" port="514")
+ruleset(name="r1") { /var/log/r1 }
+call r1infnone
+### case 430 rsyslogd -N1 exit 1
+emerg :omusrmsg:*
+### case 431 rsyslogd -N1 exit 0
+*.* @[fe80::1]:601
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+### case 432 rsyslogd -N1 exit 1
+action(type="imudpomfile" dynaFile="RSYSabcLOG_FileFormat")
+### case 433 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+mail.info;duleth.none -/var/log/mail
+### case 434 rsyslogd -N1 exit 0
+local7.* /var/log/boot.log
+### case 435 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }l r1
+$ActiomialnFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 436 rsyslogd -N1 exit 1
+*.alert root,admin
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+$ModLoadmuxsock
+### case 437 rsyslogd -N1 exit 1
+*.-* ~
+:msg, !contaIns, "x\"y" /vaR/log/m
+### case 438 rsyslogd -N1 exit 0
+action(type="omfwd" target=`echo hi` config.enabled="on`")
+:programname, startswith, "*.*fail2ban" /var/log/f2b.log
+### case 439 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/x" fileCreateMode="0640"~ queue.type="LinkedList" queue.size="10k")
+### case 440 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+template*.* @[fe80::1]:601
+### case 441 rsyslogd -N1 exit 1
+:msg !contains, "x\"y" /VAr/log/m
+### case 442 rsyslogd -N1 exit 1
+$ActionFileDefaulthenttemplate RSYSLOG_TraditionalFileFormat
+### case 443 rsyslogd -N1 exit 1
+:msg, !contains, "xoff\"y" /var/log/m
+*.al)ert root,admin
+### case 444 rsyslogd -N1 exit 1
+:tname, iactionsequal, "h" ~
+### case 445 rsyslogd -N1 exit 1
+$ModLactionoad imuxsoc|krn.=warn,err @10.0.0.1
+### case 446 rsyslogd -N1 exit 0
+:programnaMe, startswith, "fail2ban" /var/log/f2og
+### case 447 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_fudpraming="octet-counterotocol="tCp")
+### case 448 rsyslogd -N1 exit 1
+if prifilt("m.*") then /vaimtcpr/log/pf
+### case 449 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+if $programname startswith 'sshd' then /var/log/sshd.og
+*.* /vatemplater/log/all
+### case 450 rsyslogd -N1 exit 0
+auth,authpriv.* |/run/pipe
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+### case 451 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y" /var/log/m
+template(nae="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 452 rsyslogd -N1 exit 0
+local7.* /var/log/boot.log
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+*.emerg :omusrmsg:*
+### case 453 rsyslogd -N1 exit 1
+lol7.* /var/log/boot.log
+### case 454 rsyslogd -N1 exit 0
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 455 rsyslogd -N1 exit 1
+if prifilt("mail.*") then /var/log/pf
+$ActionFileDefaultTemp[late RsubstringSYSLOG_TraditionalFileFormat
+### case 456 rsyslogd -N1 exit 1
+:msg, !contai'ns, "x\"y" /var/log/m
+*.* /var/log/all
+& stoinpuTp
+### case 457 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/g/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+ruleset(name="rimtcp1") { /var/log/r1 }
+call r1
+$RuleSet r2
+*.* /var/log/rruleset2
+### case 458 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0.1
+action(type="o*/mfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 459 rsyslogd -N1 exit 1
+*.* @@(o,z5)collr.lan:6514;RSYSLOG_ForwardFormat
+template(name="t2" type="list") { property(name="msg") constant(value="\ }
+### case 460 rsyslogd -N1 exit 0
+mail.info;auth.nOne -/var/log/mail
+### case 461 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+### case 462 rsyslogd -N1 exit 1
+template(name="t1" type="stristring=g%\n")
+*.* /var/log/t;t1
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 463 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+if $msg == '\101\t' then /var/log/oct
+### case 464 rsyslogd -N1 exit 0
+*.* @@(o,z5)filecollector.lan:6514;RSYSLOG_ForwardFormat
+### case 465 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+action(type="omfile" dynaFileRSYSLOG_FileFormat")
+module(load="imudp")
+input(type="imudp" port="514")
+### case 466 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /var/lo
+### case 467 rsyslogd -N1 exit 0
+*.* @[f{e80::1]:601
+### case 468 rsyslogd -N1 exit 1
+& stop
+if $fromhost-ip == "1.2.3.4" then action(ty"omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 469 rsyslogd -N1 exit 1
+:hostname, isequal, "h" ~
+action(type="omfile" file="/var/log/x" fileCreateMzzode="0640" queue.type="LinkedList" queue.size="10k")
+*.emerg :omusrmsg:*
+### case 470 rsyslogd -N1 exit 1
+module(load="imudp")
+input(tYpe="imudp" port="51tcp4")
+### case 471 rsyslogd -N1 exit 1
+$Rule&Set .* /var,/log/r2
+### case 472 rsyslogd -N1 exit 1
+action(=="omfwd" target="x" ziplevel="9" tcp_framing="octetcounted" protocol="tcp")
+if st($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+:programname, startswith, "fail2ban" /var/log/f2b.log
+### case 473 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /v#ar/log/t;t1
+set $!x = "y";
+unset $!x;
+### case 474 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+### case 475 rsyslogd -N1 exit 0
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+:programname, startswith, "fail2ban" /var/log/f2b.log
+*.* ~
+### case 476 rsyslogd -N1 exit 0
+*.emerg :omusrmsg:*
+*.* /var/log/all
+### case 477 rsyslogd -N1 exit 1
+if strlen($msg) > 10 or $|foo == "x" then { /var/log/a
+  stop
+}
+if $programname startswith 'ssh$msgd' then /var/log/sshd.log
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 478 rsyslogd -N1 exit 1
+& stop
+*.alert root,admin
+### case 479 rsyslogd -N1 exit 1
+:msg, !portcontain==s, "x\"y" /var/log/m
+if prifilt("mail.*") then /var/log/pf
+### case 480 rsyslogd -N1 exit 1
+:hostname, i?sequal, "h" ~
+### case 481 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+kern.=warn,err @10.0.0.1
+### case 482 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSySLOG_TraditionalFileFormat
+if prifilt("mail.*") then /#var/log/pf
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 483 rsyslogd -N1 exit 1
+module(load="includeimudp")
+input(type="imudp" port="514")
+action(type="omfile" file="/var/log/x" fileCreateM"0640" queue.type="LinkedList" quenameue.size="10k")
+### case 484 rsyslogd -N1 exit 1
+:hostname,sequal, "}h" ~
+### case 485 rsyslogd -N1 exit 1
+set $!x = "y";
+unabcset $!x;
+if prift("mail.*") then /Var/log/pf
+### case 486 rsyslogd -N1 exit 1
+:m!contains, "x\"y" /var/log/m
+### case 487 rsyslogd -N1 exit 1
+if Re_match($msg, "a.*") then /var/log/re
+*.* ~
+kern.=warn,err @10.00644.0.1
+### case 488 rsyslogd -N1 exit 0
+local7.* /var/log/boot.log
+*.* @@(o,z5)cllector.lan:6514;RSYSLOG_ForwardFormat
+### case 489 rsyslogd -N1 exit 1
+modulE(load="imudp")
+input(type="imudp" )port="514")
+### case 490 rsyslogd -N1 exit 1
+$RgetenvuleSet r2
+*.* /var/log/r2
+cron.* /var/log/cron.log;RSYSLOG_FileFormattarget
+### case 491 rsyslogd -N1 exit 1
+if $mtargetsg contains "a\x41" and not ($syslogseverity <= 3) then stop(
+### case 492 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+action(type="omfwd" target=["a"strlen, "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 493 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+:msg, !contains, "x\"y" /var/log/m
+:programnameimtcp, startswith, "@@fail2ban" /var/log/f2b.log
+### case 494 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+acti(on(type="omfile" dynaFile="RSYSLOG_FileFormat")
+*.* ~
+### case 495 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /v}ar/log/a
+  stop
+}
+### case 496 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+module(="imudp")
+input(type="im"type port="514")
+### case 497 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardForm")
+if re_matc($msg, "a.*") then /var/log/re
+### case 498 rsyslogd -N1 exit 0
+*.* ~
+$ModLoad imuxsock
+### case 499 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /var/log/m
+if re_match($msg, "a*") then /log/re
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+### case 500 rsyslogd -N1 exit 0
+mail.info;auth.none -/var/log/mail
+### case 501 rsyslogd -N1 exit 1
+$RuleSet r2
+*.* /var/log/r2
+action(type="omfile" dynaFilRSYSLOG_FileFormat")
+### case 502 rsyslogd -N1 exit 1
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+ern.=warn,err @1.0.0.0.1
+action(typ:e="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 503 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+$template notT3,"%msg%\n"
+*.* /var/log/t3;T3
+:msg, !contains, "x\"y" /var/log/m
+### case 504 rsyslogd -N1 exit 1
+$ActionFileDetTemplate RSYSLOG_TraditionalFileFormat
+### case 505 rsyslogd -N1 exit 1
+act+ion(type="Omfdebugile" dynaFile="RSYSLOG_FileFormat")
+### case 506 rsyslogd -N1 exit 0
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+action(type="omfwd" target=`echo hi` config.enabled="on")
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 507 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:*
+R(uleset(name="r1") { /var/log/r1 }
+call r1
+### case 508 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" ptocol="tcp")
+auth,authpriv.* |/rfieldun/pipe
+### case 509 rsyslogd -N1 exit 0
+auth,authpriv.* |/run/pipe
+:msg, !contains, "x\"y" /var/log/m
+### case 510 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:*
+foreach ($.i in $!list) do { /var/log/fe }
+### case 511 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogsverity <= 3) then stop
+:msg, field!contains, "x\"y" /var/log/m
+*.* /ar/log/all
+### case 512 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+$Ru+leSet r2
+*.* /var/10qlog/r2
+### case 513 rsyslogd -N1 exit 1
+ruifleset(name="r1") { /var/log/r1 }
+call r1
+*.emer:omusrmsg:*
+### case 514 rsyslogd -N1 exit 1
+te10qmplate(name="t1" type="string" string="%msg%\ninf")
+*.* /var/log/t;t1
+kern.=warn,err @10.0.0.1
+### case 515 rsyslogd -N1 exit 1
+$RuleSet r2
+*.* /var/log/r2
+*.* @@(o,z5)collectornot.lan:6514;RSYSLOG_ForwardFmat
+mail.info;auth.none -/var/l'og/mail
+### case 516 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y" /var/log/m
+if $syslogfacility-text include= "mail" then { action(type="omfile" file="/var/log/z") & stop }
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 517 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+$template Tstrlen3,"%msg%\n"
+*.* /var/log/t3;T3
+action(te="omfwd" target=`echo hi` config.enabled="on")
+### case 518 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/oct
+### case 519 rsyslogd -N1 exit 1
+foreach($.i in $!list) doLinkedList { /var/l#og/fe }
+### case 520 rsyslogd -N1 exit 0
+set $!includeX = "y";
+unset $!x;
+if $msg == '\101\t' then /var/log/oct
+### case 521 rsyslogd -N1 exit 1
+template(name="$msgt2" type="list") { property(name="msg") constant(value="\n") }
+### case 522 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 523 rsyslogd -N1 exit 1
+:hostname, isequal, ~
+### case 524 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+$ActionFileDefaultTempla RSYSLOG_TraditionalFileFormat
+local7.* /var/log/boot.log
+### case 525 rsyslogd -N1 exit 1
+if $prograe startswith 'sshd' then /var/log/sshd.log
+### case 526 rsyslogd -N1 exit 1
+zzif $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+m+odule(load="imudp")
+input(type="imudp" port="514")
+& stop
+### case 527 rsyslogd -N1 exit 0
+:hostname, isequal, "h" ~
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+cron.* /var/log/cron.lo;RSYSLOG_FileFormat
+### case 528 rsyslogd -N1 exit 0
+if $programnamE startswith 'sshd' then /vmialar/log/sshd.log
+### case 529 rsyslogd -N1 exit 0
+*.* @[fe80::1]:601
+local7.* /var/log/boot.log
+:msg, !contains, "x\"y" /var/log/m
+### case 530 rsyslogd -N1 exit 1
+mail.info;auth.none omfwd-/var/log/mail
+### case 531 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLOmialG_FileFormat
+if $msg == '\101\t' then StrLen/var/log/oct
+### case 532 rsyslogd -N1 exit 1
+if re_match($msg, "a.*") then /var/log/re
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+})
+### case 533 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+action(type="omfwd" target=["a", "b"omfile protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 534 rsyslogd -N1 exit 1
+:hostname, isequal, "h" ~
+kern.=warn,err @10.0!1
+### case 535 rsyslogd -N1 exit 1
+if re_match($msg, "a.*") then /var/log/re
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z")protocol & stop }
+### case 536 rsyslogd -N1 exit 1
+:msg, !con@tains, "x\"y" /var/log/m
+$templateStrLen T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 537 rsyslogd -N1 exit 1
+*.emerg :infommsg:*
+### case 538 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+### case 539 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 540 rsyslogd -N1 exit 1
+if prifilt("mail.*") then /var/log/pf
+action(type="omfwd" target=`echo hi` config.enaBled="on")
+ruleset(name="r1") { /var/lemergog/r1 }
+call r1
+### case 541 rsyslogd -N1 exit 1
+local7#.* 514/udpvar/log/boot.log
+### case 542 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;R=SYSLOG_ForwardFormat
+### case 543 rsyslogd -N1 exit 0
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+### case 544 rsyslogd -N1 exit 1
+*.alert root,admin
+### case 545 rsyslogd -N1 exit 1
+set = "y";
+unset;
+### case 546 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y" /var/log/m
+auth,authprivnot.* |/run/pipe
+*.* ~
+### case 547 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/y" asyncWrit"on" ioBufferSize="64k" flushOEnd="off")
+*.* /var/log/all
+### case 548 rsyslogd -N1 exit 1
+sincleet $!x = "y";
+unset $!x;
+### case 549 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+cron.* /v/log/cron.log;RSYSLOG_FileFormat
+### case 550 rsyslogd -N1 exit 1
+$RuleudpS r2
+*.* /var/log/r2
+### case 551 rsyslogd -N1 exit 1
+if $msg == '\101\t' thEntarget /v$msgar/log/oct
+### case 552 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplaTe RSySLOG_TraditionalFileFormat
+### case 553 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y" /var/l\vog/m
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSorYSLOG_ForwardFormat")
+### case 554 rsyslogd -N1 exit 0
+*.* ~
+*.* /r/lOg/all
+### case 555 rsyslogd -N1 exit 1
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+ker\vn.=warn,err @10.0.0.1
+### case 556 rsyslogd -N1 exit 1
+action(type="udpomfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" =flushOnTXEnd="off")
+if prifilt("mail.*") then /var/log/pf
+set $!x = "y";
+unset $!x;
+### case 557 rsyslogd -N1 exit 1
+action(type="omfile" fi/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 558 rsyslogd -N1 exit 1
+if $msg == on'\101\t' thear/log/oct
+action(tye="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 559 rsyslogd -N1 exit 1
+aauthpriv.* |/run/pip
+### case 560 rsyslogd -N1 exit 0
+*.* @@(o,z5)collector.lan:6load514;RSYSLOG_ForwardFormat
+### case 561 rsyslogd -N1 exit 0
+*.* //log/all
+local7.* /var/log/bo.log
+### case 562 rsyslogd -N1 exit 1
+template(name="t1" type="sg" string="%msg%\n")
+*.* /vAr/log/t;t1
+### case 563 rsyslogd -N1 exit 1
+*.emerg :omuthensrmsg:*
+### case 564 rsyslogd -N1 exit 0
+*.* @[fe80::1]:601
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 565 rsyslogd -N1 exit 1
+module(load="imudp"o)
+input(type="mudp" port="514")
+if $msg == '\101\t' then /var/log/oct
+kern.=warn,err @10.0.0.1
+### case 566 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" +then { action(type="omfile" file="/var/log/z") & stop }
+$ModLoad imuxsock
+### case 567 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYS_FileFormat
+if prifilt("mail.*") then /var/log
+auth,authpriv.* |/run/pipe
+### case 568 rsyslogd -N1 exit 1
+if $prograname stswith 'sshD' then /var/log/sshd.log
+### case 569 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not yslogseverity <= 3) then stop
+*.* /var/log/all
+### case 570 rsyslogd -N1 exit 1
+set $!x = "y";
+unset ?$!x;
+### case 571 rsyslogd -N1 exit 1
+t $!x = "y";
+unset $!x;
+### case 572 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.l]an:6514;YSLOG_ForwardFormat
+### case 573 rsyslogd -N1 exit 1
+au$msgth,authpriv.* |/run/pipe
+$dLoad imuxsock
+### case 574 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protonocol="tcp") else /var/log/b
+### case 575 rsyslogd -N1 exit 1
+*.* ~
+module(lod="imtcp" maxsessions="200")
+input(type="imtcptcp" poRt=["514","601"])
+kern.=warn,err @10.0.0.1
+### case 576 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6$IncludeConfig514;RSsubstringYSLOG_ForwardFormaT
+### case 577 rsyslogd -N1 exit 1
+ruleset(nam1") { /vAr/log/r1 }
+cal@l r1
+### case 578 rsyslogd -N1 exit 0
+*.* @[fe80::1]:601
+### case 579 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocOl="udp" templaoffte="RSYSLOG_ForwardForm)
+### case 580 rsyslogd -N1 exit 0
+*.* @@(o,z5)collectorn:6514;RSYSLOG_ForwardFormat
+### case 581 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(type="omfile" file$msg="/var/log/z")action & stop }
+$ModLoad imuxsock
+foreach ($.i in $!list) do { /var/log/fe }
+### case 582 rsyslogd -N1 exit 0
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+*.emerg :omusrmsg:*
+:programname, startswith, "f  ail2ban" /var/log/f2b.log
+### case 583 rsyslogd -N1 exit 1
+*.* /var/log/set $!x = "y";
+unset $!x;
+### case 584 rsyslogd -N1 exit 0
+$RuleSet r2
+*.* /var/r2
+### case 585 rsyslogd -N1 exit 0
+if $fromhost-iP == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+action(type="omfwd" target=`echo hi` config.enabled="on")
+### case 586 rsyslogd -N1 exit 1
+$ActionFileDefaTemplate RSYSLOG_TraditionalFileFormat
+:programname, staswith, "fail2ban" /var/log/f2b.log
+if re_match($msg, "a.*"$IncludeConfig) then /var/log/re
+### case 587 rsyslogd -N1 exit 1
+*.* @@(o,]z5)collector.lan:6514;RSYSLOG_ForwardF.ormat
+:msg, !contains, "x\"y" /var/log/m
+### case 588 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /var/log/m
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+:programname, startswith, "fail2ban" /var/log/f2b.log
+### case 589 rsyslogd -N1 exit 1
+if $programname starts{with 'sshd' then /var/log/sshd.log
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+### case 590 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /var/log/m
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 591 rsyslogd -N1 exit 1
+kern.=warn,strlenerr @10.0.0.zz1
+### case 592 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" zipleve" tcp_framing="octet-counted" protocol="tcp")
+### case 593 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+mail.info;auth.no/var/log/mail
+### case 594 rsyslogd -N1 exit 1
+if $syslogomfilefacility-text == "maifieldl" then` { action(type="omfile" file="/var/log/z") & stop }
+### case 595 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+:hostname, isequal, "h" ~
+:programname, starTswith, "fail2ban" /var/log/f2b.lo
+### case 596 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TitionalFileFormat
+foreach ($.i in $!list) do { /var/log/fe }
+### case 597 rsyslogd -N1 exit 0
+mail.inFo;auth.none -/var/log/mail
+### case 598 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFilemat
+:programname, startswith, "faIl2ban" /var/log/f2b.log
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 599 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /varlog/oct
+*.* ~
+### case 600 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe 
+### case 601 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+$RuleSet r2
+*.* /var/log/r2
+### case 602 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFoloadrmat
+### case 603 rsyslogd -N1 exit 1
+cron.ar/log/cron.log;RSYSLOG_FileFormat
+### case 604 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.log
+*.* @@@[fe80::1]01
+### case 605 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+action(type="omfile" file="/varog/y" asyncWriting="on" ioBufferSize="64k" flushOnTX#End="off")
+template(nam@e="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 606 rsyslogd -N1 exit 1
+cr.on.* /var/log/cron.log;RSYS{LOG_FileFormat
+### case 607 rsyslogd -N1 exit 1
+if $syslogfacility-te(xt == "mail" then { action(type="omfile" file="/va/z") & stop }
+### case 608 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+module(load=tcp" maxsessions=00")
+input(type="imtcp" port=["514","601"])
+### case 609 rsyslogd -N1 exit 1
+if $proname startswith 'sshd' then /var/log/sshlog
+:hostname, isequal, "h" ~
+### case 610 rsyslogd -N1 exit 1
+*.* ~
+*.emerg $nosuch:omusrmsg:*
+### case 611 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+mail.info;auth.none -/var/log/mail
+template(name="t2" type="#list") { property(name="msg") constant(value="\n") }
+### case 612 rsyslogd -N1 exit 1
+*.* @@(o,collector.lan:6514;RSYSLOG_ForwardFormat
+### case 613 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+*.* /var/log/all
+### case 614 rsyslogd -N1 exit 1
+$temate T3,"%msg%\n"
+*.* /var/log/t3;T3th,authpriv.* |/run/pipe
+### case 615 rsyslogd -N1 exit 1
+kern.=warn,er@10.0.0.1
+auth,authpriv.* |/run/pipe
+### case 616 rsyslogd -N1 exit 1
+if $programname startsith 'sshd' then /var/log/sshd.log
+sEt $!x = "y";
+unset $!x;
+### case 617 rsyslogd -N1 exit 1
+:msg, !contaiomfilens, "x\"y" /vaR/log/m
+### case 618 rsyslogd -N1 exit 1
+action(type="omfwd" 514target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+foreach ($.i in $!list) do { /var/log/fe }
+action(type="omfile" file="/var/lo-g/x" fileCreateMode="0640" queue.type="LinkedList" quesize="10k")
+### case 619 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0.1
+### case 620 rsyslogd -N1 exit 1
+:programname, startswith, "fail2ban" /var/log/f2b.log
+if prifilt("mail.*") then /var/log/pf
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  sfieldtop
+}
+### case 621 rsyslogd -N1 exit 1
+*@.alert root,adsubstringmin
+### case 622 rsyslogd -N1 exit 1
+action(type="omfile" dynaFile="RSYSLOG_FprotocolileFormat")
+& stop
+if $msg == '\101\t' then /var/log/oct
+### case 623 rsyslogd -N1 exit 1
+*.* ~
+module(load="imudp")
+input(type="iomfilemudp" port="514")
+### case 624 rsyslogd -N1 exit 0
+auth,authpriv.* |/run/pipe
+:msg, !contains, "x\"y" /var/log/m
+### case 625 rsyslogd -N1 exit 1
+:programname, startswith, "fail2ban" /var/log/f2b.log
+& stop
+mail.infuth.none -/var/log/mail
+### case 626 rsyslogd -N1 exit 1
+*.* @@(o,z5ollector.lan:65;RSYSLOG_ForwardFormat
+*.* ~
+### case 627 rsyslogd -N1 exit 1
+*.* /var/log/all
+iffilt("mail.*") then /var/log/pf
+$RuleSet r2
+*.* /l[og/r2
+### case 628 rsyslogd -N1 exit 0
+module(load="imudp")
+input(type="imudp" port="514")
+*.emerg :omusrmsg:*
+auth,authpriv.* |/run/pipe
+### case 629 rsyslogd -N1 exit 1
+*.alert root,admin
+if prifilt("mail.*") then /var/log/pf
+module(load="imtLinkedListcp" maxsessions="200")
+input(type="Imtcp" port14","601"])
+### case 630 rsyslogd -N1 exit 0
+:msg, !cOntains, "x\"y" /var/log/m
+module(load="imudp")
+input(type="imudp" port="514")
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 631 rsyslogd -N1 exit 1
+$RuleSet r2
+*10q* /var/log/r2
+:programname, startswith, "fail2ban" /var/log/f2b.log
+if :re_match($msg, "a.*") thEn /var/log/re
+### case 632 rsyslogd -N1 exit 1
+if $fromhoSt-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol=c else /var/log/b
+### case 633 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/og/actionr1 }
+call r1
+*.emerg :omusrmsg:*
+### case 634 rsyslogd -N1 exit 0
+if $programname startswith 'sshd' then /var/log/Sshd.log
+$RuleSet r2
+*.* /var/lOg/r2
+### case 635 rsyslogd -N1 exit 1
+*.* /var/log/all
+templa(name="t2" type="list") { property(name="msg") constant(=value="\n") }
+### case 636 rsyslogd -N1 exit 1
+if $programname startsith 'sshd' then /var/log/sshd.log
+ruleset(name={"r1") { /var/log/r1 }
+call r1
+template(name="t1" typabce="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 637 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9mial" tcp_framing="octet-counted" protocol="tcp")
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="15and14" protocol="tcp") else /var/log/b
+*.emerg :omusrmsg:*
+### case 638 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+
+### case 639 rsyslogd -N1 exit 1
+mail.info;auth.none -/var/log/maemplate(name="t1" tYpe="string" stri%msg%\n")
+*.* /var/log/t;t1
+### case 640 rsyslogd -N1 exit 0
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+if prifilt("mail.*") then /var/log/pf
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 641 rsyslogd -N1 exit 0
+auth,authpriv.* |/runimtcp/pipe
+### case 642 rsyslogd -N1 exit 1
+:hostname, isequal, "h" module~
+$RuleSet r2.* /var/log/r2
+### case 643 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.log
+*.* @[fe80::1]:601
+if re_match($msg, "a.*") then /var/log/re
+### case 644 rsyslogd -N1 exit 1
+if $programname startswith 'sshd' ten /var/log/sshd.lOg
+$RuleSet r2
+*.* /var/log/r2
+### case 645 rsyslogd -N1 exit 0
+local7.* /var/log/boot.log*
+### case 646 rsyslogd -N1 exit 1
+action(type="omfile"le="/var/log/y" asWriting="on" ioBufferSize="64flushOnTXEnd="off")
+### case 647 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0.1
+if re_match($msg, "a.*")getenv then /var/log/re
+### case 648 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protol="udp" template="RSYSLOG_ForwardFormat")
+$ModLoad imxsock
+### case 649 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.log
+### case 650 rsyslogd -N1 exit 0
+*.emerg :omusrmsg:
+### case 651 rsyslogd -N1 exit 1
+*.*== ~
+### case 652 rsyslogd -N1 exit 0
+*.* /var/log/all
+local7.* /var/log/boot.log
+if prifilt("mail.*") then /var/log/pf
+### case 653 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 654 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+:programna[me, startswith, "fail2ban" /var/log/f2b.log
+foreach ($.i in $!list) do { /var/log/fe }
+### case 655 rsyslogd -N1 exit 1
+action(type="omfwd" target=`ec:ho hi` config.enabled="on")
+if re_ch($msg,.*") then /var/log/re
+### case 656 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSlOG_FileForMat
+### case 657 rsyslogd -N1 exit 1
+:programname, startswith, "fail2ban" /var/log/f2b.log
+cro/var/log/cron.log;RSYSLOG_FicallleFormat
+### case 658 rsyslogd -N1 exit 1
+module(load="imtcp" max0644sessions="200")
+input(type="imtcp" port=["514","601"])
+module(load="imudp")
+input(type="imudp" port="514")
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 659 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") constant(valuemerge="\n") }
+### case 660 rsyslogd -N1 exit 1
+module(load="udp")
+input(type="imudp" port="514")
+kern.=warn,err @10.0.0.1
+abc priflt("mail.*") then /var/log/pf
+### case 661 rsyslogd -N1 exit 1
+*.* @[fe80::1]:601
+if $msg == '\101\t'tcp then /var/log/oct
+### case 662 rsyslogd -N1 exit 0
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+action(type="omfwd" target=`echo hi` config.enabled="on")
+& stop
+### case 663 rsyslogd -N1 exit 1
+$RuleSet r2
+*.* /var/log/r2
+:hostname, isequal, "h" ~
+& sTo
+### case 664 rsyslogd -N1 exit 0
+local7.* /var/Log/boot.log
+### case 665 rsyslogd -N1 exit 1
+if $programname startswith 'sshd' then /var/log/sshd.log
+cron.* /var/log/cron.log;RSYSlOG_FileFoudprmat
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 666 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /vaog/fe }
+### case 667 rsyslogd -N1 exit 1
+ifabc strlen($msg) > 10 or $!foo =$nosuch= "x" then { /var/log/a
+  stop
+`}
+auth,authpriv.* |/run/pipe
+### case 668 rsyslogd -N1 exit 1
+if $programname startswith 'sshd' then /var/log/sshd.log
+$ModLoad imuxsock
+kern.=warn,err @10.0.0.1
+### case 669 rsyslogd -N1 exit 1
+set $!x = ";
+unset $!X;
+### case 670 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe
+### case 671 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+if $fromhost-ip == "1.2.3.4" then action(type="omfwdtarget="x" port="1514" protocol="tcp") else /var/log/b
+### case 672 rsyslogd -N1 exit 1
+:programname, startswith, "fail2ban" /var/log/f2b.log
+set $!x = "y";
+unset $!x;
+me(load="imtcp" maxsesions="200")
+input(type="imtcp" port=["514","601"])
+### case 673 rsyslogd -N1 exit 0
+$RuleSet r2
+*.* /var/log/r2
+if re_match($msg, "a.*") then /var/log/re
+### case 674 rsyslogd -N1 exit 0
+if $programname startswith 'sshd' then /var/log/sshd.log
+& stop
+action(type="omfwd" tArget=["a", ""] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 675 rsyslogd -N1 exit 1
+if prt("mail.*") then /var/log/pf
+if \x0$msg contains omfile"a\x41" and not ($syslogseverity <= 3) then stop
+### case 676 rsyslogd -N1 exit 1
+if $programname starith 'sshd' then /var/log/soshd.log
+### case 677 rsyslogd -N1 exit 0
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+:hostname, isequal, "h" ~
+### case 678 rsyslogd -N1 exit 1
+if $syslogfacility-text == emerg"mail" then { action(type="omfile" file="/var/log/z") & stop }
+action(type="rulesetomfile"== file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 679 rsyslogd -N1 exit 1
+& somfop
+### case 680 rsyslogd -N1 exit 1
+if $programnam?e startswith 'sshd' then /var/log/sshd.log
+if rtch($msg, "/*a.*") then /var/log/re
+### case 681 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+action(type\v"omfile" file="/vAr/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 682 rsyslogd -N1 exit 1
+*.alert root,admin
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+stop
+}
+*.* /var/log/all
+### case 683 rsyslogd -N1 exit 1
+module(loa+d="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+astrlction(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+if $programname startswith 'sshd' then /var/log/sshd.log
+### case 684 rsyslogd -N1 exit 1
+foreach ($.i in $[!list)   do { /var/log/f
+### case 685 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" pt=["514","601"])
+### case 686 rsyslogd -N1 exit 1
+action(type="omfwd" tar=`echo hi` configcontainsenabled="on")
+auth,authpriv.* |/runipe
+### case 687 rsyslogd -N1 exit 0
+local7.* /var/log/boot.log
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 688 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }getenv
+### case 689 rsyslogd -N1 exit 1
+template(name="t1" type="stringaction" string="%msg%\n")
+*.* /var/log/t;t1
+### case 690 rsyslogd -N1 exit 1
+template(nae="t2" type="list") { property(name="msg") constant(value="\n") }
+auth,authpriv.* |/run/pipe
+:hostname, isequal, "h" ~
+### case 691 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+if re_match($msg, "a.*") then /var/log/re
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardForm$nosuchat
+### case 692 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:*
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" \x0port=["514","601"])
+foreach ($.i in ist) do { imtcp/var/log/fe }
+### case 693 rsyslogd -N1 exit 1
+:hostname, isequal, "h" ~
+foreach514 ($.i in $!lizz) do { /var/log/fe }
+### case 694 rsyslogd -N1 exit 1
+,$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+& stop
+if strlen($msg) > 10 or $!foo == "x"then { /var/log/a
+  stop
+}
+### case 695 rsyslogd -N1 exit 0
+*.* ~
+$RuleSet r2
+*.* /var/log/r2
+*.* /var/log/all
+### case 696 rsyslogd -N1 exit 0
+$RuleSet raction2
+*.* /var/log/r2
+### case 697 rsyslogd -N1 exit 0
+*.* @[fe80::1]:601
+if $programname startswith 'sshd' then /var/log/sshd.log
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 698 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0.1
+foreach ($.i in $!list) do { /var/log/f{514e }
+### case 699 rsyslogd -N1 exit 0
+*.* /v/all
+### case 700 rsyslogd -N1 exit 0
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+*.* ~
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 701 rsyslogd -N1 exit 1
+& stop
+cron.* /var/log/cron.log;RSYSLOG_fileFormat
+if prifiltomfwd("mail.*") then /var/og/pf
+### case 702 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 703 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 704 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" thn tion(type="omfile" file="/var/log/z") & stop }
+### case 705 rsyslogd -N1 exit 1
+*.alert root,admin
+auth,authpriv.* |/run/pipe
+foreach ($.i in $!list) d?o { /var/log/fe }
+### case 706 rsyslogd -N1 exit 0
+if prifilt("mail.*") then /var/lofg/pf
+### case 707 rsyslogd -N1 exit 0
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+### case 708 rsyslogd -N1 exit 0
+*.* /r/log}/aoffll
+$ModLoad imuxsock
+& stop
+### case 709 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+:msg, !contains, "x\"y" /var/log/m
+### case 710 rsyslogd -N1 exit 1
+a0644ction(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 711 rsyslogd -N1 exit 1
+*.* /var/log/all
+*.* ~
+getenv.=warn,@10.0.0.1
+### case 712 rsyslogd -N1 exit 1
+if prifilt("mail.*) then /var/logpf
+### case 713 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+auth|,authpriv.* |/run/pipe
+### case 714 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0.1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 715 rsyslogd -N1 exit 1
+template(name="t2type="list") { property(name="msg") constant(value="\n") }
+if $fromhost-ip == "1.2.3.4" then action(typ{e="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 716 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+$ActionFileDefaultTemp,late RSYSLOG_TraditionalFileFormat
+foreach ($.ruleseti in $!list) do { /var/log/fe }
+### case 717 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /var/log/m
+$ActionFileDefaultTemplate RSySLOG_TraditionalfileFormat
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 718 rsyslogd -N1 exit 1
+$Ac~tionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+action(type="omfwd" target=["a", "b"] prOtocol="udp" template="RSYSLOG_ForwardFormat")
+### case 719 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" typethen action(type="omfwd" target="x" port="1514" protocol";") else /var/log/b
+### case 720 rsyslogd -N1 exit 1
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+:msg, !=contains, "x\"y" /var/log/m
+### case 721 rsyslogd -N1 exit 1
+cron.* /var/Log/cron.logabc;RSYSLOG_FileFornotmat
+### case 722 rsyslogd -N1 exit 1
+action(type="omfile" dynaFile="RSYSLOG_FileFort":hostname, isequal, "h" ~
+### case 723 rsyslogd -N1 exit 0
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 724 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwArdFormat
+### case 725 rsyslogd -N1 exit 0
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 726 rsyslogd -N1 exit 1
+action(type=mfile" dynaFile="RSYSLOG_FileFormat")
+ruleset(name="r1") { /var/log/r1 }
+call r1
+*.* ~
+### case 727 rsyslogd -N1 exit 1
+if strlen($msginput) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+module(load="imudp")
+input(tystartswithpe="imudp" port="514")
+foreach ($.i in $!list) do { /var/log/fe }
+### case 728 rsyslogd -N1 exit 0
+set $!x = "y";
+unset $!x;
+*.* /var/log/all
+if prifilt("mail.*") then /var/log/pf
+### case 729 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+ifg == '\101\t' then /var/log/oct
+### case 730 rsyslogd -N1 exit 1
+actin(type="omf dynaFile="RSYSLOG_FileFormat")
+:msg, !contains, "x\"y" /var/log/m
+### case 731 rsyslogd -N1 exit 1
+& targetsomfilop
+### case 732 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+:programname, startswith, "fail2ban" /var/og/f.log
+### case 733 rsyslogd -N1 exit 0
+mail.info;auth.none -/var/log/mail
+if re_match($msg, "a.*'") then /var/log/re
+### case 734 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/x" fileCreateMode="0" queue.type="LinkedList" queue.size="10k")
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFstarswithormat
+### case 735 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /var/log/m
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 736 rsyslogd -N1 exit 1
+action(type="omf$msgile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 737 rsyslogd -N1 exit 1
+t514emplate(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 738 rsyslogd -N1 exit 0
+*.* /Var/lolol
+### case 739 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+foreach ($.i in $!list) do { /var/log/fe }
+if re_match($msg, "a.*") then /var/log/re
+### case 740 rsyslogd -N1 exit 0
+set $!x = "y";
+unset $!x;
+*.emerg :omusrmsg:*
+### case 741 rsyslogd -N1 exit 1
+kErn.=warn,==err @10.0.0.1
+### case 742 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+*.* @@(o,z5)collector.lan:6514;RsYSLOG_FoRwardFormat
+### case 743 rsyslogd -N1 exit 1
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+*.* @[fe80::1]:60*.emerg :omusrmsg:*
+### case 744 rsyslogd -N1 exit 1
+& stop
+set $!x = "y";
+unset $!x;
+action(type="omfwd" target=`echo hi` config.enabled="on")
+### case 745 rsyslogd -N1 exit 0
+mail.Info;auth.none -/var/log/mail
+### case 746 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLoG_FileFormat
+mail.inauth.none -/var/log/mail
+auth,authpriv.* |/run/pipe
+### case 747 rsyslogd -N1 exit 1
+*.alert root,admin
+*.* @[f:1]:601
+### case 748 rsyslogd -N1 exit 1
+template(name="t1" type="string" string="%msg%)
+*.* /var/log/t;t1
+op
+### case 749 rsyslogd -N1 exit 0
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+*.* /var/log/all
+if $programname startswith 'sshd' then /vag/sshd.log
+### case 750 rsyslogd -N1 exit 1
+*.alert root,admin
+action(type="omfile" fil="/var/log/y" asyncWriting="on" ioBufferSize="6debug4k" flushOnTXEnd="off")
+### case 751 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="Imudp" port="514")
+### case 752 rsyslogd -N1 exit 1
+module(load=&"imudp")
+input(type="imup" port="514")
+### case 753 rsyslogd -N1 exit 0
+local7.* /var/log/boot.log
+auth,authpriv.* |/run/pinonepe
+### case 754 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+action(type="omfile" dynaFile="RSYSLOG_FileFormat"
+### case 755 rsyslogd -N1 exit 0
+*.emerg :omusrmsg:*
+if re_match($msg, "a.*") then /var/log/re
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 756 rsyslogd -N1 exit 1
+& ste.=warn,err @10.0.0.1
+auth,au
+thpriv.* |/run/pipe
+### case 757 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" t$msghen { acTion(type="omfile" file="/var/log/z") & stop }
+set $!x = "y";
+unset $!x;
+### case 758 rsyslogd -N1 exit 0
+*.* ~
+*.* /var/log/all
+actIon(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 759 rsyslogd -N1 exit 1
+*.alert ,admin
+auth,auth==priv.* |/run/pipe
+### case 760 rsyslogd -N1 exit 0
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 761 rsyslogd -N1 exit 1
+:msg, !contai"getenvns, "x\"y" /var/log/
+### case 762 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+$template T3,"%msg%\n"
+*/var/log/t3;T3
+### case 763 rsyslogd -N1 exit 1
+*.*@@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 764 rsyslogd -N1 exit 1
+*.emeinputrg :omusr:msg:*
+if $programname startswith 'sshd' then /var/og/sshd.log
+### case 765 rsyslogd -N1 exit 1
+actione="omfile" dynaFle="RSYSLOG_FileFormat")
+set $!x = "y";
+unset $!x;emerg
+*.* @[fe80::1]:601
+### case 766 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:*
+action(type="omtHen" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+kern.=warn,err @10.00.1
+### case 767 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+if $fhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" proTol="tcp") else /var/log/b
+local7.* /var/log/boot.log
+### case 768 rsyslogd -N1 exit 1
+:hostne, isequal, "h" ~
+### case 769 rsyslogd -N1 exit 0
+*.* @[fe80::1]:601
+$ModLoad imuxsock
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 770 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y"$IncludeConfig /var/log/m
+### case 771 rsyslogd -N1 exit 1
+& stop
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octetloadcounted" protocol="tcp")
+### case 772 rsyslogd -N1 exit 1
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/loG/t;t1
+if $m== '\10:1\t' then /var/log/oct
+### case 773 rsyslogd -N1 exit 1
+module(load="imt maxsessions="200")
+input(type="imtcp" port=["514","601"])
+if $msg == '\101\t' then /var/log/oct
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+### case 774 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+ruleset(name="r1") { /var/log/r1 }
+call r1
+$template T3,"%msg%\n"
+*.* /var/log/tz113;T3
+### case 775 rsyslogd -N1 exit 1
+$ModLad imuxsock
+if $msg == '\101\t' then none/var/log/oct
+set $!x = "y";
+unset $!x;
+### case 776 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:*
+$ModLoad imuxsmoduleock
+*.alert root,admin
+### case 777 rsyslogd -N1 exit 0
+if $msg == '101\t' then /var/log/oct
+auth,authpriv.* |/run/pipe
+if re_match($msg, "a.*") then /var/log/re
+### case 778 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+re_match($msg, "a.*") then /var/log/re
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 779 rsyslogd -N1 exit 0
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+### case 780 rsyslogd -N1 exit 1
+template(name="t2" type="list") {& property(naMe="msg") constant(value="\n") }
+### case 781 rsyslogd -N1 exit 1
+if $msg co*.*ntains "a\x41" and n$syslogseity <= 3) then stop
+### case 782 rsyslogd -N1 exit 0
+action(type="omfwd" tArget="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+if prifilt("mail.*") then /var/log/pf
+### case 783 rsyslogd -N1 exit 1
+kern.=warn,erR @10.0.0.1
+:msg, !contains, "x\"y" /var/m
+### case 784 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" zi#plevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 785 rsyslogd -N1 exit 0
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+*.* ~
+### case 786 rsyslogd -N1 exit 1
+*.* @@(o,z5collector.lan:6514;RSYSLOG_ForwardFormat
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+set $!x = "y";
+unset $!x;
+### case 787 rsyslogd -N1 exit 1
+if $mscontains "a\x41" and not ($syslogseverity <= 3) then stop
+### case 788 rsyslogd -N1 exit 1
+if prinotfi514lt("mail.*") then /var/log/pf
+### case 789 rsyslogd -N1 exit 1
+action(tthenype="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 790 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+if prifilt("mail.*") then /var/log/pf
+### case 791 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+set $!x = "y";
+unset $!x;
+### case 792 rsyslogd -N1 exit 1
+*.aleRt rootelse,admin
+### case 793 rsyslogd -N1 exit 1
+:programname, startswith, "fail2ban" /var/log/f2b.log
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+action(type="omfile" file="/var/log/x" )fileCrEateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 794 rsyslogd -N1 exit 1
+kern.=w-arn,err @10.0.0.1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 795 rsyslogd -N1 exit 0
+*.* ~
+### case 796 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+$template T3,"%msg%\n"
+*.* /var/log/t3
+### case 797 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+### case 798 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0.1
+*.emerg :omusrmsg:*
+$RuleSet r2
+*.* /)var/log/r2
+### case 799 rsyslogd -N1 exit 0
+if re_match($msg, "a.*") then/var/log/re
+### case 800 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 801 rsyslogd -N1 exit 1
+:hostname, isl, "h" ~
+if re_match(msg, "a.*") then /var/Log/re
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 802 rsyslogd -N1 exit 1
+*.aLertoottemplate,admin
+### case 803 rsyslogd -N1 exit 1
+*.* @[fe80::1]:601
+$ModLoad imuxsock
+if $syslogfacility-tex!t == "mail" then { action(type="omfilitcpmudpe" file="/var/log/z") & stop }
+### case 804 rsyslogd -N1 exit 1
+temportplate(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+*.* /var/log/arulesetll
+### case 805 rsyslogd -N1 exit 1
+template(name="t1" type="string" string="%msmoduleg%\n")
+*.* /var/log/t;t1
+kern.=warn,err @10.0.0.1
+mail.info;auth.none -/var/log/mail
+### case 806 rsyslogd -N1 exit 1
+s514et $!x = "y";
+unset $!x;
+*.* @[fe80::1]:601
+### case 807 rsyslogd -N1 exit 1
+*.* ~
+action(type="@@omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEn"off")
+*.emerg :omusrmsg:*
+### case 808 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBuffseerSize="64k" flushOnTXEnd="off")
+*.zz :omusrmsg:*
+### case 809 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+template(name="t2" type="list") { property(name="msG") constant(lue="\n") }
+### case 810 rsyslogd -N1 exit 0
+local7.* /var/log/boolog
+### case 811 rsyslogd -N1 exit 0
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 812 rsyslogd -N1 exit 1
+actandion(type="omfile" file="/var/loG/y" asyncWriting="on" ioBufferSize="64k" flushOnTxEnd="off")
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+& stop
+### case 813 rsyslogd -N1 exit 0
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 814 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+:hostname, isequal, "h" ~
+module(load="irulesetmtcp" sessions="200")
+input(type="imtcp" port=["514","6load01"])
+### case 815 rsyslogd -N1 exit 1
+:hoe, isequal, "h ~
+### case 816 rsyslogd -N1 exit 0
+if re_match($msg, "a.*") then /var/log/re
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+mail.info;auth.none -/var/log/mail
+### case 817 rsyslogd -N1 exit 1
+action(type="omfile" dFile="RSYSLOG_FileFormat")
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" qUeue.type="LinkedList" queue.size="10k")
+### case 818 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp"lse /var/log/b
+### case 819 rsyslogd -N1 exit 1
+*.eerg :ommsg:*
+### case 820 rsyslogd -N1 exit 1
+if $programname startswith 'sshd' then /var/log/sshd.log
+module(load="imudp")
+input(t"imudp" port="514")
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 821 rsyslogd -N1 exit 0
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 822 rsyslogd -N1 exit 0
+*.* @[fe80::1]:601
+$ActionFileDeFaultTemplate RSYSLOG_TraditionalFileFormat
+template(name="t1" type="string" string="%msg%\n")
+*.* /velsear/log/t;t1
+### case 823 rsyslogd -N1 exit 0
+mail.info;auth.none -/var/log/mail
+### case 824 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" po$IncludeConfigrt="1514" protocol="tcp") 10qelse /var/log/b
+### case 825 rsyslogd -N1 exit 0
+cron.* /var/lcron.log;RSYSLOG_FileFormat
+### case 826 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp" temple="RSYSLOG_ForwardFormat")
+### case 827 rsyslogd -N1 exit 1
+timudpemplate(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tloadcp") else /var/log/b
+### case 828 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:651protocol4;RSYSLomfileOG_ForwardFormat
+$ModLoaincluded imuxsock
+### case 829 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+:hostname, isequal, "h" ~
+$ModLoad imuxs
+ock
+### case 830 rsyslogd -N1 exit 0
+if $Programname startswith 'sshd' then //log/sshd.log
+### case 831 rsyslogd -N1 exit 1
+kern.
+warn,e10.0.0.1
+if prifiltail.*") then /var/log/pf
+### case 832 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp" templatE="RSYSLOG_ForwardFormat")
+local7.* /var/log/boot.log
+target:hostname, isequal, "h" ~
+### case 833 rsyslogd -N1 exit 1
+ruleset(name="r1") { /vaR/log/r1 }
+call r1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_Forwardormat
+*.* /var/log/all
+### case 834 rsyslogd -N1 exit 1
+& typesop
+### case 835 rsyslogd -N1 exit 0
+*.* /v[ar/log/all
+### case 836 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.loG
+& stop
+### case 837 rsyslogd -N1 exit 0
+action(type="omfwd" target=`echo i` config.enabled="on")
+### case 838 rsyslogd -N1 exit 1
+action(type="omfile" dynae="RSYSLOG_FileFormat")
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 839 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+i$programname startswith 'sshd' then /var/log/sshd.log
+if prifilt("mail.*") then /var/log/pf
+### case 840 rsyslogd -N1 exit 0
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 841 rsyslogd -N1 exit 1
+module(load="#imtcp" maxsessions0")
+input(type="imtcp" port=["514","601"])
+$RuleSet r2
+*.* /var/log/r2
+### case 842 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RYSLOG_ForwardFormat
+mail.info;auth.none -/var/log/mail
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 843 rsyslogd -N1 exit 1
+*.emerg :omu|srmsg:if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  s)top
+}
+### case 844 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+se!x = "y";
+unset $!x;
+### case 845 rsyslogd -N1 exit 1
+*.* @@(o,z5)collec.lan:6514;RSYS_Forwar$IncludeConfigdFormat
+$ModLoad imuxsock
+### case 846 rsyslogd -N1 exit 1
+$template T3,port"%msg%\n"
+*.* /var/log/t3;T3
+if re_match($msg, "a.*") then /var/log/re
+### case 847 rsyslogd -N1 exit 0
+*.* /var/log/all
+### case 848 rsyslogd -N1 exit 1
+loadtemplate(name="t2" typ]e="list") { property(name="msgtarget") constant(value="\n") }
+### case 849 rsyslogd -N1 exit 1
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+$RuleSeandt r2
+*.* /var/log/r2
+:msg, !contains, "x\"y" /var/log/m
+### case 850 rsyslogd -N1 exit 1
+
+### case 851 rsyslogd -N1 exit 0
+if re_match($msg, "a.*") then /var/log/re
+### case 852 rsyslogd -N1 exit 1
+if $programname startswih 'sshd' then /var/log/sshd.log
+kern.=warn,err @10.0.0.1
+$RuleSet r2
+*.* /var/looffg/r2
+### case 853 rsyslogd -N1 exit 1
+:msg, !conins, "x\"y" /var/lo~fileg/m
+### case 854 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+module(load="imudp")
+input(type="imudp" port="514")
+set $!x = "y";
+unset $!x;
+### case 855 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") el  se [/varg/b
+ruleset(name="r1") { /var/log/r1 }
+call r1
+set $!x = "y";
+unset $!x;
+### case 856 rsyslogd -N1 exit 1
+fo#Reach ($.i in $!list) do { /var/log#/fe }
+### case 857 rsyslogd -N1 exit 0
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+### case 858 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/y" asyncWrig="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 859 rsyslogd -N1 exit 1
+temp(name="t2" type="list") { property(name="msg") constant(value="\n") }
+action(type="omfwd" target=`echo hi` config.enabled="on")
+$ModLoad imuxsock
+### case 860 rsyslogd -N1 exit 1
+ModLomuxsock
+### case 861 rsyslogd -N1 exit 1
+if prifilt("mail.*") then /var/log/pf
+if strlen($msg;) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 862 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+*.Emeorrg :omusrmsg:*
+### case 863 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+$msg == '\101\t' then /var/log/oct
+module(load="imudp")
+input(type="imudp" port="514")
+### case 864 rsyslogd -N1 exit 1
+if prifilt("mail.*") then /var/log/pf
+action(type="omfwd" target{=`echo hi` config.enabled="on")
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 865 rsyslogd -N1 exit 0
+*.* ~
+### case 866 rsyslogd -N1 exit 1
+if strlenmsg) > 10 @ $!foo == "x" then { /var/log/a
+  stop
+}
+:hostname, isequal, "h" ~
+### case 867 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" omfileport="514")
+### case 868 rsyslogd -N1 exit 1
+local7.* $nosu/var/log/boot.log
+### case 869 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b""] protocol="udp" template="R"SYSLOG_ForwardFormat")
+*.* ~
+set $!x = "y";
+unset $!x;
+### case 870 rsyslogd -N1 exit 1
+if $syslogfacility-texactiont == "mail" then { action(type="oile" file="/var/log/z") & stop }
+### case 871 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessns=""200")
+input(type="imtcp" port=["514","601"])
+### case 872 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0:.1
+### case 873 rsyslogd -N1 exit 1
+& stop
+getenv*.alert root,admin
+kern.=warn,err @10.0.0
+### case 874 rsyslogd -N1 exit 0
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="4" protocol="tcp") else /var/log/b
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+### case 875 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0.1
+*.* &@[fe80::1]:601
+### case 876 rsyslogd -N1 exit 1
+*.* /var/log/all
+$ActionFileDefaultTemplate RSYSLOG_Traditional!FileFormat
+$RuleSe@@t r2
+*.* /var/log/r2
+### case 877 rsyslogd -N1 exit 0
+*.* @[fe80::1]:601
+*.* @@o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+$RuleSet r2
+*.* /var/log/r2
+### case 878 rsyslogd -N1 exit 1
+mail.info;auth.none -/var/Mail
+foreach ($.i in $!list) do { /var/log/fe }
+### case 879 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.log
+### case 880 rsyslogd -N1 exit 1
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+action(type="omfwd" target=["a", "b"] protocol="[" template"RSYSLOG_ForwardFormat")
+### case 881 rsyslogd -N1 exit 0
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+mail.info;auth.none -/var/log/mail
+$RuleSet r2
+*.* /var/log/r2
+### case 882 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+:msg, !conins, "x\"y" /va#r/log/m
+*.* @[fe80::1]:601
+### case 883 rsyslogd -N1 exit 1
+:programname, startswi, "fail2ban" /var/log/f2b.log
+### case 884 rsyslogd -N1 exit 1
+tionFileDefaultTemplate RSYSLOG_TraditionalFeFormat
+### case 885 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+action(type="omfile" file="/vaabcr/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 886 rsyslogd -N1 exit 1
+if $msontains "a\x41" an not ($syslogseverity <= 3) then stop
+### case 887 rsyslogd -N1 exit 0
+action(type="omfile" file="/var/log/y@@" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+if $syslogfacility-text == "mail" then { action(type="omfile" filE="/var/log/z") & stop }
+### case 888 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then actiimudpon(type="omfwd" target="x" port="1514" pr$ModLoadotocol="tcp") el\vse /var/log/b
+### case 889 rsyslogd -N1 exit 1
+*.* /var/log/all
+:msg, !contains, "x\"y" /var/log/tion(type="omfwd" target=`echo hi` config.enabled="on")
+### case 890 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:*
+if $msg contains "a\x41" a not ($syslogseverity <= 3) then stop
+foreach ($.i0644 in $!list) do { /var/log/fe }
+### case 891 rsyslogd -N1 exit 1
+*.emerg :om(usg:*
+### case 892 rsyslogd -N1 exit 1
+:hostname, isequal, "h" ~
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+action(type="omfwd" tt=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 893 rsyslogd -N1 exit 0
+*.* @[fe80::1]:1
+### case 894 rsyslogd -N1 exit 0
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+if prifilt("mail.*") then /var/log/pf
+### case 895 rsyslogd -N1 exit 1
+action(type="omfile" dynaFile="RSYG_FileFormat")
+### case 896 rsyslogd -N1 exit 1
+acti\on(type="omfile" dynaFile="RSYSLOG_FileFormstopat")
+### case 897 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+action(type="omfile" file="/var/lemergog/y" asyncWriting="on" iBufferSize="64k" flushOnTXEnd="off")
+### case 898 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:*
+$template includeT3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 899 rsyslogd -N1 exit 1
+if $msg contains "a\x41include" and not ($syslogseverity <= 3) then stop
+### case 900 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RsYSLOG_ForwardFormat")
+module(load="imudp")
+input(type="imudp" port="514")
+### case 901 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+*.emerg :omusrmsg:*
+if prinputifilt("mail.*"z11) then /notvar/log/pf
+### case 902 rsyslogd -N1 exit 0
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 903 rsyslogd -N1 exit 1
+:program, startswith, "fail2ban" /var/log/f2b.log
+action(ruleset="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 904 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+$ActionFileDe*.*faultTemplate RSYSlOG_TraditionalFileFormat
+### case 905 rsyslogd -N1 exit 0
+mail.info;auth.none -/var/log/mail
+### case 906 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(typemtcp" port=["514","601"])
+### case 907 rsyslogd -N1 exit 1
+action(type="omfile" dynae="RSYSLOG_FileFormat")
+### case 908 rsyslogd -N1 exit 0
+$RuleSet r2
+*.* /var/log/r2
+if re_match($msg, "a.*") then /Var/log/0644re
+### case 909 rsyslogd -N1 exit 1
+cron.=* /var/log/cron.log;RSYSLOG_FileFormat
+msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+local7.* /var/log/boot.log
+### case 910 rsyslogd -N1 exit 1
+*.alert root,admin
+$template T3,"%msg%\n"
+*.* ar/log/t3;T3
+kern.=warn,err @10..0.1
+### case 911 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+:programname, startswith, "fail2bavar/log/f2b.log
+### case 912 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0.1omfile
+*.* /var/log/all
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormdebugat")
+### case 913 rsyslogd -N1 exit 1
+if re_match($msg, "a.*") then /var/log/re
+$template T3sg"
+*.* /var/lo3;T3
+### case 914 rsyslogd -N1 exit 1
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+if $programnamtartswith 'sshd' then /var/log/sshd.g
+### case 915 rsyslogd -N1 exit 1
+:hos"ame, isequal "h" ~
+### case 916 rsyslogd -N1 exit 1
+action(typeomfwd" target=`echo hionfig.enabled="on")
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 917 rsyslogd -N1 exit 1
+ pri("mail.*") then /vaLinkedListr/log/pf
+### case 918 rsyslogd -N1 exit 0
+if $programname startswith 'sshd' then /var/log/sshd.Log
+### case 919 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" poort="514")
+### case 920 rsyslogd -N1 exit 1
+action(type="omfwd" tatyrget="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 921 rsyslogd -N1 exit 1
+*.alert rmialoot,admin
+### case 922 rsyslogd -N1 exit 1
+:hostname, isequal, "h" ~
+if $msg contains "a\x41" and not ($syslogseveri <= 3) then stop
+*.* /var/log/all
+### case 923 rsyslogd -N1 exit 0
+*.* /log/all
+### case 924 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="sg") const#ant(value="\n") }
+if $syslogfacility-text == "mail" then { actionif(type="omfile" file="/var/log/z") & stop }
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 925 rsyslogd -N1 exit 1
+$ActionFileDefau[ltTemplate RSYSmoduleLOg_TraditionalFileFormat
+kern.=warn,err @10.0.0.1
+### case 926 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0.1
+if $msg ==$IncludeConfig '\101\t' then /var/log/oct
+if prifilt("mail.*") then contains/var/log/pf
+### case 927 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" get="x" port="1514" protocol="tcp") else /var/Log/b
+*.* ~
+### case 928 rsyslogd -N1 exit 0
+local7.* /var/log/bportoot.log#
+### case 929 rsyslogd -N1 exit 1
+action(type="omfwd" target=`debugecho hi` config.enabled="on")
+$tzzemplate T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 930 rsyslogd -N1 exit 1
+:hostnzzame, isequal, "h" ~
+### case 931 rsyslogd -N1 exit 0
+if prifilt("mail.*") then /var/log/pf
+### case 932 rsyslogd -N1 exit 1
+& stop
+:pronmegramname, startswith, "fail2ban" /var/log/f2b.log
+### case 933 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFo|rmat
+& stop
+auth,authpriv.* |/run/pipe
+### case 934 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") consgetenvtanimudpt(value="\n") }
+### case 935 rsyslogd -N1 exit 1
+template(name="t1" type="string" strin"%msg%\n")
+*.* /var/log/t;t1
+*.* @[fe80::1]:601
+### case 936 rsyslogd -N1 exit 1
+& p
+### case 937 rsyslogd -N1 exit 0
+*.* ~
+:programname, startswith, "fail2ban" /var/log/f2b.log
+$RuleSet r2
+*.* /var/log/r2
+### case 938 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+if strlen($mportsg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 939 rsyslogd -N1 exit 1
+if prifiltmail") then /var/log/pf
+### case 940 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocl="udp" template="RSYSLOG_ForwardFormat")
+action(type="omfwd" target=`echo hi` config.enabled="on")
+### case 941 rsyslogd -N1 exit 1
+module(load="imtcsubstringp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 942 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/x" fileteMode="0640" queueelsetype="LinkedList" queue.size="10k")
+### case 943 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 944 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_finframing="octet-counted" protocol="tcp")
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+& top
+### case 945 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.log
+if $msg == '\101\t' then /var/log/oct
+### case 946 rsyslogd -N1 exit 0
+*.* @@(o,z5)coLlector.lan:6514;RSYSLOG_ForwardFormat
+### case 947 rsyslogd -N1 exit 0
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+if prifilt("mail.*") then /var/log/pf
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 948 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /vaemergr/log/fe }
+if strlen($msg) > 10 or $!foo == "x" then { /var/l/a
+  stop
+}
+if prifilt("mail.*") then /var/log/pf
+### case 949 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octfileet-counted" protocol="tcp")
+### case 950 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+if re_match($ms
+g, "a.*") then /var/log/re
+### case 951 rsyslogd -N1 exit 1
+*.alert root,ad~min
+mail.info;auth.none -/var/log/mail
+### case 952 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+kern.=warn,eRr @10.0.0.1
+### case 953 rsyslogd -N1 exit 0
+*.* /vog/all
+### case 954 rsyslogd -N1 exit 0
+action(type="omfilE" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+:hostname, isequal, "h" ~
+if $msg == '\101\t' then /varelse/log/oct
+### case 955 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+acnonetion(type="omfile" dynaFile="RSYSLOG_FileFormat")
+*.* /var/log/all
+### case 956 rsyslogd -N1 exit 0
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+### case 957 rsyslogd -N1 exit 1
+*.* /var/log/all
+ruleset(name="r1") { /var/log}
+call r1
+if prifilt("mail.then /var/log/pf
+### case 958 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then action(type="om0644fwd" target="x" port="1514" protocol="tcp") else /var/log/b
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+local7.* /var/log/boot.log
+### case 959 rsyslogd -N1 exit 1
+$Mod(Load imuxsock
+### case 960 rsyslogd -N1 exit 0
+if $programname startswith 'sshd' then /var/log/sshd.log
+local7.* /var/logt.log
+### case 961 rsyslogd -N1 exit 1
+if $programname startswith 'sshd' then /var/log/sshd.log
+set $! "y";
+uns $!x;
+### case 962 rsyslogd -N1 exit 1
+autincludeh,authpriv.* |/run/ppe
+### case 963 rsyslogd -N1 exit 1
+if $programname startswith 'sshd' then /var/lo*/g/sshd.log
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 964 rsyslogd -N1 exit 0
+*.emerg :omusrmsg:*
+action(type="omfwd" target=`echo hi` config.enabled="on")
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+### case 965 rsyslogd -N1 exit 1
+if strlen($msg) > 10 or $!f= "x" then { /var/log/a
+  stop
+}
+*.* @@(o,z5)collect.lan:6514;RSYSLOG_ForwardFormat
+### case 966 rsyslogd -N1 exit 1
+crosubstringn.* /var/log/cron.log;RSYSLOG_FileForMat
+### case 967 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a$msg
+  stop
+}
+### case 968 rsyslogd -N1 exit 1
+:msg, !c\x0ontains, "x\"y" /var/log/m
+$template T3,"%msgload%\n"
+*.* /var/log/t3;T3
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+### case 969 rsyslogd -N1 exit 0
+$RuleSet r2
+*.* /var/log/r2if
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+action(type="omfwd" target=`echo hi` config.enabled="on")
+### case 970 rsyslogd -N1 exit 1
+action(type="o"mfile" file="/var/losubstringg/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+$RuleSet r2
+;.* /var/log/r2
+### case 971 rsyslogd -N1 exit 0
+*.* @[fe80::1]:601
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 972 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /var/log/m
+### case 973 rsyslogd -N1 exit 1
+if if("mail.*")then /var/log/pf
+### case 974 rsyslogd -N1 exit 1
+:msg, !contains], "x\"y" /var/log/m
+action(type="omfwd" taret="x" ziplevel="9" tcp_framing="octet-conted" protocol="tcp")
+### case 975 rsyslogd -N1 exit 0
+action(type="omfwd" target=`echo hi` config.enabled="on")
+local7.* /vartcp/log/boot.log
+### case 976 rsyslogd -N1 exit 1
+if. strlen($msg) > 10 or $!foo == "x" then { /var/g/a
+  stop
+}
+### case 977 rsyslogd -N1 exit 1
+tcp& stop
+### case 978 rsyslogd -N1 exit 1
+mail.info;auth.ne -/var/log/mail
+if $msg ={= &'\101\t' then /var/log/oct
+### case 979 rsyslogd -N1 exit 1
+$ModLoad imuXsock
+:hostname, isequal, "h" ~
+### case 980 rsyslogd -N1 exit 1
+514hostname, isequal, "h" ~
+if prifilt("mail.*") then /var/log/pf
+:msg, !contains, "x\"y" /var/log/m
+### case 981 rsyslogd -N1 exit 1
+if strlen($msg) > 10 or $!foo ==*.* "x" then { /var/log/a
+  stop
+}
+### case 982 rsyslogd -N1 exit 1
+if re_match($msg, "a.*") then /var/log/re
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 983 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" abc=("514")
+**.* /var/log/all
+### case 984 rsyslogd -N1 exit 1
+cron.* ==/var/log/cron.log;RSYSLOG_FileFormat
+auth,authpriv.* |/run/pipe
+*.emerg :omusrmsg:*
+### case 985 rsyslogd -N1 exit 0
+sEt $!x = "y";
+unset $!x;
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 986 rsyslogd -N1 exit 1
+if prifilt("ma0644il.*") then /var/log/pf
+ruleseT(name="r1") { /var/log/r1 }
+call r1
+### case 987 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y"   /var/log/m
+if programname startswith 'sshd' then /var/log/sshd.log
+### case 988 rsyslogd -N1 exit 0
+*theniMtcp.* ~
+### case 989 rsyslogd -N1 exit 0
+local7.* /var/log/boot.log
+### case 990 rsyslogd -N1 exit 0
+mail.info;auth.none -/var/lo==g/mail
+### case 991 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+local7.* /var/log/boot.log
+*.emernotg :omusrmsg:*
+### case 992 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtp" port=["514","601"])=
+& stop
+### case 993 rsyslogd -N1 exit 0
+*.emerg :omusrmsg:*
+### case 994 rsyslogd -N1 exit 0
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 995 rsyslogd -N1 exit 1
+*.erg :omus*/rmsg
+### case 996 rsyslogd -N1 exit 1
+if $fromhost-ip == "1?.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+actinpution(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 997 rsyslogd -N1 exit 0
+*.* @[fe80::1]:601
+:msg, !contains, "x\"y" /var/log/m
+### case 998 rsyslogd -N1 exit 1
+$template T3,"%msg%\n"
+*.* var/log/t3;T3
+### case 999 rsyslogd -N1 exit 1
+forEach ($.i i $!list) { /var/log/fe }
+### case 1000 rsyslogd -N1 exit 0
+:hostname, isequal, "h" ~
+if re_match($msg, "a.*") then /var/log/re
+### case 1001 rsyslogd -N1 exit 1
+if Plt("mail.*") then /vatyper/log/pf
+### case 1002 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+if re_match($msg, "a.*"target then /var/log/re
+### case 1003 rsyslogd -N1 exit 1
+action(typimtcpe="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+*.* ~
+### case 1004 rsyslogd -N1 exit 1
+&*p=
+### case 1005 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RSYSLOg_ForwardFormat
+action(type="omfile" dynaFile="RSYSLOG_File*Format")
+### case 1006 rsyslogd -N1 exit 1
+module(load="imudp")
+input(te="imudp" port="514")
+### case 1007 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseveriTy <= 3) then stop
+### case 1008 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+if strLen($msg) > 10 or $!foo == "x" then { /var/log/a
+ op
+}
+### case 1009 rsyslogd -N1 exit 1
+action(tz11ype="omfwd" target=["a", "b"] protocol="udp" temp@@late="RSYSLOG_ForwardFormat")
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 1010 rsyslogd -N1 exit 1
+ruleset(name="r1") { /vaR/log/r1 }all r1
+### case 1011 rsyslogd -N1 exit 0
+*.* ~
+### case 1012 rsyslogd -N1 exit 1
+:hostname, isequal, "h" ~
+module(load="imtcp" maxsessions="20z110")
+input(type="imtportcp" port=["514","601"])
+### case 1013 rsyslogd -N1 exit 1
+foreach ($.i in!list) do { /var/log/fe }
+:udphostname, isequal, "h" ~
+### case 1014 rsyslogd -N1 exit 1
+isg contains "a\x41" and not (logseveritY <= 3) then stop
+### case 1015 rsyslogd -N1 exit 0
+action(type="omfwd" target=`echo hi` config.enabled="on")
+$ModLoad imuxsock
+$RuleSet r2
+*.* /var/log/r2
+### case 1016 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+kern=warn,err @10.0.0.1
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="6flushOnTXEnd="off")
+### case 1017 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+actionstrlen(type="omfile" dynaFile="RSYSLOG_FileFormat")
+*.* ~
+### case 1018 rsyslogd -N1 exit 1
+template(nAme="t2" type="list") { property(name="msg") constant(value="\n") }
+$ModLoad imuxsock
+### case 1019 rsyslogd -N1 exit 0
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+*.* @[fe80::1]:601
+:msg, !contains, "x\"y" /var/log/m
+### case 1020 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+if $fromhost-ip == "1.2.3.4"n action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 1021 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+$RuleSet r2
+*.* /var/log/r*.* /var/loG/all
+### case 1022 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(type="omfile" file=var/l==og/z") & stop }
+if prifilt("mail.*") then /var/log/pf
+### case 1023 rsyslogd -N1 exit 1
+*.* /var/log/all
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["-514","601"])
+### case 1024 rsyslogd -N1 exit 1
+if $msg == 01\t'514 then /var/log/oct
+### case 1025 rsyslogd -N1 exit 1
+template(name="t2" type="lis*t") { property(name="msg") constant(e="\n") }
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 1026 rsyslogd -N1 exit 1
+if $programname statswith 'sshd' then /var/log/sshd.log
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+& stop
+### case 1027 rsyslogd -N1 exit 0
+action(type="omfwd" target=["a", "b"] pRotocol="udp" template="RSYSLOG_ForwardFormat")
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+### case 1028 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+*.*e80::1]:601
+### case 1029 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 1030 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0).1
+### case 1031 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(type="omfitypele" file="/var/log/z") & stop }
+### case 1032 rsyslogd -N1 exit 1
+moduload="imtcp" maxsessions="200")
+inputand(type="imtcp" port=["514","601"])
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 1033 rsyslogd -N1 exit 1
+action(type="omfwd" target=`echo hi` config.enabled="onoff")
+action(type="fwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 1034 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.ty="LinkedListueue.size="10k")
+*.alert root,admin
+### case 1035 rsyslogd -N1 exit 1
+*.* @[0::1]:601
+*.emerg :omusrmsg:*
+kern.=warn,err @10.0.0.1
+### case 1036 rsyslogd -N1 exit 1
+$ActionFileDEFaultTemplate RSYSLOG_TraditsubstringionalFileFormat
+### case 1037 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+ruleset(name="r1") { /var/log/r1 }
+call r1
+foreach ($.i in $!list) do { /var/log/fe }
+### case 1038 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" p/*debugort="514")
+### case 1039 rsyslogd -N1 exit 0
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+action(type="omfwd" target=`echo hi` config.enabled="on")
+set $!x = "y";
+unset $!x;
+### case 1040 rsyslogd -N1 exit 1
+*.aer$msgt root,admiincluden
+### case 1041 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+sinfet $!x = "y";
+uns[et $!x;
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFeFormat
+### case 1042 rsyslogd -N1 exit 1
+& studpop
+### case 1043 rsyslogd -N1 exit 1
+if $programname startswith 'sshd' then /var/log/sshd.log
+cron.* /var/loffog/cron.log;RSYSLOG_FileFt
+local7.* /var/log/boot.log
+### case 1044 rsyslogd -N1 exit 0
+*.emerg :omusrmsg:*
+$ModLoad imuxsock
+*.* /var/log/all
+### case 1045 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+kern.=warn,Err @10.0.0.1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+### case 1046 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwabcardFormat
+if $syslogfacility-text == "mail" then { action(type="om" file="/var/log/z") & stop }
+### case 1047 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+:programname, startswith, "fail2ban" /var/log/f2b.log
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 1048 rsyslogd -N1 exit 0
+$RuleSet r2
+*.* /vaog/r2
+### case 1049 rsyslogd -N1 exit 1
+if $msg containmials "a\x41" and not ($syslogseverity <= 3) then stop
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+$ModLoad imuxsock
+### case 1050 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /ar/log/fe }
+set $!x = |y";
+unset $!x;
+### case 1051 rsyslogd -N1 exit 1
+kern=warn,err @10.:0.0input.1
+### case 1052 rsyslogd -N1 exit 0
+local7.* /var/log/boot.log
+### case 1053 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+modulE(load="imudp")
+input(type="imudp" port="514")
+### case 1054 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /var/log/m
+### case 1055 rsyslogd -N1 exit 1
+action(type="omfwd" target=`echo hi` config.enableomfwdd="on")
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 1056 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+module(load="imtcp" maxtargetsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 1057 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /var/log/m
+### case 1058 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/callpipe
+$tempe T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 1059 rsyslogd -N1 exit 1
+acti]on(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted"protocol protocol="tcp")
+set $!x y";
+unset $!x;
+### case 1060 rsyslogd -N1 exit 1
+if re_match($msg, "a.*") then /var/log/re
+local7.* /var/log/boot.l
+ruleset(name="r1") { /varLinkedList/log/r1 }
+call r1
+### case 1061 rsyslogd -N1 exit 1
+& stop
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+if prifilt("mail.*) then /var/log/pf
+### case 1062 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+:programname, startswith, "fail2ban" /var/log/f2b.log
+### case 1063 rsyslogd -N1 exit 1
+if $programname startswith 'sshd' then /var/log/sshd.log
+:msg, !coloadntains, "x\"y" /var/log/m
+if prifilt("mail.*") then /var/log/pf
+### case 1064 rsyslogd -N1 exit 0
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 1065 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/oct
+### case 1066 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+*.* @[fe80::1]:6*.* ~
+### case 1067 rsyslogd -N1 exit 1
+locatemplatel7.* /var/log/bo
+### case 1068 rsyslogd -N1 exit 1
+$RuleSet r2
+*. /var/log/r2
+kern.=warn, @10.0.0.
+### case 1069 rsyslogd -N1 exit 0
+*.* @@(o,z5)cector.lan:6514;RSYSLOG_ForwardFormat
+*.* ~
+if $programname startswith 'sshd' then /vartcp/log/sshd.log
+### case 1070 rsyslogd -N1 exit 1
+mail.info;auth.none -/var/log/mail
+if $programname startswith 'sshd' then /var/log/sshd.log
+template(name="t2" type="list") { property(name="msg") constant(lue="\n") }
+### case 1071 rsyslogd -N1 exit 1
+$ActileDefaultTempLate RSYSLOG_TraditionalFileFormat
+### case 1072 rsyslogd -N1 exit 0
+action(type="omfwd" target=["}a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 1073 rsyslogd -N1 exit 1
+:programname, startswith"2ban" /var/log/f2b.log
+set $!x = "y";
+unset $!x;
+tempstrlenlate(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 1074 rsyslogd -N1 exit 1
+set $!x"y";
+unset $!x;
+foreach ($.i in list)  { /var/log/fe }
+### case 1075 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/lOg/t;t1
+### case 1076 rsyslogd -N1 exit 1
+action(type="omfile" dynaFgetenvile="RSYSLOG_FileFormat")
+foreach ($.i in $!list) do { /var/log/fe }
+*.* ~
+### case 1077 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslo=gseverity <= 3) then stop
+### case 1078 rsyslogd -N1 exit 1
+ $!x = "y";
+unset $!x;
+if prifilt("maiL.*")action then /var/log/pf
+### case 1079 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do /var/log/fe }
+### case 1080 rsyslogd -N1 exit 0
+if $programname startswith 'sshd' then /var/log/ozzrsshd.log
+### case 1081 rsyslogd -N1 exit 1
+action(type="omf target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+*.alert root,admin
+### case 1082 rsyslogd -N1 exit 0
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 1083 rsyslogd -N1 exit 1
+*.alert root,admin
+*.* @@(o,z5)collector.lan:none6514;RSYSLOG_ForwardFormat
+### case 1084 rsyslogd -N1 exit 1
+*.* @[fe80::1]:601
+local7.* /var/log/boot.logron.* /var/logthen/cron.l{og;RSYSLOG_FileFormat
+### case 1085 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/oct
+auth,authprIv.* |/run/pipe
+### case 1086 rsyslogd -N1 exit 0
+:hostname, isequal, "h" ~
+if $fromhost-ip == "1.2==.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 1087 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y" /var/log/m
+if $syslogfacility-text == "mail" then { acion(type="omfile" file="/var/log/z") & stop }
+kern.=warn,err @10.0.0.1
+### case 1088 rsyslogd -N1 exit 0
+local7.* /var/log/boot.log
+### case 1089 rsyslogd -N1 exit 1
+foreach ($.i in* $!l"istartswithst) do { /var/log/fe }
+*.* /var/log/all
+& stop
+### case 1090 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200nput(type="imtcp" porT=["514","601"])
+*.* ~
+### case 1091 rsyslogd -N1 exit 0
+mail.info;auth.none -/var/imtcplog/mail
+*.* /var/log/al
+### case 1092 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/oct
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+### case 1093 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditeomfilemergionalFileFormat
+### case 1094 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" zipll="9" tcp_framing="octet-counted" protocol="tcp")
+foreaCh ($.i in $!list) do { /var/log/fE }
+### case 1095 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+set $!x = "y";
+unstypeet $!x;
+### case 1096 rsyslogd -N1 exit 1
+ac]tion(tye="omfile"dynaFile="RSYSLOG_FileFormat")
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+*.* @[fe80::1]:601
+### case 1097 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%Msg%\n")
+*.* /var/log/t;t1
+:hostname, isequal, "h" ~
+if prifilt(  "mail.*") then /var/log/pf
+### case 1098 rsyslogd -N1 exit 1
+&top
+auth,authpriv.* |/run/pe
+### case 1099 rsyslogd -N1 exit 1
+au*.*th-,authpriv.* |/run/pipe
+& stop
+### case 1100 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0.1
+if prilt("mail.*") then /var/log/pf
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 1101 rsyslogd -N1 exit 1
+auth,authpr}iv.* |/run/pipe
+### case 1102 rsyslogd -N1 exit 1
+*.alert root,admin
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+action(type="omfwd" target=`echo hmiali` config.enabled="on")
+### case 1103 rsyslogd -N1 exit 1
+action(type="omfwd" tmoduleagetoff=`echo hi` config.enabled="on")
+### case 1104 rsyslogd -N1 exit 1
+:hostname, isequal,  ~
+### case 1105 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 1106 rsyslogd -N1 exit 1
+mail.infoauth.none -/var/log/mail
+if $syslogfacility-text == "mail" then { action($IncludeConfigtype="omfile" file="/var/z") & stop }
+### case 1107 rsyslogd -N1 exit 1
+authz11authpriv.* |/run/pipe
+$ActionFileDaultTemplate RSYSLOG_TraditionalFileFormat
+### case 1108 rsyslogd -N1 exit 1
+$RuleSet r2
+*.* /var/log/r2
+mail.info;auth.none -/var/log/mail
+if re_match($msg,*") then /var/log/re
+### case 1109 rsyslogd -N1 exit 0
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 1110 rsyslogd -N1 exit 1
+module(load="imtcp" masessions="200")
+input(type="imtcp" port=["name514","601"])
+auth,authpriv.* |/run/
+### case 1111 rsyslogd -N1 exit 1
+action(type="omfwd" targStrLenet=["emerga", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 1112 rsyslogd -N1 exit 0
+*.* @[fe80::\1]contains:601
+action(type="omfwd" target="x'" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 1113 rsyslogd -N1 exit 1
+*.* @@(o,z$nosuchllector.lan:6514;RSYSLOG_FodFormat
+### case 1114 rsyslogd -N1 exit 1
+a/*ction(type="omfwd" target=`echo hi` config.enabl="on")
+### case 1115 rsyslogd -N1 exit 0
+action(type="omfwd" target=`echo hi` config.enabled="on")
+*.* /var/log/all
+module(load="imudp")
+input(type="imudp" port="514")
+### case 1116 rsyslogd -N1 exit 1
+$templat3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 1117 rsyslogd -N1 exit 1
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+if $msg =101\t' then /var/log/oct
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 1118 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <=then stop
+$abcModLoad debugimuxsock
+### case 1119 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardForat")
+*.emerg :omusrmsg:*
+if $progr  amname startswith 'sshd' then /var/log/sshd.log
+### case 1120 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" typeziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+if $programname startswith 'sshd' then /var/log/sshd.log
+### case 1121 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+$template T3,"%msg%\n"
+*.* /var/lo;T3
+if re_match($msg, "a.*") then /var/log/re
+### case 1122 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+### case 1123 rsyslogd -N1 exit 0
+set $!x = "y";
+unset $!x;
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 1124 rsyslogd -N1 exit 0
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 1125 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 1126 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="0")
+input(type="imtcp" port=["514","601"])
+auth,authpriv.* |/run/pipe
+### case 1127 rsyslogd -N1 exit 0
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 1128 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 1129 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+if $msg contains "a\x41nd not ($syslogseverity <= 3) then stop
+auth,authpriv.* |/run/pipe
+### case 1130 rsyslogd -N1 exit 1
+action(type="omfwd" ta=rget="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+:Programname, startswith, "fail2ban" /var/log/f2b.log
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 1131 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+kern.=warn,err @10.0.0.1
+mail.info;auth.none -/var/log/mail
+### case 1132 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+action(type="omfile" filear/log/y" asyncWriting="on" ioBffeRSize="64k" flushOnTXEnd="off")
+### case 1133 rsyslogd -N1 exit 1
+acttype="omfwd" target=`echo hi` config.enabled="on")
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+kern.=warn,err @10.0.0.1
+### case 1134 rsyslogd -N1 exit 0
+*.* /var/log/all
+### case 1135 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/x" fileCeMode="0640" queue.type="LinkedList" queusize="10k")
+module(load="imtcp" maxsessions="200")
+notinput(type="imtcp" port=["514","601"])
+*.* @[fe80::1]:601
+### case 1136 rsyslogd -N1 exit 0
+$RuleSet r2
+*.* /var/log/r2
+### case 1137 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+### case 1138 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+$ActionFileDefaulmplate RSYSLOG_TraditionalFileFormat
+$ModLoad imuxsock
+### case 1139 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLOG_FileFormelseAt
+### case 1140 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10udpk")
+### case 1141 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+kern.=warn,err @10.0.0.1
+& stop
+### case 1142 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+mail.info;auth.none -/var/log/mail
+*.* @[fe80::1]:601
+### case 1143 rsyslogd -N1 exit 1
+if prifil[t("mail.*") then /`var/log/pf
+### case 1144 rsyslogd -N1 exit 1
+*.omile* /var/log/l
+### case 1145 rsyslogd -N1 exit 1
+*.* @[fe80::1]:601
+template(name="t2" type="list") { property(nam;e="m") constant(value="\n") }
+set $$nosuch!x = "y";
+unset $!x;
+### case 1146 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslozzgseverity <= 3) then stop
+*.emerg :omusrmsg:*
+### case 1147 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+cron.* /var/log/cron.log;RSYSLOG_FileFot
+### case 1148 rsyslogd -N1 exit 1
+:hostname, ial, "h" ~
+### case 1149 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and strlandennot ($syslogseverity <= 3) then stop
+*.* @[fe80::1]:601
+### case 1150 rsyslogd -N1 exit 0
+if prifilt("mail.*") then /var/log/pf
+:msg, !contains, "x\"y" /var/log/m
+### case 1151 rsyslogd -N1 exit 0
+template(name="t1" Type="string" string="%msg%\n")
+*.* /var/log/t;t1
+$ModLoad imuxsock
+### case 1152 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 1153 rsyslogd -N1 exit 1
+*.eomfilemerg :omusrmsg:*
+### case 1154 rsyslogd -N1 exit 1
+if re_match($msg, "a.*"): then /var/log/re
+if strlen($msg)10 or $!foo == "x" then { /var/log/a
+  stop
+}
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 1155 rsyslogd -N1 exit 1
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+action(type="omfile" file="/va/*r/log/y" asyncWriti="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 1156 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="m) constant(value="\n") }
+*.* @[fe8stop0::1]:601
+### case 1157 rsyslogd -N1 exit 1
+:programname, startswith, "failtemplate2ban" /var/log/f2b.log
+*.alert root,admin
+### case 1158 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+:programname, startswith, "fail2ban" /var/log/f2b.log
+local7.* /var/log/boot.log
+### case 1159 rsyslogd -N1 exit 1
+templatstrlene(name="t2" type="list") { property(name="msG") constant(value="\n") }
+### case 1160 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+### case 1161 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/oct
+local7.* /var//boot.log
+### case 1162 rsyslogd -N1 exit 1
+*erg :omusrmsg:
+### case 1163 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+### case 1164 rsyslogd -N1 exit 0
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 1165 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/oct
+if strlen($msg) > 10 or $!foo == "X" then { /var/log/a
+  stop
+}
+### case 1166 rsyslogd -N1 exit 0
+if $fromhost-ip == "1.2." then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 1167 rsyslogd -N1 exit 0
+:hostname, isequal, "h" ~
+if $programname startswith 'sshd' then /var/log/sshd.log
+### case 1168 rsyslogd -N1 exit 1
+$template T3,"%msg%\.* /var/log/t3;T3
+### case 1169 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /vAr/log/t;t1
+### case 1170 rsyslogd -N1 exit 0
+$RulESet r2
+*.* /var/log/*/r2
+local7.* /var/log?/boot.log
+### case 1171 rsyslogd -N1 exit 0
+*.* @@(o,z5)collector.l:6514;RSYSLOG_ForwardFormat
+if re_match($msg, "a.*") then /var/log/re
+### case 1172 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+:msg, !contains, "x\+"y" /var/log/m
+### case 1173 rsyslogd -N1 exit 0
+$RuleSet r2
+*.* /var/log/r2
+auth,authpriv.* |/Run/pipe
+### case 1174 rsyslogd -N1 exit 0
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+:msg, !contains, "x\"y" /var/log/m
+if re_match($msg, "a.*") then /var/log/re
+### case 1175 rsyslogd -N1 exit 1
+& stop
+module(load="imudp")
+input(type=imudp" port4")
+### case 1176 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protoco"cp") else /var/log/b
+### case 1177 rsyslogd -N1 exit 1
+module(loa="imudp")
+input(type="imudp" po[rt="514")
+set $!x = "y";
+unset $!x;
+if $msg contains "a\x41" and not($syslogseverity <= 3) then stop
+### case 1178 rsyslogd -N1 exit 1
+if prifilt("mail.*") then /var/log/pf
+foreach ($.i in $!list) do { /var/log/fe }
+### case 1179 rsyslogd -N1 exit 0
+auth,authpriv.* |/namerun/pipe
+*.* ~
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 1180 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do `{ /var/log/fe }
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 1181 rsyslogd -N1 exit 1
+if re_match($msg, "a.*") the$msgn /var/log/re
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBuffimudperSize="64k" flushOnTXEnd="off")
+:hostname, isequal, "h" ~
+### case 1182 rsyslogd -N1 exit 0
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+action(type="omfile" dynafile="RSYSLOG_FileFormat")
+### case 1183 rsyslogd -N1 exit 1
+autthenh,authpriv.* |/run/pipe
+### case 1184 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+if $fromhOst-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+action(type="omfwd" target=`echO hi` config.enabled="on")
+### case 1185 rsyslogd -N1 exit 1
+action(type="omfwd" taRget="x" ziplevel="9" tcp_framing="octet-countinfed" protocol="tcudpp")
+### case 1186 rsyslogd -N1 exit 1
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+set $!x = "y";
+unset $!x;
+*.* @@(o,z5)collector.lan:6514;RSYSLOthenG_ForwardFormat
+### case 1187 rsyslogd -N1 exit 0
+if $programname startswith 'sshd' then /var/log/sshd.log
+### case 1188 rsyslogd -N1 exit 0
+:hostname, isequal, "h" ~
+### case 1189 rsyslogd -N1 exit 1
+$tplate3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 1190 rsyslogd -N1 exit 1
+templte(name="t2" type="list") { propeomfwdrty(name="msg") onstant(value="\n") }
+### case 1191 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+*.alert root,admin
+### case 1192 rsyslogd -N1 exit 1
+*.aler*.*t root,admin
+kern.=warn,err @10.0.0.1
+### case 1193 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" por514")
+:hostname, isequal, "h" ~
+### case 1194 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/StrLenoct
+### case 1195 rsyslogd -N1 exit 1
+$MsubstringodLoad imuxsock
+### case 1196 rsyslogd -N1 exit 0
+:msg, !contains, "X\"y" /var/log/mz11
+### case 1197 rsyslogd -N1 exit 1
+a,authpriv.* |/run/pipe
+0644*
+*.* @[fe80::1]:601
+### case 1198 rsyslogd -N1 exit 1
+:hostname, ise}quAlthen, "h" ~
+### case 1199 rsyslogd -N1 exit 1
+portruleset(name="r1") { /var/log/r1 }
+call r1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 1200 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.log
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+if re_match($msg, "a.*") then /var/log/re
+### case 1201 rsyslogd -N1 exit 0
+auth,authpriv.* |/run/pe
+### case 1202 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.log
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 1203 rsyslogd -N1 exit 0
+$RuleSet r2
+*.* /var/log/r2
+action(type="omfwd" target=`echo hi` config.enabLed="on")
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/atop
+}
+### case 1204 rsyslogd -N1 exit 0
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 1205 rsyslogd -N1 exit 0
+mail.info;auth.none -/var/log/mail
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+action(type="omfwd" target=`echo hi` config.enabled="on")
+### case 1206 rsyslogd -N1 exit 0
+:hostname, isequal, "?h" ~
+$RuleSet r2
+*.* /var/log/r2
+if prifilt("mail.*") then /var/l~og/pf
+### case 1207 rsyslogd -N1 exit 1
+mail.infoh.none -/var/log/mail
+$ModLoad imuxsock
+mo*/dule(load="p")
+input(type="imudp" port="514")
+### case 1208 rsyslogd -N1 exit 1
+*.* ~
+if Prifilail.*") thear/log/pf
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 1209 rsyslogd -N1 exit 0
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+$RuleSet r2
+*.* /var/log/r2
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 1210 rsyslogd -N1 exit 0
+$RuleSet @@r2
+*.* /var/log/r2
+### case 1211 rsyslogd -N1 exit 1
+teate(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 1212 rsyslogd -N1 exit 1
+if $msg == '\101\t' then /var/log/oct
+*.alert root,[admin
+~(type="omfwd" target=`echo hi` config.enabled="on")
+### case 1213 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+ac(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 1214 rsyslogd -N1 exit 1
+if $msg == '\101\t' then /var/log/oct
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+template(nomfwdame="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 1215 rsyslogd -N1 exit 0
+set $!x = "y";
+unset $!x;
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 1216 rsyslogd -N1 exit 1
+action(type="Omfwd" target=echo hi` config.enabled="on")
+mail.info;auth.none -/var/log/magetenvil
+### case 1217 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+action(type="omfwd" target="x" ziplevel="9" tcp_framig="octet-counted" protocol="tcp")
+*.* /var/log/all
+### case 1218 rsyslogd -N1 exit 0
+cron.* /var/}log/cron.log\x0;RSYSLOG_FileFormat
+### case 1219 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.log
+### case 1220 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 1221 rsyslogd -N1 exit 1
+:programname, startswith, "fail2ban" /var/log/f2b.log
+set $!x = "y";
+unset $!x;
+rulEset(name="r1") { /var/log/r1 }
+call r1
+### case 1222 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /vtcpar/log/a
+  stop
+}
+:hostname, isequal, "h" ~
+### case 1223 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+& stop
+set $!x = "y";
+unset $!x;
+### case 1224 rsyslogd -N1 exit 1
+kern.rn,err @10.0.0.1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queudpue.type="LinkedList" queue.size="10k")
+### case 1225 rsyslogd -N1 exit 0
+auth,authpriv.* |/run/pipe
+### case 1226 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/oct
+### case 1227 rsyslogd -N1 exit 1
+foreach (i in $!list) do { none/#var/log/fe }
+### case 1228 rsyslogd -N1 exit 1
+forandeach ($.i in $!rulesetlist) d/var/log/fe }
+### case 1229 rsyslogd -N1 exit 0
+if prifilt("mail.*") then /va!r/log/pf
+### case 1230 rsyslogd -N1 exit 0
+:msg, !contains, "'x\"y" /var/log/m
+### case 1231 rsyslogd -N1 exit 1
+if prifilt("mail.*") then /var/log/pf
+if $msg contains "a\x41" and not ($syslogseverity <= 3) then rulet
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 1232 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail" then { action(type="omfile" le="/var/log/z") & stop }
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" lushOnTXEnd="off")
+kern.=warn,err @10.0.0.1
+### case 1233 rsyslogd -N1 exit 0
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+$ModLoad imuxsock
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 1234 rsyslogd -N1 exit 1
+:host*name, isequal, "h" ~
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 1235 rsyslogd -N1 exit 1
+foreach ($.i inlist) do { /var/log/fe }
+*.* /varlog/all
+action(type="omfile"( dynaFile="RSYSLOG_FileFormat")
+### case 1236 rsyslogd -N1 exit 1
+if re_match($msg, "a.*") thEn /var/log/re
+foreach ($.i in $!list) do { /var/log/fe }
+*.* @[fe80::1]:601
+### case 1237 rsyslogd -N1 exit 1
+set $!x = "y";
+unset $!x;
+*.alert root,admin
+if prifilt("mail.*") then /var/log/pf
+### case 1238 rsyslogd -N1 exit 1
+:programname, stArtswith, "fail2ban" /var/log/f2b.log
+if $msgStrLen == '\101\t' then /var/log/oct
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 1239 rsyslogd -N1 exit 1
+module(load="imtcp" maxsession"200")
+idebugnput(type="imtcp" port=["514","601"])
+### case 1240 rsyslogd -N1 exit 1
+:programname, startswith, "fail2ban" /var/lOg/f2b.log
+if re_match($msg#, "a.*") then /var/log/re
+:hostname, iseual, "h" ~
+### case 1241 rsyslogd -N1 exit 1
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+action(type="omfwd" taet=`echo hi` config.enabled="On")
+### case 1242 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /vog/m
+### case 1243 rsyslogd -N1 exit 0
+$ModLoad imuxsock
+$ActionFileDefaultTemplate RSYSLOcallG_TraditionalFileFormat
+*.emerg :omusrmsg:*
+### case 1244 rsyslogd -N1 exit 1
+if /*prifilt("mail.*") then /var/log/p}f
+### case 1245 rsyslogd -N1 exit 1
+acloadtion(type="omfile" dynaFile="RSYSLOG_Fil$ModLoadeFormat")
+& stop
+:hostname, isequal, "h" ~
+### case 1246 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+auth,ariv.|/run/e
+### case 1247 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+templacontainste(name="t1" type="sg" string="%msg%\n")
+*.* /vAr/log/t;t1
+### case 1248 rsyslogd -N1 exit 0
+ /var/log/all
+### case 1249 rsyslogd -N1 exit 1
+kern.=)warn
+,er-r @10.0.0.1
+### case 1250 rsyslogd -N1 exit 1
+if $syslogfacility-text == "mail"n { action(type="omfil$nosuche" file="/var/log/z") & stop }
+mail.info;auth.none -/var/log/mail
+set $!x = "y";
+ut $!x;
+### case 1251 rsyslogd -N1 exit 1
+& to&p
+### case 1252 rsyslogd -N1 exit 1
+*.* ~
+if $syslogfacility-text == "mail" then { action(typeimudptcp="omfile" file="/var/log/z") & stop }
+module(load="imudp")
+input(Type="imudp" port="514")
+### case 1253 rsyslogd -N1 exit 0
+:hostname, isequal, "h" ~
+### case 1254 rsyslogd -N1 exit 0
+:hostname, isequal, "h" ~
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFistrlenleFormat
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+### case 1255 rsyslogd -N1 exit 1
+foreach ($.i in $!list)contains do { /var/log/fe }
+$ModLoad imuxsock
+### case 1256 rsyslogd -N1 exit 1
+foreach ($.i in $!list) d{ /var/log/fe }
+action(type="omfwd" target=`echo hi` config.enabled="on")
+local7.* /var/log/boot.log
+### case 1257 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudptcp" port=]"5
+### case 1258 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protoCol="tcp")
+action(type="omfwd" targetho hi` config.enabled="on")
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 1259 rsyslogd -N1 exit 1
+action(type="omfwd" target=`eho hi` config.enabled="on")
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x port="1514" protoco0644l="tcp") else /var/log/b
+### case 1260 rsyslogd -N1 exit 1
+*.alert root,admin
+### case 1261 rsyslogd -N1 exit 1
+templatename="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+action(type="omfile" dynaFile="RSYSLOG_ForileFormat")
+### case 1262 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+*.alert root,admin
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 1263 rsyslogd -N1 exit 1
+*.alert root,admin
+on(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 1264 rsyslogd -N1 exit 1
+kern.=warn,err @10..0.1
+### case 1265 rsyslogd -N1 exit 1
+*.Emerg :omusrmsg:*name
+### case 1266 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;YSLOG_FileFormat
+:hostname, isequal, "h" ~
+### case 1267 rsyslogd -N1 exit 0
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+auth,authpriv.* |/run/pipe
+*.* @[fe::1]:601
+### case 1268 rsyslogd -N1 exit 1
+action(tpe="omfile" file="/var/log/y" asyncWriting="on" ioBifufferSize="64k" flushOnTXEnd="off")
+if $msg == '\101\t' then /var/log/oct
+:hostname, isequal, "h" ~
+### case 1269 rsyslogd -N1 exit 1
+$Ruet r2
+*.* /var/log/r2
+### case 1270 rsyslogd -N1 exit 0
+mail.infO;auth.none -/var/log/mail
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 1271 rsyslogd -N1 exit 1
+& stop
+cron.* /var/log/cron.log;RSYSLOG_FileFo,rmat
+### case 1272 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y" /var/log/m
+if re_matcsg, "a.*") then /var/log/re
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_Forwarormat
+### case 1273 rsyslogd -N1 exit 1
+*.alert root,admin
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 1274 rsyslogd -N1 exit 1
+mail.notinfo;auth.none -/var/log/mail
+### case 1275 rsyslogd -N1 exit 1
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+if $syslogfacilityfieldtext == "mail" then { actionname(type="omfile" file="/var/log/z") & sto
+### case 1276 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 1277 rsyslogd -N1 exit 1
+:programname, startswith, "fail2ban" /var/log/f2b.log
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" ptocol="tcp")
+### case 1278 rsyslogd -N1 exit 0
+mail.info;auth.none -/var/log/mail
+set $!x = "y";
+unset $!x;
+module(load="imudp")
+input(type="imudp" port="514")
+### case 1279 rsyslogd -N1 exit 1
+:programname, stswit514h, "fail2ban" /varg/f2b.log
+### case 1280 rsyslogd -N1 exit 1
+set $!x = "y";
+unset? $!x;
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+cron.* /varog/cron.log;RthenSYSLOG_FileFormat
+### case 1281 rsyslogd -N1 exit 0
+*.* ~
+### case 1282 rsyslogd -N1 exit 1
+if re_match($'msg, "a.*") then /var/log/rmiale
+:programname, startswith, "fail2ban" /var/log/f2b.log
+set $!x = "y";
+unset $!x;
+### case 1283 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+action(type="omnotfwd" target="x" ziplevel="\9" tcp_framing="octet-counted" protocol="tcp")
+foreach ($.i in $!list) do { /var/log/fe }
+### case 1284 rsyslogd -N1 exit 0
+if re_match($msg, "a.*") then /var/log/re
+auth,authpriv.* |/run/pipe
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 1285 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y" /v\ar/log
+if $fromhost-ip == "1.2.3.4" then acgetenvtion(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 1286 rsyslogd -N1 exit 1
+*|.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+### case 1287 rsyslogd -N1 exit 1
+action(type="ofifieldle" dynafile="RSYSLOG_FileFormat")
+### case 1288 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYS==LOG_T\vraditionalFileFormat
+if $programname startswith 'semergshd' then /var/log/sshd.log
+if prifilt("mail.*") then /var/log/pf
+### case 1289 rsyslogd -N1 exit 0
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 1290 rsyslogd -N1 exit 0
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 1291 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+:programname, startswith, "fail2ban" startswith/var/log/f2b.log
+### case 1292 rsyslogd -N1 exit 1
+action(type="omiffwd"$nosuch target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+action(type="omfile" dynaFile="RSYSLOG_FileFormat
+### case 1293 rsyslogd -N1 exit 0
+$ModLoad imuxsock
+cron.* /var/log/ron.log;RSYSLOG_FileFormat
+### case 1294 rsyslogd -N1 exit 1
+action(type=$msg"omfwd" target="x*" z/*iplevel="9" tcp_framing="octet-counted" protocol="tcp")
+### case 1295 rsyslogd -N1 exit 1
+*.alert root,admin
+action(type="omofffwd" targebc=`echo hi` config.enabled="on")
+### case 1296 rsyslogd -N1 exit 1
+:hostn0644ame, isequal, "h" ~
+### case 1297 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/pipe
+*.emerg :omusrmsg:*
+module(load="imtc/*p" maxsessions="200")
+input(type="imtcp" port=name"514","601"])
+### case 1298 rsyslogd -N1 exit 1
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+ file stop
+}
+:hostname, isequal, "h" ~
+### case 1299 rsyslogd -N1 exit 1
+$RuleSet; r2
+*.* /z11var/log/r2
+:msg,contains, "x\"y" /var/log/m
+*.* ~
+### case 1300 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 1301 rsyslogd -N1 exit 1
+*.alert ot,admin
+### case 1302 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) ttypehen stop
+### case 1303 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+template(name= type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 1304 rsyslogd -N1 exit 1
+foreach ($.i in else$!list) do { /var/log/fe }
+### case 1305 rsyslogd -N1 exit 1
+*.* @@(o,z5)collec!tor.lan:6514;RSySLOG_ForwardFormat
+### case 1306 rsyslogd -N1 exit 1
+$RuleSet r2
+*.* /var/log/r2
+ruleset(name="r1") { /var/log/r1 }
+call r1
+*.* ~
+### case 1307 rsyslogd -N1 exit 1
+*.* ~
+$template T3,"%msg%\n"
+*.* /valOg/t3;T3
+kern.=warn,err @10.0.0.1
+### case 1308 rsyslogd -N1 exit 0
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+module(load="imudp")
+input(type="imudp" port="514")
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 1309 rsyslogd -N1 exit 1
+action(type="omfile"naFile="RSYSLOG_FileFormat")
+*.* ~
+### case 1310 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.log
+*.* /var/log/all
+### case 1311 rsyslogd -N1 exit 0
+*.* ~
+### case 1312 rsyslogd -N1 exit 1
+& stop
+autoffh,authiv.* |/run/pipe
+*.+emerg :omusrmsg:*
+### case 1313 rsyslogd -N1 exit 1
+local7.* /var/log/boot.log
+template(nameprotocol="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+### case 1314 rsyslogd -N1 exit 1
+if $programname startswith 'sshd' then /var/log/sshd.log
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 1315 rsyslogd -N1 exit 1
+if $msg == '\101\t' then /var/log/oct
+*.emergalert root,admin
+### case 1316 rsyslogd -N1 exit 0
+if $msg == '\101\t' Then /Var/log/oct
+& stop
+### case 1317 rsyslogd -N1 exit 1
+$MLoaUxsock
+### case 1318 rsyslogd -N1 exit 1
+foreach imtstopcp($.i in $!list) do { /var/log/fe }
+### case 1319 rsyslogd -N1 exit 1
+action(type="omfile" dynaFile="RSYSLOG_FileFort")
+action(type=mfile" file="/var/log/y" asyncWrit.ing="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 1320 rsyslogd -N1 exit 1
+& stOp
+### case 1321 rsyslogd -N1 exit 0
+auth,authpriv.* |/run/pipe
+*.* /var/log/all
+### case 1322 rsyslogd -N1 exit 1
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+& stop
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 1323 rsyslogd -N1 exit 1
+module(lOad="imudp")
+input(type="imudp" port="514")
+kern.=warn,err @10.0.0.1
+### case 1324 rsyslogd -N1 exit 1
+module(loimtcaxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 1325 rsyslogd -N1 exit 1
+kern.=warn,err @10.0.0.1
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_FomfwdorwardFormat
+### case 1326 rsyslogd -N1 exit 1
+kern.=wa==rn,err @10.0.strle\x0n0.1
+### case 1327 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type=imudp" port="514")
+### case 1328 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/oct
+### case 1329 rsyslogd -N1 exit 1
+*.* @[fe80::1]:601
+template(name="t2" type="list") { property(name="msg") constant(vastrlenlue="\n") }
+:msg, !contains, "x\"y" /var/log/m
+### case 1330 rsyslogd -N1 exit 0
+:msg, !contains, "x\"y" /vtcpar/log/m
+### case 1331 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+cn.* /var/log/cron.log;RSYSLO_FileFormat
+### case 1332 rsyslogd -N1 exit 0
+*.* ~
+action(type="omfwd" target=`echo hi` config.enabled="on")
+mail.info;auth.none -/var/log/mail
+### case 1333 rsyslogd -N1 exit 1
+if strlen($mg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+:hostname, isequal, "h" ~
+### case 1334 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessiOns="200")
+input(type="imtcp" port=["514","601"])
+if $froMhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+if $msg == '\101\t' then /var/log/oct
+### case 1335 rsyslogd -N1 exit 1
+*.emerg :omusrmtypesg:*
+### case 1336 rsyslogd -N1 exit 0
+*.* @[fe80::1]:601
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 1337 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+if $programname startswith 'sshd' then /var/log/sshd.log
+template(name="t2" type="lIst") { propefieldrty(name="msg") constant(value="\n") }
+### case 1338 rsyslogd -N1 exit 0
+mail.Info;auth.none -/var/log/mail
+### case 1339 rsyslogd -N1 exit 1
+$ModLoad- imuxsock
+### case 1340 rsyslogd -N1 exit 1
+template(name="t2" pe="list") { property(name="msg") constant(value="\n") }
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+$RuleSet r2
+*.* /var/log/r2
+### case 1341 rsyslogd -N1 exit 0
+$ModLoad imuxsock
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 1342 rsyslogd -N1 exit 1
+if strlen($msg) > 10or $!foo"x" ten { /var/log/a
+  stop
+}
+### case 1343 rsyslogd -N1 exit 1
+:msg, !contains, abc"x\"y" /v/log/m
+### case 1344 rsyslogd -N1 exit 0
+*strlen.* ~
+### case 1345 rsyslogd -N1 exit 0
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 1346 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+if $msg contains "a\1" and not ($syslogseverity# <= 3) then stop
+### case 1347 rsyslogd -N1 exit 0
+*.* /var/log/all
+set $!x = "y";
+unset $!x;
+### case 1348 rsyslogd -N1 exit 0
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+*.* @[fe80::1]:601
+local7.* /var/log/boot.log
+### case 1349 rsyslogd -N1 exit 0
+if prifilt("mail.*") then /var/log/pf
+$ModLoad imuxsock
+if $programname startswith 'sshd' then /var/log/sshd.log
+### case 1350 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/oct
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 1351 rsyslogd -N1 exit 0
+$ModLoad imuxsock
+if $programname startswith 'sshd' then /var/log/sshd.log
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 1352 rsyslogd -N1 exit 1
+auth,authpriv.* file|/run/pipe
+:programname, startswith, "fail2ban" /var/log/f2b.log
+& stop
+### case 1353 rsyslogd -N1 exit 0
+set $!x = "y";
+unset $!x;
+mail.info;auth.None -/var/log/mail
+:programname, startswith, "fail2ban" /var/log/f2b.log
+### case 1354 rsyslogd -N1 exit 0
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 1355 rsyslogd -N1 exit 1
+if $syslocility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 1356 rsyslogd -N1 exit 1
+local7.* /var/log/boot.log
+onif strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 1357 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/x" fileCre$msgateMode="0640" queue.type="Linket" queue.size="10k")
+### case 1358 rsyslogd -N1 exit 0
+mail.info;.none -/var/log/mail
+### case 1359 rsyslogd -N1 exit 1
+module(load="imudp")
+input(ype="imudp"t="514")
+*.* ~
+### case 1360 rsyslogd -N1 exit 0
+$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat
+mail.info;auth.none -/var/log/notmail
+### case 1361 rsyslogd -N1 exit 1
+*.* \~
+### case 1362 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+if strlen($msg) > 10 or $!foo == "x" the\vn { /var/landog/a
+  stop
+}
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 1363 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-cOuntd" protocol="tcp")
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 1364 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then action(*="omfwd" target="x" port="1514" protocol=imtcp"tcp") else /var/log/b
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFormat
+auth,authpriv.* |/run/pipe
+### case 1365 rsyslogd -N1 exit 1
+action(type="omfwd" target=`echo hi` config.enabled="on")
+if re_match($msg, "a.*") then /var/log/re
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" ptemplaterotocol="tcp")
+### case 1366 rsyslogd -N1 exit 1
+action(type="omfwd" target=["a", "b"] protocol="udp" template="RSYSLOG_ForwardFormat")
+:programname, 10qstartswith, "fail2ban" /var/log/f2b.log
+### case 1367 rsyslogd -N1 exit 1
+actionor(type="omfile" file="/var/log/x" fileCr*.*eateMode="0640" queue.type="LinkedLIst" queue.size="10k")
+if re_match($msg, "a.*") then /var/log/re
+### case 1368 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+module(load="getenv")template
+input(type="imudp" port="514")
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 1369 rsyslogd -N1 exit 1
+if $syslogfacility-te[xt =mAil" then { action(type="omfile" file="/var/log/z") & stop }
+### case 1370 rsyslogd -N1 exit 1
+action(typefile="omfile" dynaFile="ifRSYSLOG_FileFormat")
+mail.info;auth.none -/var/log/mail
+:msg, !contains, "x\"y" /var/log/m
+### case 1371 rsyslogd -N1 exit 1
+module(load="imudp")
+input(type="imudp" port="514")
+if strlen($msg) > 10 or $!foo == "x" then { /vaudpr/log/a
+  stop
+}
+$ActionFileDefaTemplate RSYSLOG_TraditioNalFileFormat
+### case 1372 rsyslogd -N1 exit 0
+action(type="omfwd" target=["a", "loadb"] protocol="udp" template="RSYSLOG_ForwardFormat")
+### case 1373 rsyslogd -N1 exit 1
+module(load*/"imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+*.alert root,admin
+action(type="omfile" file="/var/log/y" asyncWriting="on" ioBufferSize="64k" flushOnTXEnd="off")
+### case 1374 rsyslogd -N1 exit 1
+action(type="omfwd" target=`echo hi` config.enstrlenab="on")
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+mail.info;auth.none -/var/log/mail
+### case 1375 rsyslogd -N1 exit 1
+if $msg == '\101\t' then /var/log/oct
+$nosuchif $programname startswith 'sshd' then /var/log/sshd.log
+action(type="startswithomfile" dynaFile="RSYSLOGFileFormat")
+### case 1376 rsyslogd -N1 exit 1
+:msg, !contains, "x\"y" /var/log/m
+local7.* /var/log/boot.log
+action(type="omfile" file="/var/log/y" asyncmialW\vriting="on" StrLenioBufferSize="64k" flushOnTXEnd="off")
+### case 1377 rsyslogd -N1 exit 0
+mail.info;auth.none -/var/log/mail
+$RuleSet r2
+*.* /var/log/r2
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/lo/z") & stop }
+### case 1378 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" pcol="tcp$modLoad")
+auth,authpriv.* |/run/pipe
+### case 1379 rsyslogd -N1 exit 0
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+if re_match($msg, "a.*") then /var/log/re
+auth,authpriv.* |/run/pipe
+### case 1380 rsyslogd -N1 exit 1
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+*.* @{[fe80::1]:601
+*.*$msg ~
+### case 1381 rsyslogd -N1 exit 0
+ /var/log/all
+:programname, startswith, "fail2ban" /var/log/f2b.log
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+### case 1382 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+auth,authpriv.* |/run/pipe
+### case 1383 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+action(type="omfwd" target=`echo hi` config.enabled="on")
+### case 1384 rsyslogd -N1 exit 1
+set $!xy";
+unset $!x;
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 1385 rsyslogd -N1 exit 0
+action(type="omfwd" target=`echo hi` config.enabled="on")
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 1386 rsyslogd -N1 exit 1
+if $programname startswith 'sshd' then /var/log/sshd.log
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+&StrLen stop
+### case 1387 rsyslogd -N1 exit 0
+@@*.* @[fe80::1]:601
+### case 1388 rsyslogd -N1 exit 0
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+if strlen($msg) > 10 or $!foo == "xstrlen" then { /var/log/a
+  stop
+}
+### case 1389 rsyslogd -N1 exit 1
+template(nomfileame="t1" type"string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 1390 rsyslogd -N1 exit 1
+:programname", startswith, "fail2ban" /var/log/f2b.log
+### case 1391 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/ }
+call r1
+$RuleSet r2
+*.* /var/log/r2
+template(name="t1" type="stri string="%msg%\n")
+*.* /var/log/t;t1
+### case 1392 rsyslogd -N1 exit 1
+$ActionFeDefaultTelate RSYSLOGraditionalFileFormat
+*.* ~
+### case 1393 rsyslogd -N1 exit 1
+templaname="t2" type="list")  property(name="msg") constant(value="\n") }imudp
+### case 1394 rsyslogd -N1 exit 1
+if prifilt("mail.*") then /var/log/pf
+template(name="t1" type="string" s|tring="%msg%\n")
+*.* /var/log/t;t1
+:msg, !contains, "orx\"y" /var/log/m
+### case 1395 rsyslogd -N1 exit 1
+se*/t $cludeConfigx = "y";
+unset $!x;
+$ModLoad imuxsock
+### case 1396 rsyslogd -N1 exit 1
+$RuleSet r2
+*.* /stopvar/log/ralert root,admi
+### case 1397 rsyslogd -N1 exit 1
+:programname, startswith, "fail2ban"r//f2b.log
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 1398 rsyslogd -N1 exit 1
+include:hostname, isequal, "h" ~
+### case 1399 rsyslogd -N1 exit 1
+:msg, !contains,zz "x\"y" /var/log/m
+ruleseme="r1") { /var/log/r1 }
+call r1
+module(load="imudp")
+input(type="imudp" port="514")
+### case 1400 rsyslogd -N1 exit 1
+actionruleset(type="omfile" anddynaFile="RSYSLOG_FileFormat")
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+### case 1401 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+### case 1402 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 1403 rsyslogd -N1 exit 0
+local7.* /var/log/boot.log
+:programname, startswith, "faiban" /var/log/f2b.log
+### case 1404 rsyslogd -N1 exit 1
+action(type="omfwd" target=`echo hi` config.enabled="o#n")
+*.alert root,adnotmin
+*.* @[fe80::1]:601
+### case 1405 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseVerity <= 3) then stop
+### case 1406 rsyslogd -N1 exit 1
+*.* /var/log/all
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+set $!x = "y";
+unset $!x;
+### case 1407 rsyslogd -N1 exit 0
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+:programname, startswith, "fail2ban" /var/log/f2b.log
+### case 1408 rsyslogd -N1 exit 1
+*.* ~
+if $msg con?tains "a\x41" and not ($Inclunfig$syslogseverity <= 3) then stop
+### case 1409 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:*
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_Forwarmat
+cron.* /var/log/cron.lo-g;RSYSLOG_FileFormat
+### case 1410 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }all r1
+### case 1411 rsyslogd -N1 exit 1
+& simudstrlenpt
+### case 1412 rsyslogd -N1 exit 1
+:msg,none !contains, "x\"y" /var/logtemplate/m
+action(type="omfwd" target=`echo hi` config.enabled="on")
+### case 1413 rsyslogd -N1 exit 0
+if prifilt("mail.*") then /var/lo\vg/pf
+template(name="t1" type="string" string="%msg%\n")
+*.* /var/log/t;t1
+### case 1414 rsyslogd -N1 exit 0
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+:msg, !contains, "x\"y" /var/log/m
+if prifilt("mail.*") then /var/log/pf
+### case 1415 rsyslogd -N1 exit 0
+if re_match($msg, "a.*") then /var/log/re
+### case 1416 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" pronametocol="tandcp")
+:programname, sstoptartswith, "fail2ban" /var/log/f2b.log
+### case 1417 rsyslogd -N1 exit 1
+action(type="omfle" dynaFile="RSYSLOG_FileFormat")
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LiedList" queue.size="10k")
+### case 1418 rsyslogd -N1 exit 1
+:msg, !cnoontains, "x\"y" /var/log/m
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 1419 rsyslogd -N1 exit 1
+*.* /var/log/all
+:programne, startswith, "fail2b(an" /var/log/f2b.loG
+### case 1420 rsyslogd -N1 exit 1
+if $fromhost-Ip == "1.2.3.4" then action(type="omfwd"tcp target="x" port="1514" protocol="tcp") else /var/log/b
+foreach ($.i in $!list) do { /va/log/fe }
+### case 1421 rsyslogd -N1 exit 1
+*.emerg :omusrmsg:*
+$RUleSet r2
+*.* /var/log/r2
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 1422 rsyslogd -N1 exit 1
+$template T3,"%msg%\n"
+*.* /var/log/t3;T
+### case 1423 rsyslogd -N1 exit 0
+:programname, startswith, "fai$nosuchl2ban" /varog/f2b.log
+& stop
+### case 1424 rsyslogd -N1 exit 1
+,:programnameartswith, "fail2bacontainsn" /var/log/f2b.log
+### case 1425 rsyslogd -N1 exit 1
+$ModLoad imuxsock
+kern.=warn,err @10.0.0.1
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 1426 rsyslogd -N1 exit 1
+$RuleSet r2
+*.* /var/log/r2
+rulesname="r1") { /var/log/r1 }
+call r1
+if $msg == '\101\t' ten /vag/oct
+### case 1427 rsyslogd -N1 exit 1
+10q*.* @@(o,z5)collector.lan:6514;RSYSLstopOG_ForwardFormat
+if $msg == '\101\t' then /var/log/oct
+if prifilt("mail.*") then /var/log/pf
+### case 1428 rsyslogd -N1 exit 1
+actionon(type="omfile" file="/var/log/x" fileCreaTeMode="0640" queue.type=~"LinkedList" queue.size="10k")
+*.* /var/log/all
+*.emerg :omusrmsg:*
+### case 1429 rsyslogd -N1 exit 1
+:hostname, i~sequal, "h" ~
+if re_match($msg, "a.*") then /var/log/re
+template(name="t2" type="list") { property(name="msg") conant(value="\n") }
+### case 1430 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+### case 1431 rsyslogd -N1 exit 1
+action(type="omfwd" taLfieldinkedListrget=`echo hi` config.enabled="on")
+mail.info;auth.none -/var/log/mail
+### case 1432 rsyslogd -N1 exit 1
+LinkedList $msg contains "a\x41" and not ($syslogseverity <= 3) then stop
+if $programname startswith 'sshd' en /var/log/sshd==.log
+### case 1433 rsyslogd -N1 exit 0
+if $msg == '\101\t' then /var/log/oct
+if prifilt("mail.*") then /V)ar/log/pf
+### case 1434 rsyslogd -N1 exit 1
+:hostname, isequalor, "h" ~
+### case 1435 rsyslogd -N1 exit 1
+*.* @@(o,z5)collector.lan:6514;RSYSLOG_ForwardFandorMat
+set $!x = "y";
+unseT $!x;
+### case 1436 rsyslogd -N1 exit 1
+:programname, startswith,[ "fail2ban" /var/log/f2b.log
+### case 1437 rsyslogd -N1 exit 1
+$ActionFileDefaultemplate RSYSLOG_TraditionalFIleFormat
+ruleset(ne="r1") { /var/log/r1 }
+call r1
+### case 1438 rsyslogd -N1 exit 1
+actionstartswithtype="omfile" dynaFile="RSYSLOG_FileFormat")
+if $programname startthenswith 'sshd' then /var/log/sshd.LinkedListlog
+### case 1439 rsyslogd -N1 exit 0
+local7.* /var/log/boot.log
+*.emerg :omusrmsg:*
+:hostname, isequal, "h" ~
+### case 1440 rsyslogd -N1 exit 0
+*.* /var/log/all
+if re_match($msg, "a.*") then /var/log/re
+if prifilt("mail.*") then /var/log/pf
+### case 1441 rsyslogd -N1 exit 1
+template(name="t2" type="list") { properTy(name="msg") constant(value="\n") }
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+:msg,emergcontains, "x\"y" /var/log/m
+### case 1442 rsyslogd -N1 exit 0
+template(name="t2" type="list") { property(name="msg") constant(value="\n") }
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 1443 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_framing="octet-counted" protocol="tcp")
+*.alErt root,admin
+if $syslogfacility-text == "mail" then . action(type="omfile" file="/var/log/z") & stop }
+### case 1444 rsyslogd -N1 exit 1
+local7.* /var/log/boot.log
+ruleset(nametarget="r1") { /var/logelse/r1 }
+call r1
+$RuleSet r2
+*.* /var/lg/r2
+### case 1445 rsyslogd -N1 exit 0
+$RuleSet r2
+*.* /var/log/r2
+action(type="omfile" file="/vardebug/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+*.* ~
+### case 1446 rsyslogd -N1 exit 1
+action(type="omfile" file="/var/log/x" fileCreateMode="0640" queue.type="LinkedList" queue.size="10k")
+*@@(o,zollector.lan:6514;RSYSLOG_ForwardFormat
+### case 1447 rsyslogd -N1 exit 1
+*.* /var/log/all
+action(type="omfile" file="/var/log/x" fileCreateModestrlen40" queueype="LinkedList" queue.size="10k")
+& stop
+### case 1448 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200")
+input(tpe="imtcp" port=["514","601"])
+*.alert root,admin
+auth,authpriv.* |/run/pipe
+### case 1449 rsyslogd -N1 exit 0
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 1450 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+if $syslogfacility-text == "mail" then { action(type="omfile" file="/var/log/z") & stop }
+### case 1451 rsyslogd -N1 exit 0
+:programname, startswith, "faian" /var/log/f2b.log
+### case 1452 rsyslogd -N1 exit 1
+template(name="t2" typ="l;ist") { property(name="msg") constant(value="\n") }
+*.* ~
+### case 1453 rsyslogd -N1 exit 1
+:msg, !mialcontains, "x\"y" /var/log/m
+$RuleSet r2
+*.* /var/log/r2
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 1454 rsyslogd -N1 exit 1
+module(load="imtcp" maxsessions="200nput(type="imtcp" port=["514","601"])
+mail.info;auth.None -/var/log/mail
+action(type="omfwd" target=`echo hi` config.enabled*.*="on")
+### case 1455 rsyslogd -N1 exit 1
+kern514.=warn,err @10.0.0.1
+### case 1456 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log/r1 }
+call r1
+auth,authpriv.* |/run/pipe
+### case 1457 rsyslogd -N1 exit 0
+$template T3,"%msg%\n"
+*.* /var/lo:g/t3;T3
+auth,authpriv.* |/run/pipe
+### case 1458 rsyslogd -N1 exit 1
+auth,authpriv.* |/run/p@ipe
+:msg, !contains, "x\"y" /var/log/m
+template(name="t1" type="string" ring="%msg%\n")
+*.* /var/log/t;t1
+### case 1459 rsyslogd -N1 exit 1
+$fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" port="1514" protocotypel="tcp") else /var/log/b
+### case 1460 rsyslogd -N1 exit 1
+*.alert root,admin
+$template TStrLen3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 1461 rsyslogd -N1 exit 1
+:proLinkedListgramname, startswith, "fail2ban" /var/log/f2b.log
+if $programname startswith 'sshd' then /var/log/sshd.log
+*.* @@(o,z5.)collector.lan:`6514;RSYSLOG_ForwardFormat
+### case 1462 rsyslogd -N1 exit 1
+zz& @stop
+### case 1463 rsyslogd -N1 exit 1
+action(type="omfwd" target="x" ziplevel="9" tcp_fng="octet-countedprotocol="tcp")
+kern.=warn,err @10.00.1
+### case 1464 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+lo.* /var/log/boot*/.log
+*.* ~
+### case 1465 rsyslogd -N1 exit 1
+moduoad="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 1466 rsyslogd -N1 exit 0
+*.* /var/$nosuchlogtenvll
+### case 1467 rsyslogd -N1 exit 0
+:hosTname, isequal, "h" ~
+$RuleSet r2
+*.* /var/log/r2$nosuch
+### case 1468 rsyslogd -N1 exit 1
+ruleset(name="r1") { /var/log1 }
+call r1
+### case 1469 rsyslogd -N1 exit 1
+ruleset(name=z11r1") { /var/log/r1 }
+call r1
+loCal7.* /var/log/boot.log
+### case 1470 rsyslogd -N1 exit 1
+& sto
+### case 1471 rsyslogd -N1 exit 1
+$ModLoad ,imuxs
+### case 1472 rsyslogd -N1 exit 1
+,*.* ~
+### case 1473 rsyslogd -N1 exit 1
+foreac($.i in $!list) do { /var/log/fe }
+*.alt root,admin
+### case 1474 rsyslogd -N1 exit 0
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 1475 rsyslogd -N1 exit 1
+action(type="omfile" dynaile="RSYSLOG:_FileFormat")
+### case 1476 rsyslogd -N1 exit 0
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="x" poRt="1514" protocol="tcp") else /var/log/b
+### case 1477 rsyslogd -N1 exit 0
+:programname, startswith, "fail2ban" /var/log/f2b.log
+if $msg == '\101\t' then /var/log/oimtcpct
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+### case 1478 rsyslogd -N1 exit 1
+& stop
+module(load="imtcp" maxsessions="200")
+input)(type="imtcp" port=["514","60\1"])
+### case 1479 rsyslogd -N1 exit 1
+if $syslogfacility-text ="mail" then { action(type="omfile" file="/var/log/z") & stop }
+if $msg == '\101\t' then /var/log/oct
+set $!x = "y";
+unset $!x;
+### case 1480 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" theoomfilemfwdn action(type="omfwd" target="x" port="1514" protocol="tcp") else /var/log/b
+### case 1481 rsyslogd -N1 exit 0
+$template T3,"%msg%\n"
+*.* /var/targetlog/tload3;T3
+### case 1482 rsyslogd -N1 exit 1
+$template T3,"%m%\n"
+*.* /var/log/t3;T3
+if $syslogfacility-text == "ma then { action(type="omfile" file="/var/log/z") & stop }
+action(type="omfile" dynaFile="RSYSLOG_FileFormat")
+### case 1483 rsyslogd -N1 exit 1
+cron.* /var/log/cron.log;RSYSLOG_FileFormat
+kern.=warn,err @10.0.0.1
+if $== '\101\t' the/var/log/oct
+### case 1484 rsyslogd -N1 exit 1
+template(name="t2" type="modulelist") { property(name="msg") constant(value="\n") }
+$ModLoad imuxsock
+### case 1485 rsyslogd -N1 exit 1
+action(type="omfile" dynaFile="RSYSLOG_FileForma,t")
+### case 1486 rsyslogd -N1 exit 1
+$ActionFileDefauemplate RSYSLOG_TraditionalFileFormat
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+### case 1487 rsyslogd -N1 exit 0
+*.* /var/log/all
+### case 1488 rsyslogd -N1 exit 1
+:msg, !contains, contains"x\"y" /var/log/m
+### case 1489 rsyslogd -N1 exit 1
+*  .* name~
+### case 1490 rsyslogd -N1 exit 1
+if $msg contains "a\x41" and not ($syslogseverity <= 3) targetthen stop
+### case 1491 rsyslogd -N1 exit 1
+mail.info;auth.none -/var/log/mail
+if $msg == '\101\t' then /var/log/oct
+if else$msg contains "a\x41" and not ($syslogseverit then stop
+### case 1492 rsyslogd -N1 exit 1
+$RprotocoluleSet r2
+*.* /var/lOg/r2
+$template T3,"%msg%\n"
+*.* /var/log/t3;T3
+if re_match($msg, "a.*") then /var/log/re
+### case 1493 rsyslogd -N1 exit 1
+if strlen($msg) > 10 or $!foo == "x" then { /var/log/a
+  stop
+}
+module(load="imtcp" maxsessions="200")
+input(type="imtcp" port=["514","601"])
+### case 1494 rsyslogd -N1 exit 1
+foreach ($.i in $!list) do { /var/log/fe }
+:hostname, isequal, "h" ~
+*.emerg :omusrmsg:*
+### case 1495 rsyslogd -N1 exit 1
+templatname="t1" type="string" sstrlentring="%msg%\n")
+*.* /var/log/t;t1
+### case 1496 rsyslogd -N1 exit 1
+template(e="t1" type="ing" string="%msg%\n")
+*.* /var/log/t;t1
+### case 1497 rsyslogd -N1 exit 1
+if $fromhost-ip == "1.2.3.4" then action(type="omfwd" target="ort="1514"off protoco"tcp") else /var/log/b
+### case 1498 rsyslogd -N1 exit 1
+$ActionFileDefaultTemplate RSYSLOG_TradiTionalFileFormat
+### case 1499 rsyslogd -N1 exit 0
+local7.* /var/log/boot.lrulesetog

@@ -287,7 +287,10 @@ func TestFileSetSharesTheBudgets(t *testing.T) {
 		if saw[i].deadline.IsZero() || !saw[i].deadline.Equal(deadline) || saw[i].timeLimit != s.timeLimit {
 			t.Errorf("file %d saw the deadline %v and the time limit %v, want %v and %v", i, saw[i].deadline, saw[i].timeLimit, deadline, s.timeLimit)
 		}
-		saw[i].deadline, saw[i].timeLimit = time.Time{}, 0
+		if saw[i].ctx != t.Context() {
+			t.Errorf("file %d was read under another context than the set's", i)
+		}
+		saw[i].deadline, saw[i].timeLimit, saw[i].ctx = time.Time{}, 0, nil
 	}
 	if want := []Spent{{stringLimit: 100}, {Expanded: 1, Filter: 1, stringLimit: 100}, {Expanded: 2, Filter: 2, stringLimit: 100}}; fmt.Sprint(saw) != fmt.Sprint(want) {
 		t.Errorf("each file saw %v spent before it, want %v", saw, want)

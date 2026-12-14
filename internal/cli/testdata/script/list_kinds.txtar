@@ -236,6 +236,7 @@ checks:
       mounts:   {table: {file: etc/fstab, column: mntops, row: {file: /srv}}}
       udev:     {udev: {file: udev/99-x.rules, key: MODE, tests: {SUBSYSTEM: usb}}}
       audit:    {audit: {file: etc/audit/audit.rules, option: e}}
+      syslog:   {rsyslog: {file: etc/rsyslog.conf, action: omfwd, param: port}}
       image:    {dockerfile: {file: Dockerfile, instruction: FROM, stage: build}}
       unit:     {systemd: {file: deploy/api.service, section: Service, key: Environment, variable: PORT}}
       pod:      {k8s-env: {file: deploy/api.yaml, variable: PORT, container: api}}
@@ -244,7 +245,7 @@ checks:
       gitops:   {gitops: {files: ["apps/*.yaml"], object: {kind: Application, name: web}, field: revision}}
       chart:    {helm: {file: charts/api/Chart.yaml, values: [deploy/values-prod.yaml], path: image.tag}}
       overlay:  {kustomize: {file: deploy/prod, read: images, name: api, field: newTag}}
-    assert: int(replicas[0]) <= int(nodes[0]) && size(gitops) + size(sshd) + size(mounts) + size(prose) + size(note) + size(pom) + size(port) + size(cfg) + size(pkg) + size(dep) + size(marker) + size(hosts) + size(setting) + size(version) + size(ts) + size(five) + size(unit) + size(sudo) + size(udev) + size(audit) + size(pod) + size(image) + size(manifest) + size(web) + size(chart) + size(overlay) > 0
+    assert: int(replicas[0]) <= int(nodes[0]) && size(gitops) + size(sshd) + size(mounts) + size(prose) + size(note) + size(pom) + size(port) + size(cfg) + size(pkg) + size(dep) + size(marker) + size(hosts) + size(setting) + size(version) + size(ts) + size(five) + size(unit) + size(sudo) + size(udev) + size(audit) + size(syslog) + size(pod) + size(image) + size(manifest) + size(web) + size(chart) + size(overlay) > 0
 -- assert.json --
 {
   "version": 2,
@@ -458,6 +459,14 @@ checks:
             "defaults": "secure_path"
           }
         },
+        "syslog": {
+          "rsyslog": {
+            "file": "etc/rsyslog.conf",
+            "max_bytes": 33554432,
+            "action": "omfwd",
+            "param": "port"
+          }
+        },
         "ts": {
           "json5": {
             "file": "tsconfig.json",
@@ -508,7 +517,7 @@ checks:
         }
       },
       "relation": {
-        "assert": "int(replicas[0]) <= int(nodes[0]) && size(gitops) + size(sshd) + size(mounts) + size(prose) + size(note) + size(pom) + size(port) + size(cfg) + size(pkg) + size(dep) + size(marker) + size(hosts) + size(setting) + size(version) + size(ts) + size(five) + size(unit) + size(sudo) + size(udev) + size(audit) + size(pod) + size(image) + size(manifest) + size(web) + size(chart) + size(overlay) > 0"
+        "assert": "int(replicas[0]) <= int(nodes[0]) && size(gitops) + size(sshd) + size(mounts) + size(prose) + size(note) + size(pom) + size(port) + size(cfg) + size(pkg) + size(dep) + size(marker) + size(hosts) + size(setting) + size(version) + size(ts) + size(five) + size(unit) + size(sudo) + size(udev) + size(audit) + size(syslog) + size(pod) + size(image) + size(manifest) + size(web) + size(chart) + size(overlay) > 0"
       },
       "normalize": [],
       "allow_empty": [],

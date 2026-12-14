@@ -208,10 +208,10 @@ func installHint(pin Pin, vendored bool) string {
 	return "; install what " + LockFile + " pins with errata plugin install"
 }
 
-// notPinned is why a plugin name the lock does not pin is missing, with
+// NotPinned is why a plugin name the lock does not pin is missing, with
 // the command that installs and pins it. It is the same command in a
 // repository that vendors, since an install vendors there anyway.
-func notPinned(name string) string {
+func NotPinned(name string) string {
 	return "errata-ext-" + name + " is not installed; install it with errata plugin install " + name
 }
 
