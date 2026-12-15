@@ -60,7 +60,7 @@ FUZZ_TARGETS = $(shell find internal -name testdata -prune -o -name '*_test.go' 
 	| xargs grep -HE '^func Fuzz[A-Za-z0-9_]*[(][A-Za-z_][A-Za-z0-9_]* \*testing\.F[)]' \
 	| sed 's|^\(.*\)/[^/]*_test\.go:func \(Fuzz[A-Za-z0-9_]*\).*|./\1:\2|' | LC_ALL=C sort -u)
 
-.PHONY: check gate precheck guards seat-check seat-tree build tools lint fmt test test-reports cover slow fuzz fuzz-first fuzz-rest mutation vuln dogfood public-dry release-dry plugin-release-dry image-dry ci-local ci-test tool-sums hooks cli-doc cli-doc-check loc clean
+.PHONY: check gate precheck guards seat-check seat-tree land-mutation build tools lint fmt test test-reports cover slow fuzz fuzz-first fuzz-rest mutation vuln dogfood public-dry release-dry plugin-release-dry image-dry ci-local ci-test tool-sums hooks cli-doc cli-doc-check loc clean
 
 # ci/ is stripped from the public mirror, so a public clone runs the gate
 # without the publish and autopatch targets. CI's test job passes CI_TEST=apart
@@ -188,6 +188,30 @@ seat-tree:
 	$(MAKE) --no-print-directory precheck
 	$(MAKE) --no-print-directory guards
 	$(if $(wildcard ci/test-ci.sh),$(MAKE) --no-print-directory ci-test CI_TEST_SELECT=changed)
+
+# The one mutation run of a branch before it lands: the review or verify seat that returns LAND
+# runs it once on the branch's head, LAND_BASE being the commit the branch starts from
+# (docs/agents/waves-review.md, Mutation before LAND). It is the gate's mutation part, CI's
+# mutation job with the gate's 50 minutes: the changed lines of the packages that changed since
+# LAND_BASE, each held to its floors. Through ci/run-suite.sh it needs ERRATA_CI_HISTORY=1, since
+# the pod has no history to diff from. Only a command-line LAND_BASE counts, as for
+# MUTATION_SCOPE. The public mirror has no ci/, so there it refuses. A LAND_BASE that is no commit
+# HEAD descends from in the clone is refused too: ci/push-mutation.sh would find no base, mutate
+# nothing and exit 0, which a seat reads as a pass. That is the run without ERRATA_CI_HISTORY=1,
+# with a base typed wrong, or with one the branch was rebased off. A LAND_BASE that is HEAD itself
+# is refused for the same reason, as ci/gate.sh refuses a base at the sha. Last it names the base
+# and the count of commits it mutates, for the seat to hold against ci/seat-head.sh's base: a base
+# inside the branch passes the checks and mutates part of it.
+ifeq ($(origin LAND_BASE),environment)
+override LAND_BASE :=
+endif
+land-mutation:
+	@[ -n "$(LAND_BASE)" ] || { echo "make land-mutation: REFUSED: LAND_BASE is empty; name the commit the branch starts from, such as LAND_BASE=\$$(git merge-base origin/main HEAD)" >&2; exit 2; }
+	@[ -f ci/push-mutation.sh ] || { echo "make land-mutation: REFUSED: this tree has no ci/push-mutation.sh" >&2; exit 2; }
+	@git merge-base --is-ancestor '$(LAND_BASE)' HEAD 2>/dev/null || { echo "make land-mutation: REFUSED: LAND_BASE $(LAND_BASE) is no commit HEAD descends from in this clone, so nothing would be mutated; through ci/run-suite.sh, set ERRATA_CI_HISTORY=1 for the history, and name the commit the branch starts from" >&2; exit 2; }
+	@[ "$$(git rev-parse '$(LAND_BASE)^{commit}')" != "$$(git rev-parse HEAD)" ] || { echo "make land-mutation: REFUSED: LAND_BASE $(LAND_BASE) is HEAD itself, so nothing would be mutated; name the commit the branch starts from, the base: line of ci/seat-head.sh" >&2; exit 2; }
+	@echo "==> land-mutation: base $$(git log -1 --format='%h %s' '$(LAND_BASE)'); commits from it to HEAD: $$(git rev-list --count '$(LAND_BASE)..HEAD'); hold the base against the base: line of ci/seat-head.sh"
+	MUTATION_SCOPE_BASE=$(LAND_BASE) CI_JOB_TIMEOUT=3000 ci/push-mutation.sh
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o errata ./cmd/errata
@@ -676,12 +700,19 @@ endif
 ifneq ($(filter-out changed,$(CI_TEST_SELECT)),)
 $(error CI_TEST_SELECT is '$(CI_TEST_SELECT)': it takes changed, or nothing for every suite)
 endif
+# CI_TEST_JOBS, how many files of ci/tests run at once (ci/test-ci.sh), is 1 unless the command
+# line sets it: ci/gate.sh's part on builder runs them 4 at once on its pod of 4 CPUs, while CI's
+# ci-test job, on 2, runs them one at a time as its budget was measured. An exported value is
+# dropped, as for CI_TEST_SELECT.
+ifeq ($(origin CI_TEST_JOBS),environment)
+override CI_TEST_JOBS :=
+endif
 # The planner, ci/autopatch, is a module of its own, which make cover does not reach: its tests
 # write a profile of their own, and scripts/crap holds every function of it below CRAP 10 with
 # no baseline, as CODING_STANDARDS.md asks of every function.
 ci-test:$(BIN)/gremlins $(BIN)/jq $(BIN)/cosign $(BIN)/goreleaser
 	cd ci/autopatch && prof=$$(mktemp) && $(GO) vet ./... && $(GO) test -count=1 -coverprofile="$$prof" ./... && cd "$(CURDIR)" && $(GO) run ./scripts/crap -root ci/autopatch "$$prof"; s=$$?; rm -f "$$prof"; exit $$s
-	$(if $(GATE_BASE),CI_TEST_BASE=$(GATE_BASE) )GREMLINS=$(BIN)/gremlins JQ=$(BIN)/jq COSIGN=$(BIN)/cosign GORELEASER=$(BIN)/goreleaser ci/test-ci.sh$(if $(CI_TEST_SELECT), --changed)
+	$(if $(CI_TEST_JOBS),CI_TEST_JOBS=$(CI_TEST_JOBS) )$(if $(GATE_BASE),CI_TEST_BASE=$(GATE_BASE) )GREMLINS=$(BIN)/gremlins JQ=$(BIN)/jq COSIGN=$(BIN)/cosign GORELEASER=$(BIN)/goreleaser ci/test-ci.sh$(if $(CI_TEST_SELECT), --changed)
 
 # The release image, built by ko with .goreleaser.yaml's base image and user
 # into a tarball, pushed nowhere, and its config checked against what the
