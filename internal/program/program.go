@@ -22,6 +22,8 @@ import (
 	"os"
 	"os/exec"
 	"time"
+
+	"github.com/f-klement/errata/internal/program/pipewait"
 )
 
 // Spec is one program to run.
@@ -76,20 +78,24 @@ func Git(dir string, args ...string) Spec {
 	}
 }
 
-// Ended is how one run of a program ended: what it wrote, the error
-// exec.Cmd.Run returned, and what stopped it, when errata did. Both flags
-// are read once the run has returned, on a run that ended with an error
-// and not by its bound. Cancelled is set when the caller's context has
-// ended by then, as when an interrupt stops errata's run; TimedOut when
-// the Spec's timeout has ended and the caller's context has not. A
-// program that fails on its own, or that the timeout killed, just before
-// the caller's context ends reads as cancelled. At most one of the two is
-// set. OverBound is the stream, "stdout" or "stderr", the program wrote
-// past a stopping bound on, "" when it wrote past none; a run stopped by
-// its bound is neither cancelled nor timed out. Cut lists the streams,
-// stdout before stderr, that the program wrote past a draining bound on,
-// whose bytes past it errata dropped; it is nil when the bound stops or
-// the program wrote past none.
+// Ended is how one run of a program ended: what it wrote, the error the run
+// ended with (pipewait.Run), and what stopped it, when errata did. A run
+// that wrote past a stopping bound always ends with an error: the kill's,
+// exec.ErrWaitDelay for an output held past the exit, or errOverBound for a
+// program that had exited 0 before errata read past the bound, so a caller
+// that reads Err alone never takes the cut output for the whole. Both flags
+// are read once the run has returned, on a run that ended with an error and
+// not by its bound. Cancelled is set when the caller's context has ended by
+// then, as when an interrupt stops errata's run; TimedOut when the Spec's
+// timeout has ended and the caller's context has not. A program that fails
+// on its own, or that the timeout killed, just before the caller's context
+// ends reads as cancelled. At most one of the two is set. OverBound is the
+// stream, "stdout" or "stderr", the program wrote past a stopping bound on,
+// "" when it wrote past none; a run stopped by its bound is neither
+// cancelled nor timed out. Cut lists the streams, stdout before stderr,
+// that the program wrote past a draining bound on, whose bytes past it
+// errata dropped; it is nil when the bound stops or the program wrote past
+// none.
 type Ended struct {
 	Stdout, Stderr []byte
 	Err            error
@@ -104,10 +110,10 @@ type Ended struct {
 // whole (isolate), and which Run kills once the program has exited (reap),
 // so a child the program left running does not outlive the run unless it
 // left the group; elsewhere both are no-ops. A child that still holds the
-// program's stdout or stderr holds the run for WaitDelay past the
-// program's exit, and the run ends with exec.ErrWaitDelay when the program
-// exited 0, or with its exit error otherwise. A Spec with no Argv starts
-// nothing and ends with errNoArgv.
+// program's stdout or stderr holds the run for heldFor past the program's
+// exit, and the run ends with exec.ErrWaitDelay when the program exited 0,
+// or with its exit error otherwise (pipewait.Run). A Spec with no Argv
+// starts nothing and ends with errNoArgv.
 func Run(ctx context.Context, s Spec) Ended {
 	if len(s.Argv) == 0 {
 		return Ended{Err: errNoArgv}
@@ -128,24 +134,25 @@ func Run(ctx context.Context, s Spec) Ended {
 	// Never nil: exec gives a command with a nil Env errata's whole
 	// environment.
 	cmd.Env = append([]string{}, s.Env...)
-	if s.Stdin != nil {
-		cmd.Stdin = bytes.NewReader(s.Stdin)
-	}
 	isolate(cmd)
-	// If something the program started still holds its output open after
-	// the program is cancelled, stop waiting for it.
-	cmd.WaitDelay = time.Second
 	stdout := &bounded{limit: s.Bound, drain: s.Drain, stop: stop}
 	stderr := &bounded{limit: s.stderrBound(), drain: s.Drain, stop: stop}
-	cmd.Stdout, cmd.Stderr = stdout, stderr
 
-	err := cmd.Run()
+	err := pipewait.Run(cmd, s.Stdin, heldFor, stdout, stderr)
 	reap(cmd)
 	e := Ended{Stdout: stdout.buf.Bytes(), Stderr: stderr.buf.Bytes(), Err: err}
 	e.overflow(s.Drain, stdout, stderr)
 	e.stopped(ctx, timed)
 	return e
 }
+
+// heldFor is how long a run waits for the program's output to end once the
+// program has exited, before it asks whether a process still holds the
+// output open; it asks again each heldFor after that. It is the time a
+// child the program left gets to finish writing, and no verdict hangs on
+// it: a run whose output no process holds reads it to its end however late
+// errata gets to it on a loaded node.
+const heldFor = time.Second
 
 // stderrBound is the bound on stderr: StderrBound when set, else Bound.
 func (s Spec) stderrBound() int64 {
@@ -191,16 +198,18 @@ func (e *Ended) overflow(drain bool, stdout, stderr *bounded) {
 var errNoArgv = errors.New("program: the Spec names no program to start, its argv is empty")
 
 // errOverBound is what bounded returns for the write that passes its limit,
-// which makes exec stop copying the stream.
+// which stops pipewait.Run's copy of the stream and is the run's error
+// when the program had already exited 0.
 var errOverBound = errors.New("a stream is over its bound")
 
-// bounded holds what a program writes to one stream up to limit bytes, and for
-// a write that passes it keeps what fits and sets over. Unless it drains, it
-// then calls stop and fails the write, which ends exec's copy of the stream;
-// one that drains reports the whole write taken, so exec goes on reading
-// the stream and the program is never blocked on a full pipe. A limit of 0
-// holds everything. exec writes to it from one goroutine and Run reads it
-// only after Wait, so it needs no lock.
+// bounded holds what a program writes to one stream up to limit bytes, and
+// for a write that passes it keeps what fits and sets over. Unless it
+// drains, it then calls stop and fails the write, which ends
+// pipewait.Run's copy of the stream; one that drains reports the whole
+// write taken, so the copy goes on reading the stream and the program is
+// never blocked on a full pipe. A limit of 0 holds everything. One copy
+// goroutine writes to it and Run reads it only after pipewait.Run has
+// waited for that copy, so it needs no lock.
 type bounded struct {
 	buf   bytes.Buffer
 	limit int64

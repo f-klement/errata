@@ -6,3 +6,10 @@ github.com/f-klement/errata/cmd/errata-ext-baremetal os
 github.com/f-klement/errata/internal/ext/baremetal net/netip
 github.com/f-klement/errata/internal/ext/baremetal os
 github.com/f-klement/errata/internal/ext/baremetal os/exec
+github.com/f-klement/errata/internal/program/pipewait os
+github.com/f-klement/errata/internal/program/pipewait os/exec
+github.com/f-klement/errata/internal/program/pipewait syscall
+golang.org/x/sys/unix assembly
+golang.org/x/sys/unix math/bits
+golang.org/x/sys/unix syscall
+golang.org/x/sys/unix unsafe

@@ -32,8 +32,8 @@ func TestRunTimeoutKillsTheGroup(t *testing.T) {
 // A program that exits 0 and leaves a background child does not leave it
 // running once Run returns: Run kills the group after the program exits.
 // The first child writes elsewhere, so the program's exit ends the run at
-// once; the second holds stdout, so the run waits WaitDelay for it and ends
-// with exec.ErrWaitDelay, as it did before, and the child is killed after.
+// once; the second holds stdout, so the run waits heldFor for it, finds it
+// held, and ends with exec.ErrWaitDelay, and the child is killed after.
 // A program that exits 1 with such a child ends with its exit error, not
 // ErrWaitDelay, which exec reports only after an exit of 0, and its group
 // is killed as well. Each sleeps 30 s, twice the 15 s the test waits.

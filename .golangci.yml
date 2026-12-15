@@ -317,7 +317,11 @@ linters:
         # net/netip to write an address of /proc/net/tcp, a value type that opens nothing. It
         # never runs text the config writes: the remote command is one fixed script, the
         # path its quoted argument. A test of cmd/errata-ext-baremetal holds every package
-        # the plugin links to the imports testdata/beyond-offline.txt lists.
+        # the plugin links to the imports testdata/beyond-offline.txt lists. It waits for ssh
+        # through internal/program/pipewait, which pipewait-starts-and-waits below holds to the
+        # standard library and golang.org/x/sys/unix, with no net: errata's own programs wait
+        # the same way, and exec's WaitDelay failed an ssh that exited 0 when the plugin was
+        # late to read its output.
         baremetal-reads:
           list-mode: strict
           files:
@@ -341,6 +345,27 @@ linters:
             - strings$
             - time$
             - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/program/pipewait$
+        # pipewait is the wait on a program's output that internal/program and the bare metal
+        # plugin share, so baremetal-reads admits it. It starts the program it is handed and
+        # asks the kernel about that program's pipes (poll, through golang.org/x/sys/unix). It
+        # opens no file by name and uses no network. This list holds it to these imports: no net,
+        # no net/http, no path/filepath, nothing of errata's. syscall and x/sys/unix still offer
+        # Socket and Connect, so TestUsesOnlyTheKernelNamesItNeeds in pipewait holds its code to
+        # the names of the two it uses.
+        pipewait-starts-and-waits:
+          list-mode: strict
+          files:
+            - "**/internal/program/pipewait/*.go"
+            - "!$test"
+          allow:
+            - errors$
+            - io$
+            - os$
+            - os/exec$
+            - syscall$
+            - time$
+            - golang.org/x/sys/unix$
         # The jsonl plugin reads each line with errata's own JSON reader: the json kind's
         # parser and core's path reading, which check's values carry. core also holds the
         # reads of files a built in reader makes, so it imports os and path/filepath; the

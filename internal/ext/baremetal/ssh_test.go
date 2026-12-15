@@ -3,6 +3,7 @@ package baremetal
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -371,8 +372,8 @@ func TestARunPastMaxBytesIsKilledAtOnce(t *testing.T) {
 // is an error that says so. The fake sleeps 60 s as a child of its shell,
 // as a ProxyCommand outlives a killed ssh, and holds ssh's pipes open, so
 // a read that took 30 s waited for it, which only a broken kill or a
-// missing WaitDelay does. Planted breaks: the timeout's context not
-// handed to the command; WaitDelay left out.
+// held output wait never closes does. Planted break: the timeout's context
+// not handed to the command.
 func TestAnSSHPastItsTimeoutIsAnError(t *testing.T) {
 	fakeSSH(t, "echo connecting >&2; sleep 60")
 	old := timeout
@@ -385,6 +386,54 @@ func TestAnSSHPastItsTimeoutIsAnError(t *testing.T) {
 	}
 	if took := time.Since(start); took > 30*time.Second {
 		t.Errorf("the read took %s, waiting for ssh past its timeout", took)
+	}
+}
+
+// stalled is a writer whose first write returns only stall after it
+// began, as a copy does on a machine so loaded that the plugin's process
+// is not run for that long.
+type stalled struct {
+	stall time.Duration
+	got   []byte
+}
+
+func (s *stalled) Write(p []byte) (int, error) {
+	if s.got == nil {
+		time.Sleep(s.stall)
+	}
+	s.got = append(s.got, p...)
+	return len(p), nil
+}
+
+// wait reads the output of an ssh that exited 0 to its end however late
+// the plugin reads it, when no process holds it, and ends with no error:
+// the copy of stdout stalls 200 ms, 200 times heldFor. An ssh whose child
+// still holds stdout ends with exec.ErrWaitDelay once heldFor has passed,
+// well before the child's 60 s. A load that kept the test from starting
+// wait for 200 ms could only let the first case pass without testing it,
+// never fail it. Planted break: wait judging by
+// exec's clock, with cmd.WaitDelay = heldFor and exec's own copies, which
+// ended the stalled ssh with exec.ErrWaitDelay.
+func TestWaitReadsAnEndedOutputToItsEnd(t *testing.T) {
+	old := heldFor
+	heldFor = time.Millisecond
+	t.Cleanup(func() { heldFor = old })
+
+	fakeSSH(t, "echo it holds")
+	slow := &stalled{stall: 200 * time.Millisecond}
+	err := wait(exec.CommandContext(t.Context(), program()), slow, &tail{max: maxStderr})
+	if err != nil || string(slow.got) != "it holds\n" {
+		t.Fatalf("an ssh that exited 0, read late, ended with %v, having read %q", err, slow.got)
+	}
+
+	fakeSSH(t, "sleep 60 & echo it holds")
+	start := time.Now()
+	err = wait(exec.CommandContext(t.Context(), program()), &tail{max: maxStderr}, &tail{max: maxStderr})
+	if !errors.Is(err, exec.ErrWaitDelay) {
+		t.Fatalf("an ssh whose child holds stdout ended with %v", err)
+	}
+	if took := time.Since(start); took > 30*time.Second {
+		t.Fatalf("wait took %s, waiting on the child that held stdout", took)
 	}
 }
 

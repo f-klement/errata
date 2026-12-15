@@ -606,7 +606,7 @@ TIMEOUT_MIN=2
 # mutant counts as killed, so up to TIMEOUT_MIN of them would hide survivors in a run that passed.
 # A package whose passes ran while the run yielded and that has a timed out mutant is therefore
 # INCONCLUSIVE, named with the rerun that settles it (judge_pass). MUTATION_YIELDED names the
-# file, for the tests; with none, as in CI's own jobs and on a node that never yields, nothing
+# file, for the tests; with none, as in CI's own jobs and in a run that never yielded, nothing
 # yielded. The default is ci/ci-jobs.sh's CI_YIELDED_FILE, and ci/tests/mutation.sh holds it so.
 YIELDED_FILE=${MUTATION_YIELDED:-/tmp/yielded}
 # yielded_s: the seconds the run has yielded so far, 0 when it never did.

@@ -26,8 +26,16 @@ archives:
   - formats: [binary]
     name_template: "errata-ext-baremetal_{{ .Os }}_{{ .Arch }}"
 
+# The plugin links one module besides errata's, golang.org/x/sys, whose BSD-3-Clause licence asks
+# that its notice go with a binary. It ships beside it as one more asset, which the checksums file
+# lists as it lists the executables. ci/release.sh and make plugin-release-dry write the file into
+# build/ before GoReleaser runs, with ci/plugin-notices.sh, from the modules the tag links and the
+# module cache; it is in no commit. GoReleaser fails on a glob that matches nothing.
 checksum:
   name_template: errata-ext-baremetal_checksums.txt
+  extra_files:
+    - glob: ./build/errata-ext-baremetal_NOTICES.txt
+      name_template: errata-ext-baremetal_NOTICES.txt
 
 # ci/release.sh makes the release, never latest, and GoReleaser publishes nothing. Without this
 # section GoReleaser would take the repository from the clone's remote and fail on a file://

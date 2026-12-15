@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
+	"github.com/f-klement/errata/internal/program/pipewait"
 )
 
 // sshProgram is the ssh the plugin runs, by its absolute path, since
@@ -87,9 +89,7 @@ const sshFailed = 255
 // them: the file, no file when nothing is at the path, or a gap or an
 // error (outcome). stdout is bounded as ssh writes it, and a run past the
 // bound is killed at once: an ssh left writing would wait on a full pipe
-// until the timeout. WaitDelay closes ssh's pipes a second after it is
-// killed, since a child it leaves, such as a ProxyCommand, may hold them
-// open, and Wait would wait on it.
+// until the timeout. ssh runs through wait.
 func fetch(ctx context.Context, s Spec, maxBytes int64) ([]wire.File, string, error) {
 	name := replyPath(s.path)
 	limit := maxBytes - int64(len(name))
@@ -100,16 +100,32 @@ func fetch(ctx context.Context, s Spec, maxBytes int64) ([]wire.File, string, er
 	defer cancel()
 	a := s.asked(maxBytes, limit, name)
 	cmd := exec.CommandContext(ctx, program(), sshArgs(s.Host, a.command)...)
-	cmd.WaitDelay = time.Second
 	stdout := &bounded{max: a.bound, over: cancel}
 	stderr := &tail{max: maxStderr}
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	if err := cmd.Start(); err != nil {
+	err := wait(cmd, stdout, stderr)
+	if cmd.Process == nil {
 		return nil, "", fmt.Errorf("cannot run ssh: %w", err)
 	}
-	err := cmd.Wait()
 	r := run{spec: s, limit: limit, out: stdout.buf.Bytes(), stderr: stderr.String(), over: stdout.passed, timedOut: ctx.Err() != nil && !stdout.passed}
 	return a.reply(r, err)
+}
+
+// heldFor is how long wait gives a child ssh leaves, such as a
+// ProxyCommand, to let go of ssh's output once ssh has exited or been
+// killed. A variable so a test can shorten it.
+var heldFor = time.Second
+
+// wait starts cmd, an ssh, copies its stdout and stderr into the two
+// writers, and waits for it and for its output, with no stdin. It goes
+// through pipewait, as errata's own programs do, so a child ssh leaves
+// that still holds the output heldFor past ssh's end has it closed, and
+// the read ends with what was read by then, while an output no process
+// holds is read to its end however late the plugin comes to it. exec's
+// WaitDelay judged both by its clock alone, and an ssh that exited 0 read
+// as failed when the plugin was slow to read the output's end on a
+// loaded machine. A cmd that did not start has no Process.
+func wait(cmd *exec.Cmd, stdout, stderr io.Writer) error {
+	return pipewait.Run(cmd, nil, heldFor, stdout, stderr)
 }
 
 // errOver is a bounded writer's error once more than its max was written.

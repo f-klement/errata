@@ -201,7 +201,10 @@ seat-tree:
 # with a base typed wrong, or with one the branch was rebased off. A LAND_BASE that is HEAD itself
 # is refused for the same reason, as ci/gate.sh refuses a base at the sha. Last it names the base
 # and the count of commits it mutates, for the seat to hold against ci/seat-head.sh's base: a base
-# inside the branch passes the checks and mutates part of it.
+# inside the branch passes the checks and mutates part of it. Then it prints each changed
+# package's record key (ci/land-record.sh keys), from the files shipped and before any mutant
+# runs, and clears MUTATION_RECORDED, so a branch's own run skips nothing. Run it through
+# ci/land-mutation.sh, which files the records.
 ifeq ($(origin LAND_BASE),environment)
 override LAND_BASE :=
 endif
@@ -211,7 +214,8 @@ land-mutation:
 	@git merge-base --is-ancestor '$(LAND_BASE)' HEAD 2>/dev/null || { echo "make land-mutation: REFUSED: LAND_BASE $(LAND_BASE) is no commit HEAD descends from in this clone, so nothing would be mutated; through ci/run-suite.sh, set ERRATA_CI_HISTORY=1 for the history, and name the commit the branch starts from" >&2; exit 2; }
 	@[ "$$(git rev-parse '$(LAND_BASE)^{commit}')" != "$$(git rev-parse HEAD)" ] || { echo "make land-mutation: REFUSED: LAND_BASE $(LAND_BASE) is HEAD itself, so nothing would be mutated; name the commit the branch starts from, the base: line of ci/seat-head.sh" >&2; exit 2; }
 	@echo "==> land-mutation: base $$(git log -1 --format='%h %s' '$(LAND_BASE)'); commits from it to HEAD: $$(git rev-list --count '$(LAND_BASE)..HEAD'); hold the base against the base: line of ci/seat-head.sh"
-	MUTATION_SCOPE_BASE=$(LAND_BASE) CI_JOB_TIMEOUT=3000 ci/push-mutation.sh
+	sh ci/land-record.sh keys $(LAND_BASE)
+	MUTATION_RECORDED= MUTATION_SCOPE_BASE=$(LAND_BASE) CI_JOB_TIMEOUT=3000 ci/push-mutation.sh
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o errata ./cmd/errata

@@ -305,6 +305,9 @@ internal/plugin                    85        85      5
 internal/plugin/install            85        85      5
 internal/plugin/wire               85        85      5
 internal/program                   85        85      5
+# program/pipewait: split out of program, its wait on a program's output,
+# so the bare metal plugin's ssh waits the same way.
+internal/program/pipewait          85        85      5      from internal/program
 # protocol: 98.25%, 1 of its 57 not covered, efficacy 89.29%, on 2026-10-30
 # with case expressions covered. It had the floor 78 at 78.57% (3 of 14 not
 # covered) until then. TestRunTimeout runs `sleep 5` under a 50 ms check

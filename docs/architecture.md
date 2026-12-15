@@ -121,7 +121,10 @@ grammar, and git's index.
 **protocol and program** (`internal/protocol`, `internal/program`). `protocol` is the check
 protocol: run a program and map its exit code to a verdict, or run a generator and compare what it
 prints with the committed file. `program` starts every program errata runs, under one timeout,
-one output bound and one process group, and builds the one way errata runs git.
+one output bound and one process group, and builds the one way errata runs git. Its wait is
+`internal/program/pipewait`'s: it gives the program pipes of its own and, once the program has
+exited, asks the kernel whether a process still holds an output before it stops reading it, so
+how late errata reads the output's end decides nothing.
 
 **plugin** (`internal/plugin`) is the plugin host. It reads `errata.lock`, finds each pinned
 plugin's build in the repository's `.errata/plugins` or the user's cache, refuses one whose
@@ -278,10 +281,14 @@ package links it or the client-go packages only it imports. Its depguard rule is
 `internal/ext/baremetal` is the other exception: its read starts the system's `ssh`, by its
 absolute path, since errata passes a plugin no `PATH`. Its depguard rule, `baremetal-reads`, admits
 `os/exec` for that, and a test of `cmd/errata-ext-baremetal` holds each import outside the offline
-set of what the plugin links to its own `testdata/beyond-offline.txt`. It never runs text the config
-writes: it refuses a path or a sysctl key that a shell could read as syntax and a destination ssh
-could read as an option, and the remote command is one fixed script, handed the path as its quoted
-argument.
+set of what the plugin links to its own `testdata/beyond-offline.txt`. It waits for `ssh` through
+`internal/program/pipewait`, as errata waits for its own programs, so an `ssh` that exited 0 is
+never failed for the plugin being late to read its output. `pipewait`'s own rule holds it to a
+few packages of the standard library and `golang.org/x/sys/unix`, with no `net` and nothing of
+errata's; `syscall` and `unix` offer sockets too, and a test of `pipewait` holds its code to the
+names of the two it uses. It never runs text the config writes: it refuses a path or a sysctl key
+that a shell could read as syntax and a destination ssh could read as an option, and the remote
+command is one fixed script, handed the path as its quoted argument.
 
 **rendered** (`internal/rendered`) holds the extractor kinds that read the objects a provider
 returns. `rendered` hands the files an entry names to the provider's `Render`; `applied` hands
@@ -416,6 +423,7 @@ flowchart TB
     repourl["internal/repourl"]
     protocol["internal/protocol"]
     program["internal/program"]
+    pipewait["internal/program/pipewait"]
     plugin["internal/plugin"]
     wire["internal/plugin/wire"]
     install["internal/plugin/install"]
@@ -501,6 +509,7 @@ flowchart TB
     extdotenv --> lineend
     cmd_errata_ext_baremetal --> extbaremetal
     extbaremetal --> wire
+    extbaremetal --> pipewait
     cmd_errata_ext_kubernetes --> extkubernetes
     cmd_errata_ext_kubernetes --> extcluster
     extkubernetes --> wire
@@ -549,6 +558,7 @@ flowchart TB
     rule --> imageref
     rule --> check
     protocol --> program
+    program --> pipewait
     protocol --> core
     protocol --> check
     provider --> check
@@ -750,7 +760,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/autotools` | the autotools kind of plugin protocol 1: its fields and specs, the macros and arguments it reads, an m4 scanner of `configure.ac` with autoconf's quotes and comments, which text m4 could change and so is not literal, what makes m4 read the file otherwise and so is refused, and each argument's line | errata's other packages but `wire` and `core/lineend`; m4, autoconf and the files `configure.ac` includes; files, programs and the network |
 | `internal/ext/cron` | the cron kind of plugin protocol 1: its fields and specs, the user and system formats, the lines, settings and time fields of a crontab as Vixie cron, cronie and busybox crond read them, which of them they read differently and so refuse, and each job's line | errata's other packages but `wire` and `core/lineend`; what a schedule's interval is (`rule`'s `cron_interval`); files, programs and the network |
 | `internal/ext/csv` | the csv kind of plugin protocol 1: its fields, its specs and their defaults, the read of a file with `encoding/csv` and each cell's line as errata counts it | errata's other packages but `wire` and `core/lineend`; files, programs and the network |
-| `internal/ext/baremetal` | the read operation of plugin protocol 4 for a host and its spec request: its spec, which reader each key goes with, the refusal of a destination, path or sysctl key it would not send, the system's `ssh` and the options that hold over the user's config, the one remote script and the quoting of its argument, the bound and the timeout, and which failures are a gap | errata's other packages but `wire`; render and predict; running anything the config writes |
+| `internal/ext/baremetal` | the read operation of plugin protocol 4 for a host and its spec request: its spec, which reader each key goes with, the refusal of a destination, path or sysctl key it would not send, the system's `ssh` and the options that hold over the user's config, the one remote script and the quoting of its argument, the bound and the timeout, and which failures are a gap | errata's other packages but `wire` and `program/pipewait`; render and predict; running anything the config writes |
 | `internal/ext/kubernetes` | the render operation of plugin protocol 2: a Helm chart or a kustomization rendered in memory with Helm's and Kustomize's libraries, its settings, the objects grouped by the file they came from, and the guards that keep it offline | errata's other packages but `wire`; a cluster and the network; extract |
 | `internal/ext/kubernetes/cluster` | the Kubernetes plugin's path to a cluster and its read operation: the kubeconfig loaded through the variables the plugin names, the dynamic client and the RESTMapper built from discovery, the guard every request passes, the request timeout and the operation's deadline, which failures are a gap, which of the server's refusals of a dry run are the apply's, the read's spec, its gets and paged lists, and one file for each object under the reply's bound; the reconciler of each object a read returns, the Argo CD Application or the Flux Kustomization or HelmRelease that applies it, with the facts of the reconciler model (ADR [0034](adr/0034-the-read-reply-names-each-objects-reconciler-and-one-table-judges-the-drift.md), [0035](adr/0035-flux-reports-the-facts-of-the-reconciler-model-through-its-kustomization.md)); the predict's settings, its server-side apply dry run under the field manager, the one place that builds patch options, and the objects the server would store under the file each came from | rendering, which a predict is sent the output of; an apply that is no dry run; errata's other packages but `wire` and `repourl` |
 | `internal/ext/kubernetes/cluster/clustertest` | a fake Kubernetes API server on the loopback for the tests: discovery, gets and paged lists of the resources it is given, and a status every request can be made to get | the plugin; every binary |
@@ -771,6 +781,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/alertmanager` | the alertmanager plugin's release, which its release sets, and its `Main`, which answers through `internal/ext/prometheus` at that release | the kind itself, which is `internal/ext/prometheus`'s |
 | `internal/plugin/wire` | the messages of plugin protocols 1 and 2 and their strict decoding | errata's other packages: it imports only the standard library, so a plugin can import it |
 | `internal/program` | starting a program and waiting for it: argv, working directory, environment, stdin, timeout, a bound on each output stream, the kill of the process group | what its exit or its output means; checks, config, output |
+| `internal/program/pipewait` | starting an `exec.Cmd` with pipes of its own and waiting for it and for its output's end; whether a process still holds an output open once the program has exited, which it asks the kernel; the error a run ends with | timeouts, bounds and process groups, which are its callers'; errata's other packages: it imports only the standard library and `golang.org/x/sys`, so the bare metal plugin can import it |
 | `internal/rule` | evaluating a rule: run its extractors, compare their values or evaluate its assert, fail closed; the CEL environment, the assert helpers, the embedded time zone database and the limits | how an extractor reads a file, config, output |
 | `internal/semver` | versions and ranges as npm, Cargo, PEP 440, Go modules, RubyGems, dpkg and rpm write them: their order, precision, satisfaction and overlap, for agree's `compare: semver` and the assert helpers alike | files, rules, CEL |
 | `internal/imageref` | a container image reference's parts as docker and containerd read them, parsed with github.com/distribution/reference: registry, repository, tag and digest, with Docker Hub's docker.io, library/ and latest filled in; and when references name one image, for agree's `compare: image` and the assert helper `image_ref()` alike | files, rules, CEL |
