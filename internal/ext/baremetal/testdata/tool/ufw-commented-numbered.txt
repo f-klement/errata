@@ -1,0 +1,13 @@
+Status: active
+
+     To                         Action      From
+     --                         ------      ----
+[ 1] 22/tcp                     ALLOW IN    203.0.113.0/24             # ssh from the LAN
+[ 2] 80,443/tcp                 ALLOW IN    Anywhere                   # web # public
+[ 3] 25                         DENY OUT    Anywhere                   (out) # no mail
+[ 4] 10.0.0.0/8 53/udp on eth1  ALLOW FWD   Anywhere on eth0           # dns
+[ 5] 8080/tcp                   ALLOW IN    Anywhere                  
+[ 6] 80,443/tcp (v6)            ALLOW IN    Anywhere (v6)              # web # public
+[ 7] 25 (v6)                    DENY OUT    Anywhere (v6)              (out) # no mail
+[ 8] 8080/tcp (v6)              ALLOW IN    Anywhere (v6)             
+

@@ -15,15 +15,19 @@ import (
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
-// A tool read runs one fixed command of a host's own tool and replies what
+// A tool read runs a fixed command of a host's own tool and replies what
 // it writes (#352): nftables, nft -j list table <family> <name>; sshd,
-// sshd -T; audit, auditctl -l. The plugin builds the argument vector
-// itself, from words it checked against the tool's grammar, and never runs
-// a command the config writes. Each needs root, so it runs as the ssh user
-// only where that user is root, and through sudo -n -u root with exactly its
-// argument vector when the object says sudo: true, which errata.lock
-// records as it records a path (checkSudo, Spec.root). zpool and zfs need
-// no root, and run as whoever the ssh user is (zfs.go).
+// sshd -T; audit, auditctl -l; fail2ban, fail2ban-client status <jail>
+// (fail2ban.go); ufw, ufw status verbose (ufw.go). fail2ban and ufw run a
+// further fixed command of the same program, each on an ssh connection of
+// its own, where the first one's answer leaves a value unsure (tool.more).
+// The plugin builds each argument vector itself, from words it checked
+// against the tool's grammar, and never runs a command the config writes.
+// Each needs root, so it runs as the ssh user only where that user is
+// root, and through sudo -n -u root with exactly its argument vector when
+// the object says sudo: true, which errata.lock records, every command the
+// read may run, as it records a path (checkSudo, Spec.root). zpool and zfs
+// need no root, and run as whoever the ssh user is (zfs.go).
 
 // nftTable is what nftables names: the family and the name of one table.
 type nftTable struct {
@@ -76,7 +80,7 @@ func parseTable(raw json.RawMessage) (nftTable, error) {
 // isTool reports whether s names a tool read.
 func (s Spec) isTool() bool {
 	return s.Nftables != nil || s.Sshd != "" || s.Audit != "" ||
-		s.Zfs != nil || s.Zpool != "" || s.isHostTool()
+		s.Zfs != nil || s.Zpool != "" || s.isHostTool() || s.Fail2ban != nil || s.Ufw != ""
 }
 
 // toolPath checks the value of s's tool key and returns the path its reply
@@ -92,6 +96,10 @@ func toolPath(s Spec) (string, error) {
 		return oneValue("audit", s.Audit, auditRules, "the rules auditctl -l writes", "/audit/rules")
 	case s.Zfs != nil || s.Zpool != "":
 		return zfsToolPath(s)
+	case s.Fail2ban != nil:
+		return "/fail2ban/" + s.jail + ".json", nil
+	case s.Ufw != "":
+		return oneValue("ufw", s.Ufw, ufwStatus, "the rules and policies ufw status verbose writes", "/ufw/status.json")
 	}
 	return "/nftables/" + s.nft.Family + "/" + s.nft.Table + ".json", nil
 }
@@ -107,18 +115,60 @@ func oneValue(key, got, want, what, path string) (string, error) {
 }
 
 // tool is what a tool read runs and how it reads the answer: key, the
-// object's key; argv, the program's name and its arguments; check, which
-// takes what the command wrote on a status of 0 and returns the reply's
-// bytes; and missing, which tells from stderr on a failure that the thing
-// asked after is not there, nil where the tool has no such answer; and
+// object's key; argv, the program's name and its arguments; more, the
+// commands of the same program it may run after argv, each as fixed as
+// argv, which its check asks for where argv's answer leaves a value it
+// cannot read for sure; check, which takes what argv wrote on a status of
+// 0 and returns the reply's bytes, asking more for the answer of a
+// command of more by its index; missing, which tells from stderr on a
+// failure that the thing asked after is not there, nil where the tool has
+// no such answer; absent, which tells from the status and stdout of a
+// failure that the thing is not there and returns the reply that says so,
+// a value rather than no file, nil where the tool has no such answer; and
 // noRoot, for a command any user may run, which runs as the ssh user
-// without sudo: true, whoever that user is.
+// without sudo: true, whoever that user is. missing and absent read
+// argv's failure alone: a command of more that fails makes the rule
+// unknown.
 type tool struct {
 	key     string
 	argv    []string
-	check   func(r run, data []byte) ([]byte, error)
+	more    [][]string
+	check   func(r run, data []byte, more toolMore) ([]byte, error)
 	missing func(stderr string) bool
+	absent  func(r run, code int, data []byte) ([]byte, bool)
 	noRoot  bool
+}
+
+// toolMore is what a command of a tool's more wrote on a status of 0, by
+// its index, run on the host as argv ran; any other end of it, a gap or
+// an error, is a *toolStop.
+type toolMore func(i int) ([]byte, error)
+
+// toolStop is a command of more that did not answer: the read ends with
+// its gap or its error, as its own.
+type toolStop struct {
+	gap string
+	err error
+}
+
+// Error is the stop's error, or its gap.
+func (s *toolStop) Error() string {
+	if s.err != nil {
+		return s.err.Error()
+	}
+	return s.gap
+}
+
+// alone is check for a tool whose argv answers everything: read, which
+// takes argv's answer, and no command of more.
+func alone(read func(r run, data []byte) ([]byte, error)) func(r run, data []byte, more toolMore) ([]byte, error) {
+	return func(r run, data []byte, _ toolMore) ([]byte, error) { return read(r, data) }
+}
+
+// commands are every command t may run, argv and then more, as
+// errata.lock records them and the sudoers lines grant them.
+func (t tool) commands() [][]string {
+	return append([][]string{t.argv}, t.more...)
 }
 
 // tool is the tool read s names.
@@ -127,20 +177,34 @@ func (s Spec) tool() tool {
 	case s.isHostTool():
 		return s.hostTool()
 	case s.Sshd != "":
-		return tool{key: "sshd", argv: []string{"sshd", "-T"}, check: run.sshdReply}
+		return tool{key: "sshd", argv: []string{"sshd", "-T"}, check: alone(run.sshdReply)}
 	case s.Audit != "":
-		return tool{key: "audit", argv: []string{"auditctl", "-l"}, check: run.auditReply}
+		return tool{key: "audit", argv: []string{"auditctl", "-l"}, check: alone(run.auditReply)}
 	case s.Zfs != nil:
 		return zfsTool(s.zfs)
 	case s.Zpool != "":
 		return zpoolTool()
+	case s.Fail2ban != nil:
+		return tool{key: "fail2ban", argv: []string{"fail2ban-client", "status", s.jail}, more: f2bMore(s.jail), check: run.fail2banReply, absent: run.f2bAbsent}
+	case s.Ufw != "":
+		return tool{key: "ufw", argv: []string{"ufw", "status", "verbose"}, more: [][]string{ufwNumbered}, check: run.ufwReply}
 	}
-	return tool{key: "nftables", argv: []string{"nft", "-j", "list", "table", s.nft.Family, s.nft.Table}, check: run.nftReply, missing: nftMissing}
+	return tool{key: "nftables", argv: []string{"nft", "-j", "list", "table", s.nft.Family, s.nft.Table}, check: alone(run.nftReply), missing: nftMissing}
 }
 
 // line is t's command as one line, as errata.lock records it and messages
 // name it.
 func (t tool) line() string { return strings.Join(t.argv, " ") }
+
+// lines are every command of t as one line each, as errata.lock records
+// them.
+func (t tool) lines() []string {
+	var lines []string
+	for _, argv := range t.commands() {
+		lines = append(lines, strings.Join(argv, " "))
+	}
+	return lines
+}
 
 // The ways toolScript runs its command but sudo: as the ssh user where
 // that user is root, and as the ssh user whoever it is.
@@ -235,12 +299,12 @@ const toolScript = `m=$1; c=$2; shift 2; LC_ALL=C; export LC_ALL; ` +
 	`if [ "$m" = sudo ]; then command -v sudo >/dev/null 2>&1 || say nosudo; sudo -n -l -u root "$q" "$@" >/dev/null || { s=$?; echo "errata-baremetal:denied $q"; exit $s; }; echo "errata-baremetal:sudo $q"; exec sudo -n -u root "$q" "$@"; fi; ` +
 	`say "needroot $q"`
 
-// toolCommand is the command ssh sends the host for t in mode: sh running
-// toolScript with the mode, the program and its arguments, every word
-// quoted.
-func toolCommand(mode string, t tool) string {
+// toolCommand is the command ssh sends the host for argv in mode: sh
+// running toolScript with the mode, the program and its arguments, every
+// word quoted.
+func toolCommand(mode string, argv []string) string {
 	words := []string{"sh", "-c", quote(toolScript), "sh", quote(mode)}
-	for _, a := range t.argv {
+	for _, a := range argv {
 		words = append(words, quote(a))
 	}
 	return strings.Join(words, " ")
@@ -308,7 +372,7 @@ func programPath(p string) bool {
 // mark line the script does not write is an error, whatever its status,
 // since the script had started.
 func (r run) toolAnswer(code int, name string, maxBytes int64) ([]wire.File, string, error) {
-	t := r.spec.tool()
+	t := r.tool()
 	word, program, data, ok := toolMark(r.out)
 	switch {
 	case !ok && code != 0:
@@ -323,7 +387,7 @@ func (r run) toolAnswer(code int, name string, maxBytes int64) ([]wire.File, str
 	case "nosudo":
 		return nil, fmt.Sprintf("%s has no sudo, so %s cannot run as root there", r.spec.Host, t.line()), nil
 	case "needroot":
-		return nil, fmt.Sprintf("%s needs root, and the ssh user on %s is not root: write sudo: true beside %s, record it with errata plugin sudo, and grant it on the host with the sudoers line %s", t.line(), r.spec.Host, t.key, toolSudoersLine(r.spec, program, t)), nil
+		return nil, fmt.Sprintf("%s needs root, and the ssh user on %s is not root: write sudo: true beside %s, record it with errata plugin sudo, and grant it on the host with %s", t.line(), r.spec.Host, t.key, toolGrants(r.spec, program)), nil
 	case "denied":
 		return r.toolDenied(code, program, t)
 	}
@@ -369,33 +433,76 @@ func (r run) toolDenied(code int, program string, t tool) ([]wire.File, string, 
 }
 
 // toolRan is the reply of t's command that ran, as the ssh user or through
-// sudo, and exited with code: on 0, what check makes of what it
-// wrote, as one file under name, which with its path comes to at most
-// maxBytes; else toolFailed's.
+// sudo, and exited with code: on 0, what check makes of what it wrote, as
+// one file under name, which with its path comes to at most maxBytes, and
+// for a command of more, what it wrote, which toolMoreOf hands check;
+// else toolFailed's. A command of more that stops the read stops it with
+// its own gap or error.
 func (r run) toolRan(code int, data []byte, name string, maxBytes int64) ([]wire.File, string, error) {
-	t := r.spec.tool()
+	t := r.tool()
 	switch {
 	case code != 0:
-		return r.toolFailed(code, t)
+		return r.toolFailed(code, data, name, maxBytes, t)
 	case int64(len(data)) > r.limit:
 		return nil, "", r.pastMaxBytes(maxBytes)
+	case r.step > 0:
+		return []wire.File{{Path: name, Data: data}}, "", nil
 	}
-	reply, err := t.check(r, data)
-	if err != nil {
+	reply, err := t.check(r, data, r.toolMoreOf(name, maxBytes))
+	var stop *toolStop
+	switch {
+	case errors.As(err, &stop):
+		return nil, stop.gap, stop.err
+	case err != nil:
 		return nil, "", fmt.Errorf("%s on %s wrote %w%s", t.line(), r.spec.Host, err, r.said())
 	}
 	return []wire.File{{Path: name, Data: reply}}, "", nil
 }
 
-// toolFailed is the reply of t's command that ran and exited with code,
-// not 0: no file where the tool says the thing asked after is not there,
-// and an error otherwise, never a gap. Through sudo, sudo -n -l -u root
-// had said yes before it ran, so the failure is the tool's whatever its
-// stderr says: sshd -T writes paths and words of the config there, and a
-// HostKey path that holds a password is required must not skip the rule.
-func (r run) toolFailed(code int, t tool) ([]wire.File, string, error) {
+// toolMoreOf runs a command of more on the host as r's ran, through ssh
+// again, and returns what it wrote on a status of 0; any other end, read
+// as r's own would be, is a *toolStop.
+func (r run) toolMoreOf(name string, maxBytes int64) toolMore {
+	return func(i int) ([]byte, error) {
+		n, err := r.again(toolCommand(r.spec.toolMode(), r.spec.tool().more[i]))
+		if !n.started {
+			return nil, &toolStop{err: fmt.Errorf("cannot run ssh: %w", err)}
+		}
+		n.step = i + 1
+		files, gap, err := n.toolOutcome(err, maxBytes, name)
+		if gap != "" || err != nil {
+			return nil, &toolStop{gap: gap, err: err}
+		}
+		return files[0].Data, nil
+	}
+}
+
+// tool is the tool read r ran: its spec's, with the command r ran as its
+// argv, which for a command of more answers neither missing nor absent.
+func (r run) tool() tool {
+	t := r.spec.tool()
+	if r.step > 0 {
+		t.argv, t.missing, t.absent = t.more[r.step-1], nil, nil
+	}
+	return t
+}
+
+// toolFailed is the reply of t's command that ran, wrote data on stdout
+// and exited with code, not 0: no file where the tool says the thing
+// asked after is not there (missing), the reply that says so where that
+// is a value (absent), as one file under name, and an error otherwise,
+// never a gap. Through sudo, sudo -n -l -u root had said yes before it
+// ran, so the failure is the tool's whatever its stderr says: sshd -T
+// writes paths and words of the config there, and a HostKey path that
+// holds a password is required must not skip the rule.
+func (r run) toolFailed(code int, data []byte, name string, maxBytes int64, t tool) ([]wire.File, string, error) {
 	if t.missing != nil && t.missing(r.stderr) {
 		return []wire.File{}, "", nil
+	}
+	if t.absent != nil {
+		if reply, ok := t.absent(r, code, data); ok {
+			return r.file(name, reply, maxBytes)
+		}
 	}
 	return nil, "", fmt.Errorf("%s on %s failed with status %d%s", t.line(), r.spec.Host, code, r.toolSaid())
 }
@@ -450,6 +557,22 @@ func toolSudoersLine(s Spec, program string, t tool) string {
 		user = "<ssh user>"
 	}
 	return user + " ALL=(root) NOPASSWD: " + strings.Join(append([]string{program}, t.argv[1:]...), " ")
+}
+
+// toolGrants names the sudoers line of each command s's tool may run, as
+// a gap that asks for them all words it: the sudoers line, or the sudoers
+// lines, joined by and.
+func toolGrants(s Spec, program string) string {
+	t := s.tool()
+	var lines []string
+	for _, argv := range t.commands() {
+		t.argv = argv
+		lines = append(lines, toolSudoersLine(s, program, t))
+	}
+	if len(lines) == 1 {
+		return "the sudoers line " + lines[0]
+	}
+	return "the sudoers lines " + strings.Join(lines, " and ")
 }
 
 // nftMissing reports whether nft's stderr says the table it was asked to

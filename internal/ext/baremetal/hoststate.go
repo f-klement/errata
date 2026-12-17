@@ -92,9 +92,9 @@ func hostToolPath(s Spec) (string, error) {
 // hostTool is the tool read of this file s names.
 func (s Spec) hostTool() tool {
 	if k, ok := s.hostKey(); ok {
-		return tool{key: k.key, argv: k.argv, check: k.check, noRoot: k.noRoot}
+		return tool{key: k.key, argv: k.argv, check: alone(k.check), noRoot: k.noRoot}
 	}
-	return tool{key: "ethtool", argv: []string{"ethtool", "-k", s.eth.Iface}, check: run.ethtoolReply, noRoot: true}
+	return tool{key: "ethtool", argv: []string{"ethtool", "-k", s.eth.Iface}, check: alone(run.ethtoolReply), noRoot: true}
 }
 
 // hostToolReader is the reader a refusal of exists over s names.

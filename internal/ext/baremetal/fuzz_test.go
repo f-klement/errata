@@ -2,8 +2,10 @@ package baremetal
 
 import (
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -59,6 +61,11 @@ func FuzzParseSpec(f *testing.F) {
 		`{"host":"nas1","systemd":"manager"}`,
 		`{"host":"admin@nas1","unit":"syncthing.service","properties":["UnitFileState"],"user":true}`,
 		`{"host":"-x@nas1","unit":"a.service","properties":["A"],"user":true}`,
+		`{"host":"admin@nas1","fail2ban":{"jail":"sshd"},"sudo":true}`,
+		`{"host":"nas1","fail2ban":{"jail":"--all"}}`,
+		`{"host":"nas1","fail2ban":{"jail":"a.b-c_d@e+f"}}`,
+		`{"host":"nas1","ufw":"status","sudo":true}`,
+		`{"host":"nas1","ufw":"numbered"}`,
 	} {
 		f.Add(s)
 	}
@@ -111,17 +118,23 @@ func FuzzParseSpec(f *testing.F) {
 	})
 }
 
-// checkToolOracle holds a tool read ParseSpec took to one of its three
-// fixed commands, whose only words from the config are a family nft knows
-// and a table's name of letters, digits, _ and -, starting with neither a
-// digit nor -, so nft, which parses its words as one line of its
-// language, reads no second command and no option in them. It is sent
-// quoted, word by word, in the mode its sudo says, and its root read is
-// that command exactly when it sets sudo.
+// checkToolOracle holds a tool read ParseSpec took to one of its fixed
+// commands, whose only words from the config are a family nft knows and a
+// table's name of letters, digits, _ and -, starting with neither a digit
+// nor -, so nft, which parses its words as one line of its language,
+// reads no second command and no option in them; and a jail's name of
+// letters, digits and ._@+-, starting with none of -.@+, so
+// fail2ban-client reads no option and not --all, and no / makes the
+// reply's path another's. It is sent
+// quoted, word by word, in the mode its sudo says, and its root reads are
+// that command and the further ones of its tool, fail2ban's get logpath
+// and get banip --with-time and ufw's status numbered, exactly when it
+// sets sudo.
 func checkToolOracle(t *testing.T, raw string, s Spec) {
 	t.Helper()
 	var want []string
 	noRoot := false
+	var also []string
 	switch {
 	case s.isHostTool():
 		want, noRoot = hostToolOracle(t, raw, s)
@@ -129,6 +142,15 @@ func checkToolOracle(t *testing.T, raw string, s Spec) {
 		want = []string{"sshd", "-T"}
 	case s.Audit != "":
 		want = []string{"auditctl", "-l"}
+	case s.Ufw != "":
+		want = []string{"ufw", "status", "verbose"}
+		also = []string{"ufw status numbered"}
+	case s.Fail2ban != nil:
+		if name := s.jail; name == "" || strings.ContainsFunc(name, func(r rune) bool { return !safe(r) || strings.ContainsRune("/,:", r) }) || strings.ContainsAny(name[:1], "-.@+") || s.path != "/fail2ban/"+name+".json" {
+			t.Errorf("ParseSpec(%s) took the jail %q, read under %q", raw, name, s.path)
+		}
+		want = []string{"fail2ban-client", "status", s.jail}
+		also = []string{"fail2ban-client get " + s.jail + " logpath", "fail2ban-client get " + s.jail + " banip --with-time"}
 	default:
 		name := s.nft.Table
 		if !slices.Contains([]string{"ip", "ip6", "inet", "arp", "bridge", "netdev"}, s.nft.Family) || name == "" || strings.ContainsFunc(name, func(r rune) bool { return !safe(r) || strings.ContainsRune("/.+,:@", r) }) || strings.ContainsAny(name[:1], "-0123456789") {
@@ -149,7 +171,7 @@ func checkToolOracle(t *testing.T, raw string, s Spec) {
 	if got := s.asked(1, 1, "").command; got != command {
 		t.Errorf("ParseSpec(%s) sent %s, want %s", raw, got, command)
 	}
-	if root := s.root(); s.Sudo != slices.Equal(root, []string{strings.Join(want, " ")}) || !s.Sudo && len(root) != 0 {
+	if root := s.root(); s.Sudo != slices.Equal(root, append([]string{strings.Join(want, " ")}, also...)) || !s.Sudo && len(root) != 0 {
 		t.Errorf("ParseSpec(%s) declares the root reads %q", raw, root)
 	}
 }
@@ -276,8 +298,10 @@ func checkUnitOracle(t *testing.T, raw string, s Spec) {
 // glob without contents are read by exists or json alone, and exists
 // reads only those, a unit or a package, so no reader but json meets the
 // document they reply, and exists never meets a read that a file the ssh
-// user may not read would skip. Its
-// root is its file exactly when it sets sudo, and [] otherwise.
+// user may not read would skip; fail2ban and ufw reply a document
+// whatever the host holds, so json alone reads them. Its root is its
+// file, or its tool's command, exactly when it sets sudo, and []
+// otherwise.
 func FuzzSpecs(f *testing.F) {
 	for _, s := range []struct{ reader, object string }{
 		{"exists", `{"host":"nas1","stat":"/etc/sudoers.d/x"}`},
@@ -297,6 +321,9 @@ func FuzzSpecs(f *testing.F) {
 		{"etc", `{"host":"nas1","sshd":"effective","sudo":true}`},
 		{"regex", `{"host":"nas1","audit":"rules","sudo":true}`},
 		{"exists", `{"host":"nas1","audit":"rules"}`},
+		{"json", `{"host":"nas1","fail2ban":{"jail":"sshd"},"sudo":true}`},
+		{"exists", `{"host":"nas1","fail2ban":{"jail":"sshd"}}`},
+		{"regex", `{"host":"nas1","ufw":"status"}`},
 	} {
 		f.Add(s.reader, s.object)
 	}
@@ -325,11 +352,14 @@ func FuzzSpecs(f *testing.F) {
 		if document && reader != existsReader && reader != jsonReader || reader == existsReader && !document && s.Unit == "" && s.Package == "" {
 			t.Errorf("took %s under %q", object, reader)
 		}
-		root := s.File
-		if s.isTool() {
-			root = s.tool().line()
+		if (s.Fail2ban != nil || s.Ufw != "") && reader != jsonReader {
+			t.Errorf("took %s under %q, which would not read its document", object, reader)
 		}
-		if want := []string{}; s.Sudo && !slices.Equal(r.Root, []string{root}) || !s.Sudo && (r.Root == nil || !slices.Equal(r.Root, want)) {
+		root := []string{s.File}
+		if s.isTool() {
+			root = s.tool().lines()
+		}
+		if want := []string{}; s.Sudo && !slices.Equal(r.Root, root) || !s.Sudo && (r.Root == nil || !slices.Equal(r.Root, want)) {
 			t.Errorf("took %s with root %q, want its file or its tool's command exactly when it sets sudo", object, r.Root)
 		}
 	})
@@ -518,9 +548,12 @@ func FuzzGlobAnswer(f *testing.F) {
 // where the tool always writes something: for nft one JSON document that
 // holds the table asked for and no other, for sshd -T lines of a keyword
 // and a value, and for auditctl -l lines of rules, or no bytes only where
-// auditctl wrote No rules. A run that failed, or wrote no mark of the
-// script's, is never a file. Planted break: nftReply taking a list with no
-// table.
+// auditctl wrote No rules; for ufw a document whose rules each hold
+// fields of the forms ufw writes; and for fail2ban a running jail's
+// document. A run that failed, or wrote no mark of the script's, is never
+// a file, but for fail2ban-client's exit 255 that says the jail is not
+// there, which is the jail's document with running false. Planted break:
+// nftReply taking a list with no table.
 func FuzzToolAnswer(f *testing.F) {
 	nft := `{"nftables": [{"metainfo": {"version": "1.1.3"}}, {"table": {"family": "inet", "name": "crowdsec", "handle": 1}}, {"chain": {"family": "inet", "table": "crowdsec", "name": "c", "hook": "forward"}}]}` + "\n"
 	for _, s := range []struct {
@@ -542,13 +575,18 @@ func FuzzToolAnswer(f *testing.F) {
 		{"needrestart", 0, mark + "sudo /usr/sbin/needrestart\nNEEDRESTART-VER: 3.11\nNEEDRESTART-KSTA: 1\nNEEDRESTART-SVC: ssh.service\n"},
 		{"needrestart", 0, mark + "sudo /usr/sbin/needrestart\nNEEDRESTART-VER: 3.11\nNEEDRESTART-PID: sleep=12\n"},
 		{"systemd", 0, mark + "run /usr/bin/systemctl\nVersion=257\nRuntimeWatchdogUSec=1min\n"},
+		{"ufw", 0, mark + "sudo /usr/sbin/ufw\n" + ufwInactive},
+		{"ufw", 0, mark + "run /usr/sbin/ufw\nStatus: active\nLogging: off\nDefault: deny (incoming), allow (outgoing), disabled (routed)\nNew profiles: skip\n\n" + ufwHeader + "\n" + ufwRuler + "\n22/tcp                     ALLOW IN    203.0.113.0/24             (log) # ssh\n\n"},
+		{"fail2ban", 0, mark + "sudo /usr/bin/fail2ban-client\n" + f2bOnFiles},
+		{"fail2ban", 255, mark + "sudo /usr/bin/fail2ban-client\nSorry but the jail 'sshd' does not exist\n"},
 	} {
 		f.Add(s.key, s.code, s.out)
 	}
 	f.Fuzz(func(t *testing.T, key string, code int, out string) {
 		raw := map[string]string{"nftables": `{"host":"nas1","nftables":{"family":"inet","table":"crowdsec"}}`, "sshd": `{"host":"nas1","sshd":"effective"}`, "audit": `{"host":"nas1","audit":"rules"}`,
 			"ethtool": `{"host":"nas1","ethtool":{"iface":"enp1s0","features":["large-receive-offload","rx-gro-hw"]}}`, "journal": `{"host":"nas1","journal":"boots"}`,
-			"needrestart": `{"host":"nas1","needrestart":"services"}`, "systemd": `{"host":"nas1","systemd":"manager"}`}[key]
+			"needrestart": `{"host":"nas1","needrestart":"services"}`, "systemd": `{"host":"nas1","systemd":"manager"}`,
+			"ufw": `{"host":"nas1","ufw":"status"}`, "fail2ban": `{"host":"nas1","fail2ban":{"jail":"sshd"}}`}[key]
 		if raw == "" {
 			return
 		}
@@ -556,11 +594,13 @@ func FuzzToolAnswer(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		files, gap, err := run{spec: s, limit: 1 << 16, out: []byte(out)}.toolAnswer(code, "x", 1<<16)
+		noHost := func(string) (run, error) { return run{}, errors.New("no host here") }
+		files, gap, err := run{spec: s, limit: 1 << 16, out: []byte(out), again: noHost}.toolAnswer(code, "x", 1<<16)
 		if err != nil || gap != "" || len(files) == 0 {
 			return
 		}
-		if len(files) != 1 || code != 0 || !strings.HasPrefix(out, mark+"run /") && !strings.HasPrefix(out, mark+"sudo /") {
+		absent := key == "fail2ban" && code == 255 && strings.HasSuffix(out, "/fail2ban-client\nSorry but the jail 'sshd' does not exist\n")
+		if len(files) != 1 || code != 0 && !absent || !strings.HasPrefix(out, mark+"run /") && !strings.HasPrefix(out, mark+"sudo /") {
 			t.Fatalf("answered %q, status %d, with %+v", out, code, files)
 		}
 		checkToolReply(t, key, out, files[0].Data)
@@ -587,6 +627,13 @@ func checkToolReply(t *testing.T, key, out string, data []byte) {
 		}
 		if tables != 1 {
 			t.Errorf("answered %q with %q, which holds %d tables crowdsec", out, data, tables)
+		}
+	case "ufw":
+		checkUfwReply(t, out, data)
+	case "fail2ban":
+		var doc struct{ Jail, Running string }
+		if err := json.Unmarshal(data, &doc); err != nil || doc.Jail != "sshd" || doc.Running != "true" && (doc.Running != "false" || !strings.HasSuffix(out, "\nSorry but the jail 'sshd' does not exist\n")) {
+			t.Errorf("answered %q with %q", out, data)
 		}
 	case "audit":
 		if len(data) == 0 && !strings.HasSuffix(out, "\nNo rules\n") {
@@ -631,7 +678,7 @@ func checkHostToolReply(t *testing.T, key, out string, data []byte) bool {
 			t.Errorf("answered %q with the boots %q", out, data)
 		}
 	case "needrestart":
-		if !strings.HasPrefix(text, "NEEDRESTART-VER: ") || strings.Contains(text, "NEEDRESTART-PID") {
+		if !strings.HasPrefix(text, "NEEDRESTART-VER: ") || strings.Contains("\n"+text, "\nNEEDRESTART-PID: ") {
 			t.Errorf("answered %q with %q", out, data)
 		}
 	case "systemd":
@@ -650,4 +697,36 @@ func checkHostToolReply(t *testing.T, key, out string, data []byte) bool {
 		return false
 	}
 	return true
+}
+
+// checkUfwReply fails t unless data, the reply of ufw to out, is an
+// inactive firewall's document where out says Status: inactive alone, or
+// an active one whose rules each hold an action, a direction, addresses,
+// ports and a family of the forms ufw writes, each address of its rule's
+// family.
+func checkUfwReply(t *testing.T, out string, data []byte) {
+	t.Helper()
+	var doc struct {
+		Status string
+		Rules  []map[string]string
+	}
+	if err := json.Unmarshal(data, &doc); err != nil || doc.Status != "active" && (doc.Status != "inactive" || !strings.HasSuffix(out, "/ufw\n"+ufwInactive)) {
+		t.Fatalf("answered %q with %q", out, data)
+	}
+	port := regexp.MustCompile(`^(?:any|[0-9]+(?::[0-9]+)?(?:,[0-9]+(?::[0-9]+)?)*)$`)
+	for _, r := range doc.Rules {
+		ok := slices.Contains([]string{"allow", "deny", "reject", "limit"}, r["action"]) && slices.Contains([]string{"in", "out", "fwd"}, r["direction"]) &&
+			port.MatchString(r["to_port"]) && port.MatchString(r["from_port"]) && slices.Contains([]string{"ipv4", "ipv6"}, r["family"])
+		for _, a := range []string{r["to_address"], r["from_address"]} {
+			p, err := netip.ParsePrefix(a)
+			if err != nil {
+				addr, aerr := netip.ParseAddr(a)
+				p, err = netip.PrefixFrom(addr, addr.BitLen()), aerr
+			}
+			ok = ok && (a == "any" || err == nil && p.Addr().Is6() == (r["family"] == "ipv6"))
+		}
+		if !ok {
+			t.Errorf("answered %q with the rule %v", out, r)
+		}
+	}
 }

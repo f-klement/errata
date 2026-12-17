@@ -1,0 +1,212 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/f-klement/errata/internal/cli"
+	"github.com/f-klement/errata/internal/plugin"
+)
+
+// firewallConfig holds a rule for each tool read of #373, each read as
+// root through sudo: ufw is loaded, and its files deny what no rule
+// allows and let sshd's port in from the management networks alone, a
+// rule over a port list, a range or any port included; and fail2ban runs
+// the sshd jail. It is the reference's example.
+const firewallConfig = `checks:
+  - id: ssh-from-lan-only
+    reason: ufw is loaded, and its files deny what no rule allows and open sshd's port to the management networks alone
+    scope: live
+    provider: baremetal
+    extract:
+      status: {live: {provider: baremetal, object: {host: admin@nas1, ufw: status, sudo: true}, read: {json: {path: status}}}}
+      incoming: {live: {provider: baremetal, object: {host: admin@nas1, ufw: status, sudo: true}, read: {json: {path: default.incoming}}}}
+      rules: {live: {provider: baremetal, object: {host: admin@nas1, ufw: status, sudo: true}, read: {json: {path: 'rules[*]', as: record, fields: {action: action, direction: direction, port: to_port, from: from_address}}}}}
+    allow_empty: [incoming, rules]
+    assert: >-
+      status == ['active'] && incoming == ['deny'] &&
+      rules.filter(r, r.direction == 'in' && r.action in ['allow', 'limit'] &&
+      (r.port == 'any' || r.port.split(',').exists(p, p.split(':').size() == 1 ? int(p) == 22 : int(p.split(':')[0]) <= 22 && int(p.split(':')[1]) >= 22)))
+      .all(r, r.from in ['203.0.113.0/24', 'fd00::/8'])
+  - id: sshd-jail
+    reason: fail2ban runs the sshd jail
+    scope: live
+    provider: baremetal
+    extract:
+      running: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd}, sudo: true}, read: {json: {path: running}}}}
+    assert: running == ['true']
+`
+
+// jailConfig holds two rules over what a jail watches: its files, and its
+// journal matches, each listed in allow_empty, as a rule that reads both
+// kinds of jail must.
+const jailConfig = `checks:
+  - id: sshd-on-auth-log
+    reason: fail2ban's sshd jail watches /var/log/auth.log
+    scope: live
+    provider: baremetal
+    extract:
+      files: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd}, sudo: true}, read: {json: {path: 'filter.file_list[*]'}}}}
+    allow_empty: [files]
+    assert: "'/var/log/auth.log' in files"
+  - id: sshd-matches-sshd
+    reason: fail2ban's sshd jail matches sshd's entries in the journal
+    scope: live
+    provider: baremetal
+    extract:
+      matches: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd}, sudo: true}, read: {json: {path: 'filter.journal_matches[*][*]'}}}}
+    allow_empty: [matches]
+    assert: matches.exists(m, m.contains('_COMM=sshd'))
+`
+
+// firewallRepo is repo with config, and the fake ssh serving each tool's
+// fixture (serveFirewall).
+func firewallRepo(t *testing.T, config string) string {
+	t.Helper()
+	root := repo(t)
+	write(t, filepath.Join(root, "errata.yaml"), config, 0o644)
+	git := exec.CommandContext(t.Context(), "git", "add", "-A")
+	git.Dir = root
+	git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+	if out, err := git.CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v\n%s", err, out)
+	}
+	serveFirewall(t, "ufw-status-verbose.txt", "fail2ban-sshd.txt", nil, "")
+	return root
+}
+
+// authLog is the jail of fail2ban-files.txt watching /var/log/auth.log in
+// place of /srv/a /var/log/auth.log, in its status and get logpath alike.
+func authLog(s string) string {
+	return strings.ReplaceAll(s, "/srv/a /var/log/auth.log", "/var/log/auth.log")
+}
+
+// serveFirewall has the fake ssh serve ufw, the fixture of that name under
+// internal/ext/baremetal/testdata/tool, and fail2ban-client, f2b's as edit
+// changes it, exiting with status, or 0 where status is ""; and for get
+// logpath and get banip the files of fail2ban-files.txt as edit changes
+// them.
+func serveFirewall(t *testing.T, ufw, f2b string, edit func(string) string, status string) {
+	t.Helper()
+	host(t, "", true)
+	for program, file := range map[string]string{"ufw": ufw, "fail2ban-client": f2b, "fail2ban-client.logpath": "fail2ban-files-logpath.txt", "fail2ban-client.banip": "fail2ban-files-banip.txt"} {
+		data, err := os.ReadFile(filepath.Join("../../internal/ext/baremetal/testdata/tool", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(data)
+		if edit != nil && strings.HasPrefix(program, "fail2ban-client") {
+			text = edit(text)
+		}
+		write(t, filepath.Join(fakeDir, program), text, 0o644)
+	}
+	statusFile := filepath.Join(fakeDir, "fail2ban-client.status")
+	if err := os.Remove(statusFile); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if status != "" {
+		write(t, statusFile, status, 0o644)
+	}
+}
+
+// The acceptance's runs for #373: each rule reads its tool's command
+// through sudo only once errata.lock records the command, and until then
+// the run refuses it, naming the command, and ssh never runs it. Then each
+// rule holds on its fixture as ufw 0.36.2 and fail2ban 1.1.0 wrote it,
+// the jail Debian 13's default on the journal, whose matches the plugin
+// cannot split, and is false, not unknown, with each break, each captured
+// from the tool in the lab: sshd's port open from anywhere; a range that
+// holds it open from anywhere; the default policy for incoming allow; the
+// firewall off; and the jail not there, which fail2ban-client says with
+// status 255. Planted breaks: the ufw
+// reply's status left active for an inactive firewall; f2bAbsent's
+// reply replaced by an error; the spec reply declaring no root read for
+// ufw.
+func TestEachFirewallRuleRunsOnceRecordedAndIsFalseOnItsBreak(t *testing.T) {
+	root := firewallRepo(t, firewallConfig)
+	code, out := check(t, root)
+	for _, command := range []string{"ufw status ", "fail2ban-client "} {
+		if !strings.Contains(out, "would read the output of "+command) {
+			t.Errorf("an unrecorded %s: exit %d, want the run refusing it:\n%s", command, code, out)
+		}
+	}
+	for _, args := range runs(t) {
+		if strings.Contains(args[len(args)-1], " sh 'sudo' '") {
+			t.Errorf("ssh ran for an unrecorded command: %q", args)
+		}
+	}
+	lock := filepath.Join(root, plugin.LockFile)
+	pin := lockText(t, lock)
+	if code, out := sudoRecord(t, root); code != cli.ExitOK || out != "errata-ext-baremetal reads the output of fail2ban-client get sshd banip --with-time as root: recorded\nerrata-ext-baremetal reads the output of fail2ban-client get sshd logpath as root: recorded\nerrata-ext-baremetal reads the output of fail2ban-client status sshd as root: recorded\nerrata-ext-baremetal reads the output of ufw status numbered as root: recorded\nerrata-ext-baremetal reads the output of ufw status verbose as root: recorded\n" {
+		t.Fatalf("errata plugin sudo: exit %d:\n%s", code, out)
+	}
+	if got := lockText(t, lock); got != pin+"baremetal sudo fail2ban-client get sshd banip --with-time\nbaremetal sudo fail2ban-client get sshd logpath\nbaremetal sudo fail2ban-client status sshd\nbaremetal sudo ufw status numbered\nbaremetal sudo ufw status verbose\n" {
+		t.Errorf("the lock after errata plugin sudo:\n%s", got)
+	}
+	serveFirewall(t, "ufw-status-verbose.txt", "fail2ban-sshd.txt", nil, "")
+	if code, out := check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 2, skipped 0") {
+		t.Fatalf("the fixtures as captured: exit %d, want 0 with the two rules run:\n%s", code, out)
+	}
+	breaks := []struct {
+		id, ufw, f2b, status string
+		edit                 func(string) string
+	}{
+		{"ssh-from-lan-only", "ufw-ssh-anywhere.txt", "fail2ban-sshd.txt", "", nil},
+		{"ssh-from-lan-only", "ufw-ssh-range.txt", "fail2ban-sshd.txt", "", nil},
+		{"ssh-from-lan-only", "ufw-default-allow.txt", "fail2ban-sshd.txt", "", nil},
+		{"ssh-from-lan-only", "", "fail2ban-sshd.txt", "", nil},
+		{"sshd-jail", "ufw-status-verbose.txt", "fail2ban-nope.stdout", "255", func(s string) string { return strings.Replace(s, "'nope'", "'sshd'", 1) }},
+	}
+	for _, b := range breaks {
+		if b.ufw == "" {
+			serveFirewall(t, "ufw-status-verbose.txt", b.f2b, b.edit, b.status)
+			write(t, filepath.Join(fakeDir, "ufw"), "Status: inactive\n", 0o644)
+		} else {
+			serveFirewall(t, b.ufw, b.f2b, b.edit, b.status)
+		}
+		if code, out := check(t, root); code != cli.ExitErrata || !strings.Contains(out, b.id) || strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "ran 2, skipped 0") {
+			t.Errorf("%s with %s %s: exit %d, want 1 with the rule false:\n%s", b.id, b.ufw, b.f2b, code, out)
+		}
+	}
+}
+
+// A jail's files read end to end, and its journal matches never pass a
+// rule where the plugin cannot split them: on the jail on
+// /var/log/auth.log, the files rule holds; on the jail on /srv/a
+// /var/log/auth.log, which status writes as two words, one of them
+// /var/log/auth.log, it is false; and on Debian 13's default jail on the
+// journal, _SYSTEMD_UNIT=ssh.service + _COMM=sshd, whose text holds
+// _COMM=sshd, the matches rule is false, not true and not unknown: the
+// document leaves the matches out, and allow_empty makes them an empty
+// list. A jail on files has no matches, so that rule is false there too.
+// Planted break: f2bMatches splitting at a space followed by a field.
+func TestAJailsFilesReadAndItsUnsureMatchesNeverPass(t *testing.T) {
+	root := firewallRepo(t, jailConfig)
+	if code, out := sudoRecord(t, root); code != cli.ExitOK {
+		t.Fatalf("errata plugin sudo: exit %d:\n%s", code, out)
+	}
+	for _, c := range []struct {
+		f2b   string
+		edit  func(string) string
+		fails []string
+	}{
+		{"fail2ban-files.txt", authLog, []string{"sshd-matches-sshd"}},
+		{"fail2ban-files.txt", nil, []string{"sshd-on-auth-log", "sshd-matches-sshd"}},
+		{"fail2ban-sshd.txt", nil, []string{"sshd-on-auth-log", "sshd-matches-sshd"}},
+	} {
+		serveFirewall(t, "ufw-status-verbose.txt", c.f2b, c.edit, "")
+		code, out := check(t, root)
+		if code != cli.ExitErrata || strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "ran 2, skipped 0") {
+			t.Errorf("%s: exit %d, want 1 with the rules false, none unknown:\n%s", c.f2b, code, out)
+		}
+		for _, id := range []string{"sshd-on-auth-log", "sshd-matches-sshd"} {
+			if strings.Contains(out, id) != slices.Contains(c.fails, id) {
+				t.Errorf("%s: %s false is %t, want %t:\n%s", c.f2b, id, strings.Contains(out, id), slices.Contains(c.fails, id), out)
+			}
+		}
+	}
+}

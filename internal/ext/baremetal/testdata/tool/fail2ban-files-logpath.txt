@@ -1,0 +1,4 @@
+Current monitored log file(s):
+|- /var/log/a.log
+|- /srv/a /var/log/auth.log
+`- /var/log/b.log

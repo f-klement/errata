@@ -1,0 +1,16 @@
+Status: active
+
+     To                         Action      From
+     --                         ------      ----
+[ 1] 2222/tcp                   ALLOW IN    Anywhere                   # x
+22/tcp                     DENY IN     Anywhere                  
+[ 2] 80/tcp                     ALLOW IN    Anywhere                   # web
+[ 3] 10.0.0.0/8 53/udp on eth1  ALLOW FWD   Anywhere on eth0           # rt
+[ 4] 443/tcp                    ALLOW IN    Anywhere                   # y
+[ 9] 22/tcp                     DENY IN     Anywhere
+[ 5] 2222/tcp (v6)              ALLOW IN    Anywhere (v6)              # x
+22/tcp                     DENY IN     Anywhere                  
+[ 6] 80/tcp (v6)                ALLOW IN    Anywhere (v6)              # web
+[ 7] 443/tcp (v6)               ALLOW IN    Anywhere (v6)              # y
+[ 9] 22/tcp                     DENY IN     Anywhere
+

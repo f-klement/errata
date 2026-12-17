@@ -1,0 +1,18 @@
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), deny (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+22/tcp                     ALLOW IN    203.0.113.0/24             # ssh from the LAN
+80,443/tcp                 ALLOW IN    Anywhere                   # web # public
+8080/tcp                   ALLOW IN    Anywhere                  
+80,443/tcp (v6)            ALLOW IN    Anywhere (v6)              # web # public
+8080/tcp (v6)              ALLOW IN    Anywhere (v6)             
+
+25                         DENY OUT    Anywhere                   # no mail
+25 (v6)                    DENY OUT    Anywhere (v6)              # no mail
+
+10.0.0.0/8 53/udp on eth1  ALLOW FWD   Anywhere on eth0           # dns
+

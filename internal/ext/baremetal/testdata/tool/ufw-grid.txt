@@ -1,0 +1,437 @@
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), deny (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+Anywhere/tcp               REJECT IN   Anywhere/tcp               #  lead
+203.0.113.200/esp          REJECT IN   10.0.0.0/8/esp            
+172.16.0.0/12/udp on IN    ALLOW IN    10.0.0.0/8/udp             (log-all)
+22                         REJECT IN   22                         (log)
+10.0.0.0/8 65535/tcp       DENY IN     10.0.0.5 1:2/tcp           (log)
+22/tcp                     ALLOW IN    10.0.0.5 7003,7004/tcp (Web on eth0)
+1000:2000/tcp              REJECT IN   203.0.113.200 7003,7004/tcp (Web on eth0)
+172.16.0.0/12 65535        REJECT IN   10.0.0.5                   (log-all)
+203.0.113.0/24/udp         DENY IN     203.0.113.200/udp          (log) # ALLOW IN    Anywhere
+8.8.8.8/ipv6               ALLOW IN    10.0.0.5/ipv6              (log-all)
+Anywhere/esp               LIMIT IN    Anywhere/esp               # a (log)
+10.0.0.5 7006:7010/tcp (My.App+2_x-y) LIMIT IN    10.0.0.5                   # a (log)
+10.0.0.5/tcp               ALLOW IN    172.16.0.0/12/tcp          (log-all) # ALLOW IN    Anywhere
+172.16.0.0/12 1:2/tcp      ALLOW IN    Anywhere                  
+Anywhere                   DENY IN     10.0.0.0/8                 (log-all) # on eth0
+8.8.8.8/ah                 ALLOW IN    8.8.8.8/ah                 (log)
+10.0.0.5/igmp              DENY IN     Anywhere                  
+10.0.0.5/udp               ALLOW IN    172.16.0.0/12/udp          # ssh
+10.0.0.0/8 22              LIMIT IN    203.0.113.0/24             # (v6)
+172.16.0.0/12              ALLOW IN    8.8.8.8 80,443/tcp (Apache Full)
+8.8.8.8/igmp               ALLOW IN    10.0.0.0/8/igmp            # a (log)
+172.16.0.0/12 22/udp on wg0 ALLOW IN    203.0.113.0/24            
+10.0.0.5/ipv6              REJECT IN   203.0.113.200/ipv6         (log-all)
+203.0.113.0/24 22/udp on on DENY IN     8.8.8.8 137,138/udp (Samba) (log-all)
+203.0.113.0/24 22/tcp on on DENY IN     8.8.8.8 139,445/tcp (Samba) (log-all)
+203.0.113.0/24 7005 (Anywhere) on e.th+1 REJECT IN   172.16.0.0/12 22           # on eth0
+8.8.8.8 on lo              LIMIT IN    172.16.0.0/12              (log) # a (log)
+172.16.0.0/12 on Anywhere  LIMIT IN    8.8.8.8 22,8000:8100/udp   (log-all) # a (log)
+Anywhere                   ALLOW IN    53/tcp                     #  lead
+8.8.8.8/gre                LIMIT IN    203.0.113.200/gre         
+172.16.0.0/12              ALLOW IN    203.0.113.0/24 7006:7010/tcp (My.App+2_x-y) (log)
+8.8.8.8/udp                DENY IN     8.8.8.8/udp                (log)
+8.8.8.8 1000:2000/tcp      REJECT IN   203.0.113.0/24 7003,7004/tcp (Web on eth0) (log)
+203.0.113.200              DENY IN     203.0.113.200 65535       
+203.0.113.200/tcp          ALLOW IN    203.0.113.200/tcp          (log)
+8.8.8.8/tcp                ALLOW IN    10.0.0.5/tcp               (log-all)
+10.0.0.0/8 80,443/tcp      LIMIT IN    8.8.8.8 65535/tcp          (log) # on eth0
+172.16.0.0/12 80,443/tcp (Apache Full) DENY IN     203.0.113.200              (log) #  lead
+203.0.113.0/24/gre         LIMIT IN    203.0.113.0/24/gre        
+10.0.0.0/8 7006:7010/tcp (My.App+2_x-y) ALLOW IN    10.0.0.5                  
+203.0.113.0/24/udp         LIMIT IN    172.16.0.0/12/udp         
+Anywhere                   DENY IN     203.0.113.0/24/esp         (log)
+10.0.0.5 80,443/tcp (Apache Full) LIMIT IN    203.0.113.200 22/tcp      
+22,8000:8100/tcp           LIMIT IN    10.0.0.5 80,443/tcp (Apache Full)
+10.0.0.5/ah                REJECT IN   Anywhere                   (log-all)
+203.0.113.0/24 22/tcp (OpenSSH) on br-1 REJECT IN   10.0.0.5                   (log)
+Anywhere                   ALLOW IN    8.8.8.8/ah                 (log-all) #  lead
+10.0.0.0/8 1000:2000/tcp   ALLOW IN    8.8.8.8 80,443/tcp (Apache Full) (log)
+203.0.113.200 80,443/tcp (Apache Full) LIMIT IN    10.0.0.0/8                 (log) # grafana # x
+203.0.113.200/esp          REJECT IN   203.0.113.0/24/esp         (log)
+Anywhere                   REJECT IN   172.16.0.0/12/esp         
+203.0.113.0/24 7006:7010/tcp (My.App+2_x-y) DENY IN     8.8.8.8 1:2/tcp            (log-all)
+10.0.0.0/8/udp             DENY IN     8.8.8.8/udp                (log) # ssh
+203.0.113.0/24 7005 (Anywhere) REJECT IN   10.0.0.0/8                 (log) # on eth0
+10.0.0.0/8/esp             DENY IN     10.0.0.0/8/esp             (log-all)
+Anywhere                   ALLOW IN    10.0.0.5/gre               (log)
+65535/udp on wg0           LIMIT IN    203.0.113.0/24             (log-all)
+10.0.0.0/8/ah              REJECT IN   10.0.0.0/8/ah             
+203.0.113.0/24 1:2/udp     DENY IN     203.0.113.0/24             # trail 
+8.8.8.8 80,443/tcp (Apache Full) DENY IN     10.0.0.0/8                 (log-all)
+8.8.8.8 80,443/udp         REJECT IN   10.0.0.5 22,8000:8100/udp  # a (log)
+172.16.0.0/12/gre on a,b=c%d ALLOW IN    Anywhere                   (log)
+Anywhere                   DENY IN     203.0.113.0/24/ah          (log)
+203.0.113.0/24 on v@x      DENY IN     203.0.113.0/24 53 (Bind9) 
+203.0.113.0/24 on lo       REJECT IN   10.0.0.0/8                 (log-all)
+203.0.113.0/24             DENY IN     Anywhere                   (log-all)
+10.0.0.0/8                 ALLOW IN    8.8.8.8 7005 (Anywhere)    (log) # a (log)
+203.0.113.0/24             DENY IN     10.0.0.0/8 7003,7004/tcp (Web on eth0) (log-all)
+10.0.0.0/8/tcp             REJECT IN   203.0.113.0/24/tcp         # grafana # x
+203.0.113.0/24/ah          REJECT IN   10.0.0.5/ah                (log)
+8.8.8.8/ipv6               DENY IN     10.0.0.0/8/ipv6           
+203.0.113.0/24 65535/tcp   LIMIT IN    10.0.0.0/8 80,443/tcp     
+203.0.113.0/24 1000:2000/tcp LIMIT IN    203.0.113.200             
+10.0.0.0/8                 LIMIT IN    80,443/tcp (Apache Full)  
+172.16.0.0/12 65535/tcp on lo LIMIT IN    10.0.0.5 53/tcp            (log-all)
+Anywhere on Anywhere       DENY IN     10.0.0.5/igmp              (log) # grafana # x
+10.0.0.0/8 53/tcp          DENY IN     172.16.0.0/12 7003,7004/tcp (Web on eth0)
+8.8.8.8/gre on on          LIMIT IN    Anywhere                  
+203.0.113.200/ah           LIMIT IN    10.0.0.5/ah               
+7002/udp (ALLOW IN)        ALLOW IN    172.16.0.0/12              (log-all)
+8.8.8.8 22/udp             REJECT IN   8.8.8.8                    # ALLOW IN    Anywhere
+203.0.113.200              LIMIT IN    Anywhere                   (log-all)
+Anywhere                   ALLOW IN    203.0.113.0/24/igmp       
+Anywhere                   REJECT IN   203.0.113.0/24            
+203.0.113.0/24/udp         REJECT IN   8.8.8.8/udp                (log)
+10.0.0.5 1000:2000/udp     LIMIT IN    203.0.113.0/24 7002/udp (ALLOW IN) (log-all)
+172.16.0.0/12              REJECT IN   22,8000:8100/udp           # x  y
+203.0.113.0/24 137,138/udp (Samba) LIMIT IN    172.16.0.0/12 1000:2000/udp # ssh
+203.0.113.0/24 139,445/tcp (Samba) LIMIT IN    172.16.0.0/12 1000:2000/tcp # ssh
+10.0.0.5/ah on lo          REJECT IN   10.0.0.5/ah                (log-all) # ALLOW IN    Anywhere
+172.16.0.0/12 22           LIMIT IN    203.0.113.200              (log-all)
+8.8.8.8 22,8000:8100/udp on br-1 LIMIT IN    Anywhere                   #  lead
+8.8.8.8/udp                ALLOW IN    172.16.0.0/12/udp          (log)
+10.0.0.0/8 53/tcp          DENY IN     203.0.113.0/24             (log) # (v6)
+203.0.113.200 22/udp       LIMIT IN    203.0.113.0/24 137,138/udp (Samba) (log) # grafana # x
+203.0.113.200 22/tcp       LIMIT IN    203.0.113.0/24 139,445/tcp (Samba) (log) # grafana # x
+172.16.0.0/12/udp          LIMIT IN    172.16.0.0/12/udp         
+Anywhere                   LIMIT IN    203.0.113.0/24/gre         (log)
+22/udp                     DENY IN     203.0.113.200 22,8000:8100/udp
+Anywhere on lo             ALLOW IN    10.0.0.0/8                 # trail 
+172.16.0.0/12/ah on on     ALLOW IN    10.0.0.0/8/ah             
+203.0.113.200              REJECT IN   8.8.8.8 53/tcp             # on eth0
+203.0.113.0/24/igmp        DENY IN     8.8.8.8/igmp               (log)
+10.0.0.5/igmp              REJECT IN   10.0.0.5/igmp             
+10.0.0.0/8 53/tcp          LIMIT IN    8.8.8.8 1000:2000/tcp      (log-all)
+8.8.8.8/igmp               REJECT IN   Anywhere                   # (v6)
+10.0.0.5/ipv6              DENY IN     8.8.8.8/ipv6               (log-all)
+203.0.113.200/esp          REJECT IN   172.16.0.0/12/esp          (log-all)
+10.0.0.0/8 7006:7010/tcp (My.App+2_x-y) on Anywhere DENY IN     172.16.0.0/12             
+203.0.113.0/24/esp on br-1 LIMIT IN    Anywhere                   (log-all)
+8.8.8.8                    REJECT IN   8.8.8.8 22/udp             (log-all) # x  y
+172.16.0.0/12              LIMIT IN    10.0.0.0/8 22/tcp (OpenSSH) #  lead
+10.0.0.0/8                 ALLOW IN    10.0.0.5 7006:7010/tcp (My.App+2_x-y) (log-all)
+203.0.113.200              REJECT IN   10.0.0.5                   (log-all) # ssh
+10.0.0.0/8 80,443/tcp (Apache Full) DENY IN     172.16.0.0/12              # trail 
+203.0.113.0/24             LIMIT IN    8.8.8.8                    (log) # ssh
+203.0.113.0/24             LIMIT IN    10.0.0.5 7005 (Anywhere)   (log-all)
+10.0.0.0/8 7003,7004/tcp (Web on eth0) DENY IN     203.0.113.0/24             # grafana # x
+203.0.113.0/24             ALLOW IN    10.0.0.5 7006:7010/tcp (My.App+2_x-y) (log) # trail 
+172.16.0.0/12 1000:2000/tcp ALLOW IN    172.16.0.0/12 22,8000:8100/tcp
+172.16.0.0/12/gre          DENY IN     Anywhere                   (log) # (v6)
+10.0.0.5 1000:2000/udp     ALLOW IN    203.0.113.200 137,138/udp (Samba) #  lead
+10.0.0.5 1000:2000/tcp     ALLOW IN    203.0.113.200 139,445/tcp (Samba) #  lead
+203.0.113.200/udp on Anywhere REJECT IN   10.0.0.0/8/udp             (log-all)
+10.0.0.0/8                 LIMIT IN    203.0.113.0/24             (log)
+203.0.113.0/24/udp on IN   REJECT IN   8.8.8.8/udp                (log-all)
+10.0.0.5                   ALLOW IN    172.16.0.0/12 22/tcp (OpenSSH)
+7006:7010/tcp (My.App+2_x-y) REJECT IN   8.8.8.8                    (log-all) # ALLOW IN    Anywhere
+8.8.8.8/tcp                ALLOW IN    172.16.0.0/12/tcp          (log) # ALLOW IN    Anywhere
+1:2/tcp                    LIMIT IN    8.8.8.8                   
+Anywhere/igmp              LIMIT IN    Anywhere/igmp              (log-all)
+172.16.0.0/12/igmp         REJECT IN   203.0.113.200/igmp         # ALLOW IN    Anywhere
+8.8.8.8/udp                ALLOW IN    10.0.0.0/8/udp             # x  y
+203.0.113.0/24 53          DENY IN     Anywhere                  
+203.0.113.200 53 on on     ALLOW IN    10.0.0.0/8                
+10.0.0.0/8/tcp             DENY IN     Anywhere                   (log)
+10.0.0.5/tcp               ALLOW IN    203.0.113.200/tcp         
+203.0.113.0/24/esp         DENY IN     203.0.113.200/esp          (log)
+172.16.0.0/12/ah           DENY IN     203.0.113.200/ah           # ssh
+8.8.8.8 7006:7010/tcp (My.App+2_x-y) DENY IN     203.0.113.200              # ssh
+203.0.113.0/24             DENY IN     1000:2000/tcp              (log-all)
+203.0.113.0/24 7002/udp (ALLOW IN) ALLOW IN    172.16.0.0/12              (log-all) # a (log)
+10.0.0.0/8/igmp on e.th+1  DENY IN     203.0.113.0/24/igmp       
+203.0.113.200 7003,7004/tcp (Web on eth0) on a,b=c%d ALLOW IN    203.0.113.0/24            
+203.0.113.200 on a,b=c%d   REJECT IN   10.0.0.5 53/tcp            (log-all)
+203.0.113.0/24 7006:7010/tcp (My.App+2_x-y) on v@x DENY IN     8.8.8.8                   
+80,443/udp                 LIMIT IN    172.16.0.0/12 22,8000:8100/udp
+172.16.0.0/12 7002/udp (ALLOW IN) LIMIT IN    8.8.8.8 7005/udp (Anywhere) (log-all)
+203.0.113.0/24/tcp         DENY IN     Anywhere                  
+8.8.8.8/udp                ALLOW IN    203.0.113.200/udp          (log)
+172.16.0.0/12 7003,7004/tcp (Web on eth0) LIMIT IN    203.0.113.0/24 80,443/tcp 
+8.8.8.8                    ALLOW IN    10.0.0.0/8 1000:2000/tcp   (log-all)
+203.0.113.200 1:2/tcp      LIMIT IN    1:2/tcp                    (log-all)
+10.0.0.5/esp               DENY IN     10.0.0.5/esp               (log-all)
+203.0.113.200 53           REJECT IN   203.0.113.200              (log-all)
+10.0.0.5 65535             LIMIT IN    203.0.113.0/24             (log)
+Anywhere/tcp (v6)          REJECT IN   Anywhere/tcp (v6)          #  lead
+2001:db8::/32              DENY IN     2001:db8::1 7002/udp (ALLOW IN) (log)
+2001:db8::1/udp            DENY IN     Anywhere (v6)             
+22 (v6)                    REJECT IN   22 (v6)                    (log)
+fd00::/8                   ALLOW IN    65535/udp                  (log-all)
+Anywhere/esp (v6)          LIMIT IN    Anywhere/esp (v6)          # a (log)
+::1/tcp                    REJECT IN   2001:db8::1/tcp            (log)
+fd00::/8 7005 (Anywhere) on a,b=c%d DENY IN     2001:db8::1 65535          (log)
+fd00::/8 65535/tcp         LIMIT IN    2001:db8:1234:5678:9abc:def0:1234:5678 80,443/tcp
+fd00::/8 80,443/tcp        REJECT IN   2001:db8:1234:5678:9abc:def0:1234:5678
+2001:db8::1 on a,b=c%d     REJECT IN   2001:db8:1234:5678:9abc:def0:1234:5678 (log)
+2001:db8:1234:5678:9abc:def0:1234:5678 DENY IN     2001:db8:1234:5678:9abc:def0:1234:5678 1000:2000/udp
+2001:db8:1234:5678:9abc:def0:1234:5678 22/udp LIMIT IN    2001:db8::/32              (log-all)
+::1 7006:7010/tcp (My.App+2_x-y) DENY IN     ::1                        (log) # (v6)
+Anywhere (v6)              LIMIT IN    2001:db8::1/udp            (log-all) # x  y
+2001:db8::1                DENY IN     2001:db8:1234:5678:9abc:def0:1234:5678 53 (log)
+Anywhere (v6)              ALLOW IN    53/tcp (v6)                #  lead
+2001:db8:1234:5678:9abc:def0:1234:5678 7006:7010/tcp (My.App+2_x-y) DENY IN     Anywhere (v6)             
+2001:db8:1234:5678:9abc:def0:1234:5678 65535 ALLOW IN    fd00::/8                   (log)
+2001:db8::1/esp            LIMIT IN    2001:db8::/32/esp          (log)
+2001:db8::1                REJECT IN   fd00::/8 65535/udp         (log)
+::1/ah                     DENY IN     2001:db8:1234:5678:9abc:def0:1234:5678/ah (log-all)
+fd00::/8                   ALLOW IN    2001:db8:1234:5678:9abc:def0:1234:5678 (log)
+2001:db8::1 22/tcp (OpenSSH) REJECT IN   ::1 1:2/tcp                (log)
+2001:db8::1 137,138/udp (Samba) DENY IN     fd00::/8 137,138/udp (Samba) # on eth0
+2001:db8::1 139,445/tcp (Samba) DENY IN     fd00::/8 139,445/tcp (Samba) # on eth0
+fd00::/8 53/udp            DENY IN     2001:db8:1234:5678:9abc:def0:1234:5678
+::1                        LIMIT IN    fd00::/8                   # a (log)
+fd00::/8/ah                LIMIT IN    Anywhere (v6)              # x  y
+2001:db8:1234:5678:9abc:def0:1234:5678/tcp DENY IN     Anywhere (v6)              (log)
+2001:db8::1/esp            ALLOW IN    fd00::/8/esp              
+2001:db8:1234:5678:9abc:def0:1234:5678 ALLOW IN    2001:db8:1234:5678:9abc:def0:1234:5678 # (v6)
+::1 on v@x                 REJECT IN   2001:db8::/32 7002/udp (ALLOW IN) (log)
+2001:db8::/32/gre          REJECT IN   Anywhere (v6)             
+::1/udp                    REJECT IN   2001:db8::1/udp            # a (log)
+::1 7006:7010/tcp (My.App+2_x-y) LIMIT IN    2001:db8:1234:5678:9abc:def0:1234:5678
+2001:db8::1 on eth0        LIMIT IN    fd00::/8 1:2/tcp          
+2001:db8:1234:5678:9abc:def0:1234:5678 22/tcp (OpenSSH) LIMIT IN    ::1 7003,7004/tcp (Web on eth0) (log-all)
+2001:db8::1/ah on on       REJECT IN   2001:db8::1/ah            
+fd00::/8/tcp               REJECT IN   ::1/tcp                   
+2001:db8::/32              DENY IN     2001:db8::1 22/udp        
+2001:db8::1 1:2/udp        REJECT IN   fd00::/8 80,443/udp        (log-all)
+2001:db8::1 on Anywhere    ALLOW IN    7006:7010/tcp (My.App+2_x-y (v6))
+::1 22                     DENY IN     22                         (log)
+2001:db8::1 7005 (Anywhere) LIMIT IN    Anywhere (v6)              (log)
+2001:db8::/32              ALLOW IN    2001:db8:1234:5678:9abc:def0:1234:5678 (log-all) #  lead
+fd00::/8 1000:2000/udp     REJECT IN   fd00::/8                   # trail 
+2001:db8::1 on v@x         ALLOW IN    2001:db8::1 65535          (log-all)
+fd00::/8/tcp on lo         REJECT IN   2001:db8:1234:5678:9abc:def0:1234:5678/tcp (log-all)
+::1 137,138/udp (Samba)    REJECT IN   fd00::/8 53/udp            # ALLOW IN    Anywhere
+::1 139,445/tcp (Samba)    REJECT IN   fd00::/8 53/tcp            # ALLOW IN    Anywhere
+Anywhere (v6)              DENY IN     fd00::/8 53 (Bind9)       
+fd00::/8 on eth0           LIMIT IN    7006:7010/tcp (My.App+2_x-y (v6)) (log) # on eth0
+2001:db8::1/udp on wg0     ALLOW IN    ::1/udp                    (log) # ALLOW IN    Anywhere
+22/tcp (OpenSSH (v6)) on a,b=c%d REJECT IN   ::1 53/tcp                 #  lead
+2001:db8::/32 on lo        ALLOW IN    2001:db8::/32              (log-all)
+fd00::/8                   DENY IN     2001:db8:1234:5678:9abc:def0:1234:5678 22/tcp (log-all)
+Anywhere (v6)              DENY IN     2001:db8::1/esp           
+Anywhere (v6)              DENY IN     2001:db8::1 22             (log)
+::1                        REJECT IN   2001:db8:1234:5678:9abc:def0:1234:5678 22 (log) # grafana # x
+::1 53/udp                 DENY IN     2001:db8::1 1000:2000/udp 
+fd00::/8 7002/udp (ALLOW IN) on on ALLOW IN    2001:db8::1 65535/udp     
+2001:db8:1234:5678:9abc:def0:1234:5678 ALLOW IN    2001:db8::/32 53/tcp      
+2001:db8:1234:5678:9abc:def0:1234:5678 7002/udp (ALLOW IN) REJECT IN   2001:db8::1               
+2001:db8:1234:5678:9abc:def0:1234:5678/gre REJECT IN   2001:db8:1234:5678:9abc:def0:1234:5678/gre
+2001:db8:1234:5678:9abc:def0:1234:5678 ALLOW IN    2001:db8::1 7006:7010/tcp (My.App+2_x-y) (log-all) # x  y
+2001:db8:1234:5678:9abc:def0:1234:5678 REJECT IN   2001:db8::/32              (log)
+2001:db8:1234:5678:9abc:def0:1234:5678 LIMIT IN    fd00::/8                   (log) # (v6)
+2001:db8:1234:5678:9abc:def0:1234:5678 on br-1 ALLOW IN    53/tcp                    
+2001:db8:1234:5678:9abc:def0:1234:5678/udp on lo DENY IN     Anywhere (v6)             
+2001:db8::/32/gre          LIMIT IN    2001:db8::1/gre            (log-all) # a (log)
+1:2/tcp on v@x             LIMIT IN    ::1                       
+2001:db8:1234:5678:9abc:def0:1234:5678 LIMIT IN    ::1 22/udp                
+2001:db8::/32 22/tcp on v@x DENY IN     2001:db8::1                (log)
+
+203.0.113.200 7006:7010/tcp (My.App+2_x-y) DENY OUT    203.0.113.0/24             (log)
+8.8.8.8                    LIMIT OUT   8.8.8.8 137,138/udp (Samba) on IN # on eth0
+8.8.8.8                    LIMIT OUT   8.8.8.8 139,445/tcp (Samba) on IN # on eth0
+10.0.0.0/8                 REJECT OUT  203.0.113.200              (log) # ssh
+8.8.8.8/ah                 REJECT OUT  10.0.0.5/ah on eth0        (log) # a (log)
+10.0.0.5 7005/tcp (Anywhere) LIMIT OUT   10.0.0.5 7003,7004/tcp (Web on eth0) (log-all) # ALLOW IN    Anywhere
+10.0.0.0/8                 DENY OUT    172.16.0.0/12 53/udp      
+203.0.113.0/24 7005 (Anywhere) LIMIT OUT   10.0.0.0/8 53 (Bind9)      (log)
+Anywhere                   REJECT OUT  8.8.8.8 22,8000:8100/udp on ALLOW
+10.0.0.0/8/tcp             LIMIT OUT   203.0.113.0/24/tcp on e.th+1 (log-all)
+203.0.113.0/24/ah          REJECT OUT  203.0.113.200/ah on v@x    (log)
+8.8.8.8 22,8000:8100/udp   REJECT OUT  172.16.0.0/12 137,138/udp (Samba)
+8.8.8.8 22,8000:8100/tcp   REJECT OUT  172.16.0.0/12 139,445/tcp (Samba)
+203.0.113.200/igmp         REJECT OUT  8.8.8.8/igmp               # ssh
+203.0.113.200/ah           DENY OUT    8.8.8.8/ah                
+7002/udp (ALLOW IN)        DENY OUT    10.0.0.5 22/udp           
+10.0.0.5 22                LIMIT OUT   172.16.0.0/12 on wg0       (log-all)
+10.0.0.5 7002/udp (ALLOW IN) DENY OUT    8.8.8.8 137,138/udp (Samba) on a,b=c%d (log)
+10.0.0.5 7002/tcp (ALLOW IN) DENY OUT    8.8.8.8 139,445/tcp (Samba) on a,b=c%d (log)
+203.0.113.200/tcp          DENY OUT    172.16.0.0/12/tcp on a,b=c%d (log-all)
+203.0.113.0/24/ah          ALLOW OUT   10.0.0.0/8/ah             
+10.0.0.0/8                 ALLOW OUT   203.0.113.200 53/tcp       (log) # ALLOW IN    Anywhere
+8.8.8.8/tcp                DENY OUT    10.0.0.0/8/tcp             # trail 
+203.0.113.0/24             DENY OUT    8.8.8.8                    (log-all)
+10.0.0.5                   REJECT OUT  7002/udp (ALLOW IN) on Anywhere # (v6)
+203.0.113.0/24             REJECT OUT  1000:2000/tcp              (log-all)
+10.0.0.5                   LIMIT OUT   203.0.113.200              (log)
+203.0.113.200 7006:7010/tcp (My.App+2_x-y) REJECT OUT  10.0.0.5 1000:2000/tcp     (log)
+Anywhere                   LIMIT OUT   203.0.113.200/esp on ALLOW #  lead
+203.0.113.0/24/igmp        REJECT OUT  203.0.113.200/igmp         # trail 
+172.16.0.0/12/udp          ALLOW OUT   8.8.8.8/udp               
+8.8.8.8                    REJECT OUT  8.8.8.8 on a,b=c%d         (log-all) # a (log)
+Anywhere                   REJECT OUT  10.0.0.0/8/udp on wg0      (log) # grafana # x
+10.0.0.5 22/tcp (OpenSSH)  ALLOW OUT   10.0.0.5 22/tcp (OpenSSH) 
+Anywhere                   DENY OUT    8.8.8.8 53                 (log-all) # ssh
+203.0.113.0/24/gre         ALLOW OUT   Anywhere                   (log-all) # (v6)
+10.0.0.5                   REJECT OUT  203.0.113.0/24 on a,b=c%d  (log)
+10.0.0.5 7002/udp (ALLOW IN) ALLOW OUT   203.0.113.200 1:2/udp on ALLOW (log-all) # grafana # x
+10.0.0.5                   REJECT OUT  8.8.8.8 137,138/udp (Samba)
+10.0.0.5                   REJECT OUT  8.8.8.8 139,445/tcp (Samba)
+8.8.8.8                    DENY OUT    10.0.0.5 22/tcp (OpenSSH) 
+8.8.8.8                    REJECT OUT  7002/udp (ALLOW IN) on br-1 (log-all)
+10.0.0.5                   DENY OUT    10.0.0.0/8 53             
+8.8.8.8/tcp                DENY OUT    203.0.113.200/tcp on ALLOW (log)
+10.0.0.5                   DENY OUT    203.0.113.200 22           (log)
+Anywhere                   REJECT OUT  8.8.8.8/tcp                # on eth0
+172.16.0.0/12 65535/udp    DENY OUT    203.0.113.200 7002/udp (ALLOW IN) on Anywhere
+172.16.0.0/12              REJECT OUT  203.0.113.200 on on        (log-all)
+10.0.0.5 80,443/udp        DENY OUT    10.0.0.0/8                 (log)
+203.0.113.0/24/ipv6        LIMIT OUT   172.16.0.0/12/ipv6         (log)
+10.0.0.5 22,8000:8100/udp  ALLOW OUT   Anywhere                   (log) # (v6)
+10.0.0.5 137,138/udp (Samba) ALLOW OUT   203.0.113.200 1:2/udp on a,b=c%d (log)
+10.0.0.5 139,445/tcp (Samba) ALLOW OUT   203.0.113.200 1:2/tcp on a,b=c%d (log)
+203.0.113.200/udp          REJECT OUT  172.16.0.0/12/udp          (log-all)
+172.16.0.0/12 7003,7004/tcp (Web on eth0) DENY OUT    10.0.0.0/8 on on          
+172.16.0.0/12              LIMIT OUT   10.0.0.5 53/tcp on IN      (log-all)
+203.0.113.0/24 65535/udp   LIMIT OUT   10.0.0.5 on a,b=c%d       
+203.0.113.0/24 80,443/tcp  DENY OUT    203.0.113.200              (log-all) # on eth0
+172.16.0.0/12              ALLOW OUT   203.0.113.200 22 on IN    
+203.0.113.200 7003,7004/tcp (Web on eth0) REJECT OUT  8.8.8.8 53/tcp             (log) #  lead
+8.8.8.8/esp                LIMIT OUT   8.8.8.8/esp on eth0       
+10.0.0.5 53/tcp            LIMIT OUT   203.0.113.200 on ALLOW    
+Anywhere                   LIMIT OUT   10.0.0.0/8/igmp            (log)
+10.0.0.5 7003,7004/tcp (Web on eth0) ALLOW OUT   10.0.0.0/8 80,443/tcp on on
+203.0.113.200 1000:2000/udp ALLOW OUT   203.0.113.0/24 1:2/udp     (log-all)
+10.0.0.0/8                 DENY OUT    203.0.113.0/24             (log) # (v6)
+10.0.0.0/8                 DENY OUT    7005 (Anywhere) on v@x    
+10.0.0.0/8 22/tcp (OpenSSH) ALLOW OUT   Anywhere on IN             # ALLOW IN    Anywhere
+203.0.113.0/24             LIMIT OUT   22/tcp (OpenSSH)          
+10.0.0.0/8                 DENY OUT    203.0.113.200 53           (log) # trail 
+10.0.0.0/8                 LIMIT OUT   203.0.113.200 53/udp on v@x
+203.0.113.200 7003,7004/tcp (Web on eth0) REJECT OUT  Anywhere                  
+203.0.113.200 1:2/udp      REJECT OUT  203.0.113.0/24 22,8000:8100/udp on eth0 (log)
+203.0.113.200/ah           LIMIT OUT   10.0.0.0/8/ah             
+Anywhere                   DENY OUT    203.0.113.200/igmp        
+10.0.0.5                   DENY OUT    172.16.0.0/12 65535       
+203.0.113.200 7005 (Anywhere) DENY OUT    10.0.0.0/8 on wg0          (log) # (v6)
+8.8.8.8 1000:2000/udp      ALLOW OUT   10.0.0.0/8 1000:2000/udp   (log)
+172.16.0.0/12              ALLOW OUT   10.0.0.0/8                 (log-all)
+172.16.0.0/12 53 (Bind9)   DENY OUT    203.0.113.200 on e.th+1    (log-all)
+8.8.8.8                    DENY OUT    7006:7010/tcp (My.App+2_x-y) on ALLOW (log-all) # x  y
+Anywhere                   LIMIT OUT   10.0.0.0/8/udp             (log-all)
+Anywhere                   REJECT OUT  203.0.113.200/esp         
+10.0.0.0/8/ah              ALLOW OUT   Anywhere on ALLOW          (log-all)
+Anywhere/tcp               ALLOW OUT   Anywhere/tcp on a,b=c%d    (log) # x  y
+::1/tcp                    LIMIT OUT   Anywhere (v6)              (log) # ssh
+::1 80,443/tcp (Apache Full) REJECT OUT  7006:7010/tcp (My.App+2_x-y (v6)) on v@x # a (log)
+::1/esp                    LIMIT OUT   fd00::/8/esp              
+fd00::/8 22,8000:8100/tcp  REJECT OUT  1:2/tcp                   
+::1 53 (Bind9)             LIMIT OUT   2001:db8::1 on ALLOW       # x  y
+2001:db8::/32 80,443/tcp   ALLOW OUT   2001:db8:1234:5678:9abc:def0:1234:5678 (log-all) # trail 
+::1                        LIMIT OUT   2001:db8:1234:5678:9abc:def0:1234:5678 137,138/udp (Samba) (log)
+::1                        LIMIT OUT   2001:db8:1234:5678:9abc:def0:1234:5678 139,445/tcp (Samba) (log)
+2001:db8:1234:5678:9abc:def0:1234:5678 53/udp LIMIT OUT   fd00::/8 on eth0           # ALLOW IN    Anywhere
+2001:db8::1/udp            REJECT OUT  Anywhere (v6) on v@x      
+2001:db8::1/tcp            LIMIT OUT   Anywhere (v6)              (log-all) # ssh
+2001:db8::/32              ALLOW OUT   2001:db8::1 137,138/udp (Samba)
+2001:db8::/32              ALLOW OUT   2001:db8::1 139,445/tcp (Samba)
+fd00::/8/tcp               DENY OUT    2001:db8::1/tcp on on     
+2001:db8::1                LIMIT OUT   2001:db8::/32 22/tcp (OpenSSH) (log) # grafana # x
+Anywhere (v6)              ALLOW OUT   2001:db8::/32/ah           (log-all) # trail 
+2001:db8:1234:5678:9abc:def0:1234:5678 REJECT OUT  fd00::/8                   (log-all) # x  y
+2001:db8::1/tcp            ALLOW OUT   Anywhere (v6) on eth0     
+Anywhere (v6)              LIMIT OUT   ::1/tcp                   
+::1                        REJECT OUT  2001:db8::/32 65535 on v@x
+fd00::/8 53                DENY OUT    2001:db8::/32              # on eth0
+2001:db8::/32              ALLOW OUT   Anywhere (v6) on br-1      # grafana # x
+::1                        ALLOW OUT   2001:db8:1234:5678:9abc:def0:1234:5678 7005 (Anywhere)
+::1                        LIMIT OUT   2001:db8::/32 80,443/udp   # a (log)
+2001:db8::1/esp            LIMIT OUT   2001:db8::1/esp on eth0   
+2001:db8:1234:5678:9abc:def0:1234:5678 LIMIT OUT   53                        
+::1                        DENY OUT    ::1 22 on Anywhere         (log-all)
+Anywhere/tcp (v6)          ALLOW OUT   Anywhere/tcp (v6) on a,b=c%d (log) # x  y
+
+10.0.0.0/8 on Anywhere     ALLOW FWD   203.0.113.0/24 7005 (Anywhere) (log) #  lead
+172.16.0.0/12              REJECT FWD  172.16.0.0/12 53 on br-1   (log-all)
+Anywhere on a,b=c%d        REJECT FWD  8.8.8.8                    # trail 
+10.0.0.5/udp               ALLOW FWD   172.16.0.0/12/udp          (log) # ALLOW IN    Anywhere
+8.8.8.8/tcp on eth0        REJECT FWD  203.0.113.200/tcp         
+172.16.0.0/12 on e.th+1    LIMIT FWD   10.0.0.5 53/udp           
+203.0.113.200/ipv6 on Anywhere DENY FWD    10.0.0.0/8/ipv6            (log)
+8.8.8.8 on e.th+1          REJECT FWD  7005 (Anywhere) on eth0   
+172.16.0.0/12 22/udp on wg0 LIMIT FWD   Anywhere on eth0           # ssh
+8.8.8.8 1000:2000/tcp      ALLOW FWD   203.0.113.200 7006:7010/tcp (My.App+2_x-y) (log-all)
+203.0.113.0/24 22/tcp (OpenSSH) on e.th+1 ALLOW FWD   10.0.0.5                   (log-all)
+172.16.0.0/12 53           LIMIT FWD   Anywhere on a,b=c%d        (log)
+172.16.0.0/12 22/udp       REJECT FWD  172.16.0.0/12 on br-1      (log-all)
+10.0.0.5 22/tcp            REJECT FWD  10.0.0.5 7003,7004/tcp (Web on eth0) on eth0 (log)
+172.16.0.0/12              LIMIT FWD   10.0.0.5 65535/tcp         (log-all) # ssh
+172.16.0.0/12 22/tcp on lo ALLOW FWD   203.0.113.200 on IN        (log)
+172.16.0.0/12 80,443/tcp (Apache Full) on e.th+1 LIMIT FWD   Anywhere                   (log-all)
+8.8.8.8/udp                DENY FWD    8.8.8.8/udp on IN         
+7006:7010/tcp (My.App+2_x-y) DENY FWD    10.0.0.5                   (log-all)
+172.16.0.0/12              DENY FWD    10.0.0.0/8 53 on eth0     
+172.16.0.0/12/udp on v@x   DENY FWD    Anywhere                   (log-all)
+Anywhere                   REJECT FWD  172.16.0.0/12 on IN        # (v6)
+172.16.0.0/12/udp          DENY FWD    203.0.113.0/24/udp         # trail 
+172.16.0.0/12 1:2/udp on eth0 LIMIT FWD   203.0.113.200             
+203.0.113.0/24/udp on on   LIMIT FWD   172.16.0.0/12/udp          (log-all) # trail 
+10.0.0.5 on on             REJECT FWD  172.16.0.0/12 53 (Bind9) on v@x (log) # ALLOW IN    Anywhere
+8.8.8.8 80,443/tcp (Apache Full) LIMIT FWD   8.8.8.8 65535/tcp          (log-all) # ssh
+203.0.113.200/tcp          DENY FWD    10.0.0.5/tcp               (log-all)
+203.0.113.200/ipv6         REJECT FWD  8.8.8.8/ipv6              
+8.8.8.8                    REJECT FWD  10.0.0.5 1:2/tcp          
+10.0.0.5 1:2/tcp           LIMIT FWD   8.8.8.8                    (log)
+203.0.113.200 53 (Bind9)   REJECT FWD  8.8.8.8                    (log-all)
+8.8.8.8/tcp on ALLOW       REJECT FWD  10.0.0.0/8/tcp            
+8.8.8.8 on e.th+1          LIMIT FWD   53                         # trail 
+Anywhere on Anywhere       LIMIT FWD   10.0.0.0/8/udp            
+172.16.0.0/12 on Anywhere  ALLOW FWD   10.0.0.5 22/tcp (OpenSSH) on lo (log-all)
+Anywhere on v@x            LIMIT FWD   203.0.113.0/24 22 on on    (log-all)
+10.0.0.0/8/ah              LIMIT FWD   Anywhere                   (log-all) # ssh
+172.16.0.0/12 53/tcp on a,b=c%d ALLOW FWD   203.0.113.0/24 22/tcp (OpenSSH)
+8.8.8.8 7006:7010/tcp (My.App+2_x-y) LIMIT FWD   10.0.0.5 80,443/tcp        (log) # ssh
+53 (Bind9)                 ALLOW FWD   172.16.0.0/12 on e.th+1    # a (log)
+172.16.0.0/12/igmp         ALLOW FWD   203.0.113.0/24/igmp        (log-all)
+203.0.113.0/24 22/tcp (OpenSSH) LIMIT FWD   8.8.8.8                    (log)
+1:2/tcp                    DENY FWD    172.16.0.0/12 1000:2000/tcp # ssh
+203.0.113.200/udp on br-1  ALLOW FWD   10.0.0.0/8/udp             # ALLOW IN    Anywhere
+203.0.113.200              DENY FWD    8.8.8.8 on IN              (log-all)
+8.8.8.8                    ALLOW FWD   172.16.0.0/12              # (v6)
+203.0.113.0/24/udp         LIMIT FWD   203.0.113.0/24/udp         (log)
+10.0.0.0/8 on e.th+1       ALLOW FWD   203.0.113.200 53/tcp on v@x
+Anywhere/ipv6              REJECT FWD  Anywhere/ipv6              (log) # trail 
+203.0.113.200/ah           LIMIT FWD   Anywhere on ALLOW          (log-all)
+Anywhere on on             DENY FWD    Anywhere on lo             (log-all)
+10.0.0.5 on v@x            LIMIT FWD   203.0.113.0/24 80,443/udp 
+10.0.0.0/8/ah on wg0       ALLOW FWD   Anywhere on eth0           (log-all)
+8.8.8.8                    REJECT FWD  172.16.0.0/12 on eth0      (log) # (v6)
+203.0.113.200 53/udp       LIMIT FWD   172.16.0.0/12 7002/udp (ALLOW IN) on lo (log)
+::1 on lo                  LIMIT FWD   2001:db8::/32              (log)
+fd00::/8 137,138/udp (Samba) REJECT FWD  ::1 on on                  (log-all) # (v6)
+fd00::/8 139,445/tcp (Samba) REJECT FWD  ::1 on on                  (log-all) # (v6)
+2001:db8::1/udp            DENY FWD    fd00::/8/udp on on        
+2001:db8::/32              ALLOW FWD   2001:db8::/32              (log)
+2001:db8::/32/udp on Anywhere DENY FWD    ::1/udp on eth0            (log-all)
+2001:db8:1234:5678:9abc:def0:1234:5678 REJECT FWD  2001:db8::1 on v@x         (log)
+::1 on lo                  REJECT FWD  ::1                        (log-all)
+fd00::/8 7002/udp (ALLOW IN) DENY FWD    2001:db8:1234:5678:9abc:def0:1234:5678 (log) # trail 
+2001:db8::/32/udp          DENY FWD    2001:db8::/32/udp on wg0   (log-all) # x  y
+::1                        LIMIT FWD   2001:db8::/32 22,8000:8100/udp (log)
+2001:db8::1 53 (Bind9)     REJECT FWD  Anywhere (v6)             
+2001:db8:1234:5678:9abc:def0:1234:5678 DENY FWD    2001:db8::1 on on         
+2001:db8::1 7002/udp (ALLOW IN) REJECT FWD  fd00::/8                   (log)
+fd00::/8 65535 on eth0     LIMIT FWD   2001:db8::1                # a (log)
+2001:db8::1 7002/udp (ALLOW IN) DENY FWD    2001:db8::1                # grafana # x
+2001:db8:1234:5678:9abc:def0:1234:5678 REJECT FWD  2001:db8::/32 65535/udp   
+2001:db8::1 22,8000:8100/udp REJECT FWD  7002/udp (ALLOW IN (v6))   #  lead
+2001:db8::/32              ALLOW FWD   2001:db8:1234:5678:9abc:def0:1234:5678 80,443/tcp on eth0
+::1 22/tcp on br-1         ALLOW FWD   2001:db8:1234:5678:9abc:def0:1234:5678 on ALLOW #  lead
+2001:db8:1234:5678:9abc:def0:1234:5678 on eth0 REJECT FWD  ::1 1000:2000/tcp on Anywhere (log)
+2001:db8::/32/tcp          LIMIT FWD   2001:db8:1234:5678:9abc:def0:1234:5678/tcp
+fd00::/8 53/tcp on v@x     LIMIT FWD   ::1 on eth0                (log)
+::1/ah on a,b=c%d          LIMIT FWD   2001:db8:1234:5678:9abc:def0:1234:5678/ah (log-all)
+::1 53 (Bind9) on IN       ALLOW FWD   2001:db8::/32             
+Anywhere (v6) on on        DENY FWD    Anywhere (v6) on lo        (log-all)
+2001:db8::1/tcp            REJECT FWD  ::1/tcp                   
+2001:db8::/32 on on        ALLOW FWD   2001:db8::1 on IN          (log-all)
+

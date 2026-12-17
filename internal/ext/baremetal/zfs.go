@@ -145,7 +145,7 @@ func zfsTool(z zfsProperty) tool {
 	return tool{
 		key:     "zfs",
 		argv:    []string{"zfs", "get", "-H", "-p", z.Property, z.Dataset},
-		check:   run.zfsReply,
+		check:   alone(run.zfsReply),
 		missing: func(stderr string) bool { return zfsMissing(stderr, z.Dataset) },
 		noRoot:  true,
 	}
@@ -153,7 +153,7 @@ func zfsTool(z zfsProperty) tool {
 
 // zpoolTool is the tool read of zpool: status.
 func zpoolTool() tool {
-	return tool{key: "zpool", argv: []string{"zpool", "status", "-x"}, check: run.zpoolReply, noRoot: true}
+	return tool{key: "zpool", argv: []string{"zpool", "status", "-x"}, check: alone(run.zpoolReply), noRoot: true}
 }
 
 // zfsMissing reports whether zfs get's stderr says the dataset is not

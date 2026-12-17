@@ -1,0 +1,1 @@
+{"jail":"sshd","running":"true","filter":{"currently_failed":"0","total_failed":"0","file_list":["/var/log/a.log","/srv/a /var/log/auth.log","/var/log/b.log"]},"actions":{"currently_banned":"3","total_banned":"3","banned_ip_list":["192.0.2.1","2001:db8::1","a b"]}}

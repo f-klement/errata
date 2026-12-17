@@ -67,15 +67,18 @@ func TestMain(m *testing.M) {
 // nothing at the path to any other, each behind the script's mark. For the
 // package nginx it answers as dpkg-query with the file package, and for
 // telnetd as dpkg-query knowing no such package. For a tool read through
-// sudo it serves the file named for the program, nft, sshd or auditctl,
-// behind the sudo mark with the program's path, and for one as the ssh
-// user it says the program needs root. For zpool and zfs, as the ssh
-// user or through sudo, it serves the file named for the program behind
-// the run or sudo mark, and the file of that name with .err after it on
-// stderr where there is one. For journalctl and needrestart through sudo
-// it serves the file of the program's name the same way, and for
-// ethtool -k and systemctl show, which run as the ssh user, the file of
-// the program's name behind the run mark. errata passes the plugin
+// sudo it serves the file named for the program, nft, sshd, auditctl,
+// fail2ban-client or ufw, behind the sudo mark with the program's path,
+// exiting with the status the file of that name and .status holds, or 0;
+// for fail2ban-client's get logpath and get banip and ufw's status
+// numbered, the file of the program's name and .logpath, .banip or
+// .numbered; and for one as the ssh user it says the program needs root.
+// For zpool and zfs, as the ssh user or through sudo, it serves the file
+// named for the program behind the run or sudo mark, and the file of that
+// name with .err after it on stderr where there is one. For journalctl and
+// needrestart through sudo it serves the file of the program's name the
+// same way, and for ethtool -k and systemctl show, which run as the ssh
+// user, the file of the program's name behind the run mark. errata passes the plugin
 // no PATH, so every program is named by its path, and echo is the shell's
 // own.
 const fakeSSH = `#!/bin/sh
@@ -89,7 +92,8 @@ case "$last" in *" 'read' '/etc/ssh/sshd_config'") echo errata-baremetal:file; e
 case "$last" in *" 'stat' '"*|*" 'lstat' '"*) p=${last##*" '"}; f=DIR/stat${p%"'"}; [ -f "$f" ] || { echo errata-baremetal:missing; exit 0; }; case $(/bin/cat "$f") in errata-baremetal:*) exec /bin/cat "$f";; esac; echo errata-baremetal:stat; exec /bin/cat "$f";; esac
 case "$last" in *" 'contents' '"*|*" 'paths' '"*) exec /bin/cat DIR/glob;; esac
 case "$last" in *" 'sudo' '/etc/shadow'") echo errata-baremetal:sudo; exec /bin/cat DIR/shadow;; esac
-case "$last" in *" sh 'sudo' 'nft' '-j' "*|*" sh 'sudo' 'sshd' '-T'"|*" sh 'sudo' 'auditctl' '-l'") p=${last#*" sh 'sudo' '"}; p=${p%%"'"*}; echo errata-baremetal:sudo /usr/sbin/$p; exec /bin/cat DIR/$p;; *" sh 'user' '"*) p=${last#*" sh 'user' '"}; p=${p%%"'"*}; echo errata-baremetal:needroot /usr/sbin/$p; exit 0;; esac
+case "$last" in *" sh 'sudo' 'fail2ban-client' 'get' "*"'logpath'") echo errata-baremetal:sudo /usr/sbin/fail2ban-client; exec /bin/cat DIR/fail2ban-client.logpath;; *" sh 'sudo' 'fail2ban-client' 'get' "*"'banip' '--with-time'") echo errata-baremetal:sudo /usr/sbin/fail2ban-client; exec /bin/cat DIR/fail2ban-client.banip;; *" sh 'sudo' 'ufw' 'status' 'numbered'") echo errata-baremetal:sudo /usr/sbin/ufw; exec /bin/cat DIR/ufw.numbered;; esac
+case "$last" in *" sh 'sudo' 'nft' '-j' "*|*" sh 'sudo' 'sshd' '-T'"|*" sh 'sudo' 'auditctl' '-l'"|*" sh 'sudo' 'fail2ban-client' 'status' "*|*" sh 'sudo' 'ufw' 'status' 'verbose'") p=${last#*" sh 'sudo' '"}; p=${p%%"'"*}; echo errata-baremetal:sudo /usr/sbin/$p; /bin/cat DIR/$p; [ -e DIR/$p.status ] && exit $(/bin/cat DIR/$p.status); exit 0;; *" sh 'user' '"*) p=${last#*" sh 'user' '"}; p=${p%%"'"*}; echo errata-baremetal:needroot /usr/sbin/$p; exit 0;; esac
 case "$last" in *" sh 'self' 'zpool' '"*|*" sh 'self' 'zfs' '"*|*" sh 'sudo' 'zpool' '"*|*" sh 'sudo' 'zfs' '"*) m=${last#*" sh '"}; m=${m%%"'"*}; p=${last#*" sh '$m' '"}; p=${p%%"'"*}; [ "$m" = self ] && m=run; echo errata-baremetal:$m /usr/sbin/$p; [ -f DIR/$p.err ] && /bin/cat DIR/$p.err >&2; exec /bin/cat DIR/$p;; esac
 case "$last" in *" sh 'sudo' 'journalctl' '--list-boots' '-o' 'json'"|*" sh 'sudo' 'needrestart' '-b'") p=${last#*" sh 'sudo' '"}; p=${p%%"'"*}; echo errata-baremetal:sudo /usr/bin/$p; exec /bin/cat DIR/$p;; *" sh 'self' 'ethtool' '-k' "*|*" sh 'self' 'systemctl' 'show'") p=${last#*" sh 'self' '"}; p=${p%%"'"*}; echo errata-baremetal:run /usr/bin/$p; exec /bin/cat DIR/$p;; esac
 case "$last" in *" sh 'nginx' '"*) echo errata-baremetal:dpkg 0; exec /bin/cat DIR/package;; *" sh 'telnetd' '"*) echo errata-baremetal:dpkg 1; exit 0;; esac

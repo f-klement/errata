@@ -15,8 +15,8 @@ import (
 // reply's path and the fixture under testdata/tool its fake program
 // writes.
 var zfsCases = []toolCase{
-	{"zfs", `{"host":"admin@nas1","zfs":{"dataset":"rpool/ROOT/debian","property":"readonly"}`, "zfs", []string{"get", "-H", "-p", "readonly", "rpool/ROOT/debian"}, "zfs/rpool/ROOT/debian/readonly.json", "zfs-get-readonly.txt"},
-	{"zpool", `{"host":"admin@nas1","zpool":"status"`, "zpool", []string{"status", "-x"}, "zpool/status.json", "zpool-status-x-healthy.txt"},
+	{"zfs", `{"host":"admin@nas1","zfs":{"dataset":"rpool/ROOT/debian","property":"readonly"}`, "zfs", []string{"get", "-H", "-p", "readonly", "rpool/ROOT/debian"}, "zfs/rpool/ROOT/debian/readonly.json", "zfs-get-readonly.txt", "", nil},
+	{"zpool", `{"host":"admin@nas1","zpool":"status"`, "zpool", []string{"status", "-x"}, "zpool/status.json", "zpool-status-x-healthy.txt", "", nil},
 }
 
 // zfsReplies are the documents the plugin makes of zfsCases' fixtures.

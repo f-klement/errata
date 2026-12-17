@@ -21,11 +21,12 @@ import (
 // systemd unit whose Properties systemctl show writes (unit.go), and
 // Package, a package whose installed version the read asks dpkg or rpm
 // for, and Nftables, Sshd and Audit, each a fixed command of a host's tool
-// (tool.go), as are Zfs and Zpool (zfs.go) and Ethtool, Journal,
-// Needrestart and Systemd (hoststate.go). Sudo reads File as root,
-// through exactly sudo -n -u root cat -- <File>, or runs a tool's command
-// through sudo -n -u root (checkSudo). -u root keeps a sudoers
-// runas_default from running either as another user.
+// (tool.go), as are Zfs and Zpool (zfs.go), Ethtool, Journal,
+// Needrestart and Systemd (hoststate.go) and Fail2ban and Ufw
+// (fail2ban.go, ufw.go). Sudo reads File as root, through exactly
+// sudo -n -u root cat -- <File>, or runs a tool's command through
+// sudo -n -u root (checkSudo). -u root keeps a sudoers runas_default
+// from running either as another user.
 type Spec struct {
 	Host    string `json:"host"`
 	File    string `json:"file,omitempty"`
@@ -70,6 +71,11 @@ type Spec struct {
 	Needrestart string          `json:"needrestart,omitempty"`
 	Systemd     string          `json:"systemd,omitempty"`
 	eth         ethtoolSpec
+	// Fail2ban names a jail, {jail}, read strictly as the object is
+	// (parseJail) into jail; Ufw takes status (fail2ban.go, ufw.go).
+	Fail2ban json.RawMessage `json:"fail2ban,omitempty"`
+	Ufw      string          `json:"ufw,omitempty"`
+	jail     string
 
 	// path is the absolute path on the host the read fetches, or for a
 	// package the reply's path with a / before it (packagePath).
@@ -117,6 +123,9 @@ func ParseSpec(raw json.RawMessage) (Spec, error) {
 		return Spec{}, err
 	}
 	if err := s.parseHostState(); err != nil {
+		return Spec{}, err
+	}
+	if s.jail, err = parseJail(s.Fail2ban); err != nil {
 		return Spec{}, err
 	}
 	p, err := target(s)
@@ -223,7 +232,7 @@ func (s Spec) existsRefusal() error {
 		return fmt.Errorf("kernel %s always replies its table, which exists would read as true whatever it holds; read it with json, such as json: {path: '%s[*]', as: record, fields: {...}}", s.Kernel, tableArray(s.Kernel))
 	case s.Contents:
 		return fmt.Errorf("exists asks whether glob %s matches anything, which the glob asks without contents; leave contents out, since a read of each match's bytes skips the rule when the ssh user may not read one", s.Glob)
-	case s.Sshd != "" || s.Audit != "" || s.isHostTool():
+	case s.toolAlwaysReplies():
 		return fmt.Errorf("%s always replies what %s writes while it runs, which exists would read as true whatever it holds; read it with %s", s.tool().key, s.tool().line(), toolReader(s))
 	case s.Zpool != "":
 		return fmt.Errorf("zpool always replies a document of what %s writes while it runs, which exists would read as true whatever it holds; read it with json, such as json: {path: 'unhealthy[*].name'}", s.tool().line())
@@ -231,6 +240,13 @@ func (s Spec) existsRefusal() error {
 		return fmt.Errorf("exists asks whether a file is there, which stat asks without reading the file; write stat: %s, since a read of the file's bytes skips the rule when the ssh user may not read it, where exists says true", s.path)
 	}
 	return nil
+}
+
+// toolAlwaysReplies reports whether s is a tool read that always replies
+// what its command writes, which exists would read as true whatever it
+// holds: sshd, audit, fail2ban, ufw and those of hoststate.go.
+func (s Spec) toolAlwaysReplies() bool {
+	return s.Sshd != "" || s.Audit != "" || s.Fail2ban != nil || s.Ufw != "" || s.isHostTool()
 }
 
 // asksThere reports whether s asks whether something is there without
@@ -242,23 +258,29 @@ func (s Spec) asksThere() bool {
 		s.Zfs != nil
 }
 
-// toolReader is the reader a refusal of exists over s, sshd or audit,
-// names.
+// toolReader is the reader a refusal of exists over s, a tool read that
+// always replies, names.
 func toolReader(s Spec) string {
 	if s.isHostTool() {
 		return hostToolReader(s)
 	}
-	if s.Sshd != "" {
+	switch {
+	case s.Sshd != "":
 		return "regex, such as regex: {pattern: '^permitrootlogin (.+)$'}"
+	case s.Fail2ban != nil:
+		return "json, such as json: {path: running}, which is false for a jail the server does not run"
+	case s.Ufw != "":
+		return "json, such as json: {path: status}, which is inactive for a firewall that is off"
 	}
 	return "regex, such as regex: {pattern: '^(.+)$'}"
 }
 
 // document reports whether s replies a JSON document of its own: stat,
-// a glob without contents, nftables, zfs, zpool and journal.
+// a glob without contents, nftables, zfs, zpool, journal, fail2ban and
+// ufw.
 func (s Spec) document() bool {
 	return s.Stat != "" || s.Glob != "" && !s.Contents || s.Nftables != nil ||
-		s.Zfs != nil || s.Zpool != "" || s.Journal != ""
+		s.Zfs != nil || s.Zpool != "" || s.Journal != "" || s.Fail2ban != nil || s.Ufw != ""
 }
 
 // documentName is the key and the value of s that reply a document, as
@@ -275,6 +297,10 @@ func (s Spec) documentName() string {
 		return "zpool " + s.Zpool
 	case s.Journal != "":
 		return "journal " + s.Journal
+	case s.Fail2ban != nil:
+		return "fail2ban jail " + s.jail
+	case s.Ufw != "":
+		return "ufw " + s.Ufw
 	}
 	return "glob " + s.Glob
 }
@@ -293,19 +319,23 @@ func (s Spec) documentField() string {
 		return "'unhealthy[*].name'"
 	case s.Journal != "":
 		return "'[*].boot_id'"
+	case s.Fail2ban != nil:
+		return "running"
+	case s.Ufw != "":
+		return "'rules[*]', as: record, fields: {action: action, port: to_port, from: from_address}"
 	}
 	return "'paths[*]'"
 }
 
 // root is the root reads of s, as errata.lock records them: when sudo is
-// set, a tool's command, the program's name and its arguments, which the
-// read hands to sudo -n -u root as written, or else its file, which the
-// read hands to sudo -n -u root cat (checkSudo); and none otherwise,
-// since every other read runs as the ssh user.
+// set, each command a tool may run, the program's name and its
+// arguments, which the read hands to sudo -n -u root as written, or else
+// its file, which the read hands to sudo -n -u root cat (checkSudo); and
+// none otherwise, since every other read runs as the ssh user.
 func (s Spec) root() []string {
 	switch {
 	case s.Sudo && s.isTool():
-		return []string{s.tool().line()}
+		return s.tool().lines()
 	case s.Sudo:
 		return []string{s.File}
 	}
@@ -363,7 +393,7 @@ func checkParts(h string) error {
 // (unitPath, packagePath).
 func target(s Spec) (string, error) {
 	if keys(s) != 1 {
-		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, glob, an absolute pattern, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, package, a package's name, nftables, a table as {family: inet, table: crowdsec}, sshd, effective, audit, rules, zfs, a property as {dataset: rpool/ROOT/debian, property: readonly}, zpool, status, ethtool, an interface and its features as {iface: enp1s0, features: [large-receive-offload]}, journal, boots, needrestart, services, and systemd, manager")
+		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, glob, an absolute pattern, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, package, a package's name, nftables, a table as {family: inet, table: crowdsec}, sshd, effective, audit, rules, zfs, a property as {dataset: rpool/ROOT/debian, property: readonly}, zpool, status, ethtool, an interface and its features as {iface: enp1s0, features: [large-receive-offload]}, journal, boots, needrestart, services, systemd, manager, fail2ban, a jail as {jail: sshd}, and ufw, status")
 	}
 	switch {
 	case s.isTool():
@@ -407,7 +437,7 @@ func keys(s Spec) int {
 	if s.Nftables != nil {
 		set++
 	}
-	for _, v := range []bool{s.Zfs != nil, s.Zpool != "", s.Ethtool != nil} {
+	for _, v := range []bool{s.Zfs != nil, s.Zpool != "", s.Ethtool != nil, s.Fail2ban != nil, s.Ufw != ""} {
 		if v {
 			set++
 		}
@@ -568,7 +598,7 @@ const (
 	kindTable               // kernel mounts and listening: mountsScript and listeningScript (table.go)
 	kindStat                // stat: statScript (stat.go)
 	kindGlob                // glob: globScript (glob.go)
-	kindTool                // nftables, sshd, audit, zfs, zpool and hoststate.go's: toolScript (tool.go)
+	kindTool                // nftables, sshd, audit, zfs, zpool, hoststate.go's, fail2ban and ufw: toolScript (tool.go)
 )
 
 // kind is the kind of read s names. ParseSpec takes exactly one key, so
@@ -627,7 +657,7 @@ func (s Spec) asked(maxBytes, limit int64, name string) ask {
 	case kindGlob:
 		return ask{globCommand(s.globMode(), s.Glob), globBound(maxBytes), outcome}
 	case kindTool:
-		return ask{toolCommand(s.toolMode(), s.tool()), toolBound(limit), func(r run, err error) ([]wire.File, string, error) {
+		return ask{toolCommand(s.toolMode(), s.tool().argv), toolBound(limit), func(r run, err error) ([]wire.File, string, error) {
 			return r.toolOutcome(err, maxBytes, name)
 		}}
 	case kindFile:

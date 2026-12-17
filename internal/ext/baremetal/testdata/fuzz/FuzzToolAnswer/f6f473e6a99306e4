@@ -1,0 +1,4 @@
+go test fuzz v1
+string("needrestart")
+int(0)
+string("errata-baremetal:sudo /usr/sbin/needrestart\nNEEDRESTART-VER: 3.11pNEEDRESTART-PID: sleep=12\n")

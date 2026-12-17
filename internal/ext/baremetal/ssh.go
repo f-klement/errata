@@ -99,14 +99,20 @@ func fetch(ctx context.Context, s Spec, maxBytes int64) ([]wire.File, string, er
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	a := s.asked(maxBytes, limit, name)
-	cmd := exec.CommandContext(ctx, program(), sshArgs(s.Host, a.command)...)
-	stdout := &bounded{max: a.bound, over: cancel}
-	stderr := &tail{max: maxStderr}
-	err := wait(cmd, stdout, stderr)
-	if cmd.Process == nil {
+	var again func(command string, bound int64) (run, error)
+	again = func(command string, bound int64) (run, error) {
+		cmd := exec.CommandContext(ctx, program(), sshArgs(s.Host, command)...)
+		stdout := &bounded{max: bound, over: cancel}
+		stderr := &tail{max: maxStderr}
+		err := wait(cmd, stdout, stderr)
+		r := run{spec: s, limit: limit, out: stdout.buf.Bytes(), stderr: stderr.String(), over: stdout.passed, timedOut: ctx.Err() != nil && !stdout.passed, started: cmd.Process != nil}
+		r.again = func(command string) (run, error) { return again(command, toolBound(limit)) }
+		return r, err
+	}
+	r, err := again(a.command, a.bound)
+	if !r.started {
 		return nil, "", fmt.Errorf("cannot run ssh: %w", err)
 	}
-	r := run{spec: s, limit: limit, out: stdout.buf.Bytes(), stderr: stderr.String(), over: stdout.passed, timedOut: ctx.Err() != nil && !stdout.passed}
 	return a.reply(r, err)
 }
 
@@ -154,8 +160,12 @@ func (b *bounded) Write(p []byte) (int, error) {
 }
 
 // run is what one ssh run gave: what it wrote on stdout, the end of its
-// stderr, and whether it was stopped past the bound or its timeout; and
-// limit, the bytes of max_bytes left after the reply's path.
+// stderr, whether it was stopped past the bound or its timeout, and
+// whether ssh started at all; and limit, the bytes of max_bytes left after
+// the reply's path. For a tool read, step is the command the run ran, 0
+// for its argv and i for its more's at i-1, and again runs another
+// command on the host through ssh, with the bound of a tool read and
+// within the same timeout, for a command of more.
 type run struct {
 	spec     Spec
 	limit    int64
@@ -163,6 +173,9 @@ type run struct {
 	stderr   string
 	over     bool
 	timedOut bool
+	started  bool
+	step     int
+	again    func(command string) (run, error)
 }
 
 // outcome is the reply of r, which ended with err: past the bound or the

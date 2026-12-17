@@ -9512,8 +9512,9 @@ order mark and `A=1`.
 `errata-ext-baremetal` speaks protocol 4 and provides read, which the [`live`](#live) kind asks. It
 reads a host over ssh and has no render and no predict. It reports no reconciler, since nothing
 applies a host's files, so a live rule over a host is true or false as the host stands. Its `object`
-takes `host`, one of sixteen keys, `sudo` beside `file`, `nftables`, `sshd`, `audit`, `zfs`, `zpool`,
-`journal` and `needrestart`, `type` beside `stat`, `contents` beside `glob` and `user` beside `unit`:
+takes `host`, one of eighteen keys, `sudo` beside `file`, `nftables`, `sshd`, `audit`, `zfs`, `zpool`,
+`journal`, `needrestart`, `fail2ban` and `ufw`, `type` beside `stat`, `contents` beside `glob` and
+`user` beside `unit`:
 
 | Key | What it reads |
 |---|---|
@@ -9537,7 +9538,9 @@ takes `host`, one of sixteen keys, `sudo` beside `file`, `nftables`, `sshd`, `au
 | `journal` | `boots`: the boots the journal holds, as `journalctl --list-boots -o json` writes them in JSON ([State a tool reports](#state-a-tool-reports)) |
 | `needrestart` | `services`: the services, containers and sessions that run an outdated binary or library, and whether the running kernel is the one installed, as `needrestart -b` writes them ([State a tool reports](#state-a-tool-reports)) |
 | `systemd` | `manager`: the properties of systemd itself, as `systemctl show` writes them with no unit ([State a tool reports](#state-a-tool-reports)) |
-| `sudo` | `true` reads `file` as root, through `sudo -n -u root cat -- <file>`, or runs the command of `nftables`, `sshd`, `audit`, `zfs`, `zpool`, `journal` or `needrestart` through `sudo -n -u root` ([Reading as root](#reading-as-root)); it goes with those alone |
+| `fail2ban` | `{jail: ...}`: whether fail2ban runs the jail, what its filter watches and what it holds banned, from `fail2ban-client status <jail>` and, where a list holds a space, `get <jail> logpath` or `get <jail> banip --with-time`, as a JSON document ([ufw and fail2ban](#ufw-and-fail2ban)) |
+| `ufw` | `status`: ufw's default policies and its rules, from `ufw status verbose` and, where a rule has a comment, `ufw status numbered`, as a JSON document ([ufw and fail2ban](#ufw-and-fail2ban)) |
+| `sudo` | `true` reads `file` as root, through `sudo -n -u root cat -- <file>`, or runs the command of `nftables`, `sshd`, `audit`, `zfs`, `zpool`, `journal`, `needrestart`, `fail2ban` or `ufw` through `sudo -n -u root` ([Reading as root](#reading-as-root)); it goes with those alone |
 
 The reply is one file under the path read, without its leading `/`, such as `proc/cmdline`, and
 `read` reads it. This rule holds while the host boots with `acpi_enforce_resources=lax`, which an
@@ -9565,7 +9568,7 @@ no X11 and no port, and asks for no terminal.
 The read runs as the ssh user and never runs a command the config writes. On the host it runs one
 fixed `sh` script, handed the mode and the path as its arguments, which writes the file's bytes, or
 for `stat` what `stat -c` says of the path; for `nftables`, `sshd`, `audit`, `zfs`, `zpool`, `ethtool`,
-`journal`, `needrestart` and `systemd` it runs that key's one fixed command ([State a tool reports](#state-a-tool-reports)). Each word
+`journal`, `needrestart`, `systemd`, `fail2ban` and `ufw` it runs that key's fixed commands ([State a tool reports](#state-a-tool-reports)). Each word
 of the command is quoted, and the plugin refuses, before `ssh` starts, a `file` that is not an
 absolute path written clean, or that holds `..`, a line break or any character but letters, digits,
 `.`, `_`, `-`, `+`, `,`, `:` and `@` (and `stat` alike; a `*`, `?` or `[` is refused with a pointer to
@@ -9615,7 +9618,7 @@ To say that a file stays off a host, or is there, ask with `stat` and `read: {ex
 
 `exists` goes with `stat`, `unit`, `package`, `nftables` and `glob` without `contents` alone, and the
 config does not load with `exists` over `file`, `sysctl`, `kernel`, `sshd`, `audit`, `ethtool`,
-`journal`, `needrestart`, `systemd` or `glob` with `contents` (a kernel table and what a tool's
+`journal`, `needrestart`, `systemd`, `fail2ban`, `ufw` or `glob` with `contents` (a kernel table and what a tool's
 command writes are always there, so the refusal names the reader to write): those read the file's bytes, so a file the ssh user may not read
 would skip the rule, and one past `max_bytes` would make it unknown, where `stat` gives `true` for
 both. The refusal names the `stat` to write, such as `stat: /proc/sys/vm/swappiness` for a `sysctl`
@@ -10193,6 +10196,172 @@ A login that lands in a container sees the pools and datasets the container is g
 none: `zpool` then says no pools are available, and `zfs get` that the dataset does not exist, which
 `exists` reads as `false`, though the dataset may be there outside the container.
 
+#### ufw and fail2ban
+
+Two more keys each run fixed commands and reply their text parsed into one JSON document, which
+`json` reads, as the [kernel's tables](#mounts-and-listening-sockets) are: ufw's columns and
+fail2ban's tree hold app names, interfaces, comments and paths that a `regex` would read as a
+rule's fields. `json` alone reads them, and `exists` is refused, since each always replies a
+document, for a firewall that is off and a jail that is not there too.
+
+| Key | The command | Where the first leaves a value unsure, also | The reply |
+|---|---|---|---|
+| `ufw: status` | `ufw status verbose` | `ufw status numbered` | `ufw/status.json` |
+| `fail2ban: {jail: sshd}` | `fail2ban-client status sshd` | `fail2ban-client get sshd logpath`, `fail2ban-client get sshd banip --with-time` | `fail2ban/sshd.json` |
+
+Each command after the first runs on its own `ssh` connection, in the same way and within the same
+timeout, and only where the first one's answer needs it (below). The commands run one after the
+other, not at once, so a change to the firewall or the jail between them can make the two disagree.
+The plugin holds the second to the first by what both write, a list or a count (below), and the
+rule is unknown where they differ; two changes between them that leave those alike go unseen.
+
+`ufw` takes `status` alone. `jail` is a name of letters, digits and `.`, `_`, `@`, `+` and `-`,
+which starts with a letter, a digit or `_`, at most 255 bytes. fail2ban takes any section of its
+config as a jail, so this is narrower: it keeps the words a sudoers line and `errata.lock` take,
+and refuses a leading `-`, as `fail2ban-client status --all` names every jail. Any other value is
+refused before `ssh` starts. Both readers were measured against ufw 0.36.2 and fail2ban 1.1.0
+(Debian 13): their source, and their output captured on a lab host.
+
+An active firewall's document holds `status`, `active`; `logging`, `off` or the level, `low`,
+`medium`, `high` or `full`; `default`, the policies `incoming`, `outgoing` and `routed`, each
+`allow`, `deny` or `reject`, and `routed` also `disabled` where the host forwards no packets;
+`new_profiles`, `skip`, `allow`, `deny` or `reject`; and `rules`, a record for each rule in ufw's
+order. A firewall that is off is `{"status": "inactive"}` and nothing else, so a rule over its
+policies or its rules finds no value. Each rule's fields are strings:
+
+| Field | What it holds |
+|---|---|
+| `action` | `allow`, `deny`, `reject` or `limit` |
+| `direction` | `in`, `out`, or `fwd` for a route rule |
+| `to_address`, `from_address` | the address or prefix, such as `10.0.0.5` or `203.0.113.0/24`, or `any` where ufw writes `Anywhere` or none |
+| `to_port`, `from_port` | the port as ufw writes it, such as `22`, `80,443` or `1000:2000`, or `any` |
+| `to_app`, `from_app` | the app profile the rule came from, such as `OpenSSH`, empty for none; its ports are the port's |
+| `protocol` | `tcp`, `udp`, `esp` and so on, or `any` |
+| `family` | `ipv4` or `ipv6`; ufw adds each rule without an address once for each |
+| `interface_in`, `interface_out` | the interface packets come in or go out on, empty for any |
+| `log` | `log` or `log-all`, empty where the rule does not log |
+| `comment` | the rule's comment, empty for none |
+
+`ufw status` lists the rules of ufw's own files, `/etc/ufw/user.rules` and `user6.rules`, once it
+finds its chains loaded; it says `inactive` where `iptables` does not hold them. The default
+policies, `logging` and `new_profiles` come from ufw's files too, `/etc/default/ufw` and
+`/etc/ufw/ufw.conf`, and not from netfilter: a policy edited there and not loaded reads as the
+new one, and ufw writes `deny` for any policy that is neither `ACCEPT` nor `REJECT`, `DROP` among
+them. Only `routed`'s `disabled` comes from the kernel, which forwards no packets then. The rules in
+`before.rules` and `after.rules` are not listed, and a rule written into `user.rules` by hand and
+not loaded is. To read what netfilter holds, read the table with `nftables`.
+
+A fail2ban jail's document holds `jail`, its name; `running`, `true` or `false`; and for a jail
+that runs, `filter` and `actions`, every count a string of digits:
+
+| Field | What it holds |
+|---|---|
+| `filter.currently_failed`, `filter.total_failed` | the failures the filter holds now and has counted |
+| `filter.file_list` | for a jail on files: the files it watches |
+| `filter.journal_matches` | for a jail on the journal: a list of the groups any of which matches, each a list of terms that all match; the plugin reads one term alone, such as `[["_SYSTEMD_UNIT=ssh.service"]]`, and leaves out a list it cannot split for sure (below) |
+| `filter.unknown` | `["journal_matches"]` where the plugin left the matches out, and absent otherwise |
+| `actions.currently_banned`, `actions.total_banned` | the bans it holds now and has counted |
+| `actions.banned_ip_list` | what it holds banned |
+
+`fail2ban-client status` names neither the jail's filter nor its actions; read those from the
+jail's files with [`ini`'s fail2ban dialect](#fail2ban). A jail the server does not run, one
+that is not there or that the config leaves disabled, is `running: false` and nothing else, since
+`fail2ban-client` exits 255 saying `Sorry but the jail '<jail>' does not exist`. A server that is
+not running is unknown.
+
+These rules hold while ufw's chains are loaded and ufw's files deny what no rule allows and let
+sshd's port in from the management networks alone, and while fail2ban runs the sshd jail, on
+Debian 13's default jail on the journal too:
+
+```yaml
+- id: ssh-from-lan-only
+  reason: ufw is loaded, and its files deny what no rule allows and open sshd's port to the management networks alone
+  scope: live
+  provider: baremetal
+  extract:
+    status: {live: {provider: baremetal, object: {host: admin@nas1, ufw: status, sudo: true}, read: {json: {path: status}}}}
+    incoming: {live: {provider: baremetal, object: {host: admin@nas1, ufw: status, sudo: true}, read: {json: {path: default.incoming}}}}
+    rules: {live: {provider: baremetal, object: {host: admin@nas1, ufw: status, sudo: true}, read: {json: {path: 'rules[*]', as: record, fields: {action: action, direction: direction, port: to_port, from: from_address}}}}}
+  allow_empty: [incoming, rules]
+  assert: >-
+    status == ['active'] && incoming == ['deny'] &&
+    rules.filter(r, r.direction == 'in' && r.action in ['allow', 'limit'] &&
+    (r.port == 'any' || r.port.split(',').exists(p, p.split(':').size() == 1 ? int(p) == 22 : int(p.split(':')[0]) <= 22 && int(p.split(':')[1]) >= 22)))
+    .all(r, r.from in ['203.0.113.0/24', 'fd00::/8'])
+- id: sshd-jail
+  reason: fail2ban runs the sshd jail
+  scope: live
+  provider: baremetal
+  extract:
+    running: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd}, sudo: true}, read: {json: {path: running}}}}
+  assert: running == ['true']
+```
+
+A rule over a port must look at `any`, lists and ranges, as `ssh-from-lan-only` does: `20:30/tcp`
+from `Anywhere` opens port 22 too. `ssh-from-lan-only` is false, not unknown, on a firewall that is
+off, since `status` is then `inactive` and the extractors that find no value are allowed empty.
+
+The plugin reads every line or none. A rule line must be one that ufw writes, and the plugin
+checks that by writing the rule it read back out as ufw's `get_status` writes it, which must give
+the line byte for byte. ufw writes its own `(v6)`, `(log)` and `(log-all)` as it writes an app of
+that name in parentheses, and a line two rules could write is read as the rule that uses no app of
+those names: an IPv6 rule with ports on both sides and no address prints as an IPv4 rule from an
+app named `v6` to one, and a long From that logs as the From of an app named `log`. The two
+readings have the same action, addresses and ports. A host whose rules use an app profile named
+`v6`, `log` or `log-all` is read wrongly in those rules' `to_app`, `from_app`, `log` and `family`.
+
+A comment may hold a line break, and ufw writes it as it is, so the text after the break prints
+as lines of their own, which can be a rule that is not there: `ufw allow 2222/tcp comment
+$'x\n22/tcp   DENY IN   Anywhere'` prints a `deny` that `ufw status verbose` cannot tell from a
+real one (measured). So where a rule has a comment, the plugin runs `ufw status numbered` too,
+which writes the same comments and puts `[ 1]`, `[ 2]` and so on before each rule. Each line there
+must open on the next number, from `[ 1]`, or be empty, and no line that opens on one is a rule of
+`status verbose`, so a line a comment wrote fails one or the other, and the rule is unknown. The
+last number must be the count of rules `status verbose` read, so a rule added or deleted between
+the two commands, or a comment's line break added or taken away, is unknown too, even where the
+line a comment wrote is gone by the time `status numbered` runs. An empty line ufw writes only
+between the incoming, outgoing and routed rules, so one anywhere else, as a comment ending in a
+line break writes, is unknown too. So no rule is read that is not there, unless changes between the
+two commands leave the count alike, such as a comment losing its line break while a rule is added.
+
+fail2ban's `status` joins the files of `File list`, and the bans, with a space, and a path or a
+ban's id may hold one. A list with no space is one file or ban, or none. Where a list holds a space,
+the plugin reads it from the command that writes one a line: `get <jail> logpath`, whose paths,
+joined by a space, must be the `File list`, and `get <jail> banip --with-time`, whose bans must
+number `Currently banned`. So `/srv/a /var/log/auth.log` is one file, and a rule that asks for
+`/var/log/auth.log` is false. `status` writes its lines alone, so none of its paths or ids holds a
+line break. Every file must be an absolute path.
+
+`Journal matches` has no such command: `get <jail> journalmatch` joins the terms as `status` does,
+with a space, and the groups with ` + `, and a term's value may hold either, as a quoted term of
+the filter's `journalmatch` does. A space followed by a field and `=` may start another term or go
+on with a value, and nothing tells which: `MESSAGE=x _COMM=sshd`, and Debian 13's own
+`_SYSTEMD_UNIT=ssh.service + _COMM=sshd` too. The document then leaves `journal_matches` out and
+names it in `filter.unknown`, and `running`, the counts and the bans read as ever. A rule
+over the matches finds no value, so it is unknown, or, where `allow_empty` lists its extractor, the
+matches are an empty list. A rule that asks that a term is in them is then false, but one that
+asks that every term passes or that no term does holds: `all`, a negated `exists` or `in`, and
+`size() == 0` each hold on an empty list. A rule of those forms reads `filter.unknown` too and asks
+that it does not hold `journal_matches`. Ticket #376 is to let a live read mark such a path not
+literal, so that `allow_empty` no longer passes a rule over it. Any other space is a value's, and
+the list is one term. To check a jail on the journal, read its filter's `journalmatch` from its
+files with [`ini`'s fail2ban dialect](#fail2ban).
+
+| What happens | The rule |
+|---|---|
+| `ufw status verbose` writes `Status: inactive` | `status` is `inactive`, and every other field finds no value |
+| `ufw` writes `Logging: unknown`, a policy or a line it does not write, or a line two rules could write and neither reads as ufw's own words | unknown, naming the line |
+| a rule has a comment, and `ufw status numbered` writes a line that does not open on the next number, a count of rules other than `status verbose`'s, or fails | unknown, naming the line or the counts, or with its message |
+| `fail2ban-client` says the jail does not exist, with status 255 | `running` is `false`, and every other field finds no value |
+| `fail2ban-client` cannot reach the server, or fails otherwise | unknown, with its message |
+| `fail2ban-client` writes another jail's status, or a line it does not write | unknown, naming the line |
+| `fail2ban-client` writes journal matches the plugin cannot split for sure | `filter.journal_matches` finds no value, and every other field reads |
+| `get logpath` writes paths that are not the `File list`, or `get banip` bans that do not number `Currently banned`, or either fails | unknown, naming them or with its message |
+
+The rest is as for the other tools ([State a tool reports](#state-a-tool-reports)): each command
+needs root, the program must be root's alone, and a skip names the sudoers line of each command
+the key may run.
+
 #### Reading as root
 
 Some files need root to read, such as `/etc/shadow` or a file under `/root`. With `sudo: true`
@@ -10204,8 +10373,8 @@ sudo -n -u root cat -- /etc/shadow
 ```
 
 Nothing else runs through `sudo` but the fixed command of `nftables`, `sshd`, `audit`, `zfs`, `zpool`,
-`journal` and `needrestart`, below. `stat`, `glob`, `sysctl`, `kernel`, `unit`, `package`, `ethtool`
-and `systemd` refuse `sudo`; name a root
+`journal`, `needrestart`, `fail2ban` and `ufw`, below. `stat`, `glob`, `sysctl`, `kernel`, `unit`,
+`package`, `ethtool` and `systemd` refuse `sudo`; name a root
 only sysctl by its file, such as `file: /proc/sys/kernel/kptr_restrict`. The script first looks at
 the path as the ssh user: a directory or another file that is no regular file is unknown, and
 nothing at the path is no file, as without `sudo`. It runs `sudo` when the user finds a regular file
@@ -10254,9 +10423,9 @@ a change that widens root reads shows the lock's new line beside the config's.
 | `cat` fails as root, such as for a file that is not there under `/root` | unknown, with `cat`'s message |
 | `errata.lock` does not record the path for `baremetal` | unknown, naming the path and `errata plugin sudo` |
 
-With `sudo: true` beside `nftables`, `sshd`, `audit`, `zfs`, `zpool`, `journal` or `needrestart`, the
-plugin runs that key's command through `sudo` with its exact argument vector, the program by the path
-the host has it at:
+With `sudo: true` beside `nftables`, `sshd`, `audit`, `zfs`, `zpool`, `journal`, `needrestart`,
+`fail2ban` or `ufw`, the plugin runs that key's command through `sudo` with its exact argument
+vector, the program by the path the host has it at:
 
 ```sh
 sudo -n -u root /usr/sbin/nft -j list table inet crowdsec
@@ -10266,6 +10435,11 @@ sudo -n -u root /usr/sbin/zfs get -H -p readonly rpool/ROOT/debian
 sudo -n -u root /usr/sbin/zpool status -x
 sudo -n -u root /usr/bin/journalctl --list-boots -o json
 sudo -n -u root /usr/sbin/needrestart -b
+sudo -n -u root /usr/bin/fail2ban-client status sshd
+sudo -n -u root /usr/bin/fail2ban-client get sshd logpath
+sudo -n -u root /usr/bin/fail2ban-client get sshd banip --with-time
+sudo -n -u root /usr/sbin/ufw status verbose
+sudo -n -u root /usr/sbin/ufw status numbered
 ```
 
 A sudoers line with the arguments grants that command and no other use of the program, since sudo
@@ -10279,11 +10453,20 @@ admin ALL=(root) NOPASSWD: /usr/sbin/zfs get -H -p readonly rpool/ROOT/debian
 admin ALL=(root) NOPASSWD: /usr/sbin/zpool status -x
 admin ALL=(root) NOPASSWD: /usr/bin/journalctl --list-boots -o json
 admin ALL=(root) NOPASSWD: /usr/sbin/needrestart -b
+admin ALL=(root) NOPASSWD: /usr/bin/fail2ban-client status sshd
+admin ALL=(root) NOPASSWD: /usr/bin/fail2ban-client get sshd logpath
+admin ALL=(root) NOPASSWD: /usr/bin/fail2ban-client get sshd banip --with-time
+admin ALL=(root) NOPASSWD: /usr/sbin/ufw status verbose
+admin ALL=(root) NOPASSWD: /usr/sbin/ufw status numbered
 ```
 
+`fail2ban` and `ufw` may run each of their commands, so `errata.lock` records them all and the
+host grants them all; a skip names every line the key needs.
+
 Never grant the program alone: `nft` with any arguments flushes the firewall, `auditctl` turns
-auditing off, `journalctl --vacuum-time` deletes the journal, and `needrestart -r a` restarts
-services. `errata.lock` records each command as its words, the program by its name, such as
+auditing off, `journalctl --vacuum-time` deletes the journal, `needrestart -r a` restarts services,
+`ufw` disables itself and `fail2ban-client` unbans every address. `errata.lock` records each command
+as its words, the program by its name, such as
 `baremetal sudo nft -j list table inet crowdsec`, and `errata plugin sudo` writes those lines as it
 writes paths, so the review of a change that runs another command as root shows the lock's new line
 (ADR 0039).

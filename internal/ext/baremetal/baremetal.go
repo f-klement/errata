@@ -9,9 +9,10 @@
 // that dpkg or rpm says is installed, or what one fixed command of a
 // host's tool writes: an nftables table, sshd's effective settings or the
 // audit rules (tool.go), the pools zpool says are not healthy and a
-// dataset's property as zfs gets it (zfs.go), or what needrestart finds,
+// dataset's property as zfs gets it (zfs.go), what needrestart finds,
 // the journal's boots, systemd's own properties or a network interface's
-// features (hoststate.go). It has
+// features (hoststate.go), or ufw's rules and a fail2ban jail's status,
+// parsed into JSON (ufw.go, fail2ban.go). It has
 // no render and no predict, since a host has no source to render and no
 // dry run, and it reports no reconciler, since nothing applies a host's
 // files (#23).

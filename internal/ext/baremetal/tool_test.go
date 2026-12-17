@@ -13,23 +13,70 @@ import (
 )
 
 // The tool reads that need root, each as a spec on admin@nas1 with sudo
-// and without it, the program it runs, its arguments, the reply's path
-// and the fixture under testdata/tool its fake program writes.
+// and without it, the program it runs, its arguments, the reply's path,
+// the fixture under testdata/tool its fake program writes, and, for a
+// reader the plugin parses into a document, the fixture that holds the
+// reply; and the commands of more its fixture makes the read run, with
+// theirs: a jail on two files, one of whose paths holds a space, with two
+// bans, and rules with comments, each as captured in the lab.
 var toolCases = []toolCase{
-	{"nftables", `{"host":"admin@nas1","nftables":{"family":"inet","table":"crowdsec"}`, "nft", []string{"-j", "list", "table", "inet", "crowdsec"}, "nftables/inet/crowdsec.json", "nft-crowdsec.json"},
-	{"sshd", `{"host":"admin@nas1","sshd":"effective"`, "sshd", []string{"-T"}, "sshd/effective", "sshd-T.txt"},
-	{"audit", `{"host":"admin@nas1","audit":"rules"`, "auditctl", []string{"-l"}, "audit/rules", "auditctl-l.txt"},
+	{"nftables", `{"host":"admin@nas1","nftables":{"family":"inet","table":"crowdsec"}`, "nft", []string{"-j", "list", "table", "inet", "crowdsec"}, "nftables/inet/crowdsec.json", "nft-crowdsec.json", "", nil},
+	{"sshd", `{"host":"admin@nas1","sshd":"effective"`, "sshd", []string{"-T"}, "sshd/effective", "sshd-T.txt", "", nil},
+	{"audit", `{"host":"admin@nas1","audit":"rules"`, "auditctl", []string{"-l"}, "audit/rules", "auditctl-l.txt", "", nil},
 
 	// The tool reads of #375 that need root (hoststate.go), by key.
-	{"journal", `{"host":"admin@nas1","journal":"boots"`, "journalctl", []string{"--list-boots", "-o", "json"}, "journal/boots.json", "journalctl-list-boots.json"},
-	{"needrestart", `{"host":"admin@nas1","needrestart":"services"`, "needrestart", []string{"-b"}, "needrestart/services", "needrestart-b.txt"},
+	{"journal", `{"host":"admin@nas1","journal":"boots"`, "journalctl", []string{"--list-boots", "-o", "json"}, "journal/boots.json", "journalctl-list-boots.json", "", nil},
+	{"needrestart", `{"host":"admin@nas1","needrestart":"services"`, "needrestart", []string{"-b"}, "needrestart/services", "needrestart-b.txt", "", nil},
+
+	// #373: fail2ban and ufw, whose text the plugin parses.
+	{"fail2ban", `{"host":"admin@nas1","fail2ban":{"jail":"sshd"}`, "fail2ban-client", []string{"status", "sshd"}, "fail2ban/sshd.json", "fail2ban-files.txt", "fail2ban-files.json", []toolStep{
+		{[]string{"get", "sshd", "logpath"}, "fail2ban-files-logpath.txt"},
+		{[]string{"get", "sshd", "banip", "--with-time"}, "fail2ban-files-banip.txt"},
+	}},
+	{"ufw", `{"host":"admin@nas1","ufw":"status"`, "ufw", []string{"status", "verbose"}, "ufw/status.json", "ufw-commented.txt", "ufw-commented.json", []toolStep{
+		{[]string{"status", "numbered"}, "ufw-commented-numbered.txt"},
+	}},
 }
 
 // toolCase is one of toolCases.
 type toolCase struct {
-	key, spec, program string
-	args               []string
-	reply, fixture     string
+	key, spec, program     string
+	args                   []string
+	reply, fixture, golden string
+	more                   []toolStep
+}
+
+// toolStep is a command of a tool's more a case runs: its arguments and
+// the fixture its fake program writes for them.
+type toolStep struct {
+	args    []string
+	fixture string
+}
+
+// ran are the arguments c's program runs with, one run after another:
+// its own, then each of more's.
+func (c toolCase) ran() []string {
+	all := slices.Clone(c.args)
+	for _, m := range c.more {
+		all = append(all, m.args...)
+	}
+	return all
+}
+
+// commands are c's commands as the plugin runs them, the program by path.
+func (c toolCase) commands(path string) []string {
+	lines := []string{strings.Join(append([]string{path}, c.args...), " ")}
+	for _, m := range c.more {
+		lines = append(lines, strings.Join(append([]string{path}, m.args...), " "))
+	}
+	return lines
+}
+
+// replied is what c's read replies for its fixture: the golden fixture
+// where it has one, else the fixture as the tool wrote it.
+func (c toolCase) replied(t *testing.T) string {
+	t.Helper()
+	return toolFixture(t, cmpOr(c.golden, c.fixture))
 }
 
 // toolHost is a host a tool read runs its script on here, through a fake
@@ -106,6 +153,21 @@ func (h toolHost) program(dir, name, body string) {
 	}
 }
 
+// toolFor writes c's program into dir: it records its arguments as tool
+// does, after those of each run before it, and writes the fixture of the
+// command it runs, c's own or one of more's; it returns the log.
+func (h toolHost) toolFor(dir string, c toolCase) string {
+	h.t.Helper()
+	log := filepath.Join(h.t.TempDir(), c.program+"-args")
+	var body strings.Builder
+	body.WriteString("printf '%s\\0' \"$@\" >> " + quote(log) + "\ncase \"$*\" in\n")
+	for _, m := range c.more {
+		body.WriteString(quote(strings.Join(m.args, " ")) + ") /bin/cat " + quote(filepath.Join(fixtureDir(h.t), m.fixture)) + ";;\n")
+	}
+	h.program(dir, c.program, body.String()+"*) /bin/cat "+quote(filepath.Join(fixtureDir(h.t), c.fixture))+";;\nesac")
+	return log
+}
+
 // tool writes a program name into dir that records its arguments, each
 // ended by a NUL, in a log of its own, then writes the fixture to stdout,
 // what text says to stderr, and exits with status; it returns the log.
@@ -174,17 +236,18 @@ func throughSudo(t *testing.T, c toolCase, uid string) {
 	h := newToolHost(t, uid)
 	sudo := filepath.Join(t.TempDir(), "sudo-args")
 	h.program(h.sys, "sudo", "printf '%s\\0' \"$@\" > "+quote(sudo)+"\n"+grants)
-	tool := h.tool(h.sys, c.program, c.fixture, "", 0)
+	tool := h.toolFor(h.sys, c)
 	shadow := h.tool(h.user, c.program, "", "", 0)
 	r := readReply(t, c.spec+`,"sudo":true}`, 1<<20)
-	if r.Error != nil || r.Gap != nil || len(r.Files) != 1 || r.Files[0].Path != c.reply || string(r.Files[0].Data) != toolFixture(t, c.fixture) {
+	if r.Error != nil || r.Gap != nil || len(r.Files) != 1 || r.Files[0].Path != c.reply || string(r.Files[0].Data) != c.replied(t) {
 		t.Errorf("%s: replied %+v", c.key, r)
 	}
-	if got, want := logged(t, sudo), append([]string{"-n", "-u", "root", filepath.Join(h.sys, c.program)}, c.args...); !slices.Equal(got, want) {
-		t.Errorf("%s: sudo ran with %q, want %q", c.key, got, want)
+	commands := c.commands(filepath.Join(h.sys, c.program))
+	if got, want := logged(t, sudo), append([]string{"-n", "-u", "root"}, strings.Split(commands[len(commands)-1], " ")...); !slices.Equal(got, want) {
+		t.Errorf("%s: sudo ran last with %q, want %q", c.key, got, want)
 	}
-	if got := logged(t, tool); !slices.Equal(got, c.args) {
-		t.Errorf("%s: %s ran with %q, want %q", c.key, c.program, got, c.args)
+	if got := logged(t, tool); !slices.Equal(got, c.ran()) {
+		t.Errorf("%s: %s ran with %q, want %q", c.key, c.program, got, c.ran())
 	}
 	if logged(t, shadow) != nil {
 		t.Errorf("%s: the %s on the ssh user's PATH ran", c.key, c.program)
@@ -200,13 +263,13 @@ func TestAToolReadAsRootRunsTheProgramItself(t *testing.T) {
 	for _, c := range toolCases {
 		h := newToolHost(t, "0")
 		sudo := h.tool(h.sys, "sudo", "", "", 0)
-		tool := h.tool(h.user, c.program, c.fixture, "", 0)
+		tool := h.toolFor(h.user, c)
 		r := readReply(t, c.spec+`}`, 1<<20)
-		if r.Error != nil || r.Gap != nil || len(r.Files) != 1 || r.Files[0].Path != c.reply || string(r.Files[0].Data) != toolFixture(t, c.fixture) {
+		if r.Error != nil || r.Gap != nil || len(r.Files) != 1 || r.Files[0].Path != c.reply || string(r.Files[0].Data) != c.replied(t) {
 			t.Errorf("%s: replied %+v", c.key, r)
 		}
-		if got := logged(t, tool); !slices.Equal(got, c.args) {
-			t.Errorf("%s: %s ran with %q, want %q", c.key, c.program, got, c.args)
+		if got := logged(t, tool); !slices.Equal(got, c.ran()) {
+			t.Errorf("%s: %s ran with %q, want %q", c.key, c.program, got, c.ran())
 		}
 		if logged(t, sudo) != nil {
 			t.Errorf("%s: sudo ran for the root user", c.key)
@@ -216,17 +279,25 @@ func TestAToolReadAsRootRunsTheProgramItself(t *testing.T) {
 
 // Each tool needs root. Without sudo: true, for an ssh user who is not
 // root, the rule is skipped with a gap naming the key to set, the command
-// that records it and the sudoers line that grants it, by the program's
-// path on the host; the program never runs. Planted breaks: the id check
-// dropped, so the program runs as the user; needroot read as an error;
-// the program's path left out of the sudoers line.
+// that records it and the sudoers line that grants each command the read
+// may run, by the program's path on the host; the program never runs.
+// Planted breaks: the id check dropped, so the program runs as the user;
+// needroot read as an error; the program's path left out of the sudoers
+// line; the lines of more left out.
 func TestAToolThatNeedsRootWithoutSudoIsAGapNamingTheGrant(t *testing.T) {
 	for _, c := range toolCases {
 		h := newToolHost(t, "1000")
-		tool := h.tool(h.sys, c.program, c.fixture, "", 0)
+		tool := h.toolFor(h.sys, c)
 		r := readReply(t, c.spec+`}`, 1<<20)
-		line := "admin ALL=(root) NOPASSWD: " + filepath.Join(h.sys, c.program) + " " + strings.Join(c.args, " ")
-		if r.Gap == nil || r.Error != nil || r.Files != nil || !strings.Contains(*r.Gap, "write sudo: true beside "+c.key+", record it with errata plugin sudo") || !strings.HasSuffix(*r.Gap, "sudoers line "+line) {
+		var grants []string
+		for _, command := range c.commands(filepath.Join(h.sys, c.program)) {
+			grants = append(grants, "admin ALL=(root) NOPASSWD: "+command)
+		}
+		line := "line " + grants[0]
+		if len(grants) > 1 {
+			line = "lines " + strings.Join(grants, " and ")
+		}
+		if r.Gap == nil || r.Error != nil || r.Files != nil || !strings.Contains(*r.Gap, "write sudo: true beside "+c.key+", record it with errata plugin sudo") || !strings.HasSuffix(*r.Gap, "sudoers "+line) {
 			t.Errorf("%s: replied %+v, want a gap naming %q", c.key, r, line)
 		}
 		if logged(t, tool) != nil {
@@ -252,7 +323,7 @@ func TestAToolTheHostLacksIsUnknownAndSudoItLacksIsAGap(t *testing.T) {
 			}
 		}
 		h := newToolHost(t, "1000")
-		tool := h.tool(h.sys, c.program, c.fixture, "", 0)
+		tool := h.toolFor(h.sys, c)
 		r := readReply(t, c.spec+`,"sudo":true}`, 1<<20)
 		if want := "admin@nas1 has no sudo, so " + c.program; r.Gap == nil || !strings.HasPrefix(*r.Gap, want) {
 			t.Errorf("%s through a sudo the host lacks: replied %+v, want a gap naming %q", c.key, r, want)
@@ -374,29 +445,48 @@ func TestAToolThatFailsInSudosWordsIsUnknownNeverAGap(t *testing.T) {
 // sudo -n -l -u root is asked for the very command sudo then runs, the program by
 // its checked path and every argument, so sudo grants that argument
 // vector and no other, and what it writes on stdout never reaches the
-// reply. Where sudoers grants another argument vector alone, sudo -l says
-// no and the program never runs. Planted breaks: the script asking sudo
-// -n -l for the program without its arguments; its stdout left in the
-// reply.
+// reply; a command of more is asked for and run the same way, after the
+// one before it. Where sudoers grants another argument vector alone, sudo
+// -l says no and the program never runs; where it grants a tool's first
+// command and not a command of more, the read stops with the gap naming
+// that command's line. Planted breaks: the script asking sudo -n -l for
+// the program without its arguments; its stdout left in the reply;
+// toolMoreOf reading a stopped command of more as an empty answer.
 func TestSudoIsAskedForTheExactCommandFirst(t *testing.T) {
 	for _, c := range toolCases {
 		h := newToolHost(t, "1000")
 		calls := filepath.Join(t.TempDir(), "sudo-calls")
 		path := filepath.Join(h.sys, c.program)
+		commands := c.commands(path)
+		var granted []string
+		for _, command := range commands {
+			granted = append(granted, quote("-n -l -u root "+command))
+		}
 		h.program(h.sys, "sudo", "echo \"$*\" >> "+quote(calls)+"\n"+
-			`if [ "$2" = -l ]; then [ "$*" = `+quote(strings.Join(append([]string{"-n", "-l", "-u", "root", path}, c.args...), " "))+` ] || exit 1; echo "$5"; exit 0; fi; shift 3; exec "$@"`)
-		h.tool(h.sys, c.program, c.fixture, "", 0)
+			`if [ "$2" = -l ]; then case "$*" in `+strings.Join(granted, "|")+`) ;; *) exit 1;; esac; echo "$5"; exit 0; fi; shift 3; exec "$@"`)
+		h.toolFor(h.sys, c)
 		r := readReply(t, c.spec+`,"sudo":true}`, 1<<20)
-		if r.Error != nil || r.Gap != nil || len(r.Files) != 1 || string(r.Files[0].Data) != toolFixture(t, c.fixture) {
+		if r.Error != nil || r.Gap != nil || len(r.Files) != 1 || string(r.Files[0].Data) != c.replied(t) {
 			t.Errorf("%s: replied %+v", c.key, r)
 		}
 		data, err := os.ReadFile(calls)
 		if err != nil {
 			t.Fatal(err)
 		}
-		line := strings.Join(append([]string{path}, c.args...), " ")
-		if want := "-n -l -u root " + line + "\n-n -u root " + line + "\n"; string(data) != want {
-			t.Errorf("%s: sudo ran as\n%s, want\n%s", c.key, data, want)
+		var want strings.Builder
+		for _, command := range commands {
+			want.WriteString("-n -l -u root " + command + "\n-n -u root " + command + "\n")
+		}
+		if string(data) != want.String() {
+			t.Errorf("%s: sudo ran as\n%s, want\n%s", c.key, data, want.String())
+		}
+		if len(commands) == 1 {
+			continue
+		}
+		h.program(h.sys, "sudo", `if [ "$2" = -l ]; then [ "$*" = `+quote("-n -l -u root "+commands[0])+` ] || exit 1; exit 0; fi; shift 3; exec "$@"`)
+		r = readReply(t, c.spec+`,"sudo":true}`, 1<<20)
+		if r.Gap == nil || r.Error != nil || r.Files != nil || !strings.HasSuffix(*r.Gap, "the sudoers line that grants it is admin ALL=(root) NOPASSWD: "+commands[1]) {
+			t.Errorf("%s with its first command alone granted: replied %+v, want a gap naming the grant of %s", c.key, r, commands[1])
 		}
 	}
 	h := newToolHost(t, "1000")
