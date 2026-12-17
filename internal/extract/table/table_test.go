@@ -385,6 +385,11 @@ func TestEdges(t *testing.T) {
 		{"a quote alone before a join", map[string]string{"exports": "\"\\\nbd\" c\n"}, col("exports", "path"), "exports:1= bd"},
 		{"a word that is one escape", map[string]string{"exports": "\\101 c\n"}, col("exports", "path"), "exports:1=A"},
 		{"a field that starts with an escape", map[string]string{"fstab": "\\101x /b c\n"}, col("fstab", "spec"), "fstab:1=Ax"},
+		{"an escaped type", map[string]string{"fstab": "/a /b \\145xt4\n"}, col("fstab", "vfstype"), "fstab:1=ext4"},
+		{"an escaped freq is no number", map[string]string{"fstab": "/a /b c d \\061 0\n/e /f g h 1\n"}, col("fstab", "file"), "fstab:2=/f"},
+		{"an escaped passno is no number", map[string]string{"fstab": "/a /b c d 0 \\061\n/e /f g h 0 1\n"}, col("fstab", "file"), "fstab:2=/f"},
+		{"a template's escaped freq stays as written", map[string]string{"fstab.j2": "/a /b c d \\054{{ f }}\n"}, col("fstab.j2", "freq"), "fstab.j2:1=\\054{{ f }} !lit"},
+		{"a template's escaped passno stays as written", map[string]string{"fstab.j2": "/a /b c d 0 {{ p }}\\061\n"}, col("fstab.j2", "passno"), "fstab.j2:1={{ p }}\\061 !lit"},
 	})
 	if got := Place(col("hosts", "ip_address", "ip_address", "FE80::A")).Row["ip_address"]; got != "FE80::A" {
 		t.Errorf("an address places as %q", got)

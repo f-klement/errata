@@ -175,6 +175,7 @@ linters:
             - "!**/internal/ext/jsonl/*.go"
             - "!**/internal/ext/istio/*.go"
             - "!**/internal/ext/encrypted/*.go"
+            - "!**/internal/ext/taskrunner/*.go"
             - "!**/internal/ext/baremetal/*.go"
             - "!**/internal/ext/kubernetes/*.go"
             - "!**/internal/ext/kubernetes/cluster/*.go"
@@ -454,6 +455,36 @@ linters:
             - github.com/f-klement/errata/internal/extract/core/lineend$
             - github.com/f-klement/errata/internal/extract/core/workload$
             - github.com/f-klement/errata/internal/extract/json$
+            - github.com/f-klement/errata/internal/extract/yaml$
+        # The taskrunner plugin reads a Taskfile with errata's own YAML reader, the yaml kind's
+        # parser, as the ticket asks (#60), and its trees with core's nodes; it finds a value's
+        # line with core/lineend. core also holds the reads of files a built in reader makes, so
+        # it imports os and path/filepath; the plugin calls none of them, and the linker leaves
+        # each out. This rule holds the plugin's own package to plugin-is-offline's list and
+        # those packages, and a test of cmd/errata-ext-taskrunner holds every function it links
+        # from os, syscall, golang.org/x/sys, io/fs, path/filepath, net and the packages below
+        # them to what a baseline program built beside it links, as encrypted-is-offline's
+        # test does.
+        taskrunner-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/taskrunner/*.go"
+            - "!$test"
+          allow:
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - path$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - unicode$
+            - unicode/utf8$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/core/lineend$
             - github.com/f-klement/errata/internal/extract/yaml$
         # errata plugin install fetches, and a run never does (ADR 0021), so one package of
         # errata's binary reaches the network: internal/plugin/install. Every other package of

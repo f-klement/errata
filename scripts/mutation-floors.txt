@@ -151,6 +151,8 @@ internal/ext/prometheus            85        85      5
 internal/ext/alertmanager          85        85      5
 # ext/encrypted: new with the encrypted secrets plugin (#99), held to the same floor.
 internal/ext/encrypted             85        85      5
+# ext/taskrunner: new with the task runner plugin (#60), held to the same floor.
+internal/ext/taskrunner            85        85      5
 # The facade: 100%, efficacy 100%, 22 of 22 covered since tool_version (#46) on
 # 2026-10-23. It read 65.00% before, 7 of its 20 mutants after the first func
 # literal of the kinds table, with a floor of 64, until the comparisons that say

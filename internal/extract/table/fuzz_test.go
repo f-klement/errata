@@ -34,6 +34,7 @@ func FuzzTable(f *testing.F) {
 	f.Add("c d - -\ne f none none\n", uint8(5), false)
 	f.Add("c UUID=x\n# d\nx y none a,b\n", uint8(5), false)
 	f.Add("{{ a }} {% b %} x y\n{% if c %}\n/d /e f g\n{% endif %}\n", uint8(0), true)
+	f.Add("/a /b c d \\054{{ f }} {{ \"\\061\" }}\n", uint8(0), true)
 	f.Fuzz(func(t *testing.T, data string, which uint8, tmpl bool) {
 		d := dialects[int(which)%len(dialects)]
 		file := d.name
@@ -94,6 +95,29 @@ func checkFuzzCell(t *testing.T, d *dialect, col column, raw []byte, last int, c
 	}
 }
 
+// TestHoldsReadsFstabNumbersAsWritten holds FuzzTable's oracle to libmount:
+// a template's freq or passno is on its line as the file writes it, since
+// libmount decodes no escape there, and the first four fields are on their
+// line as libmount decodes it.
+func TestHoldsReadsFstabNumbersAsWritten(t *testing.T) {
+	raw := []byte("\\101 z a b \\054{{\n")
+	for _, tc := range []struct {
+		col  int
+		text string
+		want bool
+	}{
+		{4, `\054{{`, true},
+		{4, ",{{", false},
+		{0, "A", true},
+		{0, `\101`, false},
+	} {
+		c := cell{text: []byte(tc.text), line: 1, computed: true, varies: true}
+		if got := holds(fstabDialect, fstabDialect.columns[tc.col], raw, c); got != tc.want {
+			t.Errorf("the %s cell %q: holds is %v", fstabDialect.columns[tc.col].name, tc.text, got)
+		}
+	}
+}
+
 // refused reports an error of exports' that names the line nfs-utils
 // stops reading the file at, the only error but ErrWork a read returns.
 func refused(d *dialect, err error) bool {
@@ -106,8 +130,10 @@ var numbers = []string{"freq", "passno", "uid", "gid"}
 
 // holds reports whether raw holds c, a cell of col, as d reads it: a
 // number is one, unless a template's engine writes it, when it stays as
-// written; fstab decodes its escapes, which hold no white space, so
-// a field's decoded text is a part of its decoded line; exports drops
+// written, a part of its line as the file writes it, since libmount
+// decodes no escape in fstab's freq and passno; fstab decodes the escapes
+// of its first four fields, which hold no white space, so such a field's
+// decoded text is a part of its decoded line; exports drops
 // quotes and decodes escapes inside a word, so each part of a cell between
 // white space is a part of the decoded rest of the file from its line, and
 // the first a part of its decoded line unless a \ joins the next line to
@@ -120,6 +146,8 @@ func holds(d *dialect, col column, raw []byte, c cell) bool {
 	case slices.Contains(numbers, col.name) && !c.varies:
 		_, err := strconv.Atoi(string(c.text))
 		return err == nil
+	case slices.Contains(numbers, col.name):
+		return strings.Contains(line, string(c.text))
 	case d == fstabDialect:
 		return bytes.Contains(unmangle([]byte(line)), c.text)
 	case d == exportsDialect:

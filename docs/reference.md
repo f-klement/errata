@@ -102,6 +102,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `codeowners` plugin](#the-codeowners-plugin)
   - [The `msbuild` plugin](#the-msbuild-plugin)
   - [The `prometheus` and `alertmanager` plugins](#the-prometheus-and-alertmanager-plugins)
+  - [The `taskrunner` plugin](#the-taskrunner-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -12035,6 +12036,81 @@ first, depth first, with the route's place as its condition. A check that a runb
 that a scrape interval is shorter than the `for` of the alerts on its job, compares these values
 with others: `alert: "*", key: annotations.runbook_url` against the runbooks' paths, or
 `duration(wait[0]) >= duration(interval[0]) * 2`.
+
+### The `taskrunner` plugin
+
+`errata-ext-taskrunner` provides the kind `taskrunner`, which reads the variables of a task
+runner's file as the tool resolves them: a `justfile` as just 1.43 reads it, a `Taskfile.yml` as
+go-task 3.45 reads it, and a `build.ninja` as ninja 1.13 reads it. It runs none of them. It parses
+a Taskfile with the `yaml` kind's reader and its limits, and a justfile and a ninja file with ports
+of just's and ninja's own lexers and parsers.
+
+```yaml
+extract:
+  just_version: {taskrunner: {file: justfile, format: just, var: version}}
+  target: {taskrunner: {file: justfile, format: just, var: target, in: build}}
+  dotenv: {taskrunner: {file: justfile, format: just, setting: dotenv-load}}
+  go_version: {taskrunner: {files: [Taskfile.yml, tasks/go.yml], context: [tasks/go.yml], format: task, var: GO_VERSION, in: "go:build"}}
+  cgo: {taskrunner: {file: Taskfile.yml, format: task, env: CGO_ENABLED}}
+  cflags: {taskrunner: {files: [build.ninja, rules.ninja], context: [rules.ninja], format: ninja, var: cflags, in: out/app.o}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: the root files, and every file they import or include |
+| `format` | string, required | `just`, `task` or `ninja` |
+| `var` | string | the variable to read: a justfile's assignment, a Taskfile's var, a ninja binding |
+| `env` | string | a Taskfile's `env:` entry, for `format: task` only |
+| `setting` | string | a justfile's `set` statement, such as `dotenv-load` or `shell`, for `format: just` only |
+| `in` | string | read the variable as one recipe, task or build edge sees it: a justfile recipe's parameter default, a task's own vars or env, or the bindings of the ninja edge with that output |
+| `context` | list of strings | the files among the entry's files that only help: an import or an include. They give no values of their own |
+
+An entry gives exactly one of `var`, `env` and `setting`. Each value is at the line of the
+definition the tool keeps, in the file that holds it, which may be an imported one.
+
+**justfile.** A variable is the last `name := value` just keeps, for a run with no `NAME=value` or `--set` on
+the command line, which override it: under `set
+allow-duplicate-variables` the one fewest imports deep, else the only one. A string in `'...'`,
+`"..."` or an indented `'''...'''` is literal, with its escapes read and its indentation taken off
+as just does. Any other expression, such as `` `cmd` ``, `x'~/path'`, `env('X')`, a variable, a
+call or a concatenation, comes as the text the file wrote and is not literal. With `in`, `var`
+names a parameter of the recipe, and the value is its default; a recipe with `[linux]`, `[macos]`,
+`[windows]`, `[openbsd]` or `[unix]` gives one value per definition, with the systems as its
+condition. A setting set alone, as `set dotenv-load`, is `true`, and an interpreter setting gives
+each word. A `.env` file that `dotenv-load` reads is the `dotenv` plugin's to read.
+
+**Taskfile.** A var is the one go-task resolves for a task run with no vars on the command line:
+the task's own `vars:` first. For a task of a Taskfile the root includes as a mapping, with no
+includes of its own, that Taskfile's globals come next. Past those, for a task of any included
+Taskfile, go-task's order depends on how it merges the Taskfiles, and for sibling includes it
+varies between runs: the value is read only when one binding sets the name among every
+Taskfile's globals and the `vars:` of the includes on the way from the root, and two are
+refused. Without `in` the value is
+the global one. An `env:` entry is the task's own, then the global one, with
+the condition `unless the environment go-task runs in sets NAME`, since the environment wins;
+for a task that reads `dotenv:` files the global one is refused, since go-task puts those files
+over it. A string is literal unless it holds `{{`; an integer in its shortest form, `true` and `false` are
+literal; `sh:`, `ref:`, `map:`, a list, a float, a null and a timestamp are not. A task of an
+included Taskfile is named as go-task names it, `inc:task`. An include names a file, or a
+directory whose `Taskfile.yml` the entry sends.
+
+**ninja.** A top level variable is the last binding ninja reads, after every `include`. With `in`,
+the build edge with that output sees its own binding, then its rule's, then the binding in force
+once ninja has read every file. An edge with no bindings of its own has its scope as its
+environment, as ninja's parser gives it: a binding of that scope's own, such as a `description` at
+the top, comes before the rule's, and only the scopes above it after. A `subninja` gives its edges a scope of their own. A value with
+no `$` reference is literal, with its escapes read and the blanks at its end kept; one that
+names a variable comes as written and is not literal.
+
+The rule is unknown, with the plugin's message naming the file and line, for a file the tool would
+refuse, such as a justfile with an undefined variable, a Taskfile with no `version: '3'`, or a ninja
+file with an unknown rule; an import or include outside the repository, or one the entry does not
+send; a just `mod`, an import or include whose path is computed, such as a Taskfile include with
+`{{` or a URL; a Taskfile var two Taskfiles set globally, or that two bindings set for a task of
+an included Taskfile, whose winner depends on include order; a
+just variable two imports as deep define; and a Taskfile `env:` name no `env:` sets in a Taskfile
+that reads `dotenv:` files. An unstable just feature, such as `&&` in an expression, is refused
+unless the file sets `unstable`.
 
 ## Limits
 

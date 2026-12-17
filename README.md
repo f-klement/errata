@@ -97,8 +97,9 @@ JSON Lines file, `istio` what the routes of Istio's VirtualServices name and wha
 `encrypted` the keys and master keys of SOPS files and SealedSecrets, never decrypted,
 `editorconfig` the value EditorConfig gives a key for a path, `codeowners` the owners GitHub or
 GitLab assigns a path in its CODEOWNERS, `msbuild` the properties and package versions of .NET
-projects, and `prometheus` and `alertmanager` the scrape jobs, rules, receivers
-and routes of Prometheus and Alertmanager ([Plugins](docs/reference.md#plugins)). Install one
+projects, `prometheus` and `alertmanager` the scrape jobs, rules, receivers
+and routes of Prometheus and Alertmanager, and `taskrunner` the variables of a justfile, a
+Taskfile and a build.ninja as just, go-task and ninja resolve them ([Plugins](docs/reference.md#plugins)). Install one
 before the first check that reads with it:
 
 ```bash

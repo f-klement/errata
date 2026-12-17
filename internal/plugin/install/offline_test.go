@@ -131,12 +131,15 @@ var excused = map[string]string{
 // extract/core and core/workload, and its own test holds it the same way;
 // errata-ext-encrypted reads with errata's own YAML and JSON readers and
 // core/workload through extract/core, and is held the same way too.
+// errata-ext-taskrunner reads a Taskfile with errata's own YAML reader
+// through extract/core, and is held the same way.
 var beyondOffline = map[string]string{
 	"errata-ext-kubernetes": "cmd/errata-ext-kubernetes's TestNoLinkedPackageReachesBeyondTheList",
 	"errata-ext-baremetal":  "cmd/errata-ext-baremetal's TestNoLinkedPackageReachesBeyondTheList",
 	"errata-ext-jsonl":      "cmd/errata-ext-jsonl's TestTheExecutableLinksNothingThatReachesOut",
 	"errata-ext-istio":      "cmd/errata-ext-istio's TestTheExecutableLinksNothingThatReachesOut",
 	"errata-ext-encrypted":  "cmd/errata-ext-encrypted's TestTheExecutableLinksNothingThatReachesOut",
+	"errata-ext-taskrunner": "cmd/errata-ext-taskrunner's TestTheExecutableLinksNothingThatReachesOut",
 }
 
 // mainOf is the import path of the main of the plugin in dir, a

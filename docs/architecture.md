@@ -216,7 +216,10 @@ open refused where it could decide the owners; `encrypted`, which reads what a S
 states of its secrets, and which Secret keys a workload reads, without decrypting a value; and
 `prometheus` and `alertmanager`, which read Prometheus's and Alertmanager's configurations, rule
 files and `PrometheusRule` objects with `yaml.v3`, apply what a job takes from `global` and a route
-from the route above it, and find the routes a label set reaches as Alertmanager's dispatcher does.
+from the route above it, and find the routes a label set reaches as Alertmanager's dispatcher does;
+and `taskrunner`, which reads the variables of a justfile, a Taskfile and a build.ninja as just,
+go-task and ninja resolve them, with ports of just's and ninja's lexers and parsers and the yaml
+kind's parser for a Taskfile.
 Both kinds live in `internal/ext/prometheus`, which shares one reader between them;
 `internal/ext/alertmanager` holds only the second plugin's release and main, since a plugin's
 release sets the version of a package of the plugin's name, and it imports
@@ -231,7 +234,9 @@ readers' parsers, and `core`'s path reading and template marks; its rule, `istio
 those and `check`, and its executable is held to a baseline program as `jsonl`'s is. `encrypted`
 reads YAML and JSON with the yaml and json kinds' parsers, a manifest's objects and pod specs with
 `core/workload`, the object model the k8s kind reads with, and a path with `core`'s reading, under
-its own rule, `encrypted-is-offline`, and the same test of the functions it links as `jsonl`. `core`
+its own rule, `encrypted-is-offline`, and the same test of the functions it links as `jsonl`.
+`taskrunner` reads a Taskfile with the yaml kind's parser and `core`'s nodes, under its own rule,
+`taskrunner-is-offline`, and the same test. `core`
 also holds the reads of files a built in reader makes, which the plugin never calls and the linker
 leaves out, so a test of `cmd/errata-ext-jsonl` builds the plugin and holds every function it links
 from `os`, `syscall`, `golang.org/x/sys`, `io/fs`, `path/filepath`, `net` and the packages below
@@ -406,6 +411,8 @@ flowchart TB
     extprometheus["internal/ext/prometheus"]
     cmd_errata_ext_alertmanager["cmd/errata-ext-alertmanager"]
     extalertmanager["internal/ext/alertmanager"]
+    cmd_errata_ext_taskrunner["cmd/errata-ext-taskrunner"]
+    exttaskrunner["internal/ext/taskrunner"]
     cmd_errata_ext_encrypted["cmd/errata-ext-encrypted"]
     extencrypted["internal/ext/encrypted"]
     json["internal/extract/json"]
@@ -538,6 +545,11 @@ flowchart TB
     extprometheus --> lineend
     cmd_errata_ext_alertmanager --> extalertmanager
     extalertmanager --> extprometheus
+    cmd_errata_ext_taskrunner --> exttaskrunner
+    exttaskrunner --> wire
+    exttaskrunner --> yaml
+    exttaskrunner --> lineend
+    exttaskrunner --> core
     cmd_errata_ext_encrypted --> extencrypted
     extencrypted --> wire
     extencrypted --> yaml
@@ -750,6 +762,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-msbuild` | the MSBuild plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/msbuild` and exits with its status | anything else |
 | `cmd/errata-ext-prometheus` | the Prometheus plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/prometheus` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, as `cmd/errata-ext-cfn`'s does | anything else |
 | `cmd/errata-ext-alertmanager` | the Alertmanager plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/alertmanager` and exits with its status; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
+| `cmd/errata-ext-taskrunner` | the task runner plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/taskrunner` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, as `cmd/errata-ext-encrypted`'s do, and run a rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `internal/cli` | flags, wiring, the exit code contract (0 clean, 1 errata, 2 usage) | how a check runs or how output looks |
 | `internal/config` | the `errata.yaml` format, strict decoding, load errors, the line each check starts on; builds each rule's extractors and compiles its assert through `rule.Compile`, so a type error is a load error; the providers its checks name | running anything |
 | `internal/engine` | which checks run, in what order, and which are skipped; the run of each witness on its fixture | the check protocol's details, output formats |
@@ -779,6 +792,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/proto` | the proto kind of plugin protocol 1: its path and the one way it is written, a lexer that reads a file as protoc's tokenizer does, the parse with emicklei/proto, the model read from both and checked against each other, the numbers and names protoc refuses, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; an imported file; files, programs and the network |
 | `internal/ext/prometheus` | the prometheus and alertmanager kinds of plugin protocol 1, prometheus of 5 too, in which it reads a render: their selectors, key and names, the parse of a configuration, a rule file or a manifest with `yaml.v3`, which values are literal and which are templates, a job's scrape interval and timeout from `global`, the rule groups of a rule file and of a `PrometheusRule`, Alertmanager's route tree, its matchers and what a route inherits, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running Prometheus, Alertmanager or PromQL; files, programs and the network |
 | `internal/ext/alertmanager` | the alertmanager plugin's release, which its release sets, and its `Main`, which answers through `internal/ext/prometheus` at that release | the kind itself, which is `internal/ext/prometheus`'s |
+| `internal/ext/taskrunner` | the taskrunner kind of plugin protocol 1: its spec, the lexers and parsers of just 1.43.1 and ninja 1.13.2, ported, the checks just's analyzer and resolvers and ninja's parser make before they run, which value each tool keeps for a variable, a recipe's parameter, a setting, a task or a build edge, go-task 3.45.5's order of vars and env across included Taskfiles, which values are literal, and each value's line as errata counts it | parsing YAML, which is `extract/yaml`'s; running just, go-task or ninja; files, programs and the network |
 | `internal/plugin/wire` | the messages of plugin protocols 1 and 2 and their strict decoding | errata's other packages: it imports only the standard library, so a plugin can import it |
 | `internal/program` | starting a program and waiting for it: argv, working directory, environment, stdin, timeout, a bound on each output stream, the kill of the process group | what its exit or its output means; checks, config, output |
 | `internal/program/pipewait` | starting an `exec.Cmd` with pipes of its own and waiting for it and for its output's end; whether a process still holds an output open once the program has exited, which it asks the kernel; the error a run ends with | timeouts, bounds and process groups, which are its callers'; errata's other packages: it imports only the standard library and `golang.org/x/sys`, so the bare metal plugin can import it |
