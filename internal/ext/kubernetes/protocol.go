@@ -192,8 +192,10 @@ func (o Online) operations() []string {
 }
 
 // speaks are the versions of the protocol the plugin speaks, lowest
-// first: 2, and 4, whose read reply adds the reconciler of each object.
-var speaks = []int{wire.Protocol2, wire.Protocol4}
+// first: 2; 4, whose read reply adds the reconciler of each object; and 6,
+// whose render reply may mark an object by the paths a varying source
+// writes (ADR 0041).
+var speaks = []int{wire.Protocol2, wire.Protocol4, wire.Protocol6}
 
 // describe replies to a describe request: the newest version of speaks
 // that errata offers, with the operations the plugin provides, and the
@@ -240,7 +242,7 @@ func renderReply(request []byte) ([]byte, error) {
 	spec, err := ParseSpec(req.Spec)
 	var files []wire.File
 	if err == nil {
-		files, err = Render(spec, req.Files, req.MaxBytes)
+		files, err = Render(spec, req.Files, req.MaxBytes, req.Protocol)
 	}
 	if err != nil {
 		msg := err.Error()
@@ -257,7 +259,7 @@ func providerRequest(request []byte) (wire.ProviderRequest, error) {
 		return req, err
 	}
 	if !slices.Contains(speaks, req.Protocol) {
-		return req, fmt.Errorf("the request is written in protocol %d, and errata-ext-kubernetes speaks 2 and 4", req.Protocol)
+		return req, fmt.Errorf("the request is written in protocol %d, and errata-ext-kubernetes speaks 2, 4 and 6", req.Protocol)
 	}
 	return req, nil
 }

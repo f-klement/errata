@@ -37,10 +37,25 @@ func sudoArgs(t *testing.T, log string) []string {
 	return strings.Split(strings.TrimSuffix(string(data), "\x00"), "\x00")
 }
 
-// grants is a fake sudo's body that runs what it was asked to, past -n,
-// as a sudo whose sudoers rule grants it does, and asked with -l whether
-// it would, writes the command on stdout and exits 0, as sudo 1.9 does.
-const grants = `[ "$1" = -n ] || exit 9; shift; if [ "$1" = -l ]; then shift; echo "$*"; exit 0; fi; exec "$@"`
+// grants is a fake sudo's body that runs what it was asked to, past -n
+// -u root, as a sudo whose sudoers rule grants it as root does, and asked
+// with -l -u root whether it would, writes the command on stdout and exits
+// 0, as sudo 1.9 does. Without -u root it answers as sudo 1.9.16p2 and
+// 1.9.13p3 do where sudoers sets runas_default to another user and grants
+// the command as root alone (measured): a password is required, status 1.
+const grants = `[ "$1" = -n ] || exit 9; shift; l=; if [ "$1" = -l ]; then l=1; shift; fi; ` +
+	`if [ "$1" != -u ] || [ "$2" != root ]; then echo "sudo: a password is required" >&2; exit 1; fi; shift 2; ` +
+	`if [ -n "$l" ]; then echo "$*"; exit 0; fi; exec "$@"`
+
+// runasDefault is a fake sudo's body for a host whose sudoers sets
+// runas_default=nobody and grants the command as root and as nobody alike:
+// without -u, sudo runs it as nobody, status 0 (sudo 1.9.16p2 and
+// 1.9.13p3, measured). The command finds the user it runs as in RUNAS, and
+// cat run as nobody is refused as it is on a root-only file.
+const runasDefault = `[ "$1" = -n ] || exit 9; shift; l=; if [ "$1" = -l ]; then l=1; shift; fi; ` +
+	`u=nobody; if [ "$1" = -u ]; then u=$2; shift 2; fi; if [ -n "$l" ]; then echo "$*"; exit 0; fi; ` +
+	`if [ "$u" != root ] && [ "$1" = cat ]; then echo "cat: $3: Permission denied" >&2; exit 1; fi; ` +
+	`RUNAS=$u; export RUNAS; exec "$@"`
 
 // secretFile is a file of the test's own, holding text, for a read
 // through sudo.
@@ -53,8 +68,8 @@ func secretFile(t *testing.T, text string) string {
 	return path
 }
 
-// A file with sudo: true is read on the host by exactly sudo -n cat --
-// <path>, the path as the config wrote it, and its bytes come back under
+// A file with sudo: true is read on the host by exactly sudo -n -u root
+// cat -- <path>, the path as the config wrote it, and its bytes come back under
 // the path as a file read without sudo does. The script asks for sudo by
 // its mode, quoted as the path is. Planted breaks: the script running sudo
 // cat without -n; the -- dropped; the reply taking the file mark for a
@@ -67,7 +82,7 @@ func TestASudoReadRunsExactlySudoNCatOnThePath(t *testing.T) {
 	if len(r.Files) != 1 || r.Files[0].Path != strings.TrimPrefix(path, "/") || string(r.Files[0].Data) != "root:*:20000:0:99999:7:::\n" {
 		t.Errorf("a read through sudo replied %+v", r)
 	}
-	if got, want := sudoArgs(t, log), []string{"-n", "cat", "--", path}; !slices.Equal(got, want) {
+	if got, want := sudoArgs(t, log), []string{"-n", "-u", "root", "cat", "--", path}; !slices.Equal(got, want) {
 		t.Errorf("sudo ran with %q, want %q", got, want)
 	}
 	if args := f.args(); args[len(args)-1] != "sh -c '"+script+"' sh 'sudo' '"+path+"'" {
@@ -111,7 +126,7 @@ func TestAPathWithoutSudoNeverGoesThroughSudo(t *testing.T) {
 func TestSudoGoesWithFileAndToolsAlone(t *testing.T) {
 	f := fakeSSH(t, "exit 0")
 	for spec, want := range map[string]string{
-		`{"host":"nas1","stat":"/etc/shadow","sudo":true}`:             "sudo reads a file as root through sudo -n cat, or runs the command of nftables, sshd, audit, zfs or zpool through sudo -n, so it goes with those alone",
+		`{"host":"nas1","stat":"/etc/shadow","sudo":true}`:             "sudo reads a file as root through sudo -n -u root cat, or runs a tool read's command through sudo -n -u root, so it goes with those alone",
 		`{"host":"nas1","sysctl":"kernel.cad_pid","sudo":true}`:        "so it goes with those alone",
 		`{"host":"nas1","kernel":"cmdline","sudo":true}`:               "so it goes with those alone",
 		`{"host":"nas1","file":"/etc/shadow","sudo":"yes"}`:            "sudo",
@@ -173,11 +188,11 @@ func TestASudoReadThatFailsBeforeTheMarkIsAnError(t *testing.T) {
 // read is no file and no value. Planted break: sudoFailure giving a gap
 // for every failure.
 func TestACatThatFailsThroughSudoIsAnError(t *testing.T) {
-	body, _ := fakeSudo(t, `echo "cat: $4: No such file or directory" >&2; exit 1`)
+	body, _ := fakeSudo(t, `echo "cat: $6: No such file or directory" >&2; exit 1`)
 	fakeSSH(t, body)
 	path := secretFile(t, "x")
 	r := readReply(t, `{"host":"nas1","file":"`+path+`","sudo":true}`, 1<<20)
-	if r.Error == nil || *r.Error != "sudo -n cat -- "+path+" on nas1 failed: cat: "+path+": No such file or directory" || r.Files != nil {
+	if r.Error == nil || *r.Error != "sudo -n -u root cat -- "+path+" on nas1 failed: cat: "+path+": No such file or directory" || r.Files != nil {
 		t.Errorf("a failed cat through sudo replied %+v", r)
 	}
 }
@@ -226,7 +241,32 @@ func TestASudoReadPassesADirectoryTheUserMayNotSearch(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(closed, 0o755) })
 	r := readReply(t, `{"host":"nas1","file":"`+path+`","sudo":true}`, 1<<20)
-	if got := sudoArgs(t, log); !slices.Equal(got, []string{"-n", "cat", "--", path}) {
+	if got := sudoArgs(t, log); !slices.Equal(got, []string{"-n", "-u", "root", "cat", "--", path}) {
 		t.Errorf("sudo ran with %q, reply %+v", got, r)
+	}
+}
+
+// A read as root runs as root even where sudoers sets runas_default to
+// another user, since the script names root with -u for sudo -l and for
+// the run alike. There, sudo without -u runs needrestart as nobody, which
+// writes its version line alone and exits 0: the same answer as root's on
+// a host with nothing to restart, so no_stale_libraries would hold on a
+// host that needs restarts. cat run as nobody is refused a root-only file.
+// Planted breaks: the tool script's run without -u root; the file
+// script's cat without -u root.
+func TestARootReadNeverRunsAsTheRunasDefaultUser(t *testing.T) {
+	h := newToolHost(t, "1000")
+	h.program(h.sys, "sudo", runasDefault)
+	h.program(h.sys, "needrestart", `if [ "$RUNAS" = root ]; then /bin/cat `+quote(filepath.Join(fixtureDir(t), "needrestart-b.txt"))+`; else echo "NEEDRESTART-VER: 3.11"; fi`)
+	r := readReply(t, `{"host":"admin@nas1","needrestart":"services","sudo":true}`, 1<<20)
+	if r.Error != nil || r.Gap != nil || len(r.Files) != 1 || string(r.Files[0].Data) != toolFixture(t, "needrestart-b.txt") {
+		t.Errorf("needrestart through a sudo whose runas_default is nobody replied %+v, want root's answer", r)
+	}
+	body, _ := fakeSudo(t, runasDefault)
+	fakeSSH(t, body)
+	path := secretFile(t, "root:*:20000:0:99999:7:::\n")
+	r = readReply(t, `{"host":"admin@nas1","file":"`+path+`","sudo":true}`, 1<<20)
+	if r.Error != nil || r.Gap != nil || len(r.Files) != 1 || string(r.Files[0].Data) != "root:*:20000:0:99999:7:::\n" {
+		t.Errorf("a file through a sudo whose runas_default is nobody replied %+v, want root's read", r)
 	}
 }

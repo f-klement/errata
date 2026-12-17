@@ -58,9 +58,14 @@ const Protocol4 = 4
 // of the files the render read (docs/plugin-protocol.md, Protocol 5).
 const Protocol5 = 5
 
+// Protocol6 is version 6, which adds NotLiteralPathsAnnotation to a render
+// reply: an object marked by the paths a varying source writes, in place
+// of the whole object (docs/plugin-protocol.md, Protocol 6).
+const Protocol6 = 6
+
 // Protocols are the versions a describe request offers, lowest first:
 // every version this package speaks.
-var Protocols = []int{Protocol, Protocol2, Protocol3, Protocol4, Protocol5}
+var Protocols = []int{Protocol, Protocol2, Protocol3, Protocol4, Protocol5, Protocol6}
 
 // RenderField is the key of errata's under which an entry of a kind whose
 // plugin reads rendered objects names the render it reads, so a plugin
@@ -417,8 +422,8 @@ func (r *DescribeReply) UnmarshalJSON(data []byte) error {
 // member its version requires or holds one its version does not define:
 // protocol 1 has no operations and no env, in protocol 2 where and fields
 // come with extract alone, and rendered is protocol 5's. The describe
-// reply of protocols 3 and 4 is protocol 2's, and protocol 5's is theirs
-// with rendered.
+// reply of protocols 3 and 4 is protocol 2's, protocol 5's is theirs with
+// rendered, and protocol 6's is protocol 5's.
 func (r *DescribeReply) versionMembers(data []byte, m map[string]bool) error {
 	if m["rendered"] && r.Protocol < Protocol5 {
 		return fmt.Errorf("protocol %d has no member rendered", r.Protocol)
@@ -429,7 +434,7 @@ func (r *DescribeReply) versionMembers(data []byte, m map[string]bool) error {
 			return errors.New("protocol 1 has no member operations or env")
 		}
 		return present(data, "where", "fields")
-	case Protocol2, Protocol3, Protocol4, Protocol5:
+	case Protocol2, Protocol3, Protocol4, Protocol5, Protocol6:
 		return r.operationMembers(data, m)
 	}
 	return fmt.Errorf("protocol %d is not one this errata speaks", r.Protocol)
@@ -1072,6 +1077,14 @@ func (r *ProviderRequest) UnmarshalJSON(data []byte) error {
 // the value "true". errata removes it and reads every value of the object
 // as not literal (docs/plugin-protocol.md, render, read and predict).
 const NotLiteralAnnotation = "errata/not-literal"
+
+// NotLiteralPathsAnnotation is the annotation in which a render reply of
+// protocol 6 marks the values of an object errata cannot vouch for: a JSON
+// array of RFC 6901 pointers into the object, as the reply writes it
+// without errata's annotations, each naming a value a varying source
+// writes. errata removes it and reads a value as not literal where it
+// holds one of them (docs/plugin-protocol.md, Protocol 6).
+const NotLiteralPathsAnnotation = "errata/not-literal-paths"
 
 // ProviderReply is the files a render, read or predict request found, or
 // the error it failed with, or for read and predict the gap: why the live

@@ -1,6 +1,6 @@
 # The plugin protocol
 
-This is versions 1 to 5 of the protocol errata speaks with a plugin: an executable that provides
+This is versions 1 to 6 of the protocol errata speaks with a plugin: an executable that provides
 one extractor kind, the provider operations of one kind of live system, or both, released on tags of
 its own. errata has run plugins since v0.5.0. [ADR
 0020](adr/0020-a-plugin-is-an-executable-errata-speaks-to-over-stdin-and-stdout.md) says why a
@@ -23,10 +23,13 @@ names for it. Protocol 5 adds `rendered` to describe: an extractor plugin that r
 objects says so, and an entry of its kind may then name a render, whose objects errata sends it in
 place of the files the render read ([ADR
 0036](adr/0036-a-plugin-reads-a-providers-render-as-files-under-the-paths-the-objects-came-from.md)).
-Everything this document says of protocol 1 holds in protocols 2 to 5 unless [Protocol
-2](#protocol-2), [Protocol 3](#protocol-3), [Protocol 4](#protocol-4) or [Protocol
-5](#protocol-5) says otherwise, and what it says of protocol 2 holds in 3 to 5, of 3 in 4 and 5,
-and of 4 in 5.
+Protocol 6 lets a render mark the paths of an object whose values a varying source writes, in place
+of the whole object ([ADR
+0041](adr/0041-a-render-marks-the-paths-a-varying-source-writes.md)).
+Everything this document says of protocol 1 holds in protocols 2 to 6 unless [Protocol
+2](#protocol-2), [Protocol 3](#protocol-3), [Protocol 4](#protocol-4), [Protocol 5](#protocol-5)
+or [Protocol 6](#protocol-6) says otherwise, and what it says of protocol 2 holds in 3 to 6, of 3
+in 4 to 6, of 4 in 5 and 6, and of 5 in 6.
 
 ## Contents
 
@@ -43,6 +46,7 @@ and of 4 in 5.
 - [Protocol 3](#protocol-3)
 - [Protocol 4](#protocol-4)
 - [Protocol 5](#protocol-5)
+- [Protocol 6](#protocol-6)
 - [Versions](#versions)
 
 ## The plugin
@@ -533,7 +537,8 @@ A read that can tell nothing is there replies `{"files": []}`, not a gap or an e
 A render marks an object whose values errata cannot vouch for, such as one a random value or the
 clock wrote into, with the annotation `errata/not-literal: "true"` in its `metadata`. errata
 removes the annotation, and `annotations` when it held only that one, and reads every value of
-the object as not literal. An object marked any other way, or not at all, is literal.
+the object as not literal. An object marked any other way, or not at all, is literal. In
+protocol 6 a render may mark only some paths of an object instead ([Protocol 6](#protocol-6)).
 
 or with an error, which makes what asked for the operation unknown:
 
@@ -873,7 +878,7 @@ The plugin replies with one result for each entry, in the request's order:
 | Member | What it is |
 |---|---|
 | `error` | why the plugin would not read the object under the reader. errata refuses the config, naming the plugin, the object, the reader and this message quoted |
-| `root` | what a read of the object reads as root, `[]` for none: absolute paths, and commands. Each path is written clean, is not `/`, and holds no space, no control character and none of `,` `:` `#` `\` `*` `?` `[` `]`, which sudoers reads as syntax in a command's arguments. A command is a program's name, lower case letters, digits and `_.+-` with no `/`, then at least one argument, each of letters, digits and `._/+@-`, joined by single spaces, such as `nft -j list table inet crowdsec`; the program is neither `sudo` nor `sudoedit`. The plugin runs it through `sudo -n` as written (ADR 0039) |
+| `root` | what a read of the object reads as root, `[]` for none: absolute paths, and commands. Each path is written clean, is not `/`, and holds no space, no control character and none of `,` `:` `#` `\` `*` `?` `[` `]`, which sudoers reads as syntax in a command's arguments. A command is a program's name, lower case letters, digits and `_.+-` with no `/`, then at least one argument, each of letters, digits and `._/+@-`, joined by single spaces, such as `nft -j list table inet crowdsec`; the program is neither `sudo` nor `sudoedit`. The plugin runs it through `sudo -n -u root` as written (ADR 0039) |
 
 A result holds exactly one of `error` and `root`, and `root` is written even when it is empty. errata
 refuses a reply that is empty, that holds a number of results other than the request's entries, or
@@ -986,18 +991,65 @@ render: its searches look for a tool's files in the repository, and the plugin i
 objects instead. errata renders once for each extract of each entry, as it does for an entry of
 `rendered`, and caches nothing between them.
 
+## Protocol 6
+
+Protocol 6 is protocol 5 with one more mark in a render's reply, `errata/not-literal-paths`. Every
+request and every other reply is protocol 5's.
+
+### Why paths
+
+A Deployment template that writes `rollme: {{ randAlphaNum 5 }}` into an annotation writes its
+container's `securityContext` from the values files alone. With `errata/not-literal` the render
+can only mark the whole object, so a rule over the `securityContext` is unknown, and under
+`skip_not_literal` it reads nothing of that Deployment.
+
+### errata/not-literal-paths
+
+A render of protocol 6 may mark an object with the annotation `errata/not-literal-paths` in its
+`metadata`, whose value is a JSON array of [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)
+pointers into the object, each naming a value errata cannot vouch for:
+
+```yaml
+metadata:
+  name: web
+  annotations:
+    rollme: aB3xQ
+    errata/not-literal-paths: '["/metadata/annotations/rollme"]'
+```
+
+errata removes the annotation, and `annotations` when it held only errata's, and reads each
+pointer against the object as it is then. A value read at or below a marked path is not literal;
+any other value of the object is literal, unless `errata/not-literal` marks it whole.
+
+errata reads the object as not literal whole when a pointer is `""`, the whole object, or ends at
+a key named `apiVersion`, `kind`, `name` or `namespace`, since a value there may decide which
+object, container, port or volume a selector reads. errata refuses a reply, and the rule is
+unknown, when the annotation is in a reply below protocol 6, when its value is not a JSON array of
+strings, and when a pointer is not RFC 6901 or names no node of the object.
+
+errata holds each value of the `rendered` kind to the marks by reading the objects twice, the
+second time with each marked node replaced by a text of its own: a value that holds that text holds
+a marked path. When the entry's path, `fields` or `object_fields` hold a filter (`[?...]`), which
+selects by a value, or when the two reads select different values, errata reads every value of an
+object with marks as not literal. An entry of `applied`, and a plugin's entry that names a render,
+read every value of an object with marks as not literal: a predict may move what a path names, and
+a plugin's value names no path of the object.
+
+A render of protocol 2 to 5 marks such an object whole with `errata/not-literal`, so an older
+errata, or an older plugin, never loses the mark.
+
 ## Versions
 
-The protocol has one integer version, 5 in this document, and errata speaks 1 to 5. Every change
+The protocol has one integer version, 6 in this document, and errata speaks 1 to 6. Every change
 to a request or a reply is a new version: a member added, removed or given another meaning, a new
 type of field, a new shape. Within one version neither side meets a member it does not know.
 
 A plugin declares the version it speaks in its describe reply, choosing from the versions errata
 offers, and may speak several. errata speaks every version from 1 to its newest, and offers them
-all, `[1, 2, 3, 4, 5]` today. An extractor plugin needs nothing protocol 2 adds and may stay on 1;
+all, `[1, 2, 3, 4, 5, 6]` today. An extractor plugin needs nothing protocol 2 adds and may stay on 1;
 one whose tool searches for its configuration speaks 3, one that reads Kubernetes objects speaks 5,
 and one that reads only the files its entry lists, as csv and hcl do, stays on 1.
-errata-ext-kubernetes speaks 2 and 4, errata-ext-baremetal speaks 4 alone, and errata-ext-istio and
+errata-ext-kubernetes speaks 2, 4 and 6, errata-ext-baremetal speaks 4 alone, and errata-ext-istio and
 errata-ext-prometheus speak 1 and 5.
 
 | Version | Adds | Section |
@@ -1007,6 +1059,7 @@ errata-ext-prometheus speak 1 and 5.
 | 3 | `searches` in an entry's description | [Protocol 3](#protocol-3) |
 | 4 | `reconcilers` in a read reply, and the spec request at load | [Protocol 4](#protocol-4) |
 | 5 | `rendered` in describe, and an entry that reads a render | [Protocol 5](#protocol-5) |
+| 6 | `errata/not-literal-paths` in a render's reply | [Protocol 6](#protocol-6) |
 
 A release that stops speaking a version is a breaking change of errata, which its release notes name. The five members of describe that choose the version never
 change (describe, above), so the choice works between any two versions.
@@ -1016,8 +1069,8 @@ speak, and every rule with an entry of the plugin's kind is unknown, with a mess
 both sides and what to do:
 
 ```text
-plugin errata-ext-csv 0.4.0 speaks protocol 6, 7, and this errata speaks 1, 2, 3, 4, 5: install a
-release of errata-ext-csv for protocol 1, 2, 3, 4, 5, or upgrade errata
+plugin errata-ext-csv 0.4.0 speaks protocol 7, 8, and this errata speaks 1, 2, 3, 4, 5, 6: install a
+release of errata-ext-csv for protocol 1, 2, 3, 4, 5, 6, or upgrade errata
 ```
 
 The run fails, as it does for a plugin that is not installed, and no rule of another kind is

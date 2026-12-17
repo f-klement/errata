@@ -157,25 +157,55 @@ func (x *applied) ExtractWith(ctx context.Context, root string, _ map[string][]c
 	if err != nil || len(files) == 0 {
 		return []check.Value{}, err
 	}
-	var rendered []provider.Setting
+	var settings []provider.Setting
+	var made []provider.Object
 	if x.s.Dir != "" {
-		rendered = ordered(x.s.Settings)
-		objs, err := render(ctx, AppliedKey, x.provider, provider.Source{Dir: x.s.Dir, Files: files, Settings: rendered, MaxBytes: x.limit, Applied: true, Predict: x.s.predict()})
-		if err != nil {
+		settings = ordered(x.s.Settings)
+		if made, err = render(ctx, AppliedKey, x.provider, provider.Source{Dir: x.s.Dir, Files: files, Settings: settings, MaxBytes: x.limit, Applied: true, Predict: x.s.predict()}); err != nil {
 			return nil, err
 		}
-		if files, err = asFiles(AppliedKey, objs); err != nil {
+		if files, err = asFiles(AppliedKey, made); err != nil {
 			return nil, err
 		}
 	}
-	objs, err := x.predict(ctx, provider.Prediction{Files: files, Settings: x.s.predict(), MaxBytes: x.limit, Render: rendered})
+	objs, err := x.predict(ctx, provider.Prediction{Files: files, Settings: x.s.predict(), MaxBytes: x.limit, Render: settings})
 	switch {
 	case err != nil:
 		return nil, err
 	case x.s.Kept:
 		return keptValues(files, objs, x.s.Object)
 	}
-	return valuesIn(ctx, root, AppliedKey, x.reader, objs)
+	return valuesIn(ctx, root, AppliedKey, x.reader, carryMarks(made, objs), false)
+}
+
+// carryMarks is predicted, the objects a predict returned for made, a
+// render's objects, each not literal when the rendered object it came from
+// holds a value the provider cannot vouch for (provider.Object.Varies): the
+// predict is sent made without the marks (asFiles writes Doc alone) and
+// returns none, and a value the render could not vouch for is no more
+// literal once the live system stores it. The mark is the object's whole,
+// since the server may move or default what a marked path names. A
+// predicted object is matched to a rendered one of its file by kind and
+// name, since the server may write a namespace or an apiVersion the render
+// left out. One that matches none, such as an object whose name the server
+// chose, is not literal when any object of its file has a mark: dropping
+// the mark there would read a varying value as literal. A predicted object
+// with marks of its own, which a predict reply of protocol 6 may carry, is
+// not literal whole too: an applied entry reads no path's mark.
+func carryMarks(made, predicted []provider.Object) []provider.Object {
+	marked := map[[3]string]bool{}
+	named := map[[3]string]bool{}
+	for _, o := range made {
+		id := [3]string{o.File, o.Kind, o.Name}
+		named[id] = true
+		marked[id] = marked[id] || o.Varies()
+		marked[[3]string{o.File}] = marked[[3]string{o.File}] || o.Varies()
+	}
+	for i, o := range predicted {
+		id := [3]string{o.File, o.Kind, o.Name}
+		predicted[i].NotLiteral = o.Varies() || marked[id] || !named[id] && marked[[3]string{o.File}]
+	}
+	return predicted
 }
 
 // predict sends p to the provider's predict and holds what it returns to

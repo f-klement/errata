@@ -229,7 +229,15 @@ func (x *extractor) ExtractWith(ctx context.Context, root string, _ map[string][
 	if err != nil {
 		return nil, err
 	}
-	return valuesIn(ctx, root, Key, x.reader, objs)
+	return valuesIn(ctx, root, Key, x.reader, objs, filters(x.s.Path, x.s.Fields, x.s.ObjectFields))
+}
+
+// filters reports whether path, or a path of fields or objectFields, holds
+// a filter, which selects by a value: a value the provider marks by its
+// path may then decide what a rule reads (atMarks).
+func filters(path string, fields, objectFields map[string]string) bool {
+	paths := append(slices.Collect(maps.Values(fields)), slices.Collect(maps.Values(objectFields))...)
+	return slices.ContainsFunc(append(paths, path), func(p string) bool { return strings.Contains(p, "[?") })
 }
 
 // render renders src through p for an entry of the kind key: the objects
@@ -253,8 +261,10 @@ func render(ctx context.Context, key string, p provider.Provider, src provider.S
 // key, each at the file its object came from, line 0. In a repository
 // under root where Flux substitutes (gitopsres.Substitutes), a value that
 // holds a variable Flux replaces is not literal, as the k8s reader marks
-// one in a manifest.
-func valuesIn(ctx context.Context, root, key string, reader core.FileReader, objs []provider.Object) ([]check.Value, error) {
+// one in a manifest. A value of an object with marks is not literal where
+// it holds a marked path (atMarks); filters says the reader selects by a
+// value, as a filter does.
+func valuesIn(ctx context.Context, root, key string, reader core.FileReader, objs []provider.Object, filters bool) ([]check.Value, error) {
 	substitutes, err := gitopsres.Substitutes(ctx, root, extract.Parsers().YAML)
 	if err != nil {
 		return nil, err
@@ -267,7 +277,93 @@ func valuesIn(ctx context.Context, root, key string, reader core.FileReader, obj
 	if err != nil {
 		return nil, err
 	}
-	return placed(vs, objs, substitutes), nil
+	return placed(vs, objs, substitutes, atMarks(key, reader, objs, vs, stream, filters)), nil
+}
+
+// sentinel is the text atMarks writes at each marked path. A stream that
+// already holds it is read at the object's grain.
+const sentinel = "errata-not-literal-path-sentinel"
+
+// atMarks reports, for each value of vs, which reader read from stream, the
+// objects objs written by documents, whether it holds a path its object
+// marks. It writes objs again with each marked node replaced by sentinel
+// and reads that stream with the same reader: a value whose text, or a key
+// or a scalar of whose data, holds sentinel holds a marked path. It is nil
+// where errata cannot tell value by value, and every value of an object
+// with marks is then not literal (placed): a reader that selects by a value
+// (filters), a stream that holds sentinel already, and a second read that
+// fails or that reads other values or lines than the first. A marked node
+// is a scalar, and one that is not changes what a path below it selects,
+// which the second read's values show.
+func atMarks(key string, reader core.FileReader, objs []provider.Object, vs []check.Value, stream []byte, filters bool) []bool {
+	out := make([]bool, len(vs))
+	if !slices.ContainsFunc(objs, func(o provider.Object) bool { return len(o.Marks) > 0 }) {
+		return out
+	}
+	if filters || bytes.Contains(stream, []byte(sentinel)) {
+		return nil
+	}
+	return readAgain(key, reader, objs, vs)
+}
+
+// readAgain is atMarks past its checks: the second read, of objs with
+// sentinels, held to vs, the first.
+func readAgain(key string, reader core.FileReader, objs []provider.Object, vs []check.Value) []bool {
+	marked, ok := sentinelled(objs)
+	if !ok {
+		return nil
+	}
+	again, err := documents(key, marked)
+	if err != nil {
+		return nil
+	}
+	out := make([]bool, len(vs))
+	ws, err := reader.FromShared(again, &core.Spent{})
+	if err != nil || len(ws) != len(vs) {
+		return nil
+	}
+	for i := range vs {
+		if ws[i].At.Line != vs[i].At.Line {
+			return nil
+		}
+		out[i] = ws[i].AnyText(func(s string) bool { return strings.Contains(s, sentinel) })
+	}
+	return out
+}
+
+// sentinelled are objs, each with marks as a copy whose marked nodes hold
+// sentinel, and false when a copy cannot be made or a mark names no node
+// of it: a mark left unwritten would read its value as literal.
+func sentinelled(objs []provider.Object) ([]provider.Object, bool) {
+	out := slices.Clone(objs)
+	for i, o := range out {
+		if len(o.Marks) == 0 {
+			continue
+		}
+		doc, err := copied(o.Doc)
+		if err != nil {
+			return nil, false
+		}
+		for _, m := range o.Marks {
+			if !provider.Replace(doc, m, sentinel) {
+				return nil, false
+			}
+		}
+		out[i].Doc = doc
+	}
+	return out, true
+}
+
+// copied is doc copied through JSON, with its numbers as they were written.
+func copied(doc map[string]any) (map[string]any, error) {
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var out map[string]any
+	return out, dec.Decode(&out)
 }
 
 // lacksRender is why p cannot render, or "" when it can: an Explained
@@ -438,18 +534,24 @@ func escapeBreaks(doc []byte) []byte {
 }
 
 // placed is vs, each at the file of the object whose line it was read on,
-// line 0, and not literal when that object is not. With substitutes, a
-// value that holds a variable Flux replaces is not literal, unless its
-// object turns the substitution off. Every value of the stream documents
-// writes is on an object's line. A value handed over whole is placed with
-// every node of it, and holds a variable when a key or a scalar of it does.
-func placed(vs []check.Value, objs []provider.Object, substitutes bool) []check.Value {
+// line 0, and not literal when that object is not, or when marked says it
+// holds a path its object marks; with marked nil, when its object has any
+// marks. With substitutes, a value that holds a variable Flux replaces is
+// not literal, unless its object turns the substitution off. Every value
+// of the stream documents writes is on an object's line. A value handed
+// over whole is placed with every node of it, and holds a variable when a
+// key or a scalar of it does.
+func placed(vs []check.Value, objs []provider.Object, substitutes bool, marked []bool) []check.Value {
 	for i := range vs {
 		o := objs[vs[i].At.Line/2-1]
 		vs[i].At = check.Location{File: o.File}
 		vs[i].Data.MoveTo(vs[i].At)
 		flux := substitutes && vs[i].AnyText(gitopsres.FluxVariable) && !gitopsres.SubstitutionOffIn(o.Doc)
-		vs[i].NotLiteral = vs[i].NotLiteral || o.NotLiteral || flux
+		atMark := o.Varies()
+		if marked != nil {
+			atMark = o.NotLiteral || marked[i]
+		}
+		vs[i].NotLiteral = vs[i].NotLiteral || atMark || flux
 	}
 	return vs
 }

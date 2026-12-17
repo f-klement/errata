@@ -21,8 +21,11 @@ import (
 // systemd unit whose Properties systemctl show writes (unit.go), and
 // Package, a package whose installed version the read asks dpkg or rpm
 // for, and Nftables, Sshd and Audit, each a fixed command of a host's tool
-// (tool.go), as are Zfs and Zpool (zfs.go). Sudo reads File as root, through exactly sudo -n cat --
-// <File>, or runs a tool's command through sudo -n (checkSudo).
+// (tool.go), as are Zfs and Zpool (zfs.go) and Ethtool, Journal,
+// Needrestart and Systemd (hoststate.go). Sudo reads File as root,
+// through exactly sudo -n -u root cat -- <File>, or runs a tool's command
+// through sudo -n -u root (checkSudo). -u root keeps a sudoers
+// runas_default from running either as another user.
 type Spec struct {
 	Host    string `json:"host"`
 	File    string `json:"file,omitempty"`
@@ -34,6 +37,10 @@ type Spec struct {
 
 	Unit       string   `json:"unit,omitempty"`
 	Properties []string `json:"properties,omitempty"`
+
+	// User reads Unit from the ssh user's own manager, systemctl --user
+	// (hoststate.go).
+	User bool `json:"user,omitempty"`
 
 	// Type is what stat asks to find at its path, file when it is left
 	// out (statTypes); Glob is an absolute pattern whose matches the read
@@ -55,6 +62,14 @@ type Spec struct {
 	Zfs   json.RawMessage `json:"zfs,omitempty"`
 	Zpool string          `json:"zpool,omitempty"`
 	zfs   zfsProperty
+	// Ethtool names an interface and its features, read strictly
+	// (parseEthtool); Journal takes boots, Needrestart services and
+	// Systemd manager (hoststate.go).
+	Ethtool     json.RawMessage `json:"ethtool,omitempty"`
+	Journal     string          `json:"journal,omitempty"`
+	Needrestart string          `json:"needrestart,omitempty"`
+	Systemd     string          `json:"systemd,omitempty"`
+	eth         ethtoolSpec
 
 	// path is the absolute path on the host the read fetches, or for a
 	// package the reply's path with a / before it (packagePath).
@@ -101,6 +116,9 @@ func ParseSpec(raw json.RawMessage) (Spec, error) {
 	if s.zfs, err = parseZfs(s.Zfs); err != nil {
 		return Spec{}, err
 	}
+	if err := s.parseHostState(); err != nil {
+		return Spec{}, err
+	}
 	p, err := target(s)
 	if err != nil {
 		return Spec{}, err
@@ -128,13 +146,13 @@ func checkModifiers(s Spec) error {
 }
 
 // checkSudo refuses sudo on any key but file and the tool reads. The
-// plugin runs exactly sudo -n cat -- <file>, so a sudoers rule grants that
+// plugin runs exactly sudo -n -u root cat -- <file>, so a sudoers rule grants that
 // command for the paths it names and nothing wider (owner, 2026-12-05):
 // stat would need another command than cat, and a sysctl or kernel read
 // names a path the config does not write, which the sudoers rule and
 // errata.lock would have to name apart from it. A tool read runs its one
-// fixed command, which errata.lock records whole, as sudo -n <program>
-// <arguments> (ADR 0039). It refuses a file read with sudo that holds
+// fixed command, which errata.lock records whole, as sudo -n -u root
+// <program> <arguments> (ADR 0039). It refuses a file read with sudo that holds
 // a , or a :, the two characters checkPath takes that sudoers reads as
 // syntax in a command's arguments: the gap's sudoers line for
 // /root/x,/bin/sh grants a root shell beside the file, and visudo refuses
@@ -144,7 +162,7 @@ func checkModifiers(s Spec) error {
 func checkSudo(s Spec) error {
 	switch {
 	case s.Sudo && s.File == "" && !s.isTool():
-		return errors.New("sudo reads a file as root through sudo -n cat, or runs the command of nftables, sshd, audit, zfs or zpool through sudo -n, so it goes with those alone; name the path with file, such as file: /proc/sys/kernel/kptr_restrict for a sysctl")
+		return errors.New("sudo reads a file as root through sudo -n -u root cat, or runs a tool read's command through sudo -n -u root, so it goes with those alone; name the path with file, such as file: /proc/sys/kernel/kptr_restrict for a sysctl")
 	case s.Sudo && sshUser(s) == "ALL":
 		return errors.New("sudo reads as the ssh user, and the sudoers line for the user ALL grants every user of the host; log in as a named user")
 	case s.Sudo && strings.ContainsAny(s.File, ",:"):
@@ -205,7 +223,7 @@ func (s Spec) existsRefusal() error {
 		return fmt.Errorf("kernel %s always replies its table, which exists would read as true whatever it holds; read it with json, such as json: {path: '%s[*]', as: record, fields: {...}}", s.Kernel, tableArray(s.Kernel))
 	case s.Contents:
 		return fmt.Errorf("exists asks whether glob %s matches anything, which the glob asks without contents; leave contents out, since a read of each match's bytes skips the rule when the ssh user may not read one", s.Glob)
-	case s.Sshd != "" || s.Audit != "":
+	case s.Sshd != "" || s.Audit != "" || s.isHostTool():
 		return fmt.Errorf("%s always replies what %s writes while it runs, which exists would read as true whatever it holds; read it with %s", s.tool().key, s.tool().line(), toolReader(s))
 	case s.Zpool != "":
 		return fmt.Errorf("zpool always replies a document of what %s writes while it runs, which exists would read as true whatever it holds; read it with json, such as json: {path: 'unhealthy[*].name'}", s.tool().line())
@@ -227,6 +245,9 @@ func (s Spec) asksThere() bool {
 // toolReader is the reader a refusal of exists over s, sshd or audit,
 // names.
 func toolReader(s Spec) string {
+	if s.isHostTool() {
+		return hostToolReader(s)
+	}
 	if s.Sshd != "" {
 		return "regex, such as regex: {pattern: '^permitrootlogin (.+)$'}"
 	}
@@ -234,10 +255,10 @@ func toolReader(s Spec) string {
 }
 
 // document reports whether s replies a JSON document of its own: stat,
-// a glob without contents, nftables, zfs and zpool.
+// a glob without contents, nftables, zfs, zpool and journal.
 func (s Spec) document() bool {
 	return s.Stat != "" || s.Glob != "" && !s.Contents || s.Nftables != nil ||
-		s.Zfs != nil || s.Zpool != ""
+		s.Zfs != nil || s.Zpool != "" || s.Journal != ""
 }
 
 // documentName is the key and the value of s that reply a document, as
@@ -252,6 +273,8 @@ func (s Spec) documentName() string {
 		return "zfs " + s.zfs.Dataset + " " + s.zfs.Property
 	case s.Zpool != "":
 		return "zpool " + s.Zpool
+	case s.Journal != "":
+		return "journal " + s.Journal
 	}
 	return "glob " + s.Glob
 }
@@ -268,15 +291,17 @@ func (s Spec) documentField() string {
 		return "value"
 	case s.Zpool != "":
 		return "'unhealthy[*].name'"
+	case s.Journal != "":
+		return "'[*].boot_id'"
 	}
 	return "'paths[*]'"
 }
 
 // root is the root reads of s, as errata.lock records them: when sudo is
 // set, a tool's command, the program's name and its arguments, which the
-// read hands to sudo -n as written, or else its file, which the read hands
-// to sudo -n cat (checkSudo); and none otherwise, since every other read
-// runs as the ssh user.
+// read hands to sudo -n -u root as written, or else its file, which the
+// read hands to sudo -n -u root cat (checkSudo); and none otherwise,
+// since every other read runs as the ssh user.
 func (s Spec) root() []string {
 	switch {
 	case s.Sudo && s.isTool():
@@ -338,7 +363,7 @@ func checkParts(h string) error {
 // (unitPath, packagePath).
 func target(s Spec) (string, error) {
 	if keys(s) != 1 {
-		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, glob, an absolute pattern, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, package, a package's name, nftables, a table as {family: inet, table: crowdsec}, sshd, effective, audit, rules, zfs, a property as {dataset: rpool/ROOT/debian, property: readonly}, and zpool, status")
+		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, glob, an absolute pattern, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, package, a package's name, nftables, a table as {family: inet, table: crowdsec}, sshd, effective, audit, rules, zfs, a property as {dataset: rpool/ROOT/debian, property: readonly}, zpool, status, ethtool, an interface and its features as {iface: enp1s0, features: [large-receive-offload]}, journal, boots, needrestart, services, and systemd, manager")
 	}
 	switch {
 	case s.isTool():
@@ -374,7 +399,7 @@ func kernelPath(kernel string) (string, error) {
 // keys is how many of the keys that name what a read asks s sets.
 func keys(s Spec) int {
 	set := 0
-	for _, v := range []string{s.File, s.Stat, s.Glob, s.Sysctl, s.Kernel, s.Unit, s.Package, s.Sshd, s.Audit} {
+	for _, v := range []string{s.File, s.Stat, s.Glob, s.Sysctl, s.Kernel, s.Unit, s.Package, s.Sshd, s.Audit, s.Journal, s.Needrestart, s.Systemd} {
 		if v != "" {
 			set++
 		}
@@ -382,7 +407,7 @@ func keys(s Spec) int {
 	if s.Nftables != nil {
 		set++
 	}
-	for _, v := range []bool{s.Zfs != nil, s.Zpool != ""} {
+	for _, v := range []bool{s.Zfs != nil, s.Zpool != "", s.Ethtool != nil} {
 		if v {
 			set++
 		}
@@ -445,7 +470,7 @@ func quote(s string) string {
 }
 
 // The ways script asks after its path: read writes the file's bytes, and
-// sudo writes them as sudo -n cat -- <path> writes them. stat asks with a
+// sudo writes them as sudo -n -u root cat -- <path> writes them. stat asks with a
 // script of its own (stat.go).
 const (
 	modeRead = "read"
@@ -494,7 +519,7 @@ const walk = `n=0; while [ $n -lt 40 ]; do ` +
 // tell them from the script. The marks:
 //
 //   - file, then the file's bytes: a regular file is at the path;
-//   - sudo, for sudo alone, then what sudo -n cat -- <path> writes, the
+//   - sudo, for sudo alone, then what sudo -n -u root cat -- <path> writes, the
 //     script's last word: the ssh user finds a regular file at the path,
 //     or may not search the directory that would hold it, and the script
 //     runs exactly that command with the path as the config wrote it, so
@@ -519,7 +544,7 @@ const walk = `n=0; while [ $n -lt 40 ]; do ` +
 // alike, as one word.
 const script = `m=$1; f=$2; p=$2; ` +
 	`say() { echo errata-baremetal:$1; exit 0; }; ` +
-	`root() { echo errata-baremetal:sudo; exec sudo -n cat -- "$p"; }; ` +
+	`root() { echo errata-baremetal:sudo; exec sudo -n -u root cat -- "$p"; }; ` +
 	`nosearch() { [ "$m" = sudo ] && root; say nosearch; }; ` +
 	`if [ -e "$f" ]; then [ -f "$f" ] || say notfile; [ "$m" = sudo ] && root; ` +
 	`[ -r "$f" ] || say denied; echo errata-baremetal:file; exec cat -- "$f"; fi; ` +
@@ -543,7 +568,7 @@ const (
 	kindTable               // kernel mounts and listening: mountsScript and listeningScript (table.go)
 	kindStat                // stat: statScript (stat.go)
 	kindGlob                // glob: globScript (glob.go)
-	kindTool                // nftables, sshd, audit, zfs and zpool: toolScript (tool.go)
+	kindTool                // nftables, sshd, audit, zfs, zpool and hoststate.go's: toolScript (tool.go)
 )
 
 // kind is the kind of read s names. ParseSpec takes exactly one key, so
@@ -594,7 +619,7 @@ func (s Spec) asked(maxBytes, limit int64, name string) ask {
 			return r.packageOutcome(err, maxBytes, name)
 		}}
 	case kindUnit:
-		return ask{unitCommand(s.Unit, s.Properties), int64(len(mark+"unit\n")) + limit, outcome}
+		return ask{unitCommand(s.Unit, s.Properties, unitScope(s)), int64(len(mark+"unit\n")) + limit, outcome}
 	case kindTable:
 		return ask{tableCommand(s.Kernel), tableBound(limit), outcome}
 	case kindStat:

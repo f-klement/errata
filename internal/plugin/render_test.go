@@ -162,3 +162,68 @@ func TestTheNotLiteralMarkBecomesTheObjectsOwn(t *testing.T) {
 		t.Errorf("objects = %q, want %q", got, want)
 	}
 }
+
+// In a reply of protocol 6, an object the plugin marks with
+// wire.NotLiteralPathsAnnotation has those paths for its marks, read as
+// pointers once errata's annotations are gone, and is not literal whole
+// only where a path is the object's or ends at a key a selector reads; the
+// annotation is gone from its document. Planted breaks: objects leaving
+// Marks unset; pathMarks keeping the annotation; a mark at a selector's
+// key or at the whole object kept as a path.
+func TestPathMarksBecomeTheObjectsOwn(t *testing.T) {
+	v := fakeProvider(t, "paths")
+	objs, err := v.Render(t.Context(), provider.Source{Dir: "c", Files: []provider.File{{Path: "c/a.yaml", Data: []byte(
+		"kind: A\nmetadata: {name: a, annotations: {errata/not-literal-paths: '[\"/metadata/annotations/rollme\"]', rollme: x}}\n---\n" +
+			"kind: B\nmetadata: {name: b, annotations: {errata/not-literal-paths: '[\"/spec/a~1b/0\"]'}}\nspec: {a/b: [1]}\n---\n" +
+			"kind: C\nmetadata: {name: c, annotations: {errata/not-literal-paths: '[\"/spec/containers/0/name\"]'}}\nspec: {containers: [{name: x}]}\n---\n" +
+			"kind: D\nmetadata: {name: d, annotations: {errata/not-literal-paths: '[\"\"]'}}\n---\n" +
+			"kind: E\nmetadata: {name: e, annotations: {errata/not-literal-paths: '[]'}}\n")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, o := range objs {
+		meta, _ := json.Marshal(o.Doc["metadata"])
+		got = append(got, o.Name+" "+strconv.FormatBool(o.NotLiteral)+" "+strings.Join(o.Marks, ",")+" "+string(meta))
+	}
+	want := []string{
+		`a false /metadata/annotations/rollme {"annotations":{"rollme":"x"},"name":"a"}`,
+		`b false /spec/a~1b/0 {"name":"b"}`,
+		`c true  {"name":"c"}`,
+		`d true  {"name":"d"}`,
+		`e false  {"name":"e"}`,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("objects = %q, want %q", got, want)
+	}
+}
+
+// A path mark errata cannot place is refused, never read as no mark: one
+// in a reply below protocol 6, a value that is no JSON array of strings,
+// and a pointer that names no node of the object or is no RFC 6901
+// pointer. Planted breaks: pathMarks reading the annotation below protocol
+// 6; null taken as no marks; marked not finding each pointer; tokensOf
+// taking a ~ followed by 2.
+func TestAPathMarkErrataCannotPlaceIsRefused(t *testing.T) {
+	doc := func(paths string) []byte {
+		return []byte("kind: A\nmetadata: {name: a, annotations: {errata/not-literal-paths: '" + paths + "'}}\nspec: {x: [1]}\n")
+	}
+	for _, c := range []struct {
+		name, paths, want string
+	}{
+		{"kube", `["/spec/x"]`, "rendered c/a.yaml: document 1: the annotation errata/not-literal-paths is protocol 6's, and the reply is in protocol 2"},
+		{"paths", `x`, "the annotation errata/not-literal-paths is x, no JSON array of RFC 6901 pointers"},
+		{"paths", `null`, "the annotation errata/not-literal-paths is null, no JSON array"},
+		{"paths", `["/spec/y"]`, `the annotation errata/not-literal-paths: the pointer "/spec/y": no member "y"`},
+		{"paths", `["/spec/x/1"]`, `the pointer "/spec/x/1": index 1 is past the end of a sequence of 1`},
+		{"paths", `["/spec/x/01"]`, `the pointer "/spec/x/01": "01" is no index of a sequence`},
+		{"paths", `["/kind/a"]`, `the pointer "/kind/a": "a" steps into a scalar`},
+		{"paths", `["spec"]`, `the pointer "spec" does not start with /`},
+		{"paths", `["/spec/~2"]`, `the pointer "/spec/~2" holds a ~ followed by neither 0 nor 1`},
+	} {
+		_, err := fakeProvider(t, c.name).Render(t.Context(), provider.Source{Dir: "c", Files: []provider.File{{Path: "c/a.yaml", Data: doc(c.paths)}}})
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s %s: %v, want %q", c.name, c.paths, err, c.want)
+		}
+	}
+}

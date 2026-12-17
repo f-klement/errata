@@ -24,7 +24,7 @@ func tree(m map[string]string) []wire.File {
 // on an error.
 func render(t *testing.T, spec Spec, m map[string]string) map[string]string {
 	t.Helper()
-	got, err := Render(spec, tree(m), 32<<20)
+	got, err := Render(spec, tree(m), 32<<20, wire.Protocol4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func render(t *testing.T, spec Spec, m map[string]string) map[string]string {
 // does not contain want.
 func refused(t *testing.T, spec Spec, m map[string]string, want string) {
 	t.Helper()
-	_, err := Render(spec, tree(m), 32<<20)
+	_, err := Render(spec, tree(m), 32<<20, wire.Protocol4)
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("Render = %v, want an error containing %q", err, want)
 	}
@@ -253,15 +253,15 @@ func TestParseSpec(t *testing.T) {
 // Planted break: the comparison against maxBytes removed.
 func TestRenderHoldsItsReplyToMaxBytes(t *testing.T) {
 	m := map[string]string{"c/Chart.yaml": chartYAML, "c/templates/a.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\n"}
-	full, err := Render(Spec{Dir: "c"}, tree(m), 1<<20)
+	full, err := Render(Spec{Dir: "c"}, tree(m), 1<<20, wire.Protocol4)
 	if err != nil || len(full) != 1 {
 		t.Fatalf("Render = %v, %v", full, err)
 	}
 	size := int64(len(full[0].Path) + len(full[0].Data))
-	if _, err := Render(Spec{Dir: "c"}, tree(m), size); err != nil {
+	if _, err := Render(Spec{Dir: "c"}, tree(m), size, wire.Protocol4); err != nil {
 		t.Errorf("a reply of exactly max_bytes is refused: %v", err)
 	}
-	if _, err := Render(Spec{Dir: "c"}, tree(m), size-1); err == nil || !strings.Contains(err.Error(), "more than max_bytes") {
+	if _, err := Render(Spec{Dir: "c"}, tree(m), size-1, wire.Protocol4); err == nil || !strings.Contains(err.Error(), "more than max_bytes") {
 		t.Errorf("a reply past max_bytes: %v", err)
 	}
 }
@@ -323,7 +323,7 @@ func TestAChartAtTheRootRenders(t *testing.T) {
 		t.Errorf("Render returns %d files, want %d, without templates/skip.yaml: %v", len(got), len(want), got)
 	}
 	delete(m, "charts/pg-1.0.0.tgz")
-	_, err := Render(Spec{Dir: "."}, tree(m), 32<<20)
+	_, err := Render(Spec{Dir: "."}, tree(m), 32<<20, wire.Protocol4)
 	if err == nil || !strings.HasPrefix(err.Error(), "Chart.yaml names the dependency pg from https://charts.example.com, which charts does not hold") {
 		t.Errorf("Render = %v, want a refusal that starts with Chart.yaml and names charts", err)
 	}

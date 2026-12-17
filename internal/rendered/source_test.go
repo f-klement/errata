@@ -50,12 +50,18 @@ func TestASourceRendersTheEntrysFilesIntoFiles(t *testing.T) {
 // cannot vouch for, and a value on no object's line when any object of its
 // file is; a value of another object of the file stays literal. Planted
 // breaks: NotLiteral judging every line by the whole file; the even line
-// test dropped, which judged line 3 by the second object.
+// test dropped, which judged line 3 by the second object. An object with
+// marked paths is read at its grain, since a plugin's value names no
+// path: planted break, NotLiteral reading NotLiteral alone. A value on no
+// object's line of a file none of whose objects is marked stays literal:
+// planted break, NotLiteral judging line 0 not literal.
 func TestAValueIsNotLiteralWhereItsObjectIsNot(t *testing.T) {
 	root := extracttest.Tracked(t, chart)
 	marked := deployment("c/templates/api.yaml", "api2", "api:2.0", 2)
 	marked.NotLiteral = true
-	p := fake{objs: []provider.Object{deployment("c/templates/api.yaml", "api", "api:2.0", 3), marked, deployment("c/templates/web.yaml", "web", "web:1.0", 1)}}
+	paths := deployment("c/templates/web.yaml", "web2", "web:1.0", 2)
+	paths.Marks = []string{"/spec/replicas"}
+	p := fake{objs: []provider.Object{deployment("c/templates/api.yaml", "api", "api:2.0", 3), marked, deployment("c/templates/web.yaml", "web", "web:1.0", 1), paths}}
 	r, err := source(t, core.Where{Files: []string{"c/**"}}).Render(t.Context(), root, p)
 	if err != nil {
 		t.Fatal(err)
@@ -70,11 +76,19 @@ func TestAValueIsNotLiteralWhereItsObjectIsNot(t *testing.T) {
 		{"c/templates/api.yaml", 4, true},
 		{"c/templates/api.yaml", 0, true},
 		{"c/templates/web.yaml", 2, false},
-		{"c/templates/web.yaml", 0, false},
+		{"c/templates/web.yaml", 4, true},
+		{"c/templates/web.yaml", 0, true},
 	} {
 		if got := r.NotLiteral(c.file, c.line, "x"); got != c.want {
 			t.Errorf("%s:%d not literal = %v, want %v", c.file, c.line, got, c.want)
 		}
+	}
+	p.objs = p.objs[:3]
+	if r, err = source(t, core.Where{Files: []string{"c/**"}}).Render(t.Context(), root, p); err != nil {
+		t.Fatal(err)
+	}
+	if r.NotLiteral("c/templates/web.yaml", 0, "x") {
+		t.Error("c/templates/web.yaml:0 is not literal, though no object of the file is")
 	}
 }
 

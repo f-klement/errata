@@ -27,9 +27,9 @@ var zfsReplies = map[string]string{
 
 // zpool and zfs need no root, so without sudo each runs its program as
 // the ssh user, who is not root, with its fixed arguments, and sudo never
-// runs; with sudo: true each runs exactly sudo -n, the program by the path
-// the system's directories hold it at, and its arguments, once sudo -n -l
-// said yes. Planted breaks: the script's mode self dropped, so the user
+// runs; with sudo: true each runs exactly sudo -n -u root, the program by
+// the path the system's directories hold it at, and its arguments, once
+// sudo -n -l -u root said yes. Planted breaks: the script's mode self dropped, so the user
 // who is not root skips; toolMode not giving self for zfs; an argument
 // dropped from zfs's argv.
 func TestZfsReadsRunAsTheUserAndThroughSudo(t *testing.T) {
@@ -56,13 +56,13 @@ func TestZfsReadsRunAsTheUserAndThroughSudo(t *testing.T) {
 			t.Errorf("%s through sudo: replied %+v", c.key, r)
 		}
 		line := append([]string{filepath.Join(h.sys, c.program)}, c.args...)
-		if got, want := logged(t, calls), slices.Concat([]string{"-n", "-l"}, line, []string{"-n"}, line); !slices.Equal(got, want) {
+		if got, want := logged(t, calls), slices.Concat([]string{"-n", "-l", "-u", "root"}, line, []string{"-n", "-u", "root"}, line); !slices.Equal(got, want) {
 			t.Errorf("%s: sudo ran with %q, want %q", c.key, got, want)
 		}
 	}
 }
 
-// Through sudo, where sudo -n -l says it would not run the command
+// Through sudo, where sudo -n -l -u root says it would not run the command
 // without a password, the rule is skipped with the sudoers line that
 // grants it, the program by its path; a host without the program is
 // unknown. Planted breaks: zfs's argv out of its sudoers line; zfs left

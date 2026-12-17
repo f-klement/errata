@@ -36,7 +36,9 @@ type setting struct {
 // that source's path, holding them as YAML documents; Render reads each
 // document as one object from that file, and holds them to src
 // (provider.Source.Check). An object the plugin marks with
-// wire.NotLiteralAnnotation is not literal, and the mark is removed.
+// wire.NotLiteralAnnotation is not literal, one it marks with
+// wire.NotLiteralPathsAnnotation has those marks (paths), and each mark
+// is removed.
 func (v *Provider) Render(ctx context.Context, src provider.Source) ([]provider.Object, error) {
 	spec := renderSpec{Dir: src.Dir, Settings: settingsOf(src.Settings)}
 	if src.Applied {
@@ -134,7 +136,7 @@ func wireFiles(fs []provider.File) []wire.File {
 func (v *Provider) objectsOf(how string, files []wire.File) ([]provider.Object, error) {
 	var objs []provider.Object
 	for _, f := range files {
-		got, err := objects(f)
+		got, err := objects(f, v.p.desc.Protocol)
 		if err != nil {
 			return nil, fmt.Errorf("plugin %s %s %s: %w", v.p.exe.label, how, f.Path, err)
 		}
@@ -143,9 +145,11 @@ func (v *Provider) objectsOf(how string, files []wire.File) ([]provider.Object, 
 	return objs, nil
 }
 
-// objects are the YAML documents of f, each an object from f's path. An
-// empty document is left out; one that is not a mapping is refused.
-func objects(f wire.File) ([]provider.Object, error) {
+// objects are the YAML documents of f, a reply's file in protocol, each an
+// object from f's path, with the marks the plugin wrote (marked). An empty
+// document is left out; one that is not a mapping, and marks that break
+// the protocol, are refused.
+func objects(f wire.File, protocol int) ([]provider.Object, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(f.Data))
 	var out []provider.Object
 	for n := 1; ; n++ {
@@ -161,6 +165,10 @@ func objects(f wire.File) ([]provider.Object, error) {
 			continue
 		}
 		meta, _ := doc["metadata"].(map[string]any)
+		whole, marks, err := marked(doc, meta, protocol)
+		if err != nil {
+			return nil, fmt.Errorf("document %d: %w", n, err)
+		}
 		out = append(out, provider.Object{
 			File:       f.Path,
 			APIVersion: text(doc["apiVersion"]),
@@ -168,9 +176,59 @@ func objects(f wire.File) ([]provider.Object, error) {
 			Namespace:  text(meta["namespace"]),
 			Name:       text(meta["name"]),
 			Doc:        doc,
-			NotLiteral: notLiteral(meta),
+			NotLiteral: whole,
+			Marks:      marks,
 		})
 	}
+}
+
+// marked is what the plugin's marks say of doc, an object whose metadata
+// is meta, once both are removed: whether it is not literal whole, and
+// else the paths it marks (pathMarks). A mark whose path is the whole
+// object, or ends at a key a selector reads (provider.Selects), makes it
+// whole: a rule's selector would read the value.
+func marked(doc, meta map[string]any, protocol int) (bool, []string, error) {
+	whole := notLiteral(meta)
+	marks, err := pathMarks(meta, protocol)
+	if err != nil {
+		return false, nil, err
+	}
+	for _, m := range marks {
+		if _, err := provider.Find(doc, m); err != nil {
+			return false, nil, fmt.Errorf("the annotation %s: %w", wire.NotLiteralPathsAnnotation, err)
+		}
+		whole = whole || m == "" || provider.Selects(m)
+	}
+	if whole {
+		return true, nil, nil
+	}
+	return false, marks, nil
+}
+
+// pathMarks are the paths meta, an object's metadata, marks with
+// wire.NotLiteralPathsAnnotation in a reply of protocol, with the
+// annotation removed as notLiteral removes its own. A reply below protocol
+// 6 that holds it, and a value that is no JSON array of strings, are
+// refused: errata does not read a mark it cannot place as no mark.
+func pathMarks(meta map[string]any, protocol int) ([]string, error) {
+	notes, _ := meta["annotations"].(map[string]any)
+	raw, ok := notes[wire.NotLiteralPathsAnnotation]
+	if !ok {
+		return nil, nil
+	}
+	if protocol < wire.Protocol6 {
+		return nil, fmt.Errorf("the annotation %s is protocol 6's, and the reply is in protocol %d", wire.NotLiteralPathsAnnotation, protocol)
+	}
+	delete(notes, wire.NotLiteralPathsAnnotation)
+	if len(notes) == 0 {
+		delete(meta, "annotations")
+	}
+	var marks []string
+	s, _ := raw.(string)
+	if err := json.Unmarshal([]byte(s), &marks); err != nil || marks == nil {
+		return nil, fmt.Errorf("the annotation %s is %v, no JSON array of RFC 6901 pointers", wire.NotLiteralPathsAnnotation, raw)
+	}
+	return marks, nil
 }
 
 // notLiteral reports whether meta, an object's metadata, marks it not

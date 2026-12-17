@@ -33,8 +33,11 @@ var offline = map[string]any{
 }
 
 // renderHelm renders the chart at spec's dir as helm template does with
-// the release name, namespace and values files of spec's settings.
-func renderHelm(spec Spec, in files, maxBytes int64) ([]object, error) {
+// the release name, namespace and values files of spec's settings. With
+// paths, the objects of a template that varies are marked by the paths its
+// varying source writes where they can be (narrow), for a reply that
+// carries them.
+func renderHelm(spec Spec, in files, maxBytes int64, paths bool) ([]object, error) {
 	set, err := spec.settings()
 	if err != nil {
 		return nil, err
@@ -64,7 +67,17 @@ func renderHelm(spec Spec, in files, maxBytes int64) ([]object, error) {
 	if err := outputBound(out, maxBytes); err != nil {
 		return nil, err
 	}
-	return helmObjects(out, newReach(c), c.Name(), spec.Dir, in)
+	r := newReach(c)
+	return helmObjects(out, r, marksFor(paths, c, top, out, r, maxBytes), c.Name(), spec.Dir, in)
+}
+
+// marksFor is narrow of the render, for a reply that carries paths, and
+// none otherwise.
+func marksFor(paths bool, c *chart.Chart, top common.Values, out map[string]string, r *reach, maxBytes int64) map[string][][]string {
+	if !paths {
+		return nil
+	}
+	return narrow(c, top, out, r, maxBytes)
 }
 
 // loadChart is the chart at dir, loaded from the files sent as Helm's
@@ -234,9 +247,10 @@ func merge(over, top map[string]any) map[string]any {
 // when errata sent it, as for a template of the chart or of a subchart
 // vendored as a directory, and the chart's Chart.yaml for one of a
 // subchart vendored as an archive. Every object of a template that r finds
-// reaching a value errata cannot vouch for is not literal. NOTES.txt is
-// text, not objects, and is left out.
-func helmObjects(out map[string]string, r *reach, name, dir string, in files) ([]object, error) {
+// reaching a value errata cannot vouch for is not literal, unless marked
+// holds the template, which marks each of its documents by its paths
+// (narrow). NOTES.txt is text, not objects, and is left out.
+func helmObjects(out map[string]string, r *reach, marked map[string][][]string, name, dir string, in files) ([]object, error) {
 	var objs []object
 	for _, t := range slices.Sorted(maps.Keys(out)) {
 		if path.Base(t) == "NOTES.txt" {
@@ -251,8 +265,13 @@ func helmObjects(out map[string]string, r *reach, name, dir string, in files) ([
 			return nil, fmt.Errorf("%s rendered no YAML: %w", t, err)
 		}
 		varies := r.varies(t)
-		for _, d := range docs {
-			objs = append(objs, object{source: src, doc: d, notLiteral: varies})
+		paths, narrowed := marked[t]
+		for i, d := range docs {
+			o := object{source: src, doc: d, notLiteral: varies && !narrowed}
+			if narrowed {
+				o.paths = paths[i]
+			}
+			objs = append(objs, o)
 		}
 	}
 	return objs, nil

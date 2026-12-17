@@ -18,8 +18,8 @@ import (
 // otherwise than as written: an empty answer with no pools available on
 // stderr, a - for no value, and inherited from and a name in one column.
 // /dev/zfs lets any user ask both (OpenZFS's udev rule makes it 0666), so
-// each runs as the ssh user, whoever that is, and through sudo -n under
-// sudo: true, for a host that keeps /dev/zfs to root. The readers follow
+// each runs as the ssh user, whoever that is, and through sudo -n -u root
+// under sudo: true, for a host that keeps /dev/zfs to root. The readers follow
 // the printf calls of zpool_main.c, zfs_main.c and libzfs_util.c in
 // OpenZFS 2.2.7 and 2.3.4, which agree on every line read here.
 

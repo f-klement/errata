@@ -113,9 +113,12 @@ type Source struct {
 // not a line of the file. Doc is the object as YAML decodes it. NotLiteral
 // marks an object the provider cannot vouch for, such as one a template
 // wrote a random value or the time into: every value read from it is not
-// literal (check.Value.NotLiteral). Reconciler is what a read says of the
-// reconciler that applies the object, nil when none does or the object
-// came from a render or a predict.
+// literal (check.Value.NotLiteral). Marks, when NotLiteral is not set, are
+// the RFC 6901 pointers into Doc of the values the provider cannot vouch
+// for, such as a random annotation: a value read there is not literal, and
+// one read elsewhere in the object may be (ADR 0041). Reconciler is what
+// a read says of the reconciler that applies the object, nil when none
+// does or the object came from a render or a predict.
 type Object struct {
 	File       string
 	APIVersion string
@@ -124,8 +127,13 @@ type Object struct {
 	Name       string
 	Doc        map[string]any
 	NotLiteral bool
+	Marks      []string
 	Reconciler *Reconciler
 }
+
+// Varies reports whether o holds any value the provider cannot vouch for:
+// it is not literal, or it has marks.
+func (o Object) Varies() bool { return o.NotLiteral || len(o.Marks) > 0 }
 
 // Check holds the objects a render returned to src, as errata holds a
 // plugin's values to its request: each object came from one of src's files

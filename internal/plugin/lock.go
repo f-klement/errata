@@ -279,9 +279,9 @@ func (l *Lock) addSudo(name, p string, at map[string]int) error {
 }
 
 // CheckRootRead refuses r as a root read a plugin declares: a path read
-// through sudo -n cat -- <path> (CheckRootPath), or a command run through
-// sudo -n as it is written, a program's name and its arguments
-// (checkRootCommand). r is a command when its first word is a program's
+// through sudo -n -u root cat -- <path> (CheckRootPath), or a command run
+// through sudo -n -u root as it is written, a program's name and its
+// arguments (checkRootCommand). r is a command when its first word is a program's
 // name, and a path otherwise, so a path the plugin wrote wrong, such as
 // etc/shadow, is refused as a path.
 func CheckRootRead(r string) error {

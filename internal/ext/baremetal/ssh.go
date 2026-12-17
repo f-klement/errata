@@ -188,9 +188,9 @@ func (r run) outcome(err error, maxBytes int64, name string) ([]wire.File, strin
 }
 
 // failed is the reply of a run that exited with code, not 0: a failure of
-// ssh's own (sshFailure); a read through sudo whose sudo -n cat failed
-// after the script's sudo mark (sudoFailure); any other an error with the
-// message.
+// ssh's own (sshFailure); a read through sudo whose sudo -n -u root cat
+// failed after the script's sudo mark (sudoFailure); any other an error
+// with the message.
 func (r run) failed(code int) ([]wire.File, string, error) {
 	if code == sshFailed {
 		return r.sshFailure()
@@ -275,8 +275,8 @@ func (r run) walkAnswer() ([]wire.File, string, error) {
 	return nil, "", r.unmarked()
 }
 
-// sudoFailure is the reply of a read through sudo whose sudo -n cat --
-// <path> exited other than 0, after the script's sudo mark: an error when
+// sudoFailure is the reply of a read through sudo whose sudo -n -u root
+// cat -- <path> exited other than 0, after the script's sudo mark: an error when
 // cat ran and failed, which its message on stderr says by opening with
 // cat:, such as a file that is not there under a directory the ssh user
 // may not search; else a gap, since sudo did not run cat: it would ask
@@ -287,14 +287,14 @@ func (r run) walkAnswer() ([]wire.File, string, error) {
 func (r run) sudoFailure() ([]wire.File, string, error) {
 	for line := range strings.Lines(r.stderr) {
 		if strings.HasPrefix(line, "cat:") {
-			return nil, "", fmt.Errorf("sudo -n cat -- %s on %s failed: %s", r.spec.path, r.spec.Host, r.message())
+			return nil, "", fmt.Errorf("sudo -n -u root cat -- %s on %s failed: %s", r.spec.path, r.spec.Host, r.message())
 		}
 	}
 	return nil, fmt.Sprintf("sudo on %s did not run cat -- %s without a password: %s; the sudoers line that grants it is %s%s", r.spec.Host, r.spec.path, r.message(), sudoersLine(r.spec), catHint), nil
 }
 
 // sudoersLine is the line of sudoers that lets the ssh user of s run
-// sudo -n cat -- <path> as root, and nothing wider: the user of s's host,
+// sudo -n -u root cat -- <path>, and nothing wider: the user of s's host,
 // or <ssh user> when the host names none, and cat by the path sudo finds
 // it at on most systems.
 func sudoersLine(s Spec) string {

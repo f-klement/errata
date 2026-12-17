@@ -119,7 +119,9 @@ func (r *Rendered) Files() []provider.File { return r.files }
 
 // NotLiteral reports whether a value whose text is text, which the plugin
 // read on line of file, one of Files, is not literal for what the render
-// says of it: its object is one the provider cannot vouch for, or, in a
+// says of it: its object holds a value the provider cannot vouch for
+// (provider.Object.Varies, at the object's grain: the plugin's value names
+// no path of the object), or, in a
 // repository where Flux substitutes, the text holds a variable Flux
 // replaces and the object does not turn substitution off, as for a value
 // of the rendered kind (placed). Object i of a file is on line 2i+2
@@ -128,7 +130,7 @@ func (r *Rendered) Files() []provider.File { return r.files }
 func (r *Rendered) NotLiteral(file string, line int, text string) bool {
 	flux := r.substitutes && gitopsres.FluxVariable(text)
 	for _, o := range onLine(r.byFile[file], line) {
-		if o.NotLiteral || flux && !gitopsres.SubstitutionOffIn(o.Doc) {
+		if o.Varies() || flux && !gitopsres.SubstitutionOffIn(o.Doc) {
 			return true
 		}
 	}

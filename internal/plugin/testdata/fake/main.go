@@ -84,7 +84,7 @@ func describe(name string) {
 	}
 	switch name {
 	case "newer":
-		reply(map[string]any{"protocols": []int{6, 7}, "name": name, "version": version})
+		reply(map[string]any{"protocols": []int{7, 8}, "name": name, "version": version})
 		return
 	case "liar":
 		name = "other"
@@ -345,9 +345,10 @@ var fields = []wire.Field{
 	{Name: "names", Type: wire.TypeStrings},
 }
 
-// describe2 is the protocol 2, 3, 4 or 5 reply of the names that speak it:
+// describe2 is the protocol 2 to 6 reply of the names that speak it:
 // kube and kubernetes, a provider of render, read and predict whose read
 // and predict need FAKE_KUBE and FAKE_ABSENT; argo, kube in protocol 4;
+// paths, kube in protocol 6;
 // baremetal, of read alone, as a host's provider is; metal3, baremetal
 // in protocol 3; metal4, baremetal in protocol 4, which answers spec
 // requests (specs); renderer, of render alone; both, of extract and read; badops, which names an operation the
@@ -356,10 +357,13 @@ var fields = []wire.Field{
 func describe2(name string) (wire.DescribeReply, bool) {
 	d := wire.DescribeReply{Protocol: wire.Protocol2, Name: name, Version: version}
 	switch name {
-	case "kube", "kubernetes", "argo":
+	case "kube", "kubernetes", "argo", "paths":
 		d.Operations, d.Env = []string{wire.OpRender, wire.OpRead, wire.OpPredict}, []string{"FAKE_KUBE", "FAKE_ABSENT"}
-		if name == "argo" {
+		switch name {
+		case "argo":
 			d.Protocol = wire.Protocol4
+		case "paths":
+			d.Protocol = wire.Protocol6
 		}
 	case "baremetal", "metal3", "metal4":
 		d.Operations = []string{wire.OpRead}

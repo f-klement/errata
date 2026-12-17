@@ -20,7 +20,7 @@ import (
 // sshd -T; audit, auditctl -l. The plugin builds the argument vector
 // itself, from words it checked against the tool's grammar, and never runs
 // a command the config writes. Each needs root, so it runs as the ssh user
-// only where that user is root, and through sudo -n with exactly its
+// only where that user is root, and through sudo -n -u root with exactly its
 // argument vector when the object says sudo: true, which errata.lock
 // records as it records a path (checkSudo, Spec.root). zpool and zfs need
 // no root, and run as whoever the ssh user is (zfs.go).
@@ -76,7 +76,7 @@ func parseTable(raw json.RawMessage) (nftTable, error) {
 // isTool reports whether s names a tool read.
 func (s Spec) isTool() bool {
 	return s.Nftables != nil || s.Sshd != "" || s.Audit != "" ||
-		s.Zfs != nil || s.Zpool != ""
+		s.Zfs != nil || s.Zpool != "" || s.isHostTool()
 }
 
 // toolPath checks the value of s's tool key and returns the path its reply
@@ -84,18 +84,26 @@ func (s Spec) isTool() bool {
 // host is read.
 func toolPath(s Spec) (string, error) {
 	switch {
-	case s.Sshd != "" && s.Sshd != sshdEffective:
-		return "", fmt.Errorf("sshd %q is not %s, the one value sshd takes: the settings sshd -T writes", s.Sshd, sshdEffective)
+	case s.isHostTool():
+		return hostToolPath(s)
 	case s.Sshd != "":
-		return "/sshd/effective", nil
-	case s.Audit != "" && s.Audit != auditRules:
-		return "", fmt.Errorf("audit %q is not %s, the one value audit takes: the rules auditctl -l writes", s.Audit, auditRules)
+		return oneValue("sshd", s.Sshd, sshdEffective, "the settings sshd -T writes", "/sshd/effective")
 	case s.Audit != "":
-		return "/audit/rules", nil
+		return oneValue("audit", s.Audit, auditRules, "the rules auditctl -l writes", "/audit/rules")
 	case s.Zfs != nil || s.Zpool != "":
 		return zfsToolPath(s)
 	}
 	return "/nftables/" + s.nft.Family + "/" + s.nft.Table + ".json", nil
+}
+
+// oneValue is toolPath's for a key that takes one value, want: path where
+// got, the key's value, is want, and else an error that names what want
+// reads.
+func oneValue(key, got, want, what, path string) (string, error) {
+	if got != want {
+		return "", fmt.Errorf("%s %q is not %s, the one value %s takes: %s", key, got, want, key, what)
+	}
+	return path, nil
 }
 
 // tool is what a tool read runs and how it reads the answer: key, the
@@ -116,6 +124,8 @@ type tool struct {
 // tool is the tool read s names.
 func (s Spec) tool() tool {
 	switch {
+	case s.isHostTool():
+		return s.hostTool()
 	case s.Sshd != "":
 		return tool{key: "sshd", argv: []string{"sshd", "-T"}, check: run.sshdReply}
 	case s.Audit != "":
@@ -198,11 +208,11 @@ const rootOnly = `own=0; top=/; `
 //   - nosudo: sudo: true, and the host has no sudo;
 //   - needroot and the program's resolved path: the ssh user is not root,
 //     and the object did not say sudo: true;
-//   - denied and the resolved path: sudo -n -l <path> <arguments>, asked
+//   - denied and the resolved path: sudo -n -l -u root <path> <arguments>, asked
 //     whether sudo runs that command without a password, said no, and the
 //     script exits with its status, sudo's words on stderr;
-//   - sudo and the resolved path, once sudo -n -l said yes, then what
-//     sudo -n <path> <arguments> writes, the script's last word, so a
+//   - sudo and the resolved path, once sudo -n -l -u root said yes, then what
+//     sudo -n -u root <path> <arguments> writes, the script's last word, so a
 //     sudoers line that names that command grants it and nothing wider.
 //     sudo answers before the program runs, so a failure after this mark
 //     is the program's, whatever its stderr says, and a sudoers line that
@@ -222,7 +232,7 @@ const toolScript = `m=$1; c=$2; shift 2; LC_ALL=C; export LC_ALL; ` +
 	`if [ "$m" = self ] || { [ "$m" = user ] && [ "$(id -u)" = 0 ]; }; then echo "errata-baremetal:run $p"; exec "$p" "$@"; fi; ` +
 	`q=$(readlink -f "$p") || say "unsafe $p"; case ${q##*/} in "$c") ;; *) say "renamed $q";; esac; d=$q; ` +
 	`while :; do mine "$d" || say "unsafe $d"; [ "$d" = "$top" ] || [ "$d" = / ] && break; d=${d%/*}; d=${d:-/}; done; ` +
-	`if [ "$m" = sudo ]; then command -v sudo >/dev/null 2>&1 || say nosudo; sudo -n -l "$q" "$@" >/dev/null || { s=$?; echo "errata-baremetal:denied $q"; exit $s; }; echo "errata-baremetal:sudo $q"; exec sudo -n "$q" "$@"; fi; ` +
+	`if [ "$m" = sudo ]; then command -v sudo >/dev/null 2>&1 || say nosudo; sudo -n -l -u root "$q" "$@" >/dev/null || { s=$?; echo "errata-baremetal:denied $q"; exit $s; }; echo "errata-baremetal:sudo $q"; exec sudo -n -u root "$q" "$@"; fi; ` +
 	`say "needroot $q"`
 
 // toolCommand is the command ssh sends the host for t in mode: sh running
@@ -340,18 +350,18 @@ func (r run) toolRefused(word, program string, t tool) error {
 	return nil
 }
 
-// toolDenied is the reply where sudo -n -l, asked whether it runs t's
-// command by program without a password, exited with code: a gap naming
-// the sudoers line where sudo said no, with its status 1 and on stderr
-// nothing, as where another argument vector is granted, or words it writes
-// for a refusal; else an error, so a sudo that fails in words the plugin
-// does not know makes the rule unknown rather than skip it. No program
-// ran, so the stderr is sudo's own.
+// toolDenied is the reply where sudo -n -l -u root, asked whether it runs
+// t's command by program without a password, exited with code: a gap
+// naming the sudoers line where sudo said no, with its status 1 and on
+// stderr nothing, as where another argument vector is granted, or words it
+// writes for a refusal; else an error, so a sudo that fails in words the
+// plugin does not know makes the rule unknown rather than skip it. No
+// program ran, so the stderr is sudo's own.
 func (r run) toolDenied(code int, program string, t tool) ([]wire.File, string, error) {
 	if code != 1 || (r.said() != "" && !sudoRefused(r.stderr)) {
-		return nil, "", fmt.Errorf("sudo -n -l on %s, asked whether it runs %s without a password, failed with status %d%s", r.spec.Host, t.line(), code, r.toolSaid())
+		return nil, "", fmt.Errorf("sudo -n -l -u root on %s, asked whether it runs %s without a password, failed with status %d%s", r.spec.Host, t.line(), code, r.toolSaid())
 	}
-	why := "sudo -n -l does not list it"
+	why := "sudo -n -l -u root does not list it"
 	if r.said() != "" {
 		why = r.message()
 	}
@@ -379,10 +389,10 @@ func (r run) toolRan(code int, data []byte, name string, maxBytes int64) ([]wire
 
 // toolFailed is the reply of t's command that ran and exited with code,
 // not 0: no file where the tool says the thing asked after is not there,
-// and an error otherwise, never a gap. Through sudo, sudo -n -l had said
-// yes before it ran, so the failure is the tool's whatever its stderr
-// says: sshd -T writes paths and words of the config there, and a HostKey
-// path that holds a password is required must not skip the rule.
+// and an error otherwise, never a gap. Through sudo, sudo -n -l -u root
+// had said yes before it ran, so the failure is the tool's whatever its
+// stderr says: sshd -T writes paths and words of the config there, and a
+// HostKey path that holds a password is required must not skip the rule.
 func (r run) toolFailed(code int, t tool) ([]wire.File, string, error) {
 	if t.missing != nil && t.missing(r.stderr) {
 		return []wire.File{}, "", nil
@@ -409,9 +419,9 @@ func (r run) toolSaid() string {
 // common-auth does through pam_deny (measured, 0.2.5; 0.2.8 read in its
 // source, not run). Another stack may write a PAM error, which any fault of
 // PAM writes too, so those words stay out and the rule is unknown.
-// They are read on the stderr of sudo -n -l alone, where no program has
-// written: a refusal sudo words otherwise makes the rule unknown with its
-// message, never skipped in silence.
+// They are read on the stderr of sudo -n -l -u root alone, where no
+// program has written: a refusal sudo words otherwise makes the rule
+// unknown with its message, never skipped in silence.
 var sudoRefusals = []string{
 	"a password is required",
 	"a terminal is required",
@@ -432,7 +442,7 @@ func sudoRefused(stderr string) bool {
 }
 
 // toolSudoersLine is the sudoers line that lets the ssh user of s run t's
-// command as root through sudo -n and nothing wider: the program by the
+// command as root through sudo -n -u root and nothing wider: the program by the
 // path the host has it at, and its arguments as the plugin runs them.
 func toolSudoersLine(s Spec, program string, t tool) string {
 	user := sshUser(s)

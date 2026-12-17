@@ -22,7 +22,10 @@
 // A chart renders once. Every object of a template whose parse tree can
 // reach a value errata cannot vouch for, such as a random function, the
 // clock or the Capabilities (reach.go), carries wire.NotLiteralAnnotation
-// in the reply.
+// in the reply. In a reply of protocol 6, where the template's varying
+// source writes only some scalars of its objects, a second render shows
+// which (narrow.go), and each object carries their paths in
+// wire.NotLiteralPathsAnnotation instead.
 //
 // The plugin's read reaches a cluster, through internal/ext/kubernetes/cluster,
 // which this package does not import: the command hands it to Main as an
@@ -167,9 +170,12 @@ func settingOf(ss []Setting, key string) string {
 // produced them. A dir that holds Chart.yaml is a chart, one that holds a
 // kustomization file a kustomization. The files returned hold at most
 // maxBytes in paths and bytes together, the bound errata holds a render
-// reply to. A panic in Helm or Kustomize, which a hostile input can
-// cause, is the render's error, so the plugin still replies.
-func Render(spec Spec, files []wire.File, maxBytes int64) (_ []wire.File, err error) {
+// reply to. protocol is the request's: from 6 on an object may be marked
+// by the paths a varying source writes, and below it such an object is
+// marked whole, since an older errata reads no paths. A panic in Helm or
+// Kustomize, which a hostile input can cause, is the render's error, so
+// the plugin still replies.
+func Render(spec Spec, files []wire.File, maxBytes int64, protocol int) (_ []wire.File, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("%s: the render failed: %v", spec.Dir, r)
@@ -180,7 +186,7 @@ func Render(spec Spec, files []wire.File, maxBytes int64) (_ []wire.File, err er
 	var objs []object
 	switch {
 	case in.has(path.Join(spec.Dir, "Chart.yaml")):
-		objs, err = renderHelm(spec, in, maxBytes)
+		objs, err = renderHelm(spec, in, maxBytes, protocol >= wire.Protocol6)
 	case kustomizationIn(in, spec.Dir) != "":
 		objs, err = renderKustomize(spec, in)
 	default:
@@ -193,11 +199,13 @@ func Render(spec Spec, files []wire.File, maxBytes int64) (_ []wire.File, err er
 }
 
 // object is one rendered object, the file it came from, and whether
-// errata cannot vouch for its values (notLiteral).
+// errata cannot vouch for its values (notLiteral), or for those at paths,
+// RFC 6901 pointers into doc.
 type object struct {
 	source     string
 	doc        map[string]any
 	notLiteral bool
+	paths      []string
 }
 
 // errTooLarge is the error of a render whose objects come to more than
@@ -242,9 +250,17 @@ func bySource(objs []object, maxBytes int64) ([]wire.File, error) {
 }
 
 // annotated is o's document, with wire.NotLiteralAnnotation set to "true"
-// in its metadata's annotations when o is not literal.
+// in its metadata's annotations when o is not literal, or else
+// wire.NotLiteralPathsAnnotation set to its paths as a JSON array when it
+// has any. Only a render of protocol 6 gives an object paths (renderHelm).
 func annotated(o object) map[string]any {
-	if !o.notLiteral {
+	key, value := wire.NotLiteralAnnotation, "true"
+	switch {
+	case o.notLiteral:
+	case len(o.paths) > 0:
+		raw, _ := json.Marshal(o.paths)
+		key, value = wire.NotLiteralPathsAnnotation, string(raw)
+	default:
 		return o.doc
 	}
 	meta, ok := o.doc["metadata"].(map[string]any)
@@ -257,7 +273,7 @@ func annotated(o object) map[string]any {
 		notes = map[string]any{}
 		meta["annotations"] = notes
 	}
-	notes[wire.NotLiteralAnnotation] = "true"
+	notes[key] = value
 	return o.doc
 }
 

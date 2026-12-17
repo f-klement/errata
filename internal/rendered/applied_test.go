@@ -345,3 +345,55 @@ func TestPlaceAndResolveApplied(t *testing.T) {
 		t.Errorf("Resolve shared the settings: %v %v", s.Predict, s.Settings)
 	}
 }
+
+// A rendered object the provider marked not literal is still not literal
+// once the predict returns it: the predict is sent the object without the
+// mark, as the render's reply loses its annotation, and returns it with
+// none, so the mark is carried from the render to the object the predict
+// returns for it, by its file, kind and name. A predicted object that
+// matches no rendered one of its file, such as one whose name the server
+// chose, is not literal when any object of its file is not. An object
+// with marked paths is not literal whole there. Planted breaks: the mark
+// not carried; carried by file alone; the fallback for an object that
+// matches none left out; carryMarks reading NotLiteral alone.
+func TestAnAppliedDirKeepsTheRendersMark(t *testing.T) {
+	root := extracttest.Tracked(t, manifests)
+	a, b, a2 := deployment("c/templates/a.yaml", "a", "a:1", 1), deployment("c/templates/b.yaml", "b", "b:1", 2), deployment("c/templates/a.yaml", "a2", "a:1", 3)
+	a.NotLiteral = true
+	b.Marks = []string{"/spec/replicas"}
+	chosen := deployment("c/templates/a.yaml", "a-x7k2p", "a:1", 4)
+	p := predictor{fake: fake{objs: []provider.Object{a, b, a2}}, predicted: []provider.Object{
+		deployment("c/templates/a.yaml", "a", "a:1", 1), deployment("c/templates/b.yaml", "b", "b:1", 2), deployment("c/templates/a.yaml", "a2", "a:1", 3), chosen,
+	}}
+	s := appliedSpec(k8s.Object{Kind: "Deployment"}, "c/**")
+	s.Dir = "c"
+	vs, err := runApplied(t, s, p, root)
+	if err != nil || len(vs) != 4 {
+		t.Fatalf("values = %+v, %v", vs, err)
+	}
+	for i, want := range []bool{true, true, false, true} {
+		if vs[i].NotLiteral != want {
+			t.Errorf("value %d (%s) not literal %v, want %v", i, vs[i].Text, vs[i].NotLiteral, want)
+		}
+	}
+}
+
+// An object the predict returns with marks of its own is not literal
+// whole, as every object of an applied entry with marks is: the entry
+// reads no path's mark, so a value beside the marked path, here
+// spec.replicas beside a marked image, is not literal too, and one of an
+// object without marks stays literal. Planted break: carryMarks reading
+// the predicted object's NotLiteral alone.
+func TestAPredictedObjectsOwnMarksMakeItWhole(t *testing.T) {
+	root := extracttest.Tracked(t, manifests)
+	api := deployment("m/api.yaml", "api", "api:2.0", 3)
+	api.Marks = []string{"/spec/template/spec/containers/0/image"}
+	p := predictor{predicted: []provider.Object{api, deployment("m/web.yaml", "web", "web:1.0", 5)}}
+	vs, err := runApplied(t, appliedSpec(k8s.Object{Kind: "Deployment"}, "m/**"), p, root)
+	if err != nil || len(vs) != 2 {
+		t.Fatalf("values = %+v, %v", vs, err)
+	}
+	if !vs[0].NotLiteral || vs[1].NotLiteral {
+		t.Errorf("not literal = %v, %v, want true, false", vs[0].NotLiteral, vs[1].NotLiteral)
+	}
+}

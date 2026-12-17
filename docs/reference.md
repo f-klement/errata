@@ -6499,7 +6499,11 @@ That file is where the object came from, not always the file that set the value:
 file sets sits at the template that writes it, and an image tag an overlay sets sits at the base's
 resource file. A value is not literal for the reasons a `k8s` value is not, and also when the plugin
 marks its object as one it cannot vouch for, as the [`kubernetes` plugin](#the-kubernetes-plugin)
-does for an object a random value, the clock or a cluster's version wrote into. Globs that match no
+does for an object a random value, the clock or a cluster's version wrote into. Where the plugin
+marks only the paths a varying source writes, a value there is not literal and the rest of the
+object's values are literal, so `skip_not_literal` leaves out only the values at those paths. A
+path, `fields` or `object_fields` that holds a filter (`[?...]`) selects by a value, so under one
+every value of an object with marked paths is not literal. Globs that match no
 file render nothing and return no value, so `allow_empty` decides. A render that fails, a plugin
 that does not provide render, and a plugin that is not installed make the rule unknown, and the last
 names the `errata plugin install` command that installs it.
@@ -8529,8 +8533,8 @@ A line of three fields, the plugin's name, `sudo` and an absolute path written c
 path the plugin's read requests may read as root, which the plugin declares in its reply to the
 [spec request](plugin-protocol.md#the-spec-request), as [`baremetal`](#the-baremetal-plugin) does
 for an entry with `sudo: true` beside `file`. A line whose third field is a program's name, with no
-`/`, records a command instead, the program and its arguments, which the read runs through `sudo -n`,
-as `baremetal` does for `nftables`, `sshd` and `audit`: `baremetal sudo nft -j list table inet
+`/`, records a command instead, the program and its arguments, which the read runs through
+`sudo -n -u root`, as `baremetal` does for `nftables`, `sshd` and `audit`: `baremetal sudo nft -j list table inet
 crowdsec`. It has at least one argument, each of letters, digits and `._/+@-`, and its program is
 neither `sudo` nor `sudoedit`, since a sudoers line grants a program named without arguments with
 any. `sudo: true` beside those keys needs errata 0.8: errata 0.7 refuses the spec reply that declares
@@ -8645,7 +8649,8 @@ file's line 0, as a [`rendered`](#rendered) value is, so a message names the fil
 `"shop/reviews.shop.svc.cluster.local subset v3" at mesh/templates/vs.yaml`. The entry's label
 is the plugin's with `, rendered` after it, such as `istio, rendered`. A value a values file sets is literal, since the reconciler applies what the
 chart computes from it. It is not literal where the plugin marks it, where the provider marks its
-object as one it cannot vouch for, and where Flux substitutes a variable it holds, as for
+object as one it cannot vouch for, or marks any path of it (a plugin's value names no path of the
+object), and where Flux substitutes a variable it holds, as for
 `rendered`. A render that fails, one that needs the network, such as a remote base or a chart
 dependency that is not vendored, a provider that does not render and one that is not installed make
 the rule unknown, never true or false. Globs that match no file render nothing, and a render that
@@ -9506,8 +9511,8 @@ order mark and `A=1`.
 `errata-ext-baremetal` speaks protocol 4 and provides read, which the [`live`](#live) kind asks. It
 reads a host over ssh and has no render and no predict. It reports no reconciler, since nothing
 applies a host's files, so a live rule over a host is true or false as the host stands. Its `object`
-takes `host`, one of twelve keys, `sudo` beside `file`, `nftables`, `sshd`, `audit`, `zfs` and `zpool`, `type` beside
-`stat` and `contents` beside `glob`:
+takes `host`, one of sixteen keys, `sudo` beside `file`, `nftables`, `sshd`, `audit`, `zfs`, `zpool`,
+`journal` and `needrestart`, `type` beside `stat`, `contents` beside `glob` and `user` beside `unit`:
 
 | Key | What it reads |
 |---|---|
@@ -9520,13 +9525,18 @@ takes `host`, one of twelve keys, `sudo` beside `file`, `nftables`, `sshd`, `aud
 | `sysctl` | the effective value of this key, as `sysctl` writes it, from `/proc/sys`: `vm.swappiness` reads `/proc/sys/vm/swappiness`, and `net.ipv4.conf.eth0/100.forwarding` reads `/proc/sys/net/ipv4/conf/eth0.100/forwarding` |
 | `kernel` | `cmdline`, the line the kernel booted with, from `/proc/cmdline`; `modules`, the modules loaded, from `/proc/modules`; `mounts`, the mount table of init's mount namespace, from `/proc/1/mountinfo`; or `listening`, the sockets that listen in the ssh session's network namespace, from `/proc/net/tcp`, `tcp6`, `udp` and `udp6`. The last two reply JSON records ([Mounts and listening sockets](#mounts-and-listening-sockets)) |
 | `unit` | the properties of this systemd unit that `properties` names, as `systemctl show` writes them, after the unit's drop-ins ([A systemd unit](#a-systemd-unit)) |
+| `user` | `true` beside `unit`: the unit of the ssh user's own systemd, `systemctl --user` ([A systemd unit](#a-systemd-unit)) |
 | `package` | the installed version of the package of this name, as `dpkg-query` or `rpm` gives it ([A package](#a-package)) |
 | `nftables` | `{family: ..., table: ...}`: the table netfilter holds, as `nft -j list table <family> <table>` writes it in JSON ([State a tool reports](#state-a-tool-reports)) |
 | `sshd` | `effective`: sshd's effective settings, as `sshd -T` writes them ([State a tool reports](#state-a-tool-reports)) |
 | `audit` | `rules`: the audit rules the kernel holds, as `auditctl -l` writes them ([State a tool reports](#state-a-tool-reports)) |
 | `zfs` | `{dataset: ..., property: ...}`: the property's value and where it comes from, as `zfs get -H -p <property> <dataset>` writes them, as a JSON document ([Pools and datasets](#pools-and-datasets)) |
 | `zpool` | `status`: whether any pool is imported, and the pools `zpool status -x` reports, as a JSON document ([Pools and datasets](#pools-and-datasets)) |
-| `sudo` | `true` reads `file` as root, through `sudo -n cat -- <file>`, or runs the command of `nftables`, `sshd`, `audit`, `zfs` or `zpool` through `sudo -n` ([Reading as root](#reading-as-root)); it goes with those alone |
+| `ethtool` | `{iface: ..., features: [...]}`: the state of each feature named of this network interface, as `ethtool -k <iface>` writes it ([State a tool reports](#state-a-tool-reports)) |
+| `journal` | `boots`: the boots the journal holds, as `journalctl --list-boots -o json` writes them in JSON ([State a tool reports](#state-a-tool-reports)) |
+| `needrestart` | `services`: the services, containers and sessions that run an outdated binary or library, and whether the running kernel is the one installed, as `needrestart -b` writes them ([State a tool reports](#state-a-tool-reports)) |
+| `systemd` | `manager`: the properties of systemd itself, as `systemctl show` writes them with no unit ([State a tool reports](#state-a-tool-reports)) |
+| `sudo` | `true` reads `file` as root, through `sudo -n -u root cat -- <file>`, or runs the command of `nftables`, `sshd`, `audit`, `zfs`, `zpool`, `journal` or `needrestart` through `sudo -n -u root` ([Reading as root](#reading-as-root)); it goes with those alone |
 
 The reply is one file under the path read, without its leading `/`, such as `proc/cmdline`, and
 `read` reads it. This rule holds while the host boots with `acpi_enforce_resources=lax`, which an
@@ -9553,8 +9563,8 @@ no X11 and no port, and asks for no terminal.
 
 The read runs as the ssh user and never runs a command the config writes. On the host it runs one
 fixed `sh` script, handed the mode and the path as its arguments, which writes the file's bytes, or
-for `stat` what `stat -c` says of the path; for `nftables`, `sshd`, `audit`, `zfs` and `zpool` it
-runs that key's one fixed command ([State a tool reports](#state-a-tool-reports)). Each word
+for `stat` what `stat -c` says of the path; for `nftables`, `sshd`, `audit`, `zfs`, `zpool`, `ethtool`,
+`journal`, `needrestart` and `systemd` it runs that key's one fixed command ([State a tool reports](#state-a-tool-reports)). Each word
 of the command is quoted, and the plugin refuses, before `ssh` starts, a `file` that is not an
 absolute path written clean, or that holds `..`, a line break or any character but letters, digits,
 `.`, `_`, `-`, `+`, `,`, `:` and `@` (and `stat` alike; a `*`, `?` or `[` is refused with a pointer to
@@ -9603,9 +9613,9 @@ To say that a file stays off a host, or is there, ask with `stat` and `read: {ex
 ```
 
 `exists` goes with `stat`, `unit`, `package`, `nftables` and `glob` without `contents` alone, and the
-config does not load with `exists` over `file`, `sysctl`, `kernel`, `sshd`, `audit` or `glob` with
-`contents` (a kernel table, sshd's settings and the audit rules are always there, so the refusal
-names the reader to write): those read the file's bytes, so a file the ssh user may not read
+config does not load with `exists` over `file`, `sysctl`, `kernel`, `sshd`, `audit`, `ethtool`,
+`journal`, `needrestart`, `systemd` or `glob` with `contents` (a kernel table and what a tool's
+command writes are always there, so the refusal names the reader to write): those read the file's bytes, so a file the ssh user may not read
 would skip the rule, and one past `max_bytes` would make it unknown, where `stat` gives `true` for
 both. The refusal names the `stat` to write, such as `stat: /proc/sys/vm/swappiness` for a `sysctl`
 key. A `unit` asks `systemctl`, which needs no permission on the unit's file, and a `package` asks
@@ -9818,6 +9828,17 @@ needs no root, and replies its `Property=value` lines as one file under `systemc
   assert: state == ['active'] && enabled == ['enabled'] && exec.all(e, e.contains('--token-file /etc/k3s/token'))
 ```
 
+With `user: true` beside `unit`, the plugin reads the unit from the ssh user's own systemd: it runs
+`systemctl show --user --machine=<user>@ ...`, with the user the `host` names before its `@`, which
+it must name, such as `admin@nas1`. That user connects to its own manager, and as any other user
+`systemctl` asks `systemd-machined`, which refuses a user who is not root, or is not there, so the
+read never shows another user's unit (measured, systemd 257). The user is a letter or `_`, then letters, digits, `.`,
+`_` and `-`, at most 31 bytes, such as `first.last`: systemd's own rule for the names it creates,
+with the `.` that `systemctl --machine` takes besides. `systemctl` takes some names this refuses. The manager must run, as it does while
+the user is logged in, which the read's own ssh session is, or while the user lingers; an ssh session
+without `XDG_RUNTIME_DIR`, as one without `pam_systemd` has, makes the rule unknown. The reply's path
+and what follows are as for a unit of the system.
+
 The values are what `systemctl` writes, from systemd 252 to 257 alike. `ExecStart` and the other
 `Exec` properties are a line for each command, such as
 `ExecStart={ path=/usr/sbin/sshd ; argv[]=/usr/sbin/sshd -D $SSHD_OPTS ; ignore_errors=no ; ... }`,
@@ -9837,7 +9858,8 @@ than 255 bytes, one that starts with `@`, one with a character other than letter
 `mnt-my\x2ddisk.mount`, and is written `%5C` in the reply's path, which holds no `\`. It refuses
 a template such as `getty@.service` too, which `systemctl show` refuses; name an instance, such as
 `getty@tty1.service`. It refuses as well `properties` that are not 1 to 64 names of letters, digits
-and `_`, and `properties` without `unit`.
+and `_`, and `properties` without `unit`. It refuses `user` without `unit`, and `user` beside a
+`host` that names no user or a user outside that rule.
 
 | What happens | The rule |
 |---|---|
@@ -9859,7 +9881,7 @@ A host that cannot be reached, a refused key and the other failures of `ssh` are
 A file shows what a host is configured to do; some facts are about what it has loaded. The rules
 netfilter holds are not the saved ruleset, the audit rules the kernel holds are not the rules
 file, and sshd's settings once its `Include` drop-ins apply, the first value of each keyword
-winning, are in no one file. Three keys each run one fixed command of the host's own tool and reply
+winning, are in no one file. Each key below runs one fixed command of the host's own tool and replies
 what it writes:
 
 | Key | The command | The reply | Read it with | What it holds |
@@ -9867,6 +9889,10 @@ what it writes:
 | `nftables: {family: inet, table: crowdsec}` | `nft -j list table inet crowdsec` | `nftables/inet/crowdsec.json` | `json` (or `exists`) | one JSON object, `nftables`, a list of the table, its chains (`chain` with `name`, `type`, `hook`, `prio`, `policy`), its sets and its rules, as nft's JSON schema writes them |
 | `sshd: effective` | `sshd -T` | `sshd/effective` | `regex`, a pattern that starts with the keyword in lower case | a line for each setting, the keyword in lower case, a space and its value, such as `permitrootlogin no`; a keyword of several values, such as `hostkey`, has a line for each |
 | `audit: rules` | `auditctl -l` | `audit/rules` | `regex`, a value for each line | a line for each rule the kernel holds, as `auditctl` writes it, such as `-w /etc/sudoers -p wa -k scope`; no lines where it holds none |
+| `ethtool: {iface: enp1s0, features: [large-receive-offload]}` | `ethtool -k enp1s0` | `ethtool/enp1s0/features` | `regex`, a pattern that starts with the feature's name | a line for each feature named, in the order `features` names them: the name, a colon, a space and the state, `on` or `off`, then ` [fixed]` where the driver cannot change it, or ` [requested on]` or ` [requested off]` where the state asked for is not the state it has, such as `large-receive-offload: off [fixed]` |
+| `journal: boots` | `journalctl --list-boots -o json` | `journal/boots.json` | `json` | a list of the boots the journal holds, oldest first, each with its `index` (0 for the last, -1 for the one before), its `boot_id`, 32 hex digits, and its `first_entry` and `last_entry`, in microseconds since 1970 |
+| `needrestart: services` | `needrestart -b` | `needrestart/services` | `regex`, a pattern that starts with the line's name | a `NEEDRESTART-VER` line first, then a line for each finding, such as `NEEDRESTART-SVC: ssh.service` for a service to restart, `NEEDRESTART-CONT` for a container and `NEEDRESTART-SESS` for a session, and `NEEDRESTART-KSTA` with the kernel's state |
+| `systemd: manager` | `systemctl show` | `systemd/manager` | `regex`, a pattern that starts with the property | a line for each property of systemd itself, such as `RuntimeWatchdogUSec=1min` or `Version=257.13-1~deb13u1` |
 
 The plugin builds each command itself and takes nothing else from the config: `family` is one of
 `ip`, `ip6`, `inet`, `arp`, `bridge` and `netdev`, and `table` a name of letters, digits, `_` and
@@ -9874,6 +9900,52 @@ The plugin builds each command itself and takes nothing else from the config: `f
 of its language, where a `;` would start a second command. `sshd` takes `effective` alone and
 `audit` takes `rules` alone. Any other value is refused before `ssh` starts, and the script gets
 each word quoted.
+
+`journal` takes `boots` alone, `needrestart` `services` alone and `systemd` `manager` alone.
+`ethtool` takes `iface`, a name the kernel takes for an interface: 1 to 15 bytes, not `.` or `..`,
+with no white space, `/` or `:`. The plugin refuses as well a `\`, a byte that is no printable
+ASCII and a leading `-`. `features` names 1 to 64 features as `ethtool -k` writes them, each of
+lower case letters, digits, `_` and `-`, at most 31 bytes, none twice; a name such as
+`generic-receive-offload` that `ethtool` writes for a group of features is one too, and a feature
+indented under its group, such as `tx-checksum-ipv4`, is replied without its tab.
+
+`needrestart -b` writes its batch format and restarts nothing (needrestart 3.6 and 3.11, read in
+its source). `NEEDRESTART-KSTA` is the kernel's state: 1 when the running kernel is the one
+installed, 2 when an upgrade of the same ABI is pending, 3 when a new version is, and 0 when
+needrestart cannot tell which kernel is installed, as in a container it does not detect as one
+(measured, 3.11, in a pod). On a host it detects as a container it skips the kernel check and
+writes no `NEEDRESTART-KSTA` line at all. A rule that asks for `1` is false on 0 and unknown where
+the line is missing. Run as any user but root, needrestart scans that
+user's processes alone, writes `NEEDRESTART-VER` and nothing else where none is outdated, and exits
+0 (measured): a rule would read that as no service to restart. So it runs only as root, as the next
+paragraphs say, and a `NEEDRESTART-PID` line, which needrestart writes only for a user who is not
+root, makes the rule unknown. A rule over `NEEDRESTART-SVC` lines takes `allow_empty`, since none is
+the answer it wants; the `NEEDRESTART-VER` line the reply must open with tells that answer from an
+empty one.
+
+`journalctl --list-boots -o json` lists the boots of the journal files it may read, so it runs only
+as root too. A journal that rotates or is kept in memory alone (`Storage=volatile`) lists fewer
+boots, never more, so a rule that every boot listed is one the maintenance log holds stays true on
+it; a boot the log does not hold makes it false. journalctl 252 writes nothing and exits 0 where it
+finds no journal file (measured, 252.39), and 257 exits 1 (measured, 257.13); either makes the rule
+unknown, as does a list with no boot.
+
+`systemctl show` with no unit writes systemd's own properties and needs no root. `RuntimeWatchdogUSec`
+is the runtime watchdog's configured timeout: `0` while it is off, `infinity` for
+`RuntimeWatchdogSec=default`, which keeps the driver's own timeout, and a time such as `1min`
+otherwise (measured, 257.13). It is what is configured, not that anything pets a watchdog: systemd
+logs a device it cannot open or set and goes on, so a host with no watchdog device reads `1min` too
+(systemd 257's source). `WatchdogDevice` is the device systemd opened, or the one
+`WatchdogDevice=` names though no open of it succeeded, and empty while neither is so (systemd 257's
+source). `WatchdogLastPingTimestampMonotonic` is when systemd last pinged a device it opened,
+`18446744073709551615` while it never has (measured, 257.13: a host that pings, and a user manager,
+which never does), so the ping, not the device's name, shows that systemd opened one. A rule that the watchdog runs
+asks for all three, as `runtime-watchdog` below does.
+
+`ethtool -k` needs no root either (measured, ethtool 6.1 and 6.14). A feature's state is the first
+word after its colon, what the interface does now: `on [requested off]` is on, though `off` was
+asked for, and a pattern such as `'^large-receive-offload: (\S+)'` reads it. A pattern that takes
+the rest of the line reads `off [fixed]`, which is not `off`.
 
 The plugin gives `sshd -T` no connection (`-C`), so of the `Match` blocks it applies `Match all`
 alone. Every other `Match` block is left out, even one that matches every connection, such as
@@ -9885,6 +9957,46 @@ specification"), so a rule over it is unknown. A rule over `sshd: effective` the
 what sshd does outside its `Match` blocks, and needs a second extractor that finds no `Match`
 line, as `sshd-keys-only` below has. To read what a `Match` block of a file in the repository sets,
 read that file with [`etc`](#etc) and `match:`.
+
+These rules hold while no service holds a library an upgrade replaced and the running kernel is the
+one installed, while the journal holds no boot the maintenance log does not, while systemd has
+opened and pinged the hardware watchdog it is configured to pet, and while an offload a driver bug needs off stays off:
+
+```yaml
+- id: no-stale-libraries
+  reason: no service still holds a library an upgrade replaced, and the running kernel is the one installed
+  scope: live
+  provider: baremetal
+  extract:
+    services: {live: {provider: baremetal, object: {host: admin@nas1, needrestart: services, sudo: true}, read: {regex: {pattern: '^NEEDRESTART-SVC: (.+)$'}}}}
+    kernel: {live: {provider: baremetal, object: {host: admin@nas1, needrestart: services, sudo: true}, read: {regex: {pattern: '^NEEDRESTART-KSTA: (\d+)$'}}}}
+  allow_empty: [services]
+  assert: services == [] && kernel == ['1']
+- id: no-unseen-reboot
+  reason: the host has booted only the times the maintenance log records
+  scope: live
+  provider: baremetal
+  extract:
+    boots: {live: {provider: baremetal, object: {host: admin@nas1, journal: boots, sudo: true}, read: {json: {path: '[*].boot_id'}}}}
+  assert: boots.all(b, b in ['3c0a6c56f4b14a6c9f6b5e1d2a7f0c11', '9e2d4b7a1c3f4e5d8a6b0c9f1e2d3a44'])
+- id: runtime-watchdog
+  reason: systemd is configured to pet the hardware watchdog, has opened it and has pinged it, so a hung kernel reboots
+  scope: live
+  provider: baremetal
+  extract:
+    watchdog: {live: {provider: baremetal, object: {host: admin@nas1, systemd: manager}, read: {regex: {pattern: '^RuntimeWatchdogUSec=(.+)$'}}}}
+    device: {live: {provider: baremetal, object: {host: admin@nas1, systemd: manager}, read: {regex: {pattern: '^WatchdogDevice=(.+)$'}}}}
+    ping: {live: {provider: baremetal, object: {host: admin@nas1, systemd: manager}, read: {regex: {pattern: '^WatchdogLastPingTimestampMonotonic=(\d+)$'}}}}
+  allow_empty: [device]
+  assert: watchdog.size() == 1 && watchdog[0] != '0' && device.size() == 1 && ping.size() == 1 && ping[0] != '18446744073709551615'
+- id: lro-off
+  reason: the driver corrupts frames under large receive offload, so it stays off
+  scope: live
+  provider: baremetal
+  extract:
+    lro: {live: {provider: baremetal, object: {host: admin@nas1, ethtool: {iface: enp1s0, features: [large-receive-offload]}}, read: {regex: {pattern: '^large-receive-offload: (\S+)'}}}}
+  assert: lro == ['off']
+```
 
 These rules hold while the bouncer's table hooks `forward`, so a ban reaches routed traffic too,
 while sshd refuses root and passwords and no `Match` block can turn either back on, and while the
@@ -9941,8 +10053,10 @@ or in a drop-in, and a `Match` line in any of them turns a setting back on, so e
 an extractor of its own. `auditctl -l` lists the rules the kernel holds whether auditing is on or
 off, so `audit-rules-loaded` also passes on a host where `auditctl -e 0` turned auditing off.
 
-Each command needs root. The script runs it as the ssh user only where that user is root, and
-through `sudo -n` with `sudo: true` ([Reading as root](#reading-as-root)). It finds the program
+Each command but `ethtool -k` and `systemctl show` needs root. The script runs it as the ssh user
+only where that user is root, and through `sudo -n -u root` with `sudo: true`
+([Reading as root](#reading-as-root)). `ethtool -k` and `systemctl show` run as the ssh user,
+whoever it is, and the plugin refuses `sudo` beside `ethtool` and `systemd`. It finds the program
 with `command -v` in the system's directories first, `/usr/local/sbin`, `/usr/local/bin`,
 `/usr/sbin`, `/usr/bin`, `/sbin` and `/bin`, then on the ssh user's `PATH`, so a program in a
 directory the user may write never takes the place of the system's.
@@ -9972,14 +10086,20 @@ host's word: read it before adding it, and grant only a program you know.
 | `nft` says the table is not there | `false` for `exists`, unknown for any other reader |
 | `auditctl` writes `No rules` | the reply is empty, so a reader finds no value: unknown unless `allow_empty` lists the extractor |
 | `auditctl` writes nothing, as it does where the audit system is disabled | unknown, with what it wrote on stderr |
+| `needrestart` writes its `NEEDRESTART-VER` line alone, as it does as root in a container where nothing needs a restart | the reply is that line, so a rule over `NEEDRESTART-SVC` with `allow_empty` holds |
+| `needrestart` writes a `NEEDRESTART-PID` line, which it writes only for a user who is not root | unknown |
+| `journalctl` writes no boot, or nothing, as journalctl 252 does with status 0 where it finds no journal file | unknown |
+| `ethtool` says the interface is not there (`no device matches name`) | unknown, with its message; ask whether an interface is there with `stat: /sys/class/net/<iface>`, `type: link` |
+| `ethtool -k` lists no feature of a name `features` names | unknown, naming the feature |
 | the host has no such program | unknown |
 | under `sudo: true`, or for a sudoers line, the program or a directory above it is not root's alone | unknown, naming the path |
 | under `sudo: true`, or for a sudoers line, the program resolves to one of another name | unknown, naming the path |
 | the ssh user is not root, and the object has no `sudo: true` | skipped, with the sudoers line that grants the command, by the program's path on the host |
-| `sudo: true`, and the host has no `sudo`, or `sudo -n -l` says it would not run the command without a password | skipped, with the sudoers line that grants it |
-| `sudo -n -l` fails otherwise, in words `sudo` does not write for a refusal, or with a status other than 1 | unknown, with its message |
+| `sudo: true`, and the host has no `sudo`, or `sudo -n -l -u root` says it would not run the command without a password | skipped, with the sudoers line that grants it |
+| `sudo -n -l -u root` fails otherwise, in words `sudo` does not write for a refusal, or with a status other than 1 | unknown, with its message |
 | the command fails, with any status, 255 included, since `sshd -T` exits 255 on an error in its config | unknown, with its message, never skipped, whatever the message says |
 | what it wrote is not its tool's answer: for `nft` anything but one JSON object of `nftables` holding the table asked for and no other, for `sshd` an empty answer or a line that is not a keyword and its value, for `auditctl` an empty answer or a line that does not start with `-` | unknown, naming the line |
+| what it wrote is not its tool's answer: for `needrestart` a first line other than `NEEDRESTART-VER` or a line that is no `NEEDRESTART-` line; for `journalctl` anything but one JSON list of boots, each with its four members, numbered from 0 back, no boot ID twice, so the table an older journalctl writes for `-o json` too; for `systemctl show` an empty answer, a line that is no `Property=value`, a property twice, or no `Version`; for `ethtool` a first line other than `Features for <iface>:`, a line that is no feature and its state, or a feature twice | unknown, naming the line |
 | what it wrote and the reply's path come to more than `max_bytes` | unknown |
 
 A table with many set elements, such as a bouncer's ban list, writes a large document; raise
@@ -10051,7 +10171,7 @@ naming the full name.
 
 `/dev/zfs` lets any user ask both commands (OpenZFS's udev rule makes it `0666`), so each runs as the
 ssh user, whoever that is, and needs no `sudo`. A host that keeps `/dev/zfs` to root needs `sudo:
-true`, which runs the command through `sudo -n` as for the keys above ([Reading as
+true`, which runs the command through `sudo -n -u root` as for the keys above ([Reading as
 root](#reading-as-root)). The readers follow the lines `zpool_main.c`, `zfs_main.c` and
 `libzfs_util.c` print in OpenZFS 2.2.7 and 2.3.4, which agree on each of them.
 
@@ -10079,12 +10199,12 @@ beside `file`, the plugin reads the file through `sudo` and runs exactly this on
 path as the config writes it:
 
 ```sh
-sudo -n cat -- /etc/shadow
+sudo -n -u root cat -- /etc/shadow
 ```
 
-Nothing else runs through `sudo` but the fixed command of `nftables`, `sshd`, `audit`, `zfs` and
-`zpool`, below.
-`stat`, `glob`, `sysctl`, `kernel`, `unit` and `package` refuse `sudo`; name a root
+Nothing else runs through `sudo` but the fixed command of `nftables`, `sshd`, `audit`, `zfs`, `zpool`,
+`journal` and `needrestart`, below. `stat`, `glob`, `sysctl`, `kernel`, `unit`, `package`, `ethtool`
+and `systemd` refuse `sudo`; name a root
 only sysctl by its file, such as `file: /proc/sys/kernel/kptr_restrict`. The script first looks at
 the path as the ssh user: a directory or another file that is no regular file is unknown, and
 nothing at the path is no file, as without `sudo`. It runs `sudo` when the user finds a regular file
@@ -10133,15 +10253,18 @@ a change that widens root reads shows the lock's new line beside the config's.
 | `cat` fails as root, such as for a file that is not there under `/root` | unknown, with `cat`'s message |
 | `errata.lock` does not record the path for `baremetal` | unknown, naming the path and `errata plugin sudo` |
 
-With `sudo: true` beside `nftables`, `sshd`, `audit`, `zfs` or `zpool`, the plugin runs that key's command through
-`sudo` with its exact argument vector, the program by the path the host has it at:
+With `sudo: true` beside `nftables`, `sshd`, `audit`, `zfs`, `zpool`, `journal` or `needrestart`, the
+plugin runs that key's command through `sudo` with its exact argument vector, the program by the path
+the host has it at:
 
 ```sh
-sudo -n /usr/sbin/nft -j list table inet crowdsec
-sudo -n /usr/sbin/sshd -T
-sudo -n /usr/sbin/auditctl -l
-sudo -n /usr/sbin/zfs get -H -p readonly rpool/ROOT/debian
-sudo -n /usr/sbin/zpool status -x
+sudo -n -u root /usr/sbin/nft -j list table inet crowdsec
+sudo -n -u root /usr/sbin/sshd -T
+sudo -n -u root /usr/sbin/auditctl -l
+sudo -n -u root /usr/sbin/zfs get -H -p readonly rpool/ROOT/debian
+sudo -n -u root /usr/sbin/zpool status -x
+sudo -n -u root /usr/bin/journalctl --list-boots -o json
+sudo -n -u root /usr/sbin/needrestart -b
 ```
 
 A sudoers line with the arguments grants that command and no other use of the program, since sudo
@@ -10153,16 +10276,27 @@ admin ALL=(root) NOPASSWD: /usr/sbin/sshd -T
 admin ALL=(root) NOPASSWD: /usr/sbin/auditctl -l
 admin ALL=(root) NOPASSWD: /usr/sbin/zfs get -H -p readonly rpool/ROOT/debian
 admin ALL=(root) NOPASSWD: /usr/sbin/zpool status -x
+admin ALL=(root) NOPASSWD: /usr/bin/journalctl --list-boots -o json
+admin ALL=(root) NOPASSWD: /usr/sbin/needrestart -b
 ```
 
-Never grant the program alone: `nft` with any arguments flushes the firewall, and `auditctl` turns
-auditing off. `errata.lock` records each command as its words, the program by its name, such as
+Never grant the program alone: `nft` with any arguments flushes the firewall, `auditctl` turns
+auditing off, `journalctl --vacuum-time` deletes the journal, and `needrestart -r a` restarts
+services. `errata.lock` records each command as its words, the program by its name, such as
 `baremetal sudo nft -j list table inet crowdsec`, and `errata plugin sudo` writes those lines as it
 writes paths, so the review of a change that runs another command as root shows the lock's new line
 (ADR 0039).
 
-Before it runs the command, the plugin asks `sudo -n -l` with the same program and arguments
-whether `sudo` would run it. Only that answer can skip the rule. It is a skip when `sudo -n -l`
+`-u root` names root for every read through `sudo`, the file's `cat` and each command alike, and
+for the `sudo -n -l -u root` check before it. Without it `sudo` runs the command as the user
+sudoers' `runas_default` names, which a host may set to someone other than root. With `Defaults
+runas_default=nobody` and a line that grants the command to `nobody` as well,
+`sudo -n /usr/sbin/needrestart -b` runs as `nobody`, writes its version line alone and exits 0,
+which is root's answer on a host with nothing to restart; `sudo -n cat -- /etc/shadow` is refused
+(measured, sudo 1.9.16p2 and 1.9.13p3). The `(root)` in the sudoers lines above matches `-u root`.
+
+Before it runs the command, the plugin asks `sudo -n -l -u root` with the same program and
+arguments whether `sudo` would run it. Only that answer can skip the rule. It is a skip when the check
 exits 1 and writes nothing on stderr, as it does where the sudoers lines grant another argument
 vector alone, or writes one of `sudo`'s refusals (a password is required, a terminal is required,
 interactive authentication is required, the user may not run the command, or is not in the
@@ -10174,7 +10308,7 @@ that grants it. Another stack may write a `PAM error` instead, which any fault o
 and the rule is unknown. sudo-rs 0.2.8, which Ubuntu 25.10 ships, handles the failure the same
 way in its source; it was read there, not run. With `Defaults noninteractive_auth`, sudo-rs 0.2.16 lets PAM ask and
 writes `Interaction is required`, or `maximum 1 incorrect authentication attempts` where
-`passwd_tries=1` is set too (measured), so the rule is unknown, the safe side. Once `sudo -n -l`
+`passwd_tries=1` is set too (measured), so the rule is unknown, the safe side. Once `sudo -n -l -u root`
 has said yes, a failure of the command is the command's own and unknown, whatever its stderr says:
 `sshd -T` writes the config's paths there, and a `HostKey` path holding `a password is required`
 must not skip the rule.
@@ -10356,6 +10490,25 @@ docs is not literal: the chart on the cluster's side may hold a file the pattern
 does not track, such as a dependency's archive, and errata cannot tell from the files it was sent
 whether a pattern matched them all. A named template that reads a file is held to the files of the
 chart whose root it is handed.
+
+Where a template's only varying output is a value that cannot change the YAML around it, the plugin
+marks the path that value is written to, not the whole object, for an errata that speaks protocol
+6 ([plugin protocol](plugin-protocol.md#protocol-6)). With `rollme: {{ randAlphaNum 5 | quote }}`
+in a Deployment, a value read at `metadata.annotations.rollme` is not literal and the container's
+`securityContext` is literal. That holds when the varying output is an action whose last function,
+before any `quote` or `squote`, is one of `sha1sum`, `sha256sum`, `sha512sum`, `adler32sum`,
+`uuidv4` and `randInt`, or `randAlpha`, `randAlphaNum` and `randNumeric` with a count written out
+above 0; `b64enc`, `b32enc` and a count that is not written out need a `quote` or `squote`, since
+an empty text can change the YAML. The action may not declare a variable, call `set`, `unset`, a
+merge or `tpl`, or include a template with data other than the root. Nothing else in the template,
+or in a template it includes, may reach a value errata cannot vouch for, and no template of the
+render that does may change the values. The checksum idiom over a template that writes a random
+value is such an action. The plugin then renders the chart a second time with a marker in place of
+each such action, and marks the paths where the markers land. It marks the whole object instead
+when the two renders differ anywhere else, when a marker lands in a key, in `apiVersion`, `kind`,
+a `name` or a `namespace`, or lands in no value at all, such as in a YAML comment. A branch on a
+random value, `{{ if eq (randInt 0 2) 0 }}`, is no such action, so it marks the whole object. An
+errata that speaks only protocol 5 or older gets the whole object marked, as before.
 
 errata does not read for a value that prints as a memory address, which differs on every render:
 `printf "%p"`, or `.Chart` written out whole when the chart names maintainers or dependencies.

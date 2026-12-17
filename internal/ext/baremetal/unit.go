@@ -109,18 +109,24 @@ func checkProperties(properties []string) error {
 }
 
 // unitScript is the program the plugin runs on a host for a unit, by sh,
-// with the unit as $1 and the properties, joined by commas, as $2. It
+// with the unit as $1, the properties, joined by commas, as $2, and after
+// them the words that ask for the ssh user's own manager (unitScope). It
 // writes a mark first, as script does: unit before systemctl's lines, or
 // nosystemctl when the host has none. -- ends systemctl's options, since
 // a unit such as -.mount starts with -. It holds no single quote and no
 // backslash, for script's reason.
-const unitScript = `command -v systemctl >/dev/null 2>&1 || { echo errata-baremetal:nosystemctl; exit 0; }; ` +
-	`echo errata-baremetal:unit; exec systemctl show --no-pager --property="$2" -- "$1"`
+const unitScript = `u=$1; p=$2; shift 2; command -v systemctl >/dev/null 2>&1 || { echo errata-baremetal:nosystemctl; exit 0; }; ` +
+	`echo errata-baremetal:unit; exec systemctl show "$@" --no-pager --property="$p" -- "$u"`
 
 // unitCommand is the command ssh sends the host to show unit's properties,
-// with those asked besides (asked), every word quoted.
-func unitCommand(unit string, properties []string) string {
-	return strings.Join([]string{"sh", "-c", quote(unitScript), "sh", quote(unit), quote(strings.Join(asked(unit, properties), ","))}, " ")
+// with those asked besides (asked), in the manager scope names, every word
+// quoted.
+func unitCommand(unit string, properties, scope []string) string {
+	words := []string{"sh", "-c", quote(unitScript), "sh", quote(unit), quote(strings.Join(asked(unit, properties), ","))}
+	for _, w := range scope {
+		words = append(words, quote(w))
+	}
+	return strings.Join(words, " ")
 }
 
 // asked is what a read of unit asks systemctl for: LoadState and
@@ -157,14 +163,14 @@ func (r run) unitAnswer(name string) ([]wire.File, string, error) {
 	}
 	props, named, err := showLines(data, r.spec.Unit, r.spec.Properties)
 	if err != nil {
-		return nil, "", fmt.Errorf("systemctl show %s on %s wrote %w", r.spec.Unit, r.spec.Host, err)
+		return nil, "", fmt.Errorf("%s %s on %s wrote %w", r.spec.showCommand(), r.spec.Unit, r.spec.Host, err)
 	}
 	if gone(r.spec.Unit, props) {
 		return []wire.File{}, "", nil
 	}
 	for _, p := range r.spec.Properties {
 		if props[p] == nil {
-			return nil, "", fmt.Errorf("systemctl show %s on %s wrote no %s: the unit has no such property, or it is an Exec list with no command, which systemctl leaves out", r.spec.Unit, r.spec.Host, p)
+			return nil, "", fmt.Errorf("%s %s on %s wrote no %s: the unit has no such property, or it is an Exec list with no command, which systemctl leaves out", r.spec.showCommand(), r.spec.Unit, r.spec.Host, p)
 		}
 	}
 	return []wire.File{{Path: name, Data: named}}, "", nil

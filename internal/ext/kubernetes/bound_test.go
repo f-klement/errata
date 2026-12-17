@@ -17,11 +17,11 @@ import (
 // large, not as broken. Planted break: outputBound returning nil.
 func TestOutputPastMaxBytesIsRefusedBeforeItIsParsed(t *testing.T) {
 	m := map[string]string{"c/Chart.yaml": chartYAML, "c/templates/a.yaml": "{{ repeat 4096 \"{\" }}\n"}
-	_, err := Render(Spec{Dir: "c"}, tree(m), 1024)
+	_, err := Render(Spec{Dir: "c"}, tree(m), 1024, wire.Protocol4)
 	if err == nil || !strings.Contains(err.Error(), "more than max_bytes, 1024") {
 		t.Errorf("output past max_bytes: %v", err)
 	}
-	_, err = Render(Spec{Dir: "c"}, tree(m), 1<<20)
+	_, err = Render(Spec{Dir: "c"}, tree(m), 1<<20, wire.Protocol4)
 	if err == nil || strings.Contains(err.Error(), "max_bytes") {
 		t.Errorf("the same output within max_bytes: %v, want a parse error", err)
 	}

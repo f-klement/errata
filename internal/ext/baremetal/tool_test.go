@@ -12,13 +12,17 @@ import (
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
-// The three tool reads of #352, each as a spec on admin@nas1 with sudo
+// The tool reads that need root, each as a spec on admin@nas1 with sudo
 // and without it, the program it runs, its arguments, the reply's path
 // and the fixture under testdata/tool its fake program writes.
 var toolCases = []toolCase{
 	{"nftables", `{"host":"admin@nas1","nftables":{"family":"inet","table":"crowdsec"}`, "nft", []string{"-j", "list", "table", "inet", "crowdsec"}, "nftables/inet/crowdsec.json", "nft-crowdsec.json"},
 	{"sshd", `{"host":"admin@nas1","sshd":"effective"`, "sshd", []string{"-T"}, "sshd/effective", "sshd-T.txt"},
 	{"audit", `{"host":"admin@nas1","audit":"rules"`, "auditctl", []string{"-l"}, "audit/rules", "auditctl-l.txt"},
+
+	// The tool reads of #375 that need root (hoststate.go), by key.
+	{"journal", `{"host":"admin@nas1","journal":"boots"`, "journalctl", []string{"--list-boots", "-o", "json"}, "journal/boots.json", "journalctl-list-boots.json"},
+	{"needrestart", `{"host":"admin@nas1","needrestart":"services"`, "needrestart", []string{"-b"}, "needrestart/services", "needrestart-b.txt"},
 }
 
 // toolCase is one of toolCases.
@@ -145,7 +149,7 @@ func logged(t *testing.T, log string) []string {
 	return sudoArgs(t, log)
 }
 
-// With sudo: true, each tool read runs on the host exactly sudo -n, the
+// With sudo: true, each tool read runs on the host exactly sudo -n -u root, the
 // program by the path the system's directories hold it at, and its fixed
 // arguments, and replies what the program wrote under its own path, for
 // an ssh user who is root too, since sudo: true asks for sudo. The ssh
@@ -176,7 +180,7 @@ func throughSudo(t *testing.T, c toolCase, uid string) {
 	if r.Error != nil || r.Gap != nil || len(r.Files) != 1 || r.Files[0].Path != c.reply || string(r.Files[0].Data) != toolFixture(t, c.fixture) {
 		t.Errorf("%s: replied %+v", c.key, r)
 	}
-	if got, want := logged(t, sudo), append([]string{"-n", filepath.Join(h.sys, c.program)}, c.args...); !slices.Equal(got, want) {
+	if got, want := logged(t, sudo), append([]string{"-n", "-u", "root", filepath.Join(h.sys, c.program)}, c.args...); !slices.Equal(got, want) {
 		t.Errorf("%s: sudo ran with %q, want %q", c.key, got, want)
 	}
 	if got := logged(t, tool); !slices.Equal(got, c.args) {
@@ -277,7 +281,7 @@ func runHere(t *testing.T, command string) (string, error) {
 	return string(out), err
 }
 
-// sudo -n -l, asked whether sudo runs the command without a password,
+// sudo -n -l -u root, asked whether sudo runs the command without a password,
 // answers before anything runs. Where it says no, with status 1 and in
 // sudo 1.9's words or none, as it says where sudoers grants another
 // argument vector alone (measured, sudo 1.9.16p2), the rule is skipped
@@ -306,8 +310,8 @@ func TestASudoRefusalOfAToolIsAGapAndItsFailureUnknown(t *testing.T) {
 		{"admin is not in the sudoers file.\n", 1, "is not in the sudoers file", ""},
 		{"sudo: interactive authentication is required\n", 1, "sudo: interactive authentication is required; the sudoers line that grants it is admin ALL=(root) NOPASSWD: ", ""},
 		{"sudo: a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper\n", 1, "a terminal is required", ""},
-		{"", 1, "will not run auditctl -l without a password: sudo -n -l does not list it; the sudoers line", ""},
-		{"sudo: nope\n", 1, "", "sudo -n -l on admin@nas1, asked whether it runs auditctl -l without a password, failed with status 1: sudo: nope"},
+		{"", 1, "will not run auditctl -l without a password: sudo -n -l -u root does not list it; the sudoers line", ""},
+		{"sudo: nope\n", 1, "", "sudo -n -l -u root on admin@nas1, asked whether it runs auditctl -l without a password, failed with status 1: sudo: nope"},
 		{"sudo: a password is required\n", 2, "", "failed with status 2: sudo: a password is required"},
 		{"sudo: sorry, you must have a tty to run sudo\n", 1, "", "failed with status 1: sudo: sorry, you must have a tty to run sudo"},
 	} {
@@ -316,7 +320,7 @@ func TestASudoRefusalOfAToolIsAGapAndItsFailureUnknown(t *testing.T) {
 		if c.stderr == german {
 			body = german
 		}
-		h.program(h.sys, "sudo", `if [ "$2" = -l ]; then `+body+`; fi; shift; exec "$@"`)
+		h.program(h.sys, "sudo", `if [ "$2" = -l ]; then `+body+`; fi; shift 3; exec "$@"`)
 		tool := h.tool(h.sys, "auditctl", "auditctl-l.txt", "", 0)
 		r := readReply(t, `{"host":"admin@nas1","audit":"rules","sudo":true}`, 1<<20)
 		switch {
@@ -331,7 +335,7 @@ func TestASudoRefusalOfAToolIsAGapAndItsFailureUnknown(t *testing.T) {
 	}
 }
 
-// Once sudo -n -l has said yes, a failure of the program sudo runs is the
+// Once sudo -n -l -u root has said yes, a failure of the program sudo runs is the
 // program's, whatever its stderr says: unknown with its message, never a
 // gap, though sudo's refusal words stand in it. sshd -T writes paths and
 // words of the config on stderr: a HostKey path that holds a password is
@@ -343,7 +347,7 @@ func TestASudoRefusalOfAToolIsAGapAndItsFailureUnknown(t *testing.T) {
 // for a password to run it, as one does where a sudoers line that wants a
 // password for it sits beside a NOPASSWD line for another command (sudo
 // 1.9.16p2). Planted breaks: toolFailed reading sudo's words as a refusal
-// again; the script running the program without asking sudo -n -l.
+// again; the script running the program without asking sudo -n -l -u root.
 func TestAToolThatFailsInSudosWordsIsUnknownNeverAGap(t *testing.T) {
 	hostKey := "Unable to load host key: /nonexistent/a password is required\n'Match LocalPort' in configuration but 'lport' not in connection test specification.\n"
 	for _, c := range []struct {
@@ -367,7 +371,7 @@ func TestAToolThatFailsInSudosWordsIsUnknownNeverAGap(t *testing.T) {
 	}
 }
 
-// sudo -n -l is asked for the very command sudo then runs, the program by
+// sudo -n -l -u root is asked for the very command sudo then runs, the program by
 // its checked path and every argument, so sudo grants that argument
 // vector and no other, and what it writes on stdout never reaches the
 // reply. Where sudoers grants another argument vector alone, sudo -l says
@@ -380,7 +384,7 @@ func TestSudoIsAskedForTheExactCommandFirst(t *testing.T) {
 		calls := filepath.Join(t.TempDir(), "sudo-calls")
 		path := filepath.Join(h.sys, c.program)
 		h.program(h.sys, "sudo", "echo \"$*\" >> "+quote(calls)+"\n"+
-			`if [ "$2" = -l ]; then [ "$*" = `+quote(strings.Join(append([]string{"-n", "-l", path}, c.args...), " "))+` ] || exit 1; echo "$3"; exit 0; fi; shift; exec "$@"`)
+			`if [ "$2" = -l ]; then [ "$*" = `+quote(strings.Join(append([]string{"-n", "-l", "-u", "root", path}, c.args...), " "))+` ] || exit 1; echo "$5"; exit 0; fi; shift 3; exec "$@"`)
 		h.tool(h.sys, c.program, c.fixture, "", 0)
 		r := readReply(t, c.spec+`,"sudo":true}`, 1<<20)
 		if r.Error != nil || r.Gap != nil || len(r.Files) != 1 || string(r.Files[0].Data) != toolFixture(t, c.fixture) {
@@ -391,15 +395,15 @@ func TestSudoIsAskedForTheExactCommandFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 		line := strings.Join(append([]string{path}, c.args...), " ")
-		if want := "-n -l " + line + "\n-n " + line + "\n"; string(data) != want {
+		if want := "-n -l -u root " + line + "\n-n -u root " + line + "\n"; string(data) != want {
 			t.Errorf("%s: sudo ran as\n%s, want\n%s", c.key, data, want)
 		}
 	}
 	h := newToolHost(t, "1000")
-	h.program(h.sys, "sudo", `if [ "$2" = -l ]; then [ "$*" = "-n -l `+filepath.Join(h.sys, "nft")+` -j list table inet other" ] || exit 1; exit 0; fi; shift; exec "$@"`)
+	h.program(h.sys, "sudo", `if [ "$2" = -l ]; then [ "$*" = "-n -l -u root `+filepath.Join(h.sys, "nft")+` -j list table inet other" ] || exit 1; exit 0; fi; shift 3; exec "$@"`)
 	tool := h.tool(h.sys, "nft", "nft-crowdsec.json", "", 0)
 	r := readReply(t, `{"host":"admin@nas1","nftables":{"family":"inet","table":"crowdsec"},"sudo":true}`, 1<<20)
-	if r.Gap == nil || r.Error != nil || !strings.HasSuffix(*r.Gap, "sudo -n -l does not list it; the sudoers line that grants it is admin ALL=(root) NOPASSWD: "+filepath.Join(h.sys, "nft")+" -j list table inet crowdsec") {
+	if r.Gap == nil || r.Error != nil || !strings.HasSuffix(*r.Gap, "sudo -n -l -u root does not list it; the sudoers line that grants it is admin ALL=(root) NOPASSWD: "+filepath.Join(h.sys, "nft")+" -j list table inet crowdsec") {
 		t.Errorf("sudoers granting another table: replied %+v, want a gap naming the grant", r)
 	}
 	if logged(t, tool) != nil {
@@ -787,7 +791,7 @@ func TestSudoRunsThePathTheScriptChecked(t *testing.T) {
 	if r.Error != nil || r.Gap != nil || len(r.Files) != 1 {
 		t.Errorf("replied %+v", r)
 	}
-	if got, want := logged(t, sudo), []string{"-n", filepath.Join(safe, "auditctl"), "-l"}; !slices.Equal(got, want) {
+	if got, want := logged(t, sudo), []string{"-n", "-u", "root", filepath.Join(safe, "auditctl"), "-l"}; !slices.Equal(got, want) {
 		t.Errorf("sudo ran with %q, want %q", got, want)
 	}
 }

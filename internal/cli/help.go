@@ -500,12 +500,12 @@ Exit codes
 const pluginSudoLong = `Record in errata.lock the paths the config reads as root.
 
 A live entry asks its provider to read a file as root with sudo: true
-beside file, as the baremetal plugin reads it through sudo -n cat, or to
-run one fixed command as root, as it runs nft, sshd, auditctl, zfs or
-zpool through sudo -n; the lock records such a command by its words. A
-run refuses such an entry while errata.lock does not record its path for the
-provider, so a change to the config that widens what is read as root
-changes the lock too, and its review shows it.
+beside file, as the baremetal plugin reads it through sudo -n -u root
+cat, or to run one fixed command as root, as it runs a tool read's
+command through sudo -n -u root; the lock records such a command by its
+words. A run refuses such an entry while errata.lock does not record its
+path for the provider, so a change to the config that widens what is read
+as root changes the lock too, and its review shows it.
 
 errata plugin sudo loads the config and sets the paths errata.lock
 records for each provider to the ones its plugin declares its entries

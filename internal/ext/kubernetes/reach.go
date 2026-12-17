@@ -309,10 +309,12 @@ type reachCall struct {
 // reachFacts are what one reading of a template finds: whether it reads a
 // value errata cannot vouch for itself, whether it may change a map of the
 // root's (only a reading in the parts mode tells), and the templates it
-// includes.
+// includes. impure is whether it includes a template with data other than
+// a root, which only a cut's reading asks (cuts).
 type reachFacts struct {
 	varies   bool
 	writes   bool
+	impure   bool
 	includes []reachCall
 }
 
@@ -401,8 +403,14 @@ func wrote(f *reachFacts) bool  { return f.writes }
 // find reports whether a reading of the template file name, or of a
 // template it reaches, in the parts mode when parts, is one hit holds for.
 func (r *reach) find(name string, parts bool, hit func(*reachFacts) bool) bool {
+	return r.findFrom([]reachCall{{name, rootOf(r.chartOf[name])}}, parts, hit)
+}
+
+// findFrom reports whether a reading of a template of calls, or of a
+// template one reaches, in the parts mode when parts, is one hit holds for.
+func (r *reach) findFrom(calls []reachCall, parts bool, hit func(*reachFacts) bool) bool {
 	seen := map[reachKey]bool{}
-	next := []reachCall{{name, rootOf(r.chartOf[name])}}
+	next := slices.Clone(calls)
 	for len(next) > 0 {
 		c := next[len(next)-1]
 		next = next[:len(next)-1]
@@ -473,7 +481,8 @@ func (r *reach) read(k reachKey, dot hold) *reachFacts {
 // of each variable; variables are read without their scopes, so a
 // variable holds everywhere in the tree what it may hold anywhere.
 // changed is whether a pass grew a variable's hold, and parts whether
-// the reading is in the parts mode.
+// the reading is in the parts mode. cuts are the actions read into facts
+// of their own, each by its pipeline (cuts); none outside that reading.
 type walker struct {
 	r       *reach
 	facts   *reachFacts
@@ -481,6 +490,7 @@ type walker struct {
 	vars    map[string]hold
 	changed bool
 	parts   bool
+	cuts    map[*parse.PipeNode]*reachFacts
 }
 
 // walk reads root, a tree's list, with $ of hold dollar, again until no
@@ -530,8 +540,14 @@ func (w *walker) node(n parse.Node) {
 }
 
 // action reads an action's pipeline p, which varies when it writes out a
-// value that may hold the root.
+// value that may hold the root. A cut's pipeline is read into its own
+// facts; the holds of the variables it reads are the tree's.
 func (w *walker) action(p *parse.PipeNode) {
+	if f, ok := w.cuts[p]; ok {
+		rest := w.facts
+		w.facts = f
+		defer func() { w.facts = rest }()
+	}
 	if w.pipe(p).holds() && len(p.Decl) == 0 {
 		w.facts.varies = true
 	}
@@ -767,6 +783,7 @@ func (w *walker) include(args []parse.Node, in hold) {
 	}
 	w.operand(args[0])
 	dot := w.operands(args[1:], in)
+	w.facts.impure = w.facts.impure || dot.kind != holdRoot
 	names := w.includeNames(args[0])
 	if names == nil {
 		w.unread(dot)

@@ -51,6 +51,14 @@ func FuzzParseSpec(f *testing.F) {
 		`{"host":"nas1","sshd":"effective","sudo":true}`,
 		`{"host":"nas1","audit":"rules"}`,
 		`{"host":"nas1","audit":"-D"}`,
+		`{"host":"nas1","ethtool":{"iface":"enp1s0","features":["large-receive-offload","rx-gro-hw"]}}`,
+		`{"host":"nas1","ethtool":{"iface":"-x","features":["rx-gro-hw"]}}`,
+		`{"host":"nas1","ethtool":{"iface":"a b","features":["rx-gro-hw"]},"sudo":true}`,
+		`{"host":"admin@nas1","journal":"boots","sudo":true}`,
+		`{"host":"nas1","needrestart":"services"}`,
+		`{"host":"nas1","systemd":"manager"}`,
+		`{"host":"admin@nas1","unit":"syncthing.service","properties":["UnitFileState"],"user":true}`,
+		`{"host":"-x@nas1","unit":"a.service","properties":["A"],"user":true}`,
 	} {
 		f.Add(s)
 	}
@@ -113,7 +121,10 @@ func FuzzParseSpec(f *testing.F) {
 func checkToolOracle(t *testing.T, raw string, s Spec) {
 	t.Helper()
 	var want []string
+	noRoot := false
 	switch {
+	case s.isHostTool():
+		want, noRoot = hostToolOracle(t, raw, s)
 	case s.Sshd != "":
 		want = []string{"sshd", "-T"}
 	case s.Audit != "":
@@ -126,8 +137,13 @@ func checkToolOracle(t *testing.T, raw string, s Spec) {
 		want = []string{"nft", "-j", "list", "table", s.nft.Family, name}
 	}
 	mode := "user"
-	if s.Sudo {
+	switch {
+	case s.Sudo && noRoot:
+		t.Errorf("ParseSpec(%s) took sudo for %s, which needs no root", raw, want[0])
+	case s.Sudo:
 		mode = "sudo"
+	case noRoot:
+		mode = "self"
 	}
 	command := "sh -c '" + toolScript + "' sh '" + mode + "' '" + strings.Join(want, "' '") + "'"
 	if got := s.asked(1, 1, "").command; got != command {
@@ -136,6 +152,28 @@ func checkToolOracle(t *testing.T, raw string, s Spec) {
 	if root := s.root(); s.Sudo != slices.Equal(root, []string{strings.Join(want, " ")}) || !s.Sudo && len(root) != 0 {
 		t.Errorf("ParseSpec(%s) declares the root reads %q", raw, root)
 	}
+}
+
+// hostToolOracle is the command a tool read of hoststate.go that ParseSpec
+// took runs, and whether it runs as the ssh user whoever that is:
+// journalctl and needrestart need root, and systemctl show and ethtool -k
+// do not. An interface's name is one the kernel takes, 1 to 15 bytes of
+// printable ASCII with no /, : or \, not . or .., and not starting with -.
+func hostToolOracle(t *testing.T, raw string, s Spec) ([]string, bool) {
+	t.Helper()
+	switch {
+	case s.Journal != "":
+		return []string{"journalctl", "--list-boots", "-o", "json"}, false
+	case s.Needrestart != "":
+		return []string{"needrestart", "-b"}, false
+	case s.Systemd != "":
+		return []string{"systemctl", "show"}, true
+	}
+	i := s.eth.Iface
+	if i == "" || len(i) > 15 || i == "." || i == ".." || strings.HasPrefix(i, "-") || strings.ContainsFunc(i, func(r rune) bool { return r <= ' ' || r > '~' || strings.ContainsRune(`/:\`, r) }) {
+		t.Errorf("ParseSpec(%s) took the interface %q", raw, i)
+	}
+	return []string{"ethtool", "-k", i}, true
 }
 
 // wantMode is the mode a read of s hands its script, by the keys s sets.
@@ -214,8 +252,18 @@ func checkUnitOracle(t *testing.T, raw string, s Spec) {
 			t.Errorf("ParseSpec(%s) took the property %q", raw, p)
 		}
 	}
-	if !strings.HasPrefix(unitCommand(s.Unit, s.Properties), "sh -c '"+unitScript+"' sh '"+s.Unit+"' 'LoadState,ActiveState") {
-		t.Errorf("unitCommand(%q, %q) = %s", s.Unit, s.Properties, unitCommand(s.Unit, s.Properties))
+	command := s.asked(1, 1, "").command
+	if !strings.HasPrefix(command, "sh -c '"+unitScript+"' sh '"+s.Unit+"' 'LoadState,ActiveState") {
+		t.Errorf("ParseSpec(%s) sent %s", raw, command)
+	}
+	user := sshUser(s)
+	switch {
+	case s.User && (user == "" || len(user) > 31 || strings.ContainsAny(user[:1], "-0123456789") || strings.ContainsFunc(user, func(r rune) bool { return !safe(r) || strings.ContainsRune("/.+,:@", r) })):
+		t.Errorf("ParseSpec(%s) took user: true for the ssh user %q", raw, user)
+	case s.User && !strings.HasSuffix(command, " '--user' '--machine="+user+"@'"):
+		t.Errorf("ParseSpec(%s) sent %s, not for the ssh user's own manager", raw, command)
+	case !s.User && strings.Contains(command, "' '--user'"):
+		t.Errorf("ParseSpec(%s) sent %s, for a user's manager", raw, command)
 	}
 	if strings.Contains(s.path, `\`) {
 		t.Errorf("ParseSpec(%s) replies under %q, which holds a \\", raw, s.path)
@@ -488,11 +536,19 @@ func FuzzToolAnswer(f *testing.F) {
 		{"audit", 0, mark + "sudo /usr/sbin/auditctl\nNo rules\n"},
 		{"audit", 0, mark + "sudo /usr/sbin/auditctl\n-w /etc/shadow -p wa -k identity\n"},
 		{"audit", 0, mark + "needroot /usr/sbin/auditctl\n"},
+		{"ethtool", 0, mark + "run /usr/sbin/ethtool\nFeatures for enp1s0:\nlarge-receive-offload: off [fixed]\n\trx-gro-hw: on [requested off]\n"},
+		{"journal", 0, mark + "sudo /usr/bin/journalctl\n" + `[{"index":0,"boot_id":"00000000000000000000000000000003","first_entry":1,"last_entry":2}]` + "\n"},
+		{"journal", 0, mark + "sudo /usr/bin/journalctl\n"},
+		{"needrestart", 0, mark + "sudo /usr/sbin/needrestart\nNEEDRESTART-VER: 3.11\nNEEDRESTART-KSTA: 1\nNEEDRESTART-SVC: ssh.service\n"},
+		{"needrestart", 0, mark + "sudo /usr/sbin/needrestart\nNEEDRESTART-VER: 3.11\nNEEDRESTART-PID: sleep=12\n"},
+		{"systemd", 0, mark + "run /usr/bin/systemctl\nVersion=257\nRuntimeWatchdogUSec=1min\n"},
 	} {
 		f.Add(s.key, s.code, s.out)
 	}
 	f.Fuzz(func(t *testing.T, key string, code int, out string) {
-		raw := map[string]string{"nftables": `{"host":"nas1","nftables":{"family":"inet","table":"crowdsec"}}`, "sshd": `{"host":"nas1","sshd":"effective"}`, "audit": `{"host":"nas1","audit":"rules"}`}[key]
+		raw := map[string]string{"nftables": `{"host":"nas1","nftables":{"family":"inet","table":"crowdsec"}}`, "sshd": `{"host":"nas1","sshd":"effective"}`, "audit": `{"host":"nas1","audit":"rules"}`,
+			"ethtool": `{"host":"nas1","ethtool":{"iface":"enp1s0","features":["large-receive-offload","rx-gro-hw"]}}`, "journal": `{"host":"nas1","journal":"boots"}`,
+			"needrestart": `{"host":"nas1","needrestart":"services"}`, "systemd": `{"host":"nas1","systemd":"manager"}`}[key]
 		if raw == "" {
 			return
 		}
@@ -515,6 +571,9 @@ func FuzzToolAnswer(f *testing.F) {
 // what that tool's reader can read, as FuzzToolAnswer says.
 func checkToolReply(t *testing.T, key, out string, data []byte) {
 	t.Helper()
+	if checkHostToolReply(t, key, out, data) {
+		return
+	}
 	switch key {
 	case "nftables":
 		var doc struct{ Nftables []map[string]json.RawMessage }
@@ -548,4 +607,47 @@ func checkToolReply(t *testing.T, key, out string, data []byte) {
 			}
 		}
 	}
+}
+
+// checkHostToolReply fails t unless data, the reply of key's tool to out,
+// is what that tool's reader can read, for the keys of hoststate.go, and
+// reports whether key is one of them: for ethtool the two features asked,
+// each once, a feature and its state; for journal a list of at least one
+// boot, the last at index 0; for needrestart a NEEDRESTART-VER line first
+// and no NEEDRESTART-PID line; for systemd a Version line and no property
+// twice.
+func checkHostToolReply(t *testing.T, key, out string, data []byte) bool {
+	t.Helper()
+	text := string(data)
+	switch key {
+	case "ethtool":
+		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+		if len(lines) != 2 || !strings.HasPrefix(lines[0], "large-receive-offload: o") || !strings.HasPrefix(lines[1], "rx-gro-hw: o") {
+			t.Errorf("answered %q with %q", out, data)
+		}
+	case "journal":
+		var boots []struct{ Index int }
+		if json.Unmarshal(data, &boots) != nil || len(boots) == 0 || boots[len(boots)-1].Index != 0 {
+			t.Errorf("answered %q with the boots %q", out, data)
+		}
+	case "needrestart":
+		if !strings.HasPrefix(text, "NEEDRESTART-VER: ") || strings.Contains(text, "NEEDRESTART-PID") {
+			t.Errorf("answered %q with %q", out, data)
+		}
+	case "systemd":
+		seen := map[string]bool{}
+		for line := range strings.Lines(text) {
+			k, _, ok := strings.Cut(line, "=")
+			if !ok || seen[k] {
+				t.Errorf("answered %q with the line %q", out, line)
+			}
+			seen[k] = true
+		}
+		if !seen["Version"] {
+			t.Errorf("answered %q with no Version: %q", out, data)
+		}
+	default:
+		return false
+	}
+	return true
 }

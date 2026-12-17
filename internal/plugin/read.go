@@ -31,7 +31,7 @@ func (v *Provider) ReadObjects(ctx context.Context, q provider.Query) ([]provide
 	}
 	var objs []provider.Object
 	for _, f := range r.Files {
-		got, err := objects(f)
+		got, err := objects(f, v.p.desc.Protocol)
 		if err != nil {
 			return nil, "", fmt.Errorf("plugin %s read %s: %w", v.p.exe.label, f.Path, err)
 		}

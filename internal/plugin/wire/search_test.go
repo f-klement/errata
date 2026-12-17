@@ -85,20 +85,21 @@ func TestCheckSearches(t *testing.T) {
 	}
 }
 
-// The describe reply of protocols 3 and 4 is protocol 2's, and errata
-// offers 1 to 5. Planted breaks: versionMembers without the case of
-// protocol 3 or of protocol 4, which refused the reply.
+// The describe reply of protocols 3, 4 and 6 is protocol 2's, and errata
+// offers 1 to 6. Planted breaks: versionMembers without the case of
+// protocol 3, of protocol 4 or of protocol 6, which refused the reply.
 func TestProtocol3DescribesAsProtocol2(t *testing.T) {
 	for _, raw := range []string{
 		`{"protocol": 3, "name": "py", "version": "0.1.0", "operations": ["extract"], "where": "files", "fields": []}`,
 		`{"protocol": 4, "name": "py", "version": "0.1.0", "operations": ["extract"], "where": "files", "fields": []}`,
+		`{"protocol": 6, "name": "py", "version": "0.1.0", "operations": ["extract"], "where": "files", "fields": []}`,
 	} {
 		var d DescribeReply
 		if err := Decode([]byte(raw), &d); err != nil || d.Check() != nil || !d.Provides(OpExtract) || d.Provides(OpRead) {
 			t.Fatalf("%s: %+v, %v", raw, d, err)
 		}
 	}
-	if !slices.Equal(Protocols, []int{Protocol, Protocol2, Protocol3, Protocol4, Protocol5}) {
+	if !slices.Equal(Protocols, []int{Protocol, Protocol2, Protocol3, Protocol4, Protocol5, Protocol6}) {
 		t.Fatalf("Protocols is %v", Protocols)
 	}
 }

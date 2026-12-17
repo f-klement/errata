@@ -8,8 +8,10 @@
 // as systemctl show writes them (unit.go), the version of a package
 // that dpkg or rpm says is installed, or what one fixed command of a
 // host's tool writes: an nftables table, sshd's effective settings or the
-// audit rules (tool.go), or the pools zpool says are not healthy and a
-// dataset's property as zfs gets it (zfs.go). It has
+// audit rules (tool.go), the pools zpool says are not healthy and a
+// dataset's property as zfs gets it (zfs.go), or what needrestart finds,
+// the journal's boots, systemd's own properties or a network interface's
+// features (hoststate.go). It has
 // no render and no predict, since a host has no source to render and no
 // dry run, and it reports no reconciler, since nothing applies a host's
 // files (#23).
@@ -23,11 +25,11 @@
 // systemctl show, handed the unit and its properties alike (unit.go), or
 // one that runs a tool's command the plugin builds from words it checked
 // (tool.go), and it takes an answer only behind the script's mark
-// (spec.go). A file named with sudo is read through exactly sudo -n cat --
-// <path>, a tool's command named with sudo runs as sudo -n <program>
-// <arguments>, and nothing else runs through sudo; a sudo that refuses or
-// would prompt is a gap. A path or a sysctl key
-// that a shell could read as syntax, and a destination whose user or host
+// (spec.go). A file named with sudo is read through exactly sudo -n -u
+// root cat -- <path>, a tool's command named with sudo runs as sudo -n -u
+// root <program> <arguments>, and nothing else runs through sudo; a sudo
+// that refuses or would prompt is a gap. A path or a sysctl key that a
+// shell could read as syntax, and a destination whose user or host
 // could reach a program as an option, are refused before ssh starts.
 package baremetal
 

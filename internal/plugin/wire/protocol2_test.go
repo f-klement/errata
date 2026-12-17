@@ -32,7 +32,7 @@ func TestADescribeReplyHoldsItsVersionsMembers(t *testing.T) {
 		`{"protocol": 2, ` + head + `, "operations": ["read"], "where": "file", "fields": []}`:    "where, fields and rendered are for a plugin that provides extract",
 		`{"protocol": 3, ` + head + `}`:                                                           `the member "operations" is missing`,
 		`{"protocol": 5, ` + head + `}`:                                                           `the member "operations" is missing`,
-		`{"protocol": 6, ` + head + `}`:                                                           "protocol 6 is not one this errata speaks",
+		`{"protocol": 7, ` + head + `}`:                                                           "protocol 7 is not one this errata speaks",
 		`{"protocol": 2, ` + head + `, "operations": []}`:                                         "operations names no operation",
 		`{"protocol": 2, ` + head + `, "operations": ["apply"]}`:                                  `operations names "apply", which is none of`,
 		`{"protocol": 2, ` + head + `, "operations": ["read", "read"]}`:                           "operations names read twice",
