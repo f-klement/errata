@@ -1,0 +1,45 @@
+  pool: tank
+ state: DEGRADED
+status: One or more devices is currently being resilvered.  The pool will
+	continue to function, possibly in a degraded state.
+action: Wait for the resilver to complete.
+  scan: resilver (draid1:4d:11c:1s-0) in progress since Tue Nov 24 14:34:25 2020
+	3.51T scanned at 13.4G/s, 1.59T issued 6.07G/s, 6.13T total
+	326G resilvered, 57.17% done, 00:03:21 to go
+config:
+
+	NAME                  STATE     READ WRITE CKSUM
+	tank                  DEGRADED     0     0     0
+	  draid1:4d:11c:1s-0  DEGRADED     0     0     0
+	    sda               ONLINE       0     0     0  (resilvering)
+	    sdb               ONLINE       0     0     0  (resilvering)
+	    sdc               ONLINE       0     0     0  (resilvering)
+	    sdd               ONLINE       0     0     0  (resilvering)
+	    sde               ONLINE       0     0     0  (resilvering)
+	    sdf               ONLINE       0     0     0  (resilvering)
+	    spare-6           DEGRADED     0     0     0
+	      sdg             UNAVAIL      0     0     0
+	      draid1-0-0      ONLINE       0     0     0  (resilvering)
+	    sdh               ONLINE       0     0     0  (resilvering)
+	    sdi               ONLINE       0     0     0  (resilvering)
+	    sdj               ONLINE       0     0     0  (resilvering)
+	    sdk               ONLINE       0     0     0  (resilvering)
+	spares
+	  draid1-0-0          INUSE     currently in use
+
+  pool: test
+ state: ONLINE
+status: One or more devices has experienced an error and no valid replicas
+	are available.  Some filesystem data is corrupt, and applications
+	may have been affected.
+action: Destroy the pool and restore from backup.
+   see: https://openzfs.github.io/openzfs-docs/msg/ZFS-8000-8A
+ scrub: none requested
+config:
+
+	NAME                  STATE     READ WRITE CKSUM
+	test                  ONLINE       0     0     2
+	  sda                 ONLINE       0     0     2
+	  sdb                 ONLINE       0     0     0
+
+errors: 1 data errors, use '-v' for a list

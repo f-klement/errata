@@ -310,9 +310,10 @@ func (x *ownExtractor) Extract(ctx context.Context, root string) ([]check.Value,
 //
 // An entry with hosts reads its object on each host (readHosts), after
 // asking the provider about hosts another extractor gave (asked), and
-// each value carries the host it was read on. No fixture records a reply
-// for each host yet, so such an entry is unknown on a witness and refused
-// on a record (unwitnessed).
+// each value carries the host it was read on. On a witness each host's
+// reply is the one the fixture records below the host's directory
+// (withHost), and no provider is asked about the hosts either; on a record
+// each host's reply goes there.
 func (x *ownExtractor) ExtractWith(ctx context.Context, root string, values map[string][]check.Value) ([]check.Value, error) {
 	if x.failed != nil {
 		return nil, fmt.Errorf("%s: %w", Key, x.failed)
@@ -331,11 +332,12 @@ func (x *ownExtractor) ExtractWith(ctx context.Context, root string, values map[
 	return vs, err
 }
 
-// extractHosts is ExtractWith for an entry with hosts.
+// extractHosts is ExtractWith for an entry with hosts. A witness or a
+// record refuses hosts whose directories in a fixture would not each be
+// the host's own (check.HostDirs) before any read, and a witness asks the
+// provider nothing, so hosts from another extractor are not asked about
+// there.
 func (x *ownExtractor) extractHosts(ctx context.Context, root string, values map[string][]check.Value) ([]check.Value, error) {
-	if err := unwitnessed(ctx, "hosts"); err != nil {
-		return nil, err
-	}
 	r, err := x.filesReader(ctx, root)
 	if err != nil {
 		return nil, err
@@ -344,7 +346,13 @@ func (x *ownExtractor) extractHosts(ctx context.Context, root string, values map
 	if err != nil {
 		return nil, err
 	}
-	if x.s.Hosts.From != "" {
+	_, witness := check.RealRoot(ctx)
+	if witness || check.RecorderOf(ctx) != nil {
+		if _, err := check.HostDirs(hosts); err != nil {
+			return nil, fmt.Errorf("%s: a fixture records each host's reply in a directory of its own, and %w", Key, err)
+		}
+	}
+	if x.s.Hosts.From != "" && !witness {
 		if err := x.asked(ctx, hosts); err != nil {
 			return nil, err
 		}
@@ -381,8 +389,10 @@ func (x *ownExtractor) readOn(ctx context.Context, r provider.FilesReader, objec
 // check.NoFile, which the message names, since no provider was asked.
 func (x *ownExtractor) noFile(ctx context.Context, object json.RawMessage) error {
 	if _, ok := check.RealRoot(ctx); ok {
-		entry, _ := check.EntryOf(ctx)
-		dir := check.ReplyDir(x.provider.Name(), entry)
+		dir, _, err := replyAt(ctx, x.provider.Name())
+		if err != nil {
+			return err
+		}
 		return fmt.Errorf("%s: the witness records %s%s, a reply of no file, and only exists under read takes one; commit the file the rule reads below %s/ instead", Key, dir, check.NoFile, dir)
 	}
 	return fmt.Errorf("%s: %s replied with no file for %s, so nothing is there; a live check names what the system should hold, so allow_empty does not apply, and exists under read makes no file false", Key, x.provider.Name(), object)

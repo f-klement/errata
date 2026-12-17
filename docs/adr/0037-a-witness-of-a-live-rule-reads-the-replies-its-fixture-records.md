@@ -40,14 +40,28 @@ nothing, and reading it as a reply of no file would hold an `exists` witness on 
 ### A host level, when an entry reads several hosts
 
 #349, an entry read on every host of a list, needs a reply for each host of one entry. Its
-fixture adds one level below the entry for such an entry alone:
-`_live/<provider>/<entry>/<host>/<reply path>` and `<entry>/<host>.none`, the host written as
-`url.PathEscape` writes it, so `ssh://admin@nas1:2222` is one segment. Whether the level is there
-is decided by the entry's form in the config, a list of hosts or one `host`, and never by what the
-directory holds, so a host named `etc` cannot be read as a reply's directory. An entry of one host
-keeps the layout above unchanged, and no fixture written today moves. #349 landed before this
-level was written, so until it is, an entry with `hosts` is unknown on a witness and `record`
-refuses it, as `pinned` and `orphans` are below.
+fixture adds one level below the entry for such an entry alone (#371):
+`_live/<provider>/<entry>/<host>/<reply path>` and `<entry>/<host>.none`. Whether the level is
+there is decided by the entry's form in the config, a list of hosts or one `host`, and never by
+what the directory holds, so a host named `etc` cannot be read as a reply's directory. An entry of
+one host keeps the layout above unchanged, and no fixture written before moves.
+
+The host is written with each byte other than an ASCII letter, a digit, `-`, `_`, `.` and `@` as
+`%XX` (`check.HostDir`), so `ssh://admin@nas1:2222` is the one name
+`ssh%3A%2F%2Fadmin@nas1%3A2222`. The plan was `url.PathEscape`, which keeps `:` (a drive on
+Windows), `*`, `?` and `[`; the reply's directory is a glob's literal prefix, so a host `*` would
+have read every host's reply. A host that comes through `hosts: {from: ...}` is a value of a
+repository's file, which on a witness no plugin has checked, so a host is refused, and the
+witness unknown, where its directory would not be its own: empty, `.` or `..`, a trailing dot,
+which Windows drops, a trailing `.none` in any case, which is another host's reply of no file, a
+name past 255 bytes, or two hosts of one entry that differ in case alone, which macOS and Windows
+open as one directory. `record` refuses the same hosts before it writes anything.
+
+A host whose directory and `.none` are both missing is unknown, as a missing entry is, and the
+entry is then incomplete, as one host that cannot be read on the live system makes it. On a
+witness the plugin is not asked about hosts from another extractor either. `record` clears an
+entry's directory once, then writes each host's reply, so one host's reply never takes another's
+place, and a host no longer read leaves no stale reply.
 
 ## The witness asks no provider
 
@@ -78,7 +92,8 @@ the reconciler's facts beside the objects is possible (protocol 4 carries them),
 someone needs to witness the reconciler model itself; nothing asks for it yet.
 
 For the same reason `pinned` and `orphans`, which read several replies for one entry, or a
-reconciler's own list, are unknown on a witness, and `record` refuses them.
+reconciler's own list, are unknown on a witness, and `record` refuses them. An entry with `hosts`
+also reads several replies, but each is one read of its own host, which the host level records.
 
 ## `errata plugin record`
 

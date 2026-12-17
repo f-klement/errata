@@ -112,15 +112,23 @@ func liveRule(checks []check.Check, id string) (check.Check, error) {
 
 // writeReplies writes replies into the fixture of the witness name below
 // root, each entry's below check.ReplyDir, or as its check.NoFile for a
-// reply of no file, and returns the paths it wrote, relative to root. It
-// takes the place of what the fixture recorded for those entries before,
-// and leaves every other file of it. Every reply's path, and every
+// reply of no file, and each host's of an entry with hosts below the
+// host's directory there (check.Recorded.Dir), and returns the paths it
+// wrote, relative to root. It takes the place of what the fixture recorded
+// for those entries before, each entry's directory cleared once, before
+// any is written, so one host's reply never removes another's; it leaves
+// every other file of the fixture. Every reply's path and host, and every
 // directory on the way to each entry's, is checked before anything is
 // removed or written: a symlink there is refused (noLinkOnTheWay), and
 // every write goes through root opened as an os.Root, so neither a reply's
-// path nor a symlink in the repository writes outside the fixture.
+// path, a host, nor a symlink in the repository writes outside the
+// fixture.
 func writeReplies(root, name string, replies []check.Recorded) ([]string, error) {
 	if err := checkReplyPaths(replies); err != nil {
+		return nil, err
+	}
+	dirs, entries, err := replyDirs(name, replies)
+	if err != nil {
 		return nil, err
 	}
 	repo, err := os.OpenRoot(root)
@@ -128,12 +136,8 @@ func writeReplies(root, name string, replies []check.Recorded) ([]string, error)
 		return nil, err
 	}
 	defer repo.Close()
-	dirs := make([]string, len(replies))
-	for i, r := range replies {
-		dirs[i] = path.Join(check.Fixture(name), check.ReplyDir(r.Provider, r.Entry))
-		if err := noLinkOnTheWay(repo, dirs[i]); err != nil {
-			return nil, err
-		}
+	if err := clearEntries(repo, entries); err != nil {
+		return nil, err
 	}
 	var written []string
 	for i, r := range replies {
@@ -144,6 +148,52 @@ func writeReplies(root, name string, replies []check.Recorded) ([]string, error)
 		written = append(written, paths...)
 	}
 	return written, nil
+}
+
+// clearEntries removes what the fixture recorded for each of entries, the
+// entries' directories in repo, once none of them is reached through a
+// symlink (noLinkOnTheWay): an entry's directory is cleared once, before
+// any reply is written, so one host's reply never removes another's.
+func clearEntries(repo *os.Root, entries []string) error {
+	for _, dir := range entries {
+		if err := noLinkOnTheWay(repo, dir); err != nil {
+			return err
+		}
+	}
+	for _, dir := range entries {
+		if err := clearReply(repo, dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// replyDirs is the directory of each of replies below root, and each
+// entry's directory once, in the order first met. The hosts of one entry
+// are held to check.HostDirs together, so no two share a directory.
+func replyDirs(name string, replies []check.Recorded) (dirs, entries []string, err error) {
+	hosts := map[string][]string{}
+	dirs = make([]string, len(replies))
+	for i, r := range replies {
+		dir, err := r.Dir()
+		if err != nil {
+			return nil, nil, fmt.Errorf("the reply of entry %q on host %q has no directory of its own: %w; errata records nothing", r.Entry, r.Host, err)
+		}
+		dirs[i] = path.Join(check.Fixture(name), dir)
+		entry := path.Join(check.Fixture(name), check.ReplyDir(r.Provider, r.Entry))
+		if !slices.Contains(entries, entry) {
+			entries = append(entries, entry)
+		}
+		if r.OnHost {
+			hosts[entry] = append(hosts[entry], r.Host)
+		}
+	}
+	for _, entry := range entries {
+		if _, err := check.HostDirs(hosts[entry]); err != nil {
+			return nil, nil, fmt.Errorf("the replies of %s: %w; errata records nothing", entry, err)
+		}
+	}
+	return dirs, entries, nil
 }
 
 // noLinkOnTheWay refuses dir, an entry's directory below the repository's
@@ -181,13 +231,10 @@ func checkReplyPaths(replies []check.Recorded) error {
 	return nil
 }
 
-// writeReply writes files, one entry's reply, below dir in repo, or the
-// entry's check.NoFile beside dir for a reply of none, in place of what
-// was there, and returns the paths it wrote.
+// writeReply writes files, the reply of one entry or of one host of it,
+// below dir in repo, or dir's check.NoFile beside it for a reply of none,
+// and returns the paths it wrote. writeReplies cleared the entry first.
 func writeReply(repo *os.Root, dir string, files []check.Reply) ([]string, error) {
-	if err := clearReply(repo, dir); err != nil {
-		return nil, err
-	}
 	if len(files) == 0 {
 		files = []check.Reply{{Path: path.Base(dir) + check.NoFile}}
 		dir = path.Dir(dir)

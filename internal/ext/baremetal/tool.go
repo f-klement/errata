@@ -22,7 +22,8 @@ import (
 // a command the config writes. Each needs root, so it runs as the ssh user
 // only where that user is root, and through sudo -n with exactly its
 // argument vector when the object says sudo: true, which errata.lock
-// records as it records a path (checkSudo, Spec.root).
+// records as it records a path (checkSudo, Spec.root). zpool and zfs need
+// no root, and run as whoever the ssh user is (zfs.go).
 
 // nftTable is what nftables names: the family and the name of one table.
 type nftTable struct {
@@ -74,7 +75,8 @@ func parseTable(raw json.RawMessage) (nftTable, error) {
 
 // isTool reports whether s names a tool read.
 func (s Spec) isTool() bool {
-	return s.Nftables != nil || s.Sshd != "" || s.Audit != ""
+	return s.Nftables != nil || s.Sshd != "" || s.Audit != "" ||
+		s.Zfs != nil || s.Zpool != ""
 }
 
 // toolPath checks the value of s's tool key and returns the path its reply
@@ -90,6 +92,8 @@ func toolPath(s Spec) (string, error) {
 		return "", fmt.Errorf("audit %q is not %s, the one value audit takes: the rules auditctl -l writes", s.Audit, auditRules)
 	case s.Audit != "":
 		return "/audit/rules", nil
+	case s.Zfs != nil || s.Zpool != "":
+		return zfsToolPath(s)
 	}
 	return "/nftables/" + s.nft.Family + "/" + s.nft.Table + ".json", nil
 }
@@ -98,12 +102,15 @@ func toolPath(s Spec) (string, error) {
 // object's key; argv, the program's name and its arguments; check, which
 // takes what the command wrote on a status of 0 and returns the reply's
 // bytes; and missing, which tells from stderr on a failure that the thing
-// asked after is not there, nil where the tool has no such answer.
+// asked after is not there, nil where the tool has no such answer; and
+// noRoot, for a command any user may run, which runs as the ssh user
+// without sudo: true, whoever that user is.
 type tool struct {
 	key     string
 	argv    []string
 	check   func(r run, data []byte) ([]byte, error)
 	missing func(stderr string) bool
+	noRoot  bool
 }
 
 // tool is the tool read s names.
@@ -113,6 +120,10 @@ func (s Spec) tool() tool {
 		return tool{key: "sshd", argv: []string{"sshd", "-T"}, check: run.sshdReply}
 	case s.Audit != "":
 		return tool{key: "audit", argv: []string{"auditctl", "-l"}, check: run.auditReply}
+	case s.Zfs != nil:
+		return zfsTool(s.zfs)
+	case s.Zpool != "":
+		return zpoolTool()
 	}
 	return tool{key: "nftables", argv: []string{"nft", "-j", "list", "table", s.nft.Family, s.nft.Table}, check: run.nftReply, missing: nftMissing}
 }
@@ -121,13 +132,21 @@ func (s Spec) tool() tool {
 // name it.
 func (t tool) line() string { return strings.Join(t.argv, " ") }
 
-// The ways toolScript runs its command: as the ssh user, or through sudo.
-const modeUser = "user"
+// The ways toolScript runs its command but sudo: as the ssh user where
+// that user is root, and as the ssh user whoever it is.
+const (
+	modeUser = "user"
+	modeSelf = "self"
+)
 
-// toolMode is how toolScript runs s's command: sudo for sudo: true.
+// toolMode is how toolScript runs s's command: sudo for sudo: true, else
+// self for a command any user may run.
 func (s Spec) toolMode() string {
-	if s.Sudo {
+	switch {
+	case s.Sudo:
 		return modeSudo
+	case s.tool().noRoot:
+		return modeSelf
 	}
 	return modeUser
 }
@@ -165,7 +184,9 @@ const rootOnly = `own=0; top=/; `
 // ~/bin/auditctl to /usr/bin/bash, would pick which of root's programs
 // sudo runs and the sudoers line grants, and every directory on the way
 // to bash is root's alone. A program the ssh user runs as root itself is
-// held to neither, since that user's PATH is root's own.
+// held to neither, since that user's PATH is root's own, and nor is one
+// it runs in mode self, which needs no root and runs as whoever the ssh
+// user is.
 //
 // It writes one mark line:
 //
@@ -188,7 +209,7 @@ const rootOnly = `own=0; top=/; `
 //     wants a password for the command, beside one that does not for
 //     another, lets -l say yes and the run fail, which is unknown;
 //   - run and the path, then what the program writes, run as the ssh user,
-//     who is root.
+//     who is root, or in mode self as whoever the ssh user is.
 //
 // The command's exit status is the script's. LC_ALL=C keeps the tools'
 // messages, which the answer reads, in English. Like script it holds no
@@ -198,7 +219,7 @@ const toolScript = `m=$1; c=$2; shift 2; LC_ALL=C; export LC_ALL; ` +
 	`say() { echo "errata-baremetal:$1"; exit 0; }; ` +
 	`mine() { set -f; set -- $(ls -ldn "$1" 2>/dev/null); set +f; [ "$3" = "$own" ] && case $1 in ?????w*|????????w*) false;; esac; }; ` +
 	`p=$(command -v "$c") || say notinstalled; case $p in /*) ;; *) p=$(readlink -f "$p") || say notinstalled;; esac; ` +
-	`if [ "$m" != sudo ] && [ "$(id -u)" = 0 ]; then echo "errata-baremetal:run $p"; exec "$p" "$@"; fi; ` +
+	`if [ "$m" = self ] || { [ "$m" = user ] && [ "$(id -u)" = 0 ]; }; then echo "errata-baremetal:run $p"; exec "$p" "$@"; fi; ` +
 	`q=$(readlink -f "$p") || say "unsafe $p"; case ${q##*/} in "$c") ;; *) say "renamed $q";; esac; d=$q; ` +
 	`while :; do mine "$d" || say "unsafe $d"; [ "$d" = "$top" ] || [ "$d" = / ] && break; d=${d%/*}; d=${d:-/}; done; ` +
 	`if [ "$m" = sudo ]; then command -v sudo >/dev/null 2>&1 || say nosudo; sudo -n -l "$q" "$@" >/dev/null || { s=$?; echo "errata-baremetal:denied $q"; exit $s; }; echo "errata-baremetal:sudo $q"; exec sudo -n "$q" "$@"; fi; ` +

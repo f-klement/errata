@@ -260,7 +260,7 @@ func (x *ownExtractor) readHosts(ctx context.Context, r provider.FilesReader, ho
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			vs, gap, err := x.readOn(ctx, r, objectOn(x.s.Object, h))
+			vs, gap, err := x.readOn(withHost(ctx, h), r, objectOn(x.s.Object, h))
 			for j := range vs {
 				vs[j].Host = h
 				if _, b := vs[j].Size(); spent.Add(b) > limit {

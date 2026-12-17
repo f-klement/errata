@@ -458,6 +458,8 @@ send each [`live`](#live) entry, which the witness reads in place of the provide
 ```text
 .errata/witness/<name>/_live/<provider>/<entry>/<reply path>
 .errata/witness/<name>/_live/<provider>/<entry>.none
+.errata/witness/<name>/_live/<provider>/<entry>/<host>/<reply path>
+.errata/witness/<name>/_live/<provider>/<entry>/<host>.none
 ```
 
 `<provider>` is the entry's own provider, so a rule of [two providers](#two-providers-in-one-rule)
@@ -467,8 +469,23 @@ directory at the path the provider gives it: for `baremetal`, the path read with
 `/`, such as `proc/cmdline`; for `kubernetes`, each object as one JSON object at
 `<apiVersion>/<kind>/<namespace>/<name>.json`, without the namespace for a cluster scoped object,
 such as `apps/v1/Deployment/prod/api.json`. The empty file `<entry>.none` records a reply of no
-file, which `read: {exists: {}}` reads as `false`, since git commits no empty directory. The
-witness's reads of the repository's files pass over `_live/` at the fixture's top: a glob, a walk
+file, which `read: {exists: {}}` reads as `false`, since git commits no empty directory.
+
+An entry with [`hosts`](#on-each-host-of-a-list) records one reply for each host, in a directory
+of the host's own below the entry's, and `<host>.none` there records that host's reply of no file.
+The entry's form in the config decides whether that level is there, never what the directory
+holds. The host is written with each byte other than an ASCII letter, a digit, `-`, `_`, `.` and
+`@` as `%XX`, so `ssh://admin@nas1:2222` is the directory `ssh%3A%2F%2Fadmin@nas1%3A2222` and a
+host never names a glob, a separator or another host's directory. On the witness the hosts are
+the list's, or the values of the extractor `from` names, read from the fixture's files, and the
+plugin is not asked about them. A host whose directory and `.none` are both missing makes the rule
+unknown, naming the host, as a host that cannot be read does on the live system. A host that is
+empty, `.` or `..`, that ends with a dot or with `.none` in any case, or whose directory name
+would pass 255 bytes, and two hosts of one entry that differ in case alone, which macOS and
+Windows open as one directory, make the witness unknown and `errata plugin record` refuse, since
+their replies would share a directory.
+
+The witness's reads of the repository's files pass over `_live/` at the fixture's top: a glob, a walk
 and a listing name nothing there, and a read of a file there is unknown, so a glob such as
 `**/*.json` cannot read a reply as a repository file. A repo check's witness reads its fixture
 whole. This witness holds the rule `acpi-lax` above to its claim, since the host boots with the
@@ -493,16 +510,17 @@ and no system.
 | holds a symlink below an entry's directory, or files past the entry's `max_bytes` | unknown |
 | holds a kubernetes object at another path than its reply path, a file that is not one JSON object, or an object the entry does not select | unknown |
 | holds a `.none` for an entry whose reader is not `exists` | unknown, as an empty reply of the system is |
+| holds no reply of one host of an entry with `hosts` | unknown, naming the host, with the other hosts' values shown |
 
 A recorded reply holds no reconciler's state, so the witness judges the objects as they stand
 and is never [pending](#scopes): a fixture shows that the rule can be false, which a pending
-verdict leaves open. An entry with `pinned`, `orphans` or `hosts` makes several reads of one
-entry, which one directory does not record, so its witness is unknown and `errata plugin record`
-refuses it.
+verdict leaves open. An entry with `pinned` or `orphans` makes several reads of one entry, which
+one directory does not record, so its witness is unknown and `errata plugin record` refuses it.
 
 `errata plugin record <check-id> --witness <name>` writes the replies for you: it runs the rule
-once against the live system and writes the reply each `live` entry read into the fixture,
-replacing what the fixture recorded for those entries. Unedited, the fixture holds the system
+once against the live system and writes the reply each `live` entry read into the fixture, and
+for an entry with `hosts` each host's reply into its own directory, replacing what the fixture
+recorded for those entries, the replies of hosts no longer read included. Unedited, the fixture holds the system
 as it is, so plant the break in a reply, copy beside it the repository files the rule reads, and
 commit. A fixture is committed, so a reply in it is published with the repository: `record`
 refuses a Kubernetes `Secret`, whose data the reply holds, and you review every other reply, such
@@ -9488,7 +9506,7 @@ order mark and `A=1`.
 `errata-ext-baremetal` speaks protocol 4 and provides read, which the [`live`](#live) kind asks. It
 reads a host over ssh and has no render and no predict. It reports no reconciler, since nothing
 applies a host's files, so a live rule over a host is true or false as the host stands. Its `object`
-takes `host`, one of ten keys, `sudo` beside `file`, `nftables`, `sshd` and `audit`, `type` beside
+takes `host`, one of twelve keys, `sudo` beside `file`, `nftables`, `sshd`, `audit`, `zfs` and `zpool`, `type` beside
 `stat` and `contents` beside `glob`:
 
 | Key | What it reads |
@@ -9506,7 +9524,9 @@ takes `host`, one of ten keys, `sudo` beside `file`, `nftables`, `sshd` and `aud
 | `nftables` | `{family: ..., table: ...}`: the table netfilter holds, as `nft -j list table <family> <table>` writes it in JSON ([State a tool reports](#state-a-tool-reports)) |
 | `sshd` | `effective`: sshd's effective settings, as `sshd -T` writes them ([State a tool reports](#state-a-tool-reports)) |
 | `audit` | `rules`: the audit rules the kernel holds, as `auditctl -l` writes them ([State a tool reports](#state-a-tool-reports)) |
-| `sudo` | `true` reads `file` as root, through `sudo -n cat -- <file>`, or runs the command of `nftables`, `sshd` or `audit` through `sudo -n` ([Reading as root](#reading-as-root)); it goes with those alone |
+| `zfs` | `{dataset: ..., property: ...}`: the property's value and where it comes from, as `zfs get -H -p <property> <dataset>` writes them, as a JSON document ([Pools and datasets](#pools-and-datasets)) |
+| `zpool` | `status`: whether any pool is imported, and the pools `zpool status -x` reports, as a JSON document ([Pools and datasets](#pools-and-datasets)) |
+| `sudo` | `true` reads `file` as root, through `sudo -n cat -- <file>`, or runs the command of `nftables`, `sshd`, `audit`, `zfs` or `zpool` through `sudo -n` ([Reading as root](#reading-as-root)); it goes with those alone |
 
 The reply is one file under the path read, without its leading `/`, such as `proc/cmdline`, and
 `read` reads it. This rule holds while the host boots with `acpi_enforce_resources=lax`, which an
@@ -9533,8 +9553,8 @@ no X11 and no port, and asks for no terminal.
 
 The read runs as the ssh user and never runs a command the config writes. On the host it runs one
 fixed `sh` script, handed the mode and the path as its arguments, which writes the file's bytes, or
-for `stat` what `stat -c` says of the path; for `nftables`, `sshd` and `audit` it runs that key's
-one fixed command ([State a tool reports](#state-a-tool-reports)). Each word
+for `stat` what `stat -c` says of the path; for `nftables`, `sshd`, `audit`, `zfs` and `zpool` it
+runs that key's one fixed command ([State a tool reports](#state-a-tool-reports)). Each word
 of the command is quoted, and the plugin refuses, before `ssh` starts, a `file` that is not an
 absolute path written clean, or that holds `..`, a line break or any character but letters, digits,
 `.`, `_`, `-`, `+`, `,`, `:` and `@` (and `stat` alike; a `*`, `?` or `[` is refused with a pointer to
@@ -9965,6 +9985,93 @@ host's word: read it before adding it, and grant only a program you know.
 A table with many set elements, such as a bouncer's ban list, writes a large document; raise
 `max_bytes` for it.
 
+#### Pools and datasets
+
+`zpool` and `zfs` read OpenZFS: whether the pools are healthy, and a dataset's property with where
+its value comes from. Each runs one fixed command and replies a JSON document the plugin makes of
+what the command writes, which `json` reads:
+
+| Key | The command | The reply | Read it with | What it holds |
+|---|---|---|---|---|
+| `zfs: {dataset: rpool/ROOT/debian, property: readonly}` | `zfs get -H -p readonly rpool/ROOT/debian` | `zfs/rpool/ROOT/debian/readonly.json` | `json` (or `exists`) | the fields below |
+| `zpool: status` | `zpool status -x` | `zpool/status.json` | `json` | `imported`, `false` where `zpool` says no pools are available and `true` otherwise; `unhealthy`, a record of each pool `zpool status -x` reports, with its `name` and `state` |
+
+`zfs` holds these fields, each a string:
+
+| Field | What it holds |
+|---|---|
+| `name`, `property` | the dataset and the property, as asked |
+| `value` | the value as `zfs get -p` writes it: numbers in bytes and seconds, `on` and `off`, a path or `none`. Empty where the property has no value on the dataset, such as `origin` on a file system that is no clone, which `zfs get` writes as `-` in both the value and the source |
+| `source` | `local`, `default`, `inherited`, `temporary` (set by a mount option), `received` (set by `zfs receive`), or `none` for a property no one sets, such as `used` |
+| `inherited_from` | for `inherited`, the dataset the value comes from; empty for any other source |
+
+These rules hold while every pool is imported and none is unhealthy, and while the boot dataset is
+read only by a setting of its own, which no change to a parent can take back:
+
+```yaml
+- id: pools-healthy
+  reason: every pool is imported and zpool reports none unhealthy
+  scope: live
+  provider: baremetal
+  extract:
+    imported: {live: {provider: baremetal, object: {host: admin@nas1, zpool: status}, read: {json: {path: imported}}}}
+    unhealthy: {live: {provider: baremetal, object: {host: admin@nas1, zpool: status}, read: {json: {path: 'unhealthy[*].name'}}}}
+  allow_empty: [unhealthy]
+  assert: imported == ['true'] && unhealthy == []
+- id: boot-readonly
+  reason: the boot dataset is read only by its own setting, which no parent can take back
+  scope: live
+  provider: baremetal
+  extract:
+    readonly: {live: {provider: baremetal, object: {host: admin@nas1, zfs: {dataset: rpool/ROOT/debian, property: readonly}}, read: {json: {path: value}}}}
+    source: {live: {provider: baremetal, object: {host: admin@nas1, zfs: {dataset: rpool/ROOT/debian, property: readonly}}, read: {json: {path: source}}}}
+  assert: readonly == ['on'] && source == ['local']
+```
+
+`zpool status -x` reports every pool that is not healthy and none that is, and writes `all pools are
+healthy` when it reports none. A pool it reports may still be `ONLINE`: a pool with data errors, or
+with a device that needs attention while the pool runs on, is reported in that state, so a rule
+reads `unhealthy` as a list of names to be empty, never its states as `ONLINE`. Feature upgrades
+the pool has not taken are not reported. Where no pool is imported, as on a host whose pool failed
+to import at boot, `zpool` writes `no pools available` on stderr and nothing on stdout, and the
+reply's `imported` is `false`, never all pools healthy: a rule that wants the pools there asks for
+`imported` too. `zpool status -x` does not say how many pools there are, so a host with two pools,
+one of which failed to import, has `imported` `true`; read the dataset of each pool with `zfs` and
+`exists` to ask after each.
+
+The plugin checks each name before `ssh` starts. A `dataset` is a file system or a volume as ZFS
+names one: the pool, which starts with a letter and is not `mirror`, `raidz` or `draid`, then names
+after each `/` of letters, digits, `_`, `.` and `-`, none empty, `.` or `..`, at most 255 bytes, and
+239 for the pool. ZFS also takes a colon and a space in a name, which the plugin refuses, since
+sudoers reads them as syntax in a command's arguments, and so does `errata.lock`. A snapshot and a
+bookmark are refused too. A `property` is a native property's name, lower case letters, digits and
+`_` that start with a letter, and not `all`; a user property, which holds a colon, is refused. Write
+the property as `zfs` names it: `zfs get compress` writes `compression`, and the rule is unknown,
+naming the full name.
+
+`/dev/zfs` lets any user ask both commands (OpenZFS's udev rule makes it `0666`), so each runs as the
+ssh user, whoever that is, and needs no `sudo`. A host that keeps `/dev/zfs` to root needs `sudo:
+true`, which runs the command through `sudo -n` as for the keys above ([Reading as
+root](#reading-as-root)). The readers follow the lines `zpool_main.c`, `zfs_main.c` and
+`libzfs_util.c` print in OpenZFS 2.2.7 and 2.3.4, which agree on each of them.
+
+| What happens | The rule |
+|---|---|
+| `zfs get` writes the property | the reader's values, at the reply's path |
+| `zfs get` says the dataset does not exist (`cannot open '<dataset>': dataset does not exist`), for a pool that is not there too | `false` for `exists`, unknown for any other reader |
+| `zfs get` writes nothing, as for a property it does not have, when it writes `No such property` on stderr and exits 0 | unknown, with its message |
+| `zfs get` writes another dataset or property than the one asked for, an empty value, more or fewer than four fields or one line, or a source it does not write | unknown, naming what it wrote |
+| `zfs get` writes `inherited from` and a dataset that is not above the one asked for, or a source of 127 bytes, where `zfs get` cuts it, so the name may be another dataset's | unknown |
+| `zpool status -x` writes `all pools are healthy` | `imported` is `true` and `unhealthy` is empty |
+| `zpool status -x` writes nothing, and `no pools available` on stderr, as a line of its own after any Banner sshd sends | `imported` is `false` and `unhealthy` is empty |
+| `zpool status -x` writes nothing, with no such line on stderr | unknown |
+| a report that does not open on a pool's name and its state, a state `zpool` does not write, or a pool with no blank line before it | unknown, naming the line |
+| either command fails, as where the ZFS module is not loaded | unknown, with its message |
+
+A login that lands in a container sees the pools and datasets the container is given, and may see
+none: `zpool` then says no pools are available, and `zfs get` that the dataset does not exist, which
+`exists` reads as `false`, though the dataset may be there outside the container.
+
 #### Reading as root
 
 Some files need root to read, such as `/etc/shadow` or a file under `/root`. With `sudo: true`
@@ -9975,7 +10082,8 @@ path as the config writes it:
 sudo -n cat -- /etc/shadow
 ```
 
-Nothing else runs through `sudo` but the fixed command of `nftables`, `sshd` and `audit`, below.
+Nothing else runs through `sudo` but the fixed command of `nftables`, `sshd`, `audit`, `zfs` and
+`zpool`, below.
 `stat`, `glob`, `sysctl`, `kernel`, `unit` and `package` refuse `sudo`; name a root
 only sysctl by its file, such as `file: /proc/sys/kernel/kptr_restrict`. The script first looks at
 the path as the ssh user: a directory or another file that is no regular file is unknown, and
@@ -10025,13 +10133,15 @@ a change that widens root reads shows the lock's new line beside the config's.
 | `cat` fails as root, such as for a file that is not there under `/root` | unknown, with `cat`'s message |
 | `errata.lock` does not record the path for `baremetal` | unknown, naming the path and `errata plugin sudo` |
 
-With `sudo: true` beside `nftables`, `sshd` or `audit`, the plugin runs that key's command through
+With `sudo: true` beside `nftables`, `sshd`, `audit`, `zfs` or `zpool`, the plugin runs that key's command through
 `sudo` with its exact argument vector, the program by the path the host has it at:
 
 ```sh
 sudo -n /usr/sbin/nft -j list table inet crowdsec
 sudo -n /usr/sbin/sshd -T
 sudo -n /usr/sbin/auditctl -l
+sudo -n /usr/sbin/zfs get -H -p readonly rpool/ROOT/debian
+sudo -n /usr/sbin/zpool status -x
 ```
 
 A sudoers line with the arguments grants that command and no other use of the program, since sudo
@@ -10041,6 +10151,8 @@ then matches the arguments as written:
 admin ALL=(root) NOPASSWD: /usr/sbin/nft -j list table inet crowdsec
 admin ALL=(root) NOPASSWD: /usr/sbin/sshd -T
 admin ALL=(root) NOPASSWD: /usr/sbin/auditctl -l
+admin ALL=(root) NOPASSWD: /usr/sbin/zfs get -H -p readonly rpool/ROOT/debian
+admin ALL=(root) NOPASSWD: /usr/sbin/zpool status -x
 ```
 
 Never grant the program alone: `nft` with any arguments flushes the firewall, and `auditctl` turns

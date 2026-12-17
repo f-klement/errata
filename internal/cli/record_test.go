@@ -183,6 +183,90 @@ func TestWriteRepliesTakesThePlaceOfAnEarlierRecording(t *testing.T) {
 	}
 }
 
+// writeReplies writes each host's reply of an entry with hosts below the
+// host's own directory, a reply of no file as the host's .none beside it,
+// and one host's reply never removes another's: the entry's directory is
+// cleared once, of an earlier recording's hosts and of a reply recorded
+// as an entry of one host, before any host is written. The planted
+// breaks: the host left out of the directory, where the second host's
+// reply took the first's place; the entry cleared before each host's
+// write, which removed the hosts written before it.
+func TestWriteRepliesWritesEachHostApart(t *testing.T) {
+	const entry = ".errata/witness/w/_live/metal4/running/"
+	root := t.TempDir()
+	writeAll(t, root, map[string]string{
+		".errata/witness/w/hosts.yaml": "nodes: [nas1]\n",
+		entry + "old/etc/x.conf":       "host = old\n",
+		entry + "etc/x.conf":           "host = flat\n",
+		entry[:len(entry)-1] + ".none": "",
+	})
+	written, err := writeReplies(root, "w", []check.Recorded{
+		{Provider: "metal4", Entry: "running", Host: "nas1", OnHost: true, Files: []check.Reply{{Path: "etc/x.conf", Data: []byte("host = nas1\n")}}},
+		{Provider: "metal4", Entry: "running", Host: "nas2", OnHost: true, Files: []check.Reply{{Path: "etc/x.conf", Data: []byte("host = nas2\n")}}},
+		{Provider: "metal4", Entry: "running", Host: "ssh://nas3:22", OnHost: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{entry + "nas1/etc/x.conf", entry + "nas2/etc/x.conf", entry + "ssh%3A%2F%2Fnas3%3A22.none"}
+	if strings.Join(written, "\n") != strings.Join(want, "\n") {
+		t.Errorf("wrote:\n%s\nwant:\n%s", strings.Join(written, "\n"), strings.Join(want, "\n"))
+	}
+	var held []string
+	err = filepath.WalkDir(filepath.Join(root, ".errata"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel, _ := filepath.Rel(root, p)
+			data, _ := os.ReadFile(p)
+			held = append(held, filepath.ToSlash(rel)+"="+strings.TrimSpace(string(data)))
+		}
+		return err
+	})
+	slices.Sort(held)
+	wantHeld := []string{".errata/witness/w/hosts.yaml=nodes: [nas1]", entry + "nas1/etc/x.conf=host = nas1", entry + "nas2/etc/x.conf=host = nas2", entry + "ssh%3A%2F%2Fnas3%3A22.none="}
+	slices.Sort(wantHeld)
+	if err != nil || strings.Join(held, "\n") != strings.Join(wantHeld, "\n") {
+		t.Errorf("the fixture holds:\n%s\n%v\nwant:\n%s", strings.Join(held, "\n"), err, strings.Join(wantHeld, "\n"))
+	}
+}
+
+// A host with no directory of its own, or two hosts of one entry whose
+// directories differ in case alone, refuse the record before anything is
+// removed or written. The planted breaks: the host's directory not
+// checked first, which wrote nas1 before refusing; the case compare left
+// out, which wrote NAS1's reply over nas1's on macOS and Windows.
+func TestWriteRepliesRefusesAHostWithNoDirectoryOfItsOwn(t *testing.T) {
+	for hosts, want := range map[[2]string]string{
+		{"nas1", ".."}:      `the reply of entry "running" on host ".." has no directory of its own: the host ".." would name its entry's own directory`,
+		{"nas1", "x.none"}:  `the host "x.none" ends with .none`,
+		{"nas1", "NAS1"}:    `the hosts "nas1" and "NAS1" differ in case alone`,
+		{"nas1", ""}:        "the host is empty",
+		{"nas1", "../nas1"}: "",
+	} {
+		root := t.TempDir()
+		writeAll(t, root, map[string]string{".errata/witness/w/_live/metal4/running/keep/x": "keep\n"})
+		var replies []check.Recorded
+		for _, h := range hosts {
+			replies = append(replies, check.Recorded{Provider: "metal4", Entry: "running", Host: h, OnHost: true, Files: []check.Reply{{Path: "etc/x.conf", Data: []byte("host = " + h + "\n")}}})
+		}
+		written, err := writeReplies(root, "w", replies)
+		if want == "" {
+			if err != nil || len(written) != 2 || written[1] != ".errata/witness/w/_live/metal4/running/..%2Fnas1/etc/x.conf" {
+				t.Errorf("%q: wrote %q, %v; want ../nas1 below its own directory", hosts, written, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: error %v, want %q", hosts, err, want)
+		}
+		if _, err := os.Stat(filepath.Join(root, ".errata/witness/w/_live/metal4/running/keep/x")); err != nil {
+			t.Errorf("%q: the refused record removed the earlier recording: %v", hosts, err)
+		}
+		if _, err := os.Stat(filepath.Join(root, ".errata/witness/w/_live/metal4/running/nas1")); !os.IsNotExist(err) {
+			t.Errorf("%q: the refused record wrote nas1: %v", hosts, err)
+		}
+	}
+}
+
 // Every reply's path is checked before anything is written: a path that
 // leaves its entry's directory, in the second entry, refuses the record
 // before the first is written. The planted break: the paths not checked

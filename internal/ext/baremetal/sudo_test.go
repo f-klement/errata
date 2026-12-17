@@ -111,7 +111,7 @@ func TestAPathWithoutSudoNeverGoesThroughSudo(t *testing.T) {
 func TestSudoGoesWithFileAndToolsAlone(t *testing.T) {
 	f := fakeSSH(t, "exit 0")
 	for spec, want := range map[string]string{
-		`{"host":"nas1","stat":"/etc/shadow","sudo":true}`:             "sudo reads a file as root through sudo -n cat, or runs the command of nftables, sshd or audit through sudo -n, so it goes with those alone",
+		`{"host":"nas1","stat":"/etc/shadow","sudo":true}`:             "sudo reads a file as root through sudo -n cat, or runs the command of nftables, sshd, audit, zfs or zpool through sudo -n, so it goes with those alone",
 		`{"host":"nas1","sysctl":"kernel.cad_pid","sudo":true}`:        "so it goes with those alone",
 		`{"host":"nas1","kernel":"cmdline","sudo":true}`:               "so it goes with those alone",
 		`{"host":"nas1","file":"/etc/shadow","sudo":"yes"}`:            "sudo",

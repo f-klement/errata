@@ -196,3 +196,54 @@ func TestALiveWitnessGlobReadsNoRecordedReply(t *testing.T) {
 		}
 	}
 }
+
+// errata plugin record writes the reply of an entry with hosts, here from
+// a repository's list, below each host's own directory; unedited, the
+// fixture makes the rule true, so its witness is an erratum, and a break
+// planted in one host's reply makes it hold. Each host's reply holds its
+// own name, so a witness that read one host's reply as another's would
+// find the rule false on the unedited fixture. The planted breaks: the
+// host level dropped from record, which wrote every host's reply over one
+// directory; the witness reading the entry's directory for every host.
+func TestPluginRecordWritesAFixturePerHost(t *testing.T) {
+	metal, _ := fakePlugin(t, t.TempDir(), "metal4")
+	root := liveRepo(t, map[string]string{
+		"errata.yaml": `checks:
+  - id: fleet
+    reason: r
+    scope: live
+    provider: metal4
+    extract:
+      nodes: {yaml: {file: hosts.yaml, path: 'nodes[*]'}}
+      running: {live: {provider: metal4, hosts: {from: nodes}, object: {file: /etc/x.conf}, read: {ini: {key: host}}}}
+    assert: by_host(running).all(h, by_host(running)[h] == [h]) && size(by_host(running)) == 2
+    witness: [drift]
+`,
+		"hosts.yaml":                       "nodes: [nas1, nas2]\n",
+		".errata/witness/drift/hosts.yaml": "nodes: [nas1, nas2]\n",
+	})
+	if code, got := errataIn(t, root, "plugin", "install", "--file", metal); code != ExitOK {
+		t.Fatalf("install: exit %d: %s", code, got)
+	}
+	code, got := errataIn(t, root, "plugin", "record", "fleet", "--witness", "drift")
+	const entry = ".errata/witness/drift/_live/metal4/running/"
+	if code != ExitOK || !strings.Contains(got, "wrote "+entry+"nas1/etc/x.conf\n") || !strings.Contains(got, "wrote "+entry+"nas2/etc/x.conf\n") {
+		t.Fatalf("record: exit %d:\n%s", code, got)
+	}
+	gitAdd(t, root, "add", "-A")
+	if code, got := errataIn(t, root, "check"); code != ExitErrata || !strings.Contains(got, "fleet held on its witness drift") {
+		t.Fatalf("exit %d, want 1 and the witness an erratum on the unedited fixture:\n%s", code, got)
+	}
+	p := filepath.Join(root, filepath.FromSlash(entry+"nas2/etc/x.conf"))
+	data, err := os.ReadFile(p)
+	if err != nil || !strings.Contains(string(data), "host = nas2") {
+		t.Fatalf("nas2's reply: %q, %v", data, err)
+	}
+	if err := os.WriteFile(p, []byte(strings.Replace(string(data), "host = nas2", "host = nas1", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitAdd(t, root, "add", "-A")
+	if code, got := errataIn(t, root, "check"); code != ExitOK || !strings.Contains(got, "1 witness held.") {
+		t.Fatalf("exit %d, want 0 with the witness held on the planted break:\n%s", code, got)
+	}
+}

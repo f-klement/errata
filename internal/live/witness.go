@@ -42,43 +42,91 @@ func onWitness(ctx context.Context, root, providerName string) (recordedReplies,
 	return recordedReplies{ctx: core.OnReplies(ctx), root: root, provider: providerName, entry: entry}, true
 }
 
-// files are the files of the entry's recorded reply, each under the path
-// below its directory, within maxBytes in all, as a provider's reply is.
-// A fixture that records no reply for the entry, neither its directory nor
-// its check.NoFile, is an error naming the entry, never a reply of no
-// file: a reply left out shows nothing about the rule. Both at once are
-// an error too, and so is a symlink among the files, which no provider's
-// reply holds.
-func (rr recordedReplies) files(maxBytes int64) ([]provider.File, error) {
+// hostCtxKey is the context key of the host a read of an entry with hosts
+// runs on (withHost).
+type hostCtxKey struct{}
+
+// withHost is ctx for the read of an entry with hosts on host: its recorded
+// reply is below the host's directory (check.HostDir), and its record goes
+// there. Whether the level is there is the entry's form in the config,
+// never what the fixture holds, so a host named like a reply's directory
+// is still a host.
+func withHost(ctx context.Context, host string) context.Context {
+	return context.WithValue(ctx, hostCtxKey{}, host)
+}
+
+// hostOn is the host withHost put in ctx, and false for an entry of one
+// host.
+func hostOn(ctx context.Context) (string, bool) {
+	h, ok := ctx.Value(hostCtxKey{}).(string)
+	return h, ok
+}
+
+// replyAt is where the fixture records the reply of the entry ctx runs on
+// the provider name: check.ReplyDir, and below it the host's directory on
+// a read of an entry with hosts; with what a message calls it.
+func replyAt(ctx context.Context, name string) (dir, called string, err error) {
+	entry, _ := check.EntryOf(ctx)
+	host, ok := hostOn(ctx)
+	r := check.Recorded{Provider: name, Entry: entry, Host: host, OnHost: ok}
+	called = fmt.Sprintf("entry %q", entry)
+	if ok {
+		called += fmt.Sprintf(" on host %q", host)
+	}
+	dir, err = r.Dir()
+	if err != nil {
+		return "", "", fmt.Errorf("%s: the recorded reply of %s: %w", Key, called, err)
+	}
+	return dir, called, nil
+}
+
+// files are the files of the entry's recorded reply, read in ctx, each
+// under the path below its directory (replyAt), within maxBytes in all, as
+// a provider's reply is. A fixture that records no reply for the entry, or
+// for its host, neither its directory nor its check.NoFile, is an error
+// naming it, never a reply of no file: a reply left out shows nothing
+// about the rule. Both at once are an error too, and so is a symlink among
+// the files, which no provider's reply holds.
+func (rr recordedReplies) files(ctx context.Context, maxBytes int64) ([]provider.File, error) {
 	if rr.entry == "" {
 		return nil, fmt.Errorf("%s: errata ran the entry on a witness without its name, so it cannot find its recorded reply", Key)
 	}
-	dir := check.ReplyDir(rr.provider, rr.entry)
-	set, err := core.CheckFiles(Key, []string{dir + "/**"}, maxBytes)
+	dir, called, err := replyAt(ctx, rr.provider)
 	if err != nil {
 		return nil, err
 	}
-	named, err := set.List(rr.ctx, rr.root)
-	if err != nil {
-		return nil, fmt.Errorf("%s: the recorded reply of entry %q: %w", Key, rr.entry, err)
-	}
-	none, err := rr.noFile()
+	named, none, err := rr.listed(dir, called, maxBytes)
 	if err != nil {
 		return nil, err
 	}
 	switch {
 	case len(named) == 0 && !none:
-		return nil, fmt.Errorf("%s: the witness records no reply of entry %q: commit the files %s would reply with below %s/, or an empty %s%s for a reply of no file; errata plugin record writes them", Key, rr.entry, rr.provider, dir, dir, check.NoFile)
+		return nil, fmt.Errorf("%s: the witness records no reply of %s: commit the files %s would reply with below %s/, or an empty %s%s for a reply of no file; errata plugin record writes them", Key, called, rr.provider, dir, dir, check.NoFile)
 	case len(named) > 0 && none:
-		return nil, fmt.Errorf("%s: the witness records two replies of entry %q, the files below %s/ and %s%s, which says the reply holds no file; keep one", Key, rr.entry, dir, dir, check.NoFile)
+		return nil, fmt.Errorf("%s: the witness records two replies of %s, the files below %s/ and %s%s, which says the reply holds no file; keep one", Key, called, dir, dir, check.NoFile)
 	}
-	return rr.read(named, dir, maxBytes)
+	return rr.read(named, dir, called, maxBytes)
 }
 
-// noFile reports whether the fixture commits the entry's check.NoFile,
-// which records a reply of no file.
-func (rr recordedReplies) noFile() (bool, error) {
-	name := check.ReplyDir(rr.provider, rr.entry) + check.NoFile
+// listed is the files the fixture commits below dir, the directory of the
+// reply called, and whether it commits dir's check.NoFile.
+func (rr recordedReplies) listed(dir, called string, maxBytes int64) ([]core.Named, bool, error) {
+	set, err := core.CheckFiles(Key, []string{dir + "/**"}, maxBytes)
+	if err != nil {
+		return nil, false, err
+	}
+	named, err := set.List(rr.ctx, rr.root)
+	if err != nil {
+		return nil, false, fmt.Errorf("%s: the recorded reply of %s: %w", Key, called, err)
+	}
+	none, err := rr.noFile(dir, called)
+	return named, none, err
+}
+
+// noFile reports whether the fixture commits dir's check.NoFile, which
+// records a reply of no file.
+func (rr recordedReplies) noFile(dir, called string) (bool, error) {
+	name := dir + check.NoFile
 	src, err := core.CheckSource(Key, name, 0)
 	if err != nil {
 		return false, err
@@ -90,24 +138,24 @@ func (rr recordedReplies) noFile() (bool, error) {
 	case errors.Is(err, fs.ErrNotExist):
 		return false, nil
 	}
-	return false, fmt.Errorf("%s: the recorded reply of entry %q: %w", Key, rr.entry, err)
+	return false, fmt.Errorf("%s: the recorded reply of %s: %w", Key, called, err)
 }
 
-// read reads named, the files of the entry's directory dir, within
-// maxBytes in all.
-func (rr recordedReplies) read(named []core.Named, dir string, maxBytes int64) ([]provider.File, error) {
+// read reads named, the files of the directory dir of the reply called,
+// within maxBytes in all.
+func (rr recordedReplies) read(named []core.Named, dir, called string, maxBytes int64) ([]provider.File, error) {
 	out := make([]provider.File, 0, len(named))
 	left := maxBytes
 	for _, n := range named {
 		if n.Link {
-			return nil, fmt.Errorf("%s: the recorded reply of entry %q holds the symlink %s; a reply is files, so commit the file in its place", Key, rr.entry, n.File)
+			return nil, fmt.Errorf("%s: the recorded reply of %s holds the symlink %s; a reply is files, so commit the file in its place", Key, called, n.File)
 		}
 		if left <= 0 {
-			return nil, fmt.Errorf("%s: the recorded reply of entry %q comes to more than max_bytes, %d", Key, rr.entry, maxBytes)
+			return nil, fmt.Errorf("%s: the recorded reply of %s comes to more than max_bytes, %d", Key, called, maxBytes)
 		}
 		data, err := core.Source{File: n.File, Limit: left}.Read(rr.ctx, rr.root)
 		if err != nil {
-			return nil, fmt.Errorf("%s: the recorded reply of entry %q: %w", Key, rr.entry, err)
+			return nil, fmt.Errorf("%s: the recorded reply of %s: %w", Key, called, err)
 		}
 		left -= int64(len(data))
 		out = append(out, provider.File{Path: strings.TrimPrefix(n.File, dir+"/"), Data: data})
@@ -117,9 +165,10 @@ func (rr recordedReplies) read(named []core.Named, dir string, maxBytes int64) (
 
 // ReadFiles is the recorded reply, as a provider's read of its own object
 // returns it (provider.FilesReader). spec is not looked at: the entry's
-// directory holds the reply to its object.
-func (rr recordedReplies) ReadFiles(_ context.Context, _ json.RawMessage, maxBytes int64) ([]provider.File, string, error) {
-	files, err := rr.files(maxBytes)
+// directory, or its host's on a read of an entry with hosts (withHost),
+// holds the reply to its object.
+func (rr recordedReplies) ReadFiles(ctx context.Context, _ json.RawMessage, maxBytes int64) ([]provider.File, string, error) {
+	files, err := rr.files(ctx, maxBytes)
 	return files, "", err
 }
 
@@ -128,8 +177,8 @@ func (rr recordedReplies) ReadFiles(_ context.Context, _ json.RawMessage, maxByt
 // the path the kubernetes provider gives it (replyPath), so a reply
 // committed at another path, or an object q does not select, makes the
 // entry unknown rather than read as something else (provider.Reader).
-func (rr recordedReplies) ReadObjects(_ context.Context, q provider.Query) ([]provider.Object, string, error) {
-	files, err := rr.files(q.MaxBytes)
+func (rr recordedReplies) ReadObjects(ctx context.Context, q provider.Query) ([]provider.Object, string, error) {
+	files, err := rr.files(ctx, q.MaxBytes)
 	if err != nil {
 		return nil, "", err
 	}
@@ -185,9 +234,8 @@ func replyPath(o provider.Object) string {
 
 // unwitnessed refuses form, a form of entry that no recorded reply stands
 // in for yet, on a witness and on a record: pinned reads pods and the
-// objects above them in several reads, orphans reads what a reconciler
-// says of its objects, and hosts reads one reply on each host, none of
-// which a fixture records.
+// objects above them in several reads, and orphans reads what a
+// reconciler says of its objects, neither of which a fixture records.
 func unwitnessed(ctx context.Context, form string) error {
 	if _, ok := check.RealRoot(ctx); ok {
 		return fmt.Errorf("%s: a witness cannot stand in for an entry with %s yet, since a fixture records the files of one read and %s reads more; leave the witness off this rule", Key, form, form)
@@ -199,7 +247,8 @@ func unwitnessed(ctx context.Context, form string) error {
 }
 
 // record hands the recorder of ctx, if any, files, the reply the provider
-// name sent the entry ctx runs.
+// name sent the entry ctx runs, and on a read of an entry with hosts, the
+// host it was read on (withHost).
 func record(ctx context.Context, name string, files []provider.File) error {
 	rec := check.RecorderOf(ctx)
 	if rec == nil {
@@ -213,7 +262,8 @@ func record(ctx context.Context, name string, files []provider.File) error {
 	for i, f := range files {
 		out[i] = check.Reply{Path: f.Path, Data: f.Data}
 	}
-	rec.Add(check.Recorded{Provider: name, Entry: entry, Files: out})
+	host, ok := hostOn(ctx)
+	rec.Add(check.Recorded{Provider: name, Entry: entry, Host: host, OnHost: ok, Files: out})
 	return nil
 }
 

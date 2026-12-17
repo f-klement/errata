@@ -8,7 +8,8 @@
 // as systemctl show writes them (unit.go), the version of a package
 // that dpkg or rpm says is installed, or what one fixed command of a
 // host's tool writes: an nftables table, sshd's effective settings or the
-// audit rules (tool.go). It has
+// audit rules (tool.go), or the pools zpool says are not healthy and a
+// dataset's property as zfs gets it (zfs.go). It has
 // no render and no predict, since a host has no source to render and no
 // dry run, and it reports no reconciler, since nothing applies a host's
 // files (#23).

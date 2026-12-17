@@ -1,0 +1,1 @@
+rpool/ROOT/debian	readonly	on	local

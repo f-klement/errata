@@ -21,7 +21,7 @@ import (
 // systemd unit whose Properties systemctl show writes (unit.go), and
 // Package, a package whose installed version the read asks dpkg or rpm
 // for, and Nftables, Sshd and Audit, each a fixed command of a host's tool
-// (tool.go). Sudo reads File as root, through exactly sudo -n cat --
+// (tool.go), as are Zfs and Zpool (zfs.go). Sudo reads File as root, through exactly sudo -n cat --
 // <File>, or runs a tool's command through sudo -n (checkSudo).
 type Spec struct {
 	Host    string `json:"host"`
@@ -49,6 +49,12 @@ type Spec struct {
 	Sshd     string          `json:"sshd,omitempty"`
 	Audit    string          `json:"audit,omitempty"`
 	nft      nftTable
+
+	// Zfs names a dataset's property, {dataset, property}, read strictly
+	// as nftables is (parseZfs) into zfs; Zpool takes status (zfs.go).
+	Zfs   json.RawMessage `json:"zfs,omitempty"`
+	Zpool string          `json:"zpool,omitempty"`
+	zfs   zfsProperty
 
 	// path is the absolute path on the host the read fetches, or for a
 	// package the reply's path with a / before it (packagePath).
@@ -92,6 +98,9 @@ func ParseSpec(raw json.RawMessage) (Spec, error) {
 		return Spec{}, err
 	}
 	s.nft = t
+	if s.zfs, err = parseZfs(s.Zfs); err != nil {
+		return Spec{}, err
+	}
 	p, err := target(s)
 	if err != nil {
 		return Spec{}, err
@@ -135,7 +144,7 @@ func checkModifiers(s Spec) error {
 func checkSudo(s Spec) error {
 	switch {
 	case s.Sudo && s.File == "" && !s.isTool():
-		return errors.New("sudo reads a file as root through sudo -n cat, or runs the command of nftables, sshd or audit through sudo -n, so it goes with those alone; name the path with file, such as file: /proc/sys/kernel/kptr_restrict for a sysctl")
+		return errors.New("sudo reads a file as root through sudo -n cat, or runs the command of nftables, sshd, audit, zfs or zpool through sudo -n, so it goes with those alone; name the path with file, such as file: /proc/sys/kernel/kptr_restrict for a sysctl")
 	case s.Sudo && sshUser(s) == "ALL":
 		return errors.New("sudo reads as the ssh user, and the sudoers line for the user ALL grants every user of the host; log in as a named user")
 	case s.Sudo && strings.ContainsAny(s.File, ",:"):
@@ -164,9 +173,18 @@ func (s Spec) readBy(reader string) error {
 		return s.existsRefusal()
 	}
 	if s.document() && reader != jsonReader {
-		return fmt.Errorf("%s replies a JSON document, which %s would not read as its fields; read it with json, such as json: {path: %s}, or with exists", s.documentName(), reader, s.documentField())
+		return fmt.Errorf("%s replies a JSON document, which %s would not read as its fields; read it with json, such as json: {path: %s}%s", s.documentName(), reader, s.documentField(), s.orExists())
 	}
 	return nil
+}
+
+// orExists ends readBy's refusal of a reader over a document: exists
+// goes there too, unless s always replies one, as zpool does.
+func (s Spec) orExists() string {
+	if s.asksThere() {
+		return ", or with exists"
+	}
+	return ""
 }
 
 // existsRefusal refuses exists over s where it would not ask whether the
@@ -189,6 +207,8 @@ func (s Spec) existsRefusal() error {
 		return fmt.Errorf("exists asks whether glob %s matches anything, which the glob asks without contents; leave contents out, since a read of each match's bytes skips the rule when the ssh user may not read one", s.Glob)
 	case s.Sshd != "" || s.Audit != "":
 		return fmt.Errorf("%s always replies what %s writes while it runs, which exists would read as true whatever it holds; read it with %s", s.tool().key, s.tool().line(), toolReader(s))
+	case s.Zpool != "":
+		return fmt.Errorf("zpool always replies a document of what %s writes while it runs, which exists would read as true whatever it holds; read it with json, such as json: {path: 'unhealthy[*].name'}", s.tool().line())
 	case !s.asksThere():
 		return fmt.Errorf("exists asks whether a file is there, which stat asks without reading the file; write stat: %s, since a read of the file's bytes skips the rule when the ssh user may not read it, where exists says true", s.path)
 	}
@@ -196,10 +216,12 @@ func (s Spec) existsRefusal() error {
 }
 
 // asksThere reports whether s asks whether something is there without
-// reading a file's bytes, which exists reads: stat, glob, unit, package and
-// nftables, whose table nft lists or says is not there.
+// reading a file's bytes, which exists reads: stat, glob, unit, package,
+// nftables, whose table nft lists or says is not there, and zfs, whose
+// dataset zfs get reads or says is not there.
 func (s Spec) asksThere() bool {
-	return s.Stat != "" || s.Glob != "" || s.Unit != "" || s.Package != "" || s.Nftables != nil
+	return s.Stat != "" || s.Glob != "" || s.Unit != "" || s.Package != "" || s.Nftables != nil ||
+		s.Zfs != nil
 }
 
 // toolReader is the reader a refusal of exists over s, sshd or audit,
@@ -212,9 +234,10 @@ func toolReader(s Spec) string {
 }
 
 // document reports whether s replies a JSON document of its own: stat,
-// a glob without contents, and nftables.
+// a glob without contents, nftables, zfs and zpool.
 func (s Spec) document() bool {
-	return s.Stat != "" || s.Glob != "" && !s.Contents || s.Nftables != nil
+	return s.Stat != "" || s.Glob != "" && !s.Contents || s.Nftables != nil ||
+		s.Zfs != nil || s.Zpool != ""
 }
 
 // documentName is the key and the value of s that reply a document, as
@@ -225,6 +248,10 @@ func (s Spec) documentName() string {
 		return "stat " + s.Stat
 	case s.Nftables != nil:
 		return "nftables " + s.nft.Family + " " + s.nft.Table
+	case s.Zfs != nil:
+		return "zfs " + s.zfs.Dataset + " " + s.zfs.Property
+	case s.Zpool != "":
+		return "zpool " + s.Zpool
 	}
 	return "glob " + s.Glob
 }
@@ -237,6 +264,10 @@ func (s Spec) documentField() string {
 		return "mode"
 	case s.Nftables != nil:
 		return "'nftables[*].chain.hook'"
+	case s.Zfs != nil:
+		return "value"
+	case s.Zpool != "":
+		return "'unhealthy[*].name'"
 	}
 	return "'paths[*]'"
 }
@@ -307,7 +338,7 @@ func checkParts(h string) error {
 // (unitPath, packagePath).
 func target(s Spec) (string, error) {
 	if keys(s) != 1 {
-		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, glob, an absolute pattern, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, package, a package's name, nftables, a table as {family: inet, table: crowdsec}, sshd, effective, and audit, rules")
+		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, glob, an absolute pattern, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, package, a package's name, nftables, a table as {family: inet, table: crowdsec}, sshd, effective, audit, rules, zfs, a property as {dataset: rpool/ROOT/debian, property: readonly}, and zpool, status")
 	}
 	switch {
 	case s.isTool():
@@ -350,6 +381,11 @@ func keys(s Spec) int {
 	}
 	if s.Nftables != nil {
 		set++
+	}
+	for _, v := range []bool{s.Zfs != nil, s.Zpool != ""} {
+		if v {
+			set++
+		}
 	}
 	return set
 }
@@ -507,7 +543,7 @@ const (
 	kindTable               // kernel mounts and listening: mountsScript and listeningScript (table.go)
 	kindStat                // stat: statScript (stat.go)
 	kindGlob                // glob: globScript (glob.go)
-	kindTool                // nftables, sshd and audit: toolScript (tool.go)
+	kindTool                // nftables, sshd, audit, zfs and zpool: toolScript (tool.go)
 )
 
 // kind is the kind of read s names. ParseSpec takes exactly one key, so

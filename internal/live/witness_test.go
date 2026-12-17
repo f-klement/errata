@@ -3,8 +3,11 @@ package live
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -237,37 +240,186 @@ func TestPinnedAndOrphansAreNotWitnessedYet(t *testing.T) {
 	}
 }
 
-// On a witness, and on a record, an entry with hosts is unknown, whether
-// it lists its hosts or takes them from another extractor: its fixture
-// would record one reply where it reads one on each host, and asking
-// about the hosts another extractor gives would call the provider.
-// The planted breaks: unwitnessed not called for hosts; the provider
-// asked about the hosts (hostsOf, asked) before unwitnessed runs.
-func TestAnEntryWithHostsIsNotWitnessedYet(t *testing.T) {
+// show is the path of a fleet's reply, as fleet sends it.
+const show = "systemctl/bouncer.service/show"
+
+// fleetOnWitness builds an entry with hosts with p and extracts it as the
+// entry running, on the witness whose fixture holds files, with nodes the
+// values of the extractor hosts: {from: nodes} reads.
+func fleetOnWitness(t *testing.T, hosts Hosts, p provider.Provider, nodes []string, files map[string]string) ([]check.Value, error) {
+	t.Helper()
+	x, err := Build(fleetSpec(t, hosts), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, fixture := onFixture(t, "running", files)
+	values := map[string][]check.Value{}
+	for _, n := range nodes {
+		values["nodes"] = append(values["nodes"], check.Value{Text: n})
+	}
+	return x.ExtractWith(ctx, fixture, values)
+}
+
+// hostTexts are the texts of vs, each with its host and place.
+func hostTexts(vs []check.Value) string {
+	var out []string
+	for _, v := range vs {
+		out = append(out, v.Text+" at "+v.At.String()+" on "+v.Host)
+	}
+	return strings.Join(out, ", ")
+}
+
+// On a witness an entry with hosts reads each host's reply below the
+// host's own directory, _live/<provider>/<entry>/<host>/, and each value
+// carries its host, whether the entry lists its hosts or takes them from
+// another extractor; the provider is never asked, not to read and not
+// about the hosts. A reply at the entry's directory itself, as an entry of
+// one host records it, is no host's. The planted breaks: the host left out
+// of the read's context (withHost), which read the entry's directory for
+// every host; replyAt ignoring the host; asked called on a witness.
+func TestAWitnessReadsEachHostsRecordedReply(t *testing.T) {
 	n := 0
 	listed := called{name: "baremetal", n: &n}
-	from := askCounted{listed}
+	files := map[string]string{
+		"_live/baremetal/running/web1/" + show: "ActiveState=active\n",
+		"_live/baremetal/running/web2/" + show: "ActiveState=failed\n",
+		"_live/baremetal/running/web3/" + show: "ActiveState=reloading\n",
+		"_live/baremetal/running/" + show:      "ActiveState=flat\n",
+	}
+	web := []string{"web1", "web2", "web3"}
+	want := "active at " + show + ":1 on web1, failed at " + show + ":1 on web2, reloading at " + show + ":1 on web3"
 	for _, row := range []struct {
 		hosts Hosts
 		p     provider.Provider
-	}{{Hosts{List: []string{"web1", "web2"}}, listed}, {Hosts{From: "nodes"}, from}} {
-		hosts := row.hosts
-		x, err := Build(fleetSpec(t, hosts), row.p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		values := map[string][]check.Value{"nodes": {{Text: "web1"}}}
-		ctx, fixture := onFixture(t, "running", map[string]string{"_live/baremetal/running/unit": "ActiveState=failed\n"})
-		if _, err := x.ExtractWith(ctx, fixture, values); err == nil || !strings.Contains(err.Error(), "a witness cannot stand in for an entry with hosts") {
-			t.Errorf("%+v: witness error %v, want it refused", hosts, err)
-		}
-		rec := check.WithRecorder(check.WithEntry(t.Context(), "running"), &check.Recorder{})
-		if _, err := x.ExtractWith(rec, t.TempDir(), values); err == nil || !strings.Contains(err.Error(), "errata plugin record cannot record an entry with hosts") {
-			t.Errorf("%+v: record error %v, want it refused", hosts, err)
+	}{{Hosts{List: web}, listed}, {Hosts{From: "nodes"}, askCounted{listed}}} {
+		vs, err := fleetOnWitness(t, row.hosts, row.p, web, files)
+		if err != nil || hostTexts(vs) != want {
+			t.Errorf("%+v: values %s, %v; want %s", row.hosts, hostTexts(vs), err, want)
 		}
 	}
 	if n != 0 {
+		t.Fatalf("the provider was asked %d times on a witness, want none", n)
+	}
+}
+
+// On a witness a host whose reply the fixture does not record, neither
+// its directory nor its .none, is unknown, named with the directory its
+// reply goes in, and the other hosts' values are shown; it is never read
+// as a reply of no file. A host's .none is its reply of no file, which
+// exists reads as false for that host alone. A fixture that records the
+// entry's reply as an entry of one host does records no host's. The
+// planted breaks: a missing reply read as a reply of no file; the host's
+// .none looked for beside the entry's directory; the host level dropped,
+// which read the entry's one directory as every host's.
+func TestAWitnessOfAHostWithNoRecordedReplyIsUnknown(t *testing.T) {
+	n := 0
+	p := called{name: "baremetal", n: &n}
+	web := []string{"web1", "web2"}
+	vs, err := fleetOnWitness(t, Hosts{List: web}, p, nil, map[string]string{"_live/baremetal/running/web1/" + show: "ActiveState=active\n"})
+	var in *check.Incomplete
+	if !errors.As(err, &in) || hostTexts(in.Values) != "active at "+show+":1 on web1" || !strings.Contains(in.Why, `host "web2": `) || !strings.Contains(in.Why, `the witness records no reply of entry "running" on host "web2": commit the files baremetal would reply with below _live/baremetal/running/web2/, or an empty _live/baremetal/running/web2.none`) {
+		t.Fatalf("values %s, error %v; want web2 unknown, named with its directory, and web1 shown", hostTexts(vs), err)
+	}
+	if _, err := fleetOnWitness(t, Hosts{List: web}, p, nil, map[string]string{"_live/baremetal/running/" + show: "ActiveState=active\n"}); err == nil || !strings.Contains(err.Error(), `no reply of entry "running" on host "web1"`) || !strings.Contains(err.Error(), `no reply of entry "running" on host "web2"`) {
+		t.Fatalf("error %v; want a reply recorded at the entry's directory read as no host's", err)
+	}
+	s := fleetSpec(t, Hosts{List: web})
+	s.Read = readSpec(t, `{"exists": {}}`)
+	x, err := Build(s, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, fixture := onFixture(t, "running", map[string]string{"_live/baremetal/running/web1/" + show: "x\n", "_live/baremetal/running/web2.none": ""})
+	vs, err = x.ExtractWith(ctx, fixture, nil)
+	if err != nil || placedTexts(vs) != "true at "+show+`, false at baremetal {"host":"web2","unit":"bouncer.service","properties":["ActiveState"]}` || vs[1].Host != "web2" {
+		t.Fatalf("values %s, %v; want web1 true and web2's .none false", hostTexts(vs), err)
+	}
+	if n != 0 {
+		t.Fatalf("the provider was asked %d times on a witness, want none", n)
+	}
+}
+
+// A host's directory in a fixture is the host escaped (check.HostDir), so
+// a host with a separator, a glob character or a port reads its own reply
+// and no other's: "*" does not read web1's as a glob would, and "../web1"
+// does not climb to it. A host that would name no directory of its own,
+// or two that differ in case alone, make the entry unknown on a witness
+// and on a record, before any read and with no provider asked. The
+// planted breaks: the host written unescaped; check.HostDirs not called,
+// which read ".." as the provider's whole directory.
+func TestAHostsDirectoryInAFixtureIsItsOwn(t *testing.T) {
+	n := 0
+	p := called{name: "baremetal", n: &n}
+	odd := "ssh://admin@web1:2222"
+	vs, err := fleetOnWitness(t, Hosts{From: "nodes"}, askCounted{p}, []string{odd}, map[string]string{
+		"_live/baremetal/running/ssh%3A%2F%2Fadmin@web1%3A2222/" + show: "ActiveState=active\n",
+	})
+	if err != nil || hostTexts(vs) != "active at "+show+":1 on "+odd {
+		t.Fatalf("values %s, %v; want the escaped host's reply", hostTexts(vs), err)
+	}
+	web1 := map[string]string{"_live/baremetal/running/web1/" + show: "ActiveState=active\n"}
+	for _, host := range []string{"*", "../web1", "web?"} {
+		if vs, err := fleetOnWitness(t, Hosts{From: "nodes"}, askCounted{p}, []string{host}, web1); err == nil || len(vs) > 0 {
+			t.Errorf("host %q: values %s, %v; want no reply of web1 read as its", host, hostTexts(vs), err)
+		}
+	}
+	for host, why := range map[string]string{
+		"":          "the host is empty",
+		".":         `the host "." would name its entry's own directory`,
+		"..":        `the host ".." would name its entry's own directory`,
+		"web1.none": `the host "web1.none" ends with .none`,
+	} {
+		if _, err := fleetOnWitness(t, Hosts{From: "nodes"}, askCounted{p}, []string{"web1", host}, web1); err == nil || !strings.Contains(err.Error(), "a fixture records each host's reply in a directory of its own, and "+why) {
+			t.Errorf("host %q: error %v; want %q", host, err, why)
+		}
+	}
+	x, err := Build(fleetSpec(t, Hosts{List: []string{"web1", "WEB1"}}), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const folded = `the hosts "web1" and "WEB1" differ in case alone`
+	ctx, fixture := onFixture(t, "running", web1)
+	if _, err := x.ExtractWith(ctx, fixture, nil); err == nil || !strings.Contains(err.Error(), folded) {
+		t.Errorf("witness error %v; want %q", err, folded)
+	}
+	rec := check.WithRecorder(check.WithEntry(t.Context(), "running"), &check.Recorder{})
+	if _, err := x.ExtractWith(rec, t.TempDir(), nil); err == nil || !strings.Contains(err.Error(), folded) {
+		t.Errorf("record error %v; want %q", err, folded)
+	}
+	if n != 0 {
 		t.Fatalf("the provider was asked %d times, want none", n)
+	}
+}
+
+// A record of an entry with hosts hands the recorder each host's reply
+// under the entry's name and the host, a reply of no file as none, so
+// record writes each in the host's own directory. The planted break: the
+// host left out of the record.
+func TestARecordKeepsEachHostsReply(t *testing.T) {
+	f := newFleet(map[string]string{"web1": "active"})
+	rec := &check.Recorder{}
+	s := fleetSpec(t, Hosts{List: []string{"web1", "web2"}})
+	s.Read = readSpec(t, `{"exists": {}}`)
+	x, err := Build(s, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.ExtractWith(check.WithRecorder(check.WithEntry(t.Context(), "running"), rec), t.TempDir(), nil); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range rec.Replies() {
+		var line strings.Builder
+		fmt.Fprintf(&line, "%s/%s@%s %v:", r.Provider, r.Entry, r.Host, r.OnHost)
+		for _, file := range r.Files {
+			line.WriteString(" " + file.Path + "=" + strings.TrimSpace(string(file.Data)))
+		}
+		got = append(got, line.String())
+	}
+	slices.Sort(got)
+	want := "baremetal/running@web1 true: " + show + "=ActiveState=active\nbaremetal/running@web2 true:"
+	if strings.Join(got, "\n") != want {
+		t.Fatalf("recorded:\n%s\nwant:\n%s", strings.Join(got, "\n"), want)
 	}
 }
 
