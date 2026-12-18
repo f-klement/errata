@@ -98,6 +98,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `jsonl` plugin](#the-jsonl-plugin)
   - [The `istio` plugin](#the-istio-plugin)
   - [The `encrypted` plugin](#the-encrypted-plugin)
+  - [The `openapi` plugin](#the-openapi-plugin)
   - [The `editorconfig` plugin](#the-editorconfig-plugin)
   - [The `codeowners` plugin](#the-codeowners-plugin)
   - [The `msbuild` plugin](#the-msbuild-plugin)
@@ -11660,6 +11661,134 @@ file may hold one node for every 7 bytes of YAML and 8 of JSON, as the `yaml` an
 count theirs, a dotenv or INI file one line for every 8 bytes, and the values may spend `max_bytes`
 on their text, keys and conditions in all. More than 100000 values make the rule unknown with the
 plugin's message.
+
+### The `openapi` plugin
+
+`errata-ext-openapi` provides the kind `openapi`, which reads an OpenAPI 3.0, 3.1 or 3.2 document,
+or a Swagger 2.0 one, past each local `$ref`, so the base URL, the paths and the operations the
+document states can be compared with the router, the ingress and the docs.
+
+```yaml
+extract:
+  base_urls:
+    openapi: {file: api/openapi.yaml, path: "servers[*].url"}
+  servers:
+    openapi: {file: api/openapi.yaml, select: server_urls}
+  operations:
+    openapi: {files: [api/openapi.yaml, api/paths/*.yaml, api/schemas/*.yaml], select: operation_ids}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: the document, and every file its `$ref`s name |
+| `path` | string | the steps to the value, below |
+| `select` | string | instead of `path`: `paths`, `operation_ids` or `server_urls` |
+
+An entry takes `path` or `select`, not both. Each file of the entry is parsed, as JSON when the
+whole file is JSON and as YAML otherwise. A file whose top is a mapping with `openapi` or `swagger`
+is a document; the others are files a `$ref` may name. Each document gives its values, in the
+order of the files. A `$ref`'s target is known only once the document is read, so errata cannot
+search for it: the entry lists it, and a `$ref` to a file the entry does not list makes the rule
+unknown, naming the file to add.
+
+A path is steps after one another, the first without a dot and after an optional `$`: `.key` for a
+key that starts with a letter, `_` or a character outside ASCII and goes on with those, digits and
+`-`; `["key"]` or `['key']` for any other key, such as `paths["/pets"]` or `responses["200"]`, in
+which `\\` is a backslash and a backslash before the quote is the quote; `[n]` for element `n` of a
+list, from 0; and `[*]` for every member of a mapping or every element of a list, in the file's
+order. A path that selects a mapping or a list makes the rule unknown, and one that selects nothing
+finds no value, so `allow_empty` decides. Each value is a scalar's text as the file writes it, as
+the [`yaml`](#yaml) kind returns it, with the key it is set under, and with the steps it took when
+the path holds `[*]`. A scalar under a tag other than `!!str` is not literal, and so is a Server
+Object's `url` that holds a `{variable}`, since a client puts the variable's value in. The plugin
+knows a Server Object by where it stands, in a `servers` list or as a Link's `server`, not by the
+key `url`. `server_urls` reads that URL with each variable's default put in. No path takes a step
+`$ref`, since the plugin follows each one.
+
+The selectors read the document as OpenAPI's types do:
+
+- `paths` gives each key of `paths` at its line, as the file writes it: in Swagger it is relative
+  to `basePath`. A key that starts with `x-` is an extension and no path; any other key that does
+  not start with `/` makes the rule unknown.
+- `operation_ids` gives the `operationId` of each operation of each path, past the Path Item's
+  `$ref`, with the steps to the operation as its key, such as `paths["/pets"].get`. After each
+  operation come those of its callbacks, and after the paths the webhooks of 3.1 and later. The
+  methods are each version's: Swagger's seven, `trace` from 3.0, `query` and `additionalOperations`
+  from 3.2. An operation without one gives no value.
+- `server_urls` gives in OpenAPI 3 the `url` of each server of the document, then of each path and
+  each of its operations, with each `{name}` replaced by the variable's `default`, at the `url`'s
+  line. A variable with an `enum` must have its `default` among the enum's strings, as OpenAPI
+  requires; otherwise, or when the enum is empty or holds anything but strings, the rule is
+  unknown. The selector gives the default's URL alone, not one URL for each value of the enum.
+  A document that lists no servers makes the rule unknown: OpenAPI then serves the API at
+  `/`, relative to where the document is served, which errata cannot see. A relative `url` is
+  returned as written. In Swagger it gives `<scheme>://<host><basePath>` for each scheme of the
+  document, then for each operation's own `schemes`, at the line of `host`; a document with no
+  `host` or no `schemes` makes the rule unknown for the same reason.
+
+A field a selector reads, such as `operationId`, `url` or `host`, must be a string: a plain
+`operationId: 017`, which YAML reads as a number, makes the rule unknown, since one loader refuses
+it and another reads it as text. So do a variable with no `default`, a `{` or `}` that opens or
+closes no variable, and a `$ref` where OpenAPI allows none, below.
+
+A `$ref` is a URI reference whose fragment is a JSON Pointer, read as RFC 3986 and RFC 6901 read
+them. The part before `#` is a path relative to the file the `$ref` stands in, its `%XX` escapes
+read, and an empty one names that file. The fragment, its `%XX` read first, names a node by its
+keys, `~1` standing for `/` and `~0` for `~`, and a list's element by its index; no fragment names
+the whole file, as `#` does. A value read through a `$ref` is at the line and in the file where it
+is written, not at the `$ref`. Each of these makes the rule unknown, naming the `$ref`, its file and
+its line:
+
+- a `$ref` with a scheme, such as `https:` or `urn:`, or one that starts with `//`: the plugin
+  reads no network;
+- an empty `$ref`, which json-schema-ref-parser and kin-openapi read as no `$ref` and a plain
+  resolver as the whole file;
+- a path that leaves the repository or starts with `/`, one that holds a `?` or a `\`, and one
+  whose last segment is empty, `.` or `..`, which names a directory, such as `a.yaml/`;
+- a file the entry does not list, a fragment that names nothing, one that names a 3.1 anchor such
+  as `#Pet`, and a pointer whose way passes another `$ref`;
+- a loop of `$ref`s, and a callback that leads back to its own Path Item;
+- a `$ref` beside another key, which OpenAPI 3.0 and Swagger ignore, 3.1 applies beside the
+  `$ref` in a schema and as an override of `summary` and `description` elsewhere, and every version
+  leaves undefined in a Path Item;
+- a `$ref` in data: below `example`, `default`, `enum`, `const`, an extension (`x-`), an Example's
+  `value` or 3.2 `dataValue`, a Link's `parameters` or `requestBody`, or Swagger's `examples`. A
+  resolver of every `$ref`, such as json-schema-ref-parser, follows it, and a reader of OpenAPI's
+  types keeps it as data. A property or a response named `default` or `example` is no data;
+- a `$ref` that is a key among names, such as `properties: {$ref: ...}`, which one kind of tool
+  reads as a property named `$ref`;
+- a `$ref` where OpenAPI's types allow none, for `path` and the selectors alike, from one table
+  of positions. In OpenAPI 3 these are the document's top, `info`, `externalDocs`, `tags`, a
+  `servers` list, a Server Object and its fields, `variables` and each variable, `paths`,
+  `webhooks`, `components` and its maps of names, a Path Item's fields, an operation's fields,
+  `additionalOperations`, and a Media Type Object before 3.2. In Swagger they are the top, `info`,
+  `externalDocs`, `tags`, `paths`, a Path Item's fields and an operation's fields. In each version
+  a Path Item, a callback, an element of `parameters`, a request body, a response, a header, a link
+  and a 3.2 Media Type Object may be a `$ref`, and so may a schema and what the table does not
+  name;
+- in 3.1 and later, a `$ref` below a schema's `$id`, which changes what it resolves against, and
+  in 3.2 a `$ref` to another file when the document it stands in sets `$self`, whether that is the
+  entry's document or one a `$ref` reaches.
+
+A 3.1 `$dynamicRef` is not followed, as json-schema-ref-parser does not follow it either, so a path
+below a schema that has only a `$dynamicRef` finds no value.
+
+The version comes from `openapi`, a string such as `3.1.0` of 3.0, 3.1 or 3.2, or `swagger`, the
+string `"2.0"`; any other, and a document with both, makes the rule unknown. These make it unknown
+too, naming the file and the line: a file that does not parse, is not UTF-8, is empty or holds more
+than one YAML document; a key repeated in one mapping, which some loaders keep the first of, some
+the last and some refuse; a YAML merge key, which YAML 1.2 does not have; a plain YAML key that
+YAML types as other than a string or a decimal integer, such as `0x10` or `true`; NEL, LS or PS,
+which YAML 1.1 reads as line ends; and a file nested more than 1000 levels deep. A YAML alias gives
+the value at its anchor, with the anchor's line.
+
+The plugin's memory grows with the nodes a file holds, so a file may hold at most one node for
+every 7 bytes of `max_bytes` in YAML and 8 in JSON, counted before it is parsed, as the built in
+readers count theirs. The walk visits at most one node for every 4 bytes of `max_bytes`, and 1024
+more, so `$ref`s and aliases that fan out cannot make a short file a long read; past it the rule is
+unknown. A path or a selector gives at most 100000 values. The plugin gives the files of one
+request 20 s, below errata's 30 s for an extract, and refuses them past that with an error naming
+the files and the 20 s.
 
 ### The `editorconfig` plugin
 

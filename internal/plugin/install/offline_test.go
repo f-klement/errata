@@ -106,7 +106,8 @@ var offline = map[string]bool{
 // in a trace that only a debug build of hcl prints, and the cfn,
 // python-tool, maven, editorconfig, msbuild and prometheus plugins clean,
 // join and match the names of the files a request carries with path, which
-// reads a string and opens nothing. A plugin's main may import os besides, for its stdin,
+// reads a string and opens nothing; so does the openapi plugin, joining
+// the path a $ref names to its file's directory. A plugin's main may import os besides, for its stdin,
 // stdout and exit status (mainOf).
 var excused = map[string]string{
 	"github.com/hashicorp/hcl/v2/hclsyntax":                 "path/filepath",
@@ -116,6 +117,7 @@ var excused = map[string]string{
 	"github.com/f-klement/errata/internal/ext/editorconfig": "path",
 	"github.com/f-klement/errata/internal/ext/msbuild":      "path",
 	"github.com/f-klement/errata/internal/ext/prometheus":   "path",
+	"github.com/f-klement/errata/internal/ext/openapi":      "path",
 }
 
 // beyondOffline are the plugins this test does not hold, each with the

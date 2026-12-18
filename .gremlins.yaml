@@ -69,6 +69,7 @@ unleash:
     - cmd/errata-ext-alertmanager/main.go
     - cmd/errata-ext-encrypted/main.go
     - cmd/errata-ext-taskrunner/main.go
+    - cmd/errata-ext-openapi/main.go
     # The heap watchdog every test binary links under the mutation tag: a
     # mutant of it would only change when other mutants stop.
     - ^internal/heapcap/
