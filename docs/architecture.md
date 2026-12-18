@@ -181,7 +181,10 @@ stdout and stderr to its package under `internal/ext`, which answers one request
 `goreleaser.yaml` beside it, from which a tag `errata-ext-<name>/vX.Y.Z` releases it under the names
 `internal/plugin/install` fetches. They are `csv`, which reads a cell of a CSV or TSV file with
 `encoding/csv`; `hcl`, which reads an attribute of a Terraform, Packer or Nomad file with
-HashiCorp's `hcl/v2` and evaluates nothing; `cfn`, which reads a CloudFormation or SAM template and
+HashiCorp's `hcl/v2` and evaluates nothing; `bazel`, which reads an argument of a call in a
+BUILD, WORKSPACE, MODULE.bazel or .bzl file with buildtools' `build` package, runs no Starlark,
+marks every argument the file computes not literal, and refuses what Bazel refuses where buildtools
+reads more; `cfn`, which reads a CloudFormation or SAM template and
 a CodeBuild buildspec with `yaml.v3` and `encoding/json`, and a `samconfig.toml` with go-toml's
 parser, and resolves only a `Ref` of a parameter and a `Fn::FindInMap`; `cron`, which reads the
 schedule of each job of a crontab with a scanner of its own, ported from the parsers of Vixie cron,
@@ -388,6 +391,8 @@ flowchart TB
     extcsv["internal/ext/csv"]
     cmd_errata_ext_hcl["cmd/errata-ext-hcl"]
     exthcl["internal/ext/hcl"]
+    cmd_errata_ext_bazel["cmd/errata-ext-bazel"]
+    extbazel["internal/ext/bazel"]
     cmd_errata_ext_msbuild["cmd/errata-ext-msbuild"]
     extmsbuild["internal/ext/msbuild"]
     cmd_errata_ext_editorconfig["cmd/errata-ext-editorconfig"]
@@ -506,6 +511,9 @@ flowchart TB
     cmd_errata_ext_hcl --> exthcl
     exthcl --> wire
     exthcl --> lineend
+    cmd_errata_ext_bazel --> extbazel
+    extbazel --> wire
+    extbazel --> lineend
     cmd_errata_ext_msbuild --> extmsbuild
     extmsbuild --> wire
     extmsbuild --> lineend
@@ -764,6 +772,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-baremetal` | the bare metal plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/baremetal` and exits with its status; its tests hold each import outside the offline set of what it links to `testdata/beyond-offline.txt`, and read a host through errata from a pin, with a fake `ssh` built into the plugin in place of the system's | anything else |
 | `cmd/errata-ext-kubernetes` | the Kubernetes plugin's `main`, as `cmd/errata-ext-hcl`'s, which hands `internal/ext/kubernetes/cluster`'s read and predict to the render package as a `kubernetes.Online`; its tests hold the render package off the read path, hold each import outside the offline set of what it links to `testdata/beyond-offline.txt`, render through errata from a pin, and render in a network namespace with no network | anything else |
 | `cmd/errata-ext-hcl` | the HCL plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/hcl` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, from which `ci/plugin-notices.sh` writes its release's notices, and a test of `internal/plugin/install` holds the rows to the modules it links | anything else |
+| `cmd/errata-ext-bazel` | the Bazel plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/bazel` and exits with its status; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `cmd/errata-ext-gemspec` | the gemspec plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/gemspec` and exits with its status | anything else |
 | `cmd/errata-ext-cfn` | the CloudFormation plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/cfn` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, from which `ci/plugin-notices.sh` writes its release's notices, and a test of `internal/plugin/install` holds the rows to the modules it links | anything else |
 | `cmd/errata-ext-maven` | the Maven plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/maven` and exits with its status | anything else |
@@ -800,6 +809,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/encrypted` | the encrypted kind of plugin protocol 1: its fields and specs, each file's format by its name as sops chooses it, sops 3.13.3's dotenv and INI readers and its unflattening of their metadata, what sops refuses in a file's metadata, which values sops holds encrypted, the master keys as sops names them, a SealedSecret's keys, scope and template as sealed-secrets unseals them, and the Secret keys a Secret source makes and a workload reads | parsing YAML and JSON, walking a manifest's objects to their pod specs and reading a path, which are `extract/yaml`'s, `extract/json`'s, `core/workload`'s and `core`'s; decrypting, keys, sops and kubeseal; files, programs and the network |
 | `internal/ext/openapi` | the openapi kind of plugin protocol 1: its path and selectors, the parse of a document or a file a `$ref` names in YAML or JSON, each version's rules, the resolution of a local `$ref` as a URI reference and a JSON Pointer, where the tools read a `$ref` apart and so refuse, the paths, operationIds and server URLs the selectors read, and each value's line in the file that writes it | errata's other packages but `wire` and `core/lineend`; a remote `$ref`; files, programs and the network |
 | `internal/ext/hcl` | the hcl kind of plugin protocol 1: its path and the one way it is written, the parse of a file with `hclsyntax`, the walk of a path through blocks, attributes, objects and lists, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; evaluating an expression; files, programs and the network |
+| `internal/ext/bazel` | the bazel kind of plugin protocol 1: its spec of a call, an arg and where, the parse of a file with buildtools' `build`, the checks of what Bazel refuses that buildtools reads, the calls that match and run once, which arguments are literal as Bazel reads them, a MODULE.bazel's includes, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; evaluating Starlark; files, programs and the network |
 | `internal/ext/msbuild` | the msbuild kind of plugin protocol 3: its property and package fields, the searches for the files MSBuild reads beside a project without its naming them, the parse of a project, props or targets file with `encoding/xml`, the evaluation of each project's properties through its imports, `Directory.Build.props`, `Directory.Build.targets` and `Directory.Packages.props` in MSBuild's order, which conditions it decides, the items pass of package references and central versions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running MSBuild, an SDK or NuGet; files, programs and the network |
 | `internal/ext/editorconfig` | the editorconfig kind of plugin protocol 3: its spec, the search for `.editorconfig` from a path's directory up, the files up to `root = true` as editorconfig-core-c, -py and -js read them, their globs, the keys the cores derive, what the cores read differently and so refuse, and the value's line | errata's other packages but `wire`; files, programs and the network |
 | `internal/ext/codeowners` | the codeowners kind of plugin protocol 3: its spec, the search for CODEOWNERS where each forge looks, GitLab's sections, entries, exclusions and owner references as its parser reads them, Ruby's `File.fnmatch` ported, GitHub's rules as its documentation states them, the lines it leaves open and so refuses, and each owner's line | errata's other packages but `wire`; files, programs and the network |

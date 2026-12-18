@@ -8,6 +8,7 @@ require (
 	cel.dev/cel-go v0.33.4
 	github.com/Masterminds/sprig/v3 v3.3.0
 	github.com/antchfx/xpath v1.3.9
+	github.com/bazel-contrib/buildtools/v10 v10.3.0
 	github.com/compose-spec/compose-go/v2 v2.16.2
 	github.com/distribution/reference v0.6.0
 	github.com/emicklei/proto v1.14.3

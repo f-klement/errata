@@ -56,6 +56,7 @@ unleash:
     - cmd/errata-ext-csv/main.go
     - cmd/errata-ext-jsonl/main.go
     - cmd/errata-ext-hcl/main.go
+    - cmd/errata-ext-bazel/main.go
     - cmd/errata-ext-cfn/main.go
     - cmd/errata-ext-dotenv/main.go
     - cmd/errata-ext-python-tool/main.go

@@ -127,6 +127,8 @@ internal/ext/msbuild               85        85      5
 internal/ext/csv                   85        85      5
 # ext/hcl: new with the HCL plugin (#39), held to the same floor.
 internal/ext/hcl                   85        85      5
+# ext/bazel: new with the Bazel plugin (#44), held to the same floor.
+internal/ext/bazel                 85        85      5
 # ext/dotenv: new with the dotenv plugin (#305), held to the same floor.
 internal/ext/dotenv                85        85      5
 

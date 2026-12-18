@@ -215,6 +215,8 @@ linters:
             - go.yaml.in/yaml/v3$
             - github.com/pelletier/go-toml/v2/unstable$
             - github.com/emicklei/proto$
+            # internal/ext/bazel parses with buildtools' build package (#44).
+            - github.com/bazel-contrib/buildtools/v10/build$
         # errata-ext-kubernetes renders with Helm's and Kustomize's libraries,
         # which link packages that open files, start programs and use the
         # network, so it cannot be held to plugin-is-offline (ADR 0024). This

@@ -93,12 +93,13 @@ iptables-restore file, such as ufw's `user.rules`, or of an nftables config as t
 `dotenv` a dotenv file as Node, Python, Ruby or Vite reads it, `python-tool` the setting a Python
 tool such as ruff, mypy or pytest would use, from the file among `pyproject.toml`, `setup.cfg`,
 `tox.ini` and its own that the tool reads, `maven` the effective value of a pom.xml across its
-parents and BOMs, `gemspec` the literals a Ruby gemspec assigns, `proto` what a Protocol Buffers
-file declares, `jsonl` a path in each document of a JSON Lines file, `istio` what the routes of
-Istio's VirtualServices name and what answers each, `encrypted` the keys and master keys of SOPS
-files and SealedSecrets, never decrypted, `editorconfig` the value EditorConfig gives a key for a
-path, `codeowners` the owners GitHub or GitLab assigns a path in its CODEOWNERS, `openapi` the
-paths, operationIds and server URLs of an OpenAPI or Swagger document past its local `$ref`s,
+parents and BOMs, `bazel` the literal arguments of the calls in Bazel's BUILD, MODULE.bazel and .bzl
+files, such as a `bazel_dep`'s version, `gemspec` the literals a Ruby gemspec assigns, `proto` what
+a Protocol Buffers file declares, `jsonl` a path in each document of a JSON Lines file, `istio` what
+the routes of Istio's VirtualServices name and what answers each, `encrypted` the keys and master
+keys of SOPS files and SealedSecrets, never decrypted, `editorconfig` the value EditorConfig gives a
+key for a path, `codeowners` the owners GitHub or GitLab assigns a path in its CODEOWNERS, `openapi`
+the paths, operationIds and server URLs of an OpenAPI or Swagger document past its local `$ref`s,
 `msbuild` the properties and package versions of .NET projects, `prometheus` and `alertmanager` the
 scrape jobs, rules, receivers and routes of Prometheus and Alertmanager, and `taskrunner` the
 variables of a justfile, a Taskfile and a build.ninja as just, go-task and ninja resolve them

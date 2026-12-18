@@ -88,6 +88,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `firewall` plugin](#the-firewall-plugin)
   - [The `csv` plugin](#the-csv-plugin)
   - [The `hcl` plugin](#the-hcl-plugin)
+  - [The `bazel` plugin](#the-bazel-plugin)
   - [The `gemspec` plugin](#the-gemspec-plugin)
   - [The `cfn` plugin](#the-cfn-plugin)
   - [The `maven` plugin](#the-maven-plugin)
@@ -9284,6 +9285,147 @@ on the 2 core one, its whole read. The template limit grows with `max_bytes` and
 not, so at the top of `max_bytes`, 64 MiB, the slowest templates the bounds allow meet the deadline
 on the 2 core machine: a heredoc of 2040 lines of 32 KiB, 66.8 MB, parses in 20.5 s there and is
 refused with the plugin's message, and a string of 8150 `$${` and 1040000 `${a}` parses in 16.6 s.
+
+### The `bazel` plugin
+
+`errata-ext-bazel` provides the kind `bazel`, which reads an argument of a call in a Bazel file: a
+`BUILD` or `BUILD.bazel`, a `WORKSPACE`, a `MODULE.bazel` or an included `x.MODULE.bazel`, a
+`REPO.bazel`, a `VENDOR.bazel` or a `.bzl` file. It parses with buildtools' `build` package
+(`github.com/bazel-contrib/buildtools/v10`, buildifier's parser, Apache-2.0) and runs no Starlark.
+
+```yaml
+extract:
+  rules_go:
+    bazel: {file: MODULE.bazel, call: bazel_dep, where: {name: rules_go}, arg: version}
+  go_sdk:
+    bazel: {file: MODULE.bazel, call: go_sdk.download, arg: version}
+  artifacts:
+    bazel: {file: MODULE.bazel, call: maven.install, arg: artifacts}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind. The file's name says which Bazel file it is, and a name that is none of the above is an error |
+| `call` | string, required | the function the file calls, as it writes the name: `bazel_dep`, or names joined by dots such as `maven.install` |
+| `arg` | string, required | the keyword argument whose value to read, such as `version` |
+| `where` | map | keyword arguments a call must pass, each with the value it must pass, such as `{name: rules_go}` |
+
+The value is what the call passes as written. For `bazel_dep`, that is the version the module asks
+for: a `single_version_override` beside it, or minimal version selection over the module graph, may
+resolve another, and the plugin reads neither.
+
+Each call of the name gives the value of its `arg`, at the line the value starts on, as errata
+counts lines, with the `arg` as its key and `where` as its condition. A list or a tuple gives each
+item as a value of its own, at its own line. A dict, and a list inside a list, hold no value to
+compare and make the rule unknown. A call that leaves the `arg` out gives no value. Where no call
+gives one, the plugin says how many calls matched, so `allow_empty` decides.
+
+A literal is a string, its escapes read as Bazel reads them; an int, written in decimal, so
+`0x10` is `16` and `- 1` is `-1`, but for a hex or octal int past 64 bits, returned as written and
+not literal, and for a hex int that ends in `e` or `E` and a sign, such as `0xe+5`, which buildtools
+takes for one number and Bazel for a sum, returned as written and not literal too; and `True`, `False` and `None`. Anything else is returned as the
+file wrote it and marked not literal (see [Values a file only computes](#values-a-file-only-computes)):
+a name, a call such as `select()` or `glob()`, a name a `load()` binds, an operator such as `+` or
+`%`, a float, and `True`, `False` or `None` where the file binds that name. A string is not literal
+when it holds a CR, or an octal escape past `\177`, which Bazel holds as one Latin-1 byte. A value is
+not literal either where its call may run more than once or not at all: in a `def`'s body, a
+comprehension, an `if` expression, a lambda, or as an operand. A call runs once when it is a
+statement of the file or the value of an assignment, or an argument or an item inside one.
+
+A call matches `where` when it passes each key the value `where` gives, compared as the literal's
+text. A key the call passes as a computed value may match, and so may a key it leaves out while it
+passes positional arguments, a `*args` or a `**kwargs`, since only the callee's signature or the
+evaluation says what they fill. The `arg` of a call that may match is not literal. When positional
+arguments, a `*args` or a `**kwargs` may pass the `arg` itself, the value is the call as written,
+not literal.
+
+A `MODULE.bazel` may `include()` other module files. When a file includes one the request does not
+hold, the rule is unknown and names it, whether or not the files sent gave values, since calls in it
+would go unread and a rule over many calls would pass on a part of them; add it to `files`. Bazel
+reads an include's `//pkg:name` from the repository's root in every file, a segment that includes
+another as in the `MODULE.bazel`, and the request's paths are from that root, so it is `pkg/name`
+whichever file includes it. A label joined from strings with `+` is read
+as the string it spells; one the file computes otherwise makes the rule unknown. A file that binds the
+name `include` at its top, as `include = ...`, calls what it binds, and the plugin then reads no
+include in it.
+
+buildtools is a formatter's parser and reads more than Bazel does. So the plugin makes the rule
+unknown, naming the file, the line and what Bazel refuses, for a file Bazel refuses where it knows
+the rule, rather than read a value from a file Bazel never loads:
+
+- a name outside ASCII, or one of Starlark's keywords that buildtools reads as a name, such as
+  `class` or `from`;
+- a string escape Bazel's lexer refuses, such as `\x41`, `\u00e9` or `\d`, and an octal escape past
+  `\377`;
+- a number Bazel does not read, such as `0755`, `0b1` or `1abc`, a float too large, and a number of
+  more than 1000 bytes;
+- arguments out of Bazel's order (positional ones, then keywords, then `*args`, then `**kwargs`), a
+  keyword passed twice, also as a string key of a `**kwargs` dict literal, and a keyword that is no
+  name;
+- comparisons chained without parentheses, such as `a < b < c`, and `is`;
+- a set literal and type syntax, which Starlark reads only under a flag;
+- in a `BUILD`, `WORKSPACE`, `MODULE.bazel`, `REPO.bazel` or `VENDOR.bazel` file, a `def`, a lambda,
+  a `for` or an `if` statement, and a `*args` or `**kwargs`, but for a `**kwargs` of a dict literal
+  in a `MODULE.bazel`; and a `load` in a `MODULE.bazel`, a `REPO.bazel` or a `VENDOR.bazel`;
+- in a `MODULE.bazel` or a segment it includes, an `include()` that is not a statement at the top of
+  the file (one in parentheses alone is), or that passes anything but one label, or a label string
+  not starting with `//`, such as `include(":a.MODULE.bazel")` or `x = include(...)`; a label naming
+  a file whose name does not end in `.MODULE.bazel`, such as `//:deps.bzl`, or holding an empty, `.`
+  or `..` segment, or in its package a segment of dots alone; and the name `include` used other than
+  as the name a call calls or a keyword's, such as a comprehension's variable, unless the file binds
+  it at its top;
+- in a `.bzl` file, a `for` or an `if` statement at the top.
+
+buildtools also refuses a few files Bazel reads, and the rule is then unknown, not wrong: a line
+continued with a backslash before a CR LF line end, as a CRLF checkout writes it, inside a string
+or outside one, which Bazel reads as joined.
+
+An include that passes `dev_dependency` as well as its label makes the rule unknown too: Bazel
+releases differ on it, 9.3.3 reading it and 8.9.0 refusing it, so the plugin cannot say what Bazel
+reads.
+
+A file that is not UTF-8 or does not parse makes the rule unknown too, naming the file and the line,
+and so do more than 100000 values across the files, and values whose text passes `max_bytes` in all,
+the most errata takes of a reply's values.
+
+The plugin's memory grows with the tokens a file holds, so a file may make at most one token for
+every 16 bytes of the entry's `max_bytes`, 2097152 at the default, and is refused past that before
+it is parsed, naming the count and the limit. The plugin counts an upper bound on buildtools'
+tokens in one pass: a run of letters, digits, `_` and bytes past ASCII counts one, a run of spaces
+and tabs one, and every other byte one. Measured on builder (6 cores) on 2026-12-15, a file at the
+default limit had a live heap of at most 271 MiB once parsed, about 135 bytes for each counted
+token, in lines of long `+` chains with a comment on each; a list of one-digit numbers held 85 MiB,
+and the list of labels of a `deps` 29 MiB. The run that measured them peaked at 842 MiB.
+
+A file nested more than 1000 levels deep is refused before it is parsed, naming its line. buildtools
+walks the tree it builds to place each comment, calling itself once for each level with no limit of
+its own, and a stack past Go's 1 GB kills the plugin. Each bracket counts two levels, one for itself
+and one for the expression around it, and each operator, dot and `and`, `or`, `not`, `if`, `else`,
+`in`, `is`, `for` and `lambda` counts one until its expression ends, at a comma, a semicolon or a
+line end outside brackets. A line end after a backslash does not end it, since buildtools and Bazel
+join that line to the next. Strings and comments count nothing. An if statement's `elif` branches
+nest too, each inside the one before, and buildtools walks the chain to its end for each new one: an
+`elif`, or an `else` followed by `if`, that starts a line counts one level that no line end resets,
+until a statement starts a line at the first column outside brackets, so a chain of more than
+1000 is refused, and so are more than 1000 such branches within one top level statement. The sum of
+depths below bounds how many chains a file may hold: on a 2 core node on 2026-12-18, the slowest of the
+chain shapes measured just under the bounds, 133 chains of 500 `else if` (800 KB), was read in
+0.47 s, and 44 chains of 1000 `elif` in 0.3 s. Indentation nests blocks too, but each level costs
+a line its indent, so a file's bytes grow with the square of its depth and the token limit holds it.
+
+buildtools places each comment by asking every expression for its span, which asks the
+expressions inside it in turn, so a file with comments and long chains takes time that grows with
+the chains' lengths squared. The plugin sums the depth it counts at each byte it scans, and refuses a
+file whose sum passes 4 times `max_bytes`, 134217728 at the default, before it is parsed, naming the
+line where it passes. Ordinary files sum a few for each byte. On builder, 2 MB of lines of 120
+`+` each with a comment, just under the bound, parsed in 2.2 s; lines of 990, which the bound
+refuses, took 16.6 s.
+
+The plugin also gives the files of one request 20 s, below errata's 30 s for an extract, and refuses
+them past that with an error naming the file and the 20 s, so the rule is unknown with the plugin's
+message and not with a timeout. That bound depends on the machine; the others count bytes and
+tokens before the parse, so they refuse a file the same way on every machine, and only a shape
+they miss reaches the 20 s instead.
 
 ### The `gemspec` plugin
 

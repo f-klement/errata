@@ -121,6 +121,17 @@ var excused = map[string]string{
 	"github.com/f-klement/errata/internal/ext/prometheus":   "path",
 	"github.com/f-klement/errata/internal/ext/openapi":      "path",
 	"github.com/f-klement/errata/internal/ext/firewall":     "path",
+	// The bazel plugin (#44), whose package joins an included file's name
+	// with path: buildtools' build package cuts a file name with path and
+	// path/filepath, and labels a label with path, each reading a string;
+	// tables imports os for its JSON parsers alone, which read a file their
+	// caller names. Neither build nor the plugin calls them, and
+	// cmd/errata-ext-bazel's TestTheExecutableLinksNoReadOfAFile holds the
+	// executable to that.
+	"github.com/f-klement/errata/internal/ext/bazel": "path",
+	"github.com/bazel-contrib/buildtools/v10/build":  "path path/filepath",
+	"github.com/bazel-contrib/buildtools/v10/labels": "path",
+	"github.com/bazel-contrib/buildtools/v10/tables": "os",
 }
 
 // beyondOffline are the plugins this test does not hold, each with the
@@ -152,9 +163,10 @@ var beyondOffline = map[string]string{
 func mainOf(dir string) string { return "github.com/f-klement/errata/cmd/" + filepath.Base(dir) }
 
 // allowed reports whether p, which the plugin whose main is main links,
-// may import imp from the standard library.
+// may import imp from the standard library. An excuse may name several
+// imports, separated by spaces.
 func allowed(main, p, imp string) bool {
-	return offline[imp] || excused[p] == imp || imp == "os" && p == main
+	return offline[imp] || slices.Contains(strings.Fields(excused[p]), imp) || imp == "os" && p == main
 }
 
 // Only the plugin's own main may import os, and no package below it or
