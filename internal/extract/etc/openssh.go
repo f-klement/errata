@@ -11,6 +11,10 @@ import (
 	"github.com/f-klement/errata/internal/extract/core"
 )
 
+// sshGives opens a refusal that names what a line gives a keyword, as
+// "gives X no argument"; the refusals share it so they read alike.
+const sshGives = "gives "
+
 // readOpenSSH is the reader of a file of tool, sshd or ssh, whose blocks the
 // keywords in blocks open. It reads a line as OpenSSH 10.0p2 does, so a
 // spelling that opens a block for the tool opens one here, and one that
@@ -177,7 +181,7 @@ func skipBlank(s []byte, i int) int {
 // line end: such a line is refused too.
 func (r *sshReader) arguments(args, kw []byte, n int, jinja bool) ([][]byte, error) {
 	if len(args) == 0 && !jinja {
-		return nil, r.refusal(n, "gives "+core.Quote(string(kw))+" no argument")
+		return nil, r.refusal(n, sshGives+core.Quote(string(kw))+" no argument")
 	}
 	words, closed := argvSplit(r.words[:0], args)
 	r.words = words
@@ -219,7 +223,7 @@ func (r *sshReader) header(n int, words [][]byte, jinja bool) error {
 		// quoted or not, and refuses a line with none before it.
 		return r.refusal(n, "gives Match no criterion")
 	case slices.ContainsFunc(words, func(w []byte) bool { return len(w) == 0 }):
-		return r.refusal(n, "gives "+name+" an empty word")
+		return r.refusal(n, sshGives+name+" an empty word")
 	case why != "":
 		return r.refusal(n, why)
 	}
@@ -523,7 +527,7 @@ func (r *sshReader) values(args, kw []byte, words [][]byte, n int, jinja bool) (
 		return kind(r, args, words, n, jinja)
 	}
 	if !jinja && (len(words) == 0 || slices.ContainsFunc(words, isEmpty)) {
-		return nil, r.refusal(n, "gives "+core.Quote(string(kw))+" no argument but a comment or an empty word")
+		return nil, r.refusal(n, sshGives+core.Quote(string(kw))+" no argument but a comment or an empty word")
 	}
 	if string(r.key) == "include" {
 		return assembleWords(r.value[:0], words), nil
@@ -586,7 +590,7 @@ func absCommand(r *sshReader, args []byte, words [][]byte, n int, jinja bool) ([
 		if string(r.key) == "authorizedprincipalscommand" {
 			name = "AuthorizedPrincipalsCommand"
 		}
-		return nil, sshRefusal{n, "gives " + name + " no absolute path, which sshd refuses"}
+		return nil, sshRefusal{n, sshGives + name + " no absolute path, which sshd refuses"}
 	}
 	return restOfLine(r, args, words, n, jinja)
 }
