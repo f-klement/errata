@@ -350,7 +350,10 @@ func listCosts() []cost.TrackerOption {
 			depth, _ = args[1].(types.Int)
 		}
 		if ok && depth >= 0 {
-			price += walkFlat(l, int64(depth), CostLimit, func(ref.Val) {})
+			price += walkFlat(l, int64(depth), CostLimit, func(ref.Val) {
+				// The price counts the members walkFlat visits, not the
+				// members it keeps, so it emits them nowhere.
+			})
 		}
 		return &price
 	}

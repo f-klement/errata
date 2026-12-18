@@ -253,6 +253,9 @@ func (dec *decider) matchLine(words []string) (verdict, error) {
 	return out, nil
 }
 
+// matchWord opens a verdict's why that names a Match criterion.
+const matchWord = "Match "
+
 // criterionAt decides the criterion at words[i], and how many words it
 // takes: one for a criterion that takes no argument (alone) and for one
 // written name=argument, two for any other. OpenSSH refuses a criterion
@@ -269,7 +272,7 @@ func (dec *decider) criterionAt(words []string, i int) (verdict, int, error) {
 		arg, n = words[i+1], 2
 	}
 	if arg == "" || arg[0] == '#' {
-		return verdict{why: "Match " + core.Quote(name) + " has no argument, which OpenSSH refuses"}, n, nil
+		return verdict{why: matchWord + core.Quote(name) + " has no argument, which OpenSSH refuses"}, n, nil
 	}
 	v, err := dec.decide(name, arg)
 	return negated(v, neg), n, err
@@ -283,7 +286,7 @@ func alone(name string) (verdict, bool) {
 	case "all":
 		return verdict{holds: true}, true
 	case "canonical", "final":
-		return verdict{why: "Match " + name + " holds on a pass of ssh's reading that errata does not model"}, true
+		return verdict{why: matchWord + name + " holds on a pass of ssh's reading that errata does not model"}, true
 	case "invalid-user":
 		return verdict{why: "Match invalid-user holds for a user the host does not know, which the file does not say"}, true
 	}
@@ -320,7 +323,7 @@ func (dec *decider) decide(name, arg string) (verdict, error) {
 	case !slices.Contains(dec.d.criteria, name):
 		return verdict{why: "errata does not read the criterion " + core.Quote(name)}, nil
 	case !given:
-		return verdict{why: "Match " + name + " needs the connection's " + name + ", which match: does not give"}, nil
+		return verdict{why: matchWord + name + " needs the connection's " + name + ", which match: does not give"}, nil
 	}
 	holds, why, err := dec.criterion(name, value, arg)
 	return verdict{holds: holds, why: why}, err
@@ -338,7 +341,7 @@ func (dec *decider) criterion(name, value, arg string) (bool, string, error) {
 	case "address", "localaddress":
 		r, err := addrList(value, arg, dec.m)
 		if errors.Is(err, errNetwork) || errors.Is(err, errZone) {
-			return false, "Match " + name + " " + core.Quote(arg) + " holds " + err.Error(), nil
+			return false, matchWord + name + " " + core.Quote(arg) + " holds " + err.Error(), nil
 		}
 		return r == 1, "", err
 	case "localport":

@@ -17,8 +17,10 @@ func justVar(name string, context ...string) string {
 // A variable's value is its string, cooked as just cooks it, at the line
 // of its name: ' as written, " with its escapes, an indented string with
 // its indentation taken off. Anything else is the text the file wrote, not
-// literal. Planted breaks: cookEscapes reading \t as t; unindent keeping
-// the common indentation; exprFound taking an x string for a literal.
+// literal, as at the end of a file that ends in a name. Planted breaks:
+// cookEscapes reading \t as t; unindent keeping the common indentation;
+// exprFound taking an x string for a literal; the lexer's name loop reading
+// past the end of the file.
 func TestJustReadsAVariablesString(t *testing.T) {
 	for text, want := range map[string]string{
 		"v := '1.2.3'\n":                            "justfile:1=1.2.3",
@@ -31,6 +33,7 @@ func TestJustReadsAVariablesString(t *testing.T) {
 		"v := env('X', 'd')\n":                      "justfile:1=env('X', 'd') (not literal)",
 		"v := `echo hi`\n":                          "justfile:1=`echo hi` (not literal)",
 		"a := 'q'\nv := a\n":                        "justfile:2=a (not literal)",
+		"a := 'q'\nv := a":                          "justfile:2=a (not literal)",
 		"v := (\n  'multi'\n)\n":                    "justfile:1=(\n  'multi'\n) (not literal)",
 		"v := if HEX == 'x' { 'y' } else { 'z' }\n": "justfile:1=if HEX == 'x' { 'y' } else { 'z' } (not literal)",
 	} {

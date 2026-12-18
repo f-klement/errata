@@ -22,7 +22,7 @@ import (
 // place.
 var aptDialect = &dialect{
 	name:     "apt",
-	names:    func(dirs []string, base string) bool { return base == "apt.conf" || inDir(dirs, "apt.conf.d") },
+	names:    func(dirs []string, base string) bool { return base == aptConf || inDir(dirs, aptConfDir) },
 	read:     readApt,
 	foldKey:  func(s string) string { return string(lower(nil, []byte(strings.TrimSpace(s)))) },
 	checkKey: checkAptKey,
@@ -49,6 +49,13 @@ var aptDialect = &dialect{
 const (
 	aptClear   = "#clear"
 	aptInclude = "#include"
+)
+
+// aptConf is the name of apt's main file, and aptConfDir that of the
+// directory of its parts.
+const (
+	aptConf    = "apt.conf"
+	aptConfDir = "apt.conf.d"
 )
 
 // checkAptKey refuses a key that names no option apt-pkg can look up: one
@@ -192,7 +199,7 @@ func (a *aptHeld) ownValue(children []hit) ([]hit, error) {
 // drop-in, and the directory of any other file.
 func aptHomes(file string) []home {
 	dir := fileDir(file)
-	if dirs, _ := core.FileParts(core.Untemplated(file)); inDir(dirs, "apt.conf.d") {
+	if dirs, _ := core.FileParts(core.Untemplated(file)); inDir(dirs, aptConfDir) {
 		dir = path.Dir(dir)
 	}
 	return []home{{host: "/etc/apt", repo: dir}}
@@ -203,7 +210,7 @@ func aptHomes(file string) []home {
 func aptOrder(files []string) []string {
 	var parts, main []string
 	for _, f := range files {
-		if dirs, base := core.FileParts(core.Untemplated(f)); base == "apt.conf" && !inDir(dirs, "apt.conf.d") {
+		if dirs, base := core.FileParts(core.Untemplated(f)); base == aptConf && !inDir(dirs, aptConfDir) {
 			main = append(main, f)
 			continue
 		}
@@ -217,10 +224,10 @@ func aptOrder(files []string) []string {
 // Dir::Etc::parts, then Dir::Etc::main, so its values come last. "" for a
 // file in no apt.conf.d.
 func aptMain(file string) string {
-	if dirs, _ := core.FileParts(core.Untemplated(file)); !inDir(dirs, "apt.conf.d") {
+	if dirs, _ := core.FileParts(core.Untemplated(file)); !inDir(dirs, aptConfDir) {
 		return ""
 	}
-	return path.Join(path.Dir(fileDir(file)), "apt.conf")
+	return path.Join(path.Dir(fileDir(file)), aptConf)
 }
 
 // aptParts are the files of a drop-in directory apt reads, in its order:

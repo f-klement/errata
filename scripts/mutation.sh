@@ -1945,10 +1945,17 @@ if [ -n "$left" ]; then
     echo "==> mutation: LEFT OUT for time, and judged only by the weekly pass:$left"
     exit 3
 fi
-# Every package skipped, none judged and none left out: no changed line is Go code gremlins
-# mutates (tests only, or code .gremlins.yaml excludes). ci/gate.sh reads this line as GREEN,
-# apart from a run that judged nothing for lack of time (owner decision 2026-10-29).
-if ! grep -q '^[^ ]*: \(passed\|FAILED\)' "$work/summary"; then
-    echo "==> mutation: nothing in scope: no changed line is Go code that mutation tests, every package above was skipped"
+# None judged and none left out: no changed line is Go code gremlins mutates (tests only, or
+# code .gremlins.yaml excludes), or what it mutates there builds into no mutant a test could run
+# against, below UNBUILT_MIN (judge_pass's `passed, ... none to judge`). ci/gate.sh reads this
+# line as GREEN, apart from a run that judged nothing for lack of time (owner decision
+# 2026-10-29). Until 2026-12-18 a package with none built counted as judged here and not in the
+# gate, which read such a run as judging nothing without saying why: INCONCLUSIVE.
+if ! grep -q '^[^ ]*: \(passed\.\|FAILED\)' "$work/summary"; then
+    if grep -q '^[^ ]*: passed, ' "$work/summary"; then
+        echo "==> mutation: nothing in scope: no changed line holds a mutant that builds, so no test could run against one; every package above was skipped or has fewer than $UNBUILT_MIN mutants, none of which builds"
+    else
+        echo "==> mutation: nothing in scope: no changed line is Go code that mutation tests, every package above was skipped"
+    fi
 fi
 echo "==> mutation: passed"

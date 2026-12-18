@@ -69,6 +69,14 @@ var fail2banDialect = &iniDialect{
 // jail for the jails, fail2ban for the server's own settings.
 var f2bFamilies = []string{"jail", "fail2ban"}
 
+// f2bLocalExt is the extension of a file that overrides the .conf beside
+// it, and f2bKnownPrefix the prefix of a name such as %(known/key)s, whose
+// value the jail's filter sets at run time.
+const (
+	f2bLocalExt    = ".local"
+	f2bKnownPrefix = "known/"
+)
+
 // The places of a family's files in fail2ban's order (ConfigReaderUnshared.read),
 // from 1: a file of no family has none.
 const (
@@ -105,7 +113,7 @@ func f2bPlaceOf(file string) (f2bPlace, bool) {
 		case strings.HasPrefix(base, "."):
 		case strings.HasSuffix(base, ".conf"):
 			pl.order = f2bDropConf
-		case strings.HasSuffix(base, ".local"):
+		case strings.HasSuffix(base, f2bLocalExt):
 			pl.order = f2bDropLocal
 		}
 		return pl, true
@@ -114,7 +122,7 @@ func f2bPlaceOf(file string) (f2bPlace, bool) {
 		switch base {
 		case fam + ".conf":
 			return f2bPlace{dir: dir, family: fam, order: f2bConf, name: base}, true
-		case fam + ".local":
+		case fam + f2bLocalExt:
 			return f2bPlace{dir: dir, family: fam, order: f2bLocal, name: base}, true
 		}
 	}
@@ -139,7 +147,7 @@ func fail2banQuery(i Spec) (core.Query, error) {
 		return core.Query{}, fmt.Errorf("section %s is one fail2ban fills as it reads, with the values later files override, so errata does not read the value fail2ban gives it", core.Quote(i.Section))
 	}
 	key := strings.ToLower(i.Key)
-	if f2bRunTimeDefault(key) || strings.HasPrefix(key, "known/") {
+	if f2bRunTimeDefault(key) || strings.HasPrefix(key, f2bKnownPrefix) {
 		return core.Query{}, fmt.Errorf("key %s is one fail2ban sets at run time, from its own build or the jail's filter, so no file errata reads holds its value", core.Quote(i.Key))
 	}
 	return core.Query{Section: []byte(i.Section), Key: []byte(key), HasKey: true}, nil
@@ -469,7 +477,7 @@ func (l *f2bLoader) expandOne(r string, seen []string, templated bool, depth int
 	if err != nil {
 		return nil, err
 	}
-	local := pySplitext(r) + ".local"
+	local := pySplitext(r) + f2bLocalExt
 	if local == r {
 		return out, nil
 	}
@@ -551,7 +559,7 @@ func (l *f2bLoader) readError(file string, included bool, err error) error {
 // missingInclude is the error an included file that is not there gives,
 // or nil for a .local, which fail2ban's own files name without shipping.
 func missingInclude(file string) error {
-	if strings.HasSuffix(file, ".local") {
+	if strings.HasSuffix(file, f2bLocalExt) {
 		return nil
 	}
 	return fmt.Errorf("an include names %s, which the repository does not hold; fail2ban passes over a missing file, but the host may hold it, as a package's paths-*.conf, so what it sets is unknown: add it to the repository", core.Quote(file))
@@ -1017,7 +1025,7 @@ func (r *f2bResolver) probeKnown(name string, v f2bValue, depth int, sc *f2bScop
 	if err == nil || r.probing {
 		return err
 	}
-	return fmt.Errorf("%%(%s)s is %s where the jail's filter does not set %s, which fail2ban refuses: %w", name, core.Quote(v.text), strings.TrimPrefix(name, "known/"), err)
+	return fmt.Errorf("%%(%s)s is %s where the jail's filter does not set %s, which fail2ban refuses: %w", name, core.Quote(v.text), strings.TrimPrefix(name, f2bKnownPrefix), err)
 }
 
 // write appends text to the value.
@@ -1047,7 +1055,7 @@ func (r *f2bResolver) name(name string, sc *f2bScope) f2bFound {
 		return f2bFound{how: f2bRunTime}
 	case name == "__name__":
 		return f2bFound{v: f2bValue{text: r.section}}
-	case strings.HasPrefix(name, "known/"):
+	case strings.HasPrefix(name, f2bKnownPrefix):
 		return r.known(name, sc)
 	}
 	if f, ok := r.plain(name); ok {

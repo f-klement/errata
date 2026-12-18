@@ -177,12 +177,12 @@ func skipBlank(s []byte, i int) int {
 // line end: such a line is refused too.
 func (r *sshReader) arguments(args, kw []byte, n int, jinja bool) ([][]byte, error) {
 	if len(args) == 0 && !jinja {
-		return nil, sshRefusal{n, fmt.Sprintf("gives %s no argument, which %s refuses", core.Quote(string(kw)), r.tool)}
+		return nil, r.refusal(n, "gives "+core.Quote(string(kw))+" no argument")
 	}
 	words, closed := argvSplit(r.words[:0], args)
 	r.words = words
 	if !closed && !jinja {
-		return nil, sshRefusal{n, "opens a quote it does not close, which " + r.tool + " refuses"}
+		return nil, r.refusal(n, "opens a quote it does not close")
 	}
 	if holdsCR(append(words, kw)) {
 		return nil, sshRefusal{n, "holds a CR inside a word, which " + r.tool + " reads as a byte of the word, where errata ends a line"}
@@ -217,11 +217,11 @@ func (r *sshReader) header(n int, words [][]byte, jinja bool) error {
 	case name == "Match" && (len(words) == 0 || bytes.HasPrefix(words[0], []byte("#"))):
 		// match_cfg_line ends the criteria at a word that starts with #,
 		// quoted or not, and refuses a line with none before it.
-		return sshRefusal{n, "gives Match no criterion, which " + r.tool + " refuses"}
+		return r.refusal(n, "gives Match no criterion")
 	case slices.ContainsFunc(words, func(w []byte) bool { return len(w) == 0 }):
-		return sshRefusal{n, "gives " + name + " an empty word, which " + r.tool + " refuses"}
+		return r.refusal(n, "gives "+name+" an empty word")
 	case why != "":
-		return sshRefusal{n, why + ", which " + r.tool + " refuses"}
+		return r.refusal(n, why)
 	}
 	r.block = assembleWords(append(append(r.block[:0], r.key...), ' '), words)
 	r.e = entry{key: r.key, block: r.block, line: n, header: true, opaque: opaque}
@@ -523,7 +523,7 @@ func (r *sshReader) values(args, kw []byte, words [][]byte, n int, jinja bool) (
 		return kind(r, args, words, n, jinja)
 	}
 	if !jinja && (len(words) == 0 || slices.ContainsFunc(words, isEmpty)) {
-		return nil, sshRefusal{n, fmt.Sprintf("gives %s no argument but a comment or an empty word, which %s refuses", core.Quote(string(kw)), r.tool)}
+		return nil, r.refusal(n, "gives "+core.Quote(string(kw))+" no argument but a comment or an empty word")
 	}
 	if string(r.key) == "include" {
 		return assembleWords(r.value[:0], words), nil
@@ -691,6 +691,11 @@ func appendWord(buf, w []byte) []byte {
 
 // sshRefusal is a line of an OpenSSH file the tool refuses, or reads where
 // errata cannot follow it.
+// refusal is the refusal of line n for why, which the tool refuses.
+func (r *sshReader) refusal(n int, why string) sshRefusal {
+	return sshRefusal{n, why + ", which " + r.tool + " refuses"}
+}
+
 type sshRefusal struct {
 	line int
 	why  string

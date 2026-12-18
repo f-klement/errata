@@ -579,6 +579,13 @@ type ufwRaw struct {
 	comment                string
 }
 
+// ufwAnyV4 and ufwAnyV6 are the addresses ufw gives a side the rule names
+// no address for, in each family, which its listing shows as anywhere.
+const (
+	ufwAnyV4 = "0.0.0.0/0"
+	ufwAnyV6 = "::/0"
+)
+
 // ufwBuild is the rule that to and from, the action and the direction,
 // and tail, the From's padding and the log attribute after it, read as;
 // false where they cannot be one: an address of the other family than the
@@ -595,9 +602,9 @@ func ufwBuild(to, from ufwSide, action, direction, tail string) (ufwRaw, bool) {
 	if to.proto != "" && from.proto != "" && to.proto != from.proto {
 		return ufwRaw{}, false
 	}
-	any := "0.0.0.0/0"
+	any := ufwAnyV4
 	if v6 {
-		any = "::/0"
+		any = ufwAnyV6
 	}
 	r := ufwRaw{
 		action: action, direction: direction,
@@ -674,7 +681,7 @@ func (r ufwRaw) location(dst bool) string {
 	if dst {
 		tmp, port, app = r.dst, r.dport, r.dapp
 	}
-	anywhere := tmp == "0.0.0.0/0" || tmp == "::/0"
+	anywhere := tmp == ufwAnyV4 || tmp == ufwAnyV6
 	loc := ""
 	if !anywhere {
 		loc = tmp
@@ -700,9 +707,9 @@ func (r ufwRaw) withPort(loc, tmp, port, app string) string {
 		loc += "/" + r.protocol
 	}
 	if app != "" {
-		loc += " (" + app + ufwV6(r.v6 && tmp == "::/0") + ")"
+		loc += " (" + app + ufwV6(r.v6 && tmp == ufwAnyV6) + ")"
 	}
-	if r.v6 && r.src == "::/0" && r.dst == "::/0" && !strings.Contains(loc, " (v6)") {
+	if r.v6 && r.src == ufwAnyV6 && r.dst == ufwAnyV6 && !strings.Contains(loc, " (v6)") {
 		loc += " (v6)"
 	}
 	return loc
@@ -716,7 +723,7 @@ func (r ufwRaw) anywhere(tmp string) string {
 	if r.protocol != "any" && r.dst == r.src && r.dport == r.sport {
 		loc += "/" + r.protocol
 	}
-	return loc + ufwV6(tmp == "::/0")
+	return loc + ufwV6(tmp == ufwAnyV6)
 }
 
 // on is the interface location writes after the To, for dst, or the
@@ -748,7 +755,7 @@ func ufwV6(on bool) string {
 // rule is r's record.
 func (r ufwRaw) rule() ufwRule {
 	address := func(a string) string {
-		if a == "0.0.0.0/0" || a == "::/0" {
+		if a == ufwAnyV4 || a == ufwAnyV6 {
 			return "any"
 		}
 		return a

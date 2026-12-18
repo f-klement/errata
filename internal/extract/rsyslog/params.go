@@ -124,25 +124,36 @@ var omfileAct = []pdesc{
 	{name: "rotation.sizelimitcommand", t: pString}, {name: "template", t: pWord},
 }
 
+// The parameters more than one table or check names, each spelled once.
+const (
+	compressionMode    = "compression.mode"
+	authMode           = "streamdriver.authmode"
+	permitExpiredCerts = "streamdriver.permitexpiredcerts"
+	driverMode         = "streamdriver.mode"
+	tlsVerifyDepth     = "streamdriver.tlsverifydepth"
+	rateInterval       = "ratelimit.interval"
+	rateBurst          = "ratelimit.burst"
+)
+
 var omfwdAct = []pdesc{
 	{name: "target", t: pArray, required: true}, {name: "address", t: pWord}, {name: "device", t: pWord},
 	{name: "port", t: pArray}, {name: "protocol", t: pWord}, {name: "networknamespace", t: pWord},
 	{name: "tcp_framing", t: pWord}, {name: "tcp_framedelimiter", t: pInt}, {name: "ziplevel", t: pInt},
-	{name: "compression.mode", t: pWord}, {name: "compression.stream.flushontxend", t: pBinary},
+	{name: compressionMode, t: pWord}, {name: "compression.stream.flushontxend", t: pBinary},
 	{name: "ipfreebind", t: pInt}, {name: "maxerrormessages", t: pInt, deprecated: true},
 	{name: "rebindinterval", t: pInt}, {name: "keepalive", t: pBinary}, {name: "keepalive.probes", t: pNonNeg},
 	{name: "keepalive.time", t: pNonNeg}, {name: "keepalive.interval", t: pNonNeg}, {name: "conerrskip", t: pNonNeg},
 	{name: "gnutlsprioritystring", t: pString}, {name: "streamdriver", t: pWord}, {name: "streamdriver.name", t: pWord},
-	{name: "streamdrivermode", t: pInt}, {name: "streamdriver.mode", t: pInt}, {name: "streamdriverauthmode", t: pWord},
-	{name: "streamdriver.authmode", t: pWord}, {name: "streamdriverpermittedpeers", t: pWord},
-	{name: "streamdriver.permitexpiredcerts", t: pWord}, {name: "streamdriver.checkextendedkeypurpose", t: pBinary},
-	{name: "streamdriver.prioritizesan", t: pBinary}, {name: "streamdriver.tlsverifydepth", t: pPositive},
+	{name: "streamdrivermode", t: pInt}, {name: driverMode, t: pInt}, {name: "streamdriverauthmode", t: pWord},
+	{name: authMode, t: pWord}, {name: "streamdriverpermittedpeers", t: pWord},
+	{name: permitExpiredCerts, t: pWord}, {name: "streamdriver.checkextendedkeypurpose", t: pBinary},
+	{name: "streamdriver.prioritizesan", t: pBinary}, {name: tlsVerifyDepth, t: pPositive},
 	{name: "streamdriver.cafile", t: pString}, {name: "streamdriver.crlfile", t: pString},
 	{name: "streamdriver.keyfile", t: pString}, {name: "streamdriver.certfile", t: pString},
 	{name: "resendlastmsgonreconnect", t: pBinary}, {name: "extendedconnectioncheck", t: pBinary},
 	{name: "udp.sendtoall", t: pBinary}, {name: "udp.senddelay", t: pInt}, {name: "udp.sendbuf", t: pSize},
 	{name: "template", t: pWord}, {name: "pool.resumeinterval", t: pPositive},
-	{name: "ratelimit.interval", t: pInt}, {name: "ratelimit.burst", t: pInt},
+	{name: rateInterval, t: pInt}, {name: rateBurst, t: pInt},
 }
 
 var imudpMod = []pdesc{
@@ -153,18 +164,18 @@ var imudpMod = []pdesc{
 var imudpInp = []pdesc{
 	{name: "port", t: pArray, required: true}, {name: "defaulttz", t: pString}, {name: "inputname", t: pWord},
 	{name: "inputname.appendport", t: pBinary}, {name: "name", t: pWord}, {name: "name.appendport", t: pBinary},
-	{name: "address", t: pString}, {name: "device", t: pString}, {name: "ratelimit.interval", t: pInt},
-	{name: "ratelimit.burst", t: pInt}, {name: "rcvbufsize", t: pSize}, {name: "ipfreebind", t: pInt},
+	{name: "address", t: pString}, {name: "device", t: pString}, {name: rateInterval, t: pInt},
+	{name: rateBurst, t: pInt}, {name: "rcvbufsize", t: pSize}, {name: "ipfreebind", t: pInt},
 	{name: "ruleset", t: pString},
 }
 
 // imtcpTLS are the stream driver parameters imtcp's module() and input()
 // both take.
 var imtcpTLS = []pdesc{
-	{name: "streamdriver.mode", t: pNonNeg}, {name: "streamdriver.authmode", t: pString},
-	{name: "streamdriver.permitexpiredcerts", t: pString}, {name: "streamdriver.name", t: pString},
+	{name: driverMode, t: pNonNeg}, {name: authMode, t: pString},
+	{name: permitExpiredCerts, t: pString}, {name: "streamdriver.name", t: pString},
 	{name: "streamdriver.checkextendedkeypurpose", t: pBinary}, {name: "streamdriver.prioritizesan", t: pBinary},
-	{name: "streamdriver.tlsverifydepth", t: pPositive}, {name: "streamdriver.cafile", t: pString},
+	{name: tlsVerifyDepth, t: pPositive}, {name: "streamdriver.cafile", t: pString},
 	{name: "streamdriver.crlfile", t: pString}, {name: "streamdriver.keyfile", t: pString},
 	{name: "streamdriver.certfile", t: pString}, {name: "permittedpeer", t: pArray},
 	{name: "keepalive", t: pBinary}, {name: "keepalive.probes", t: pNonNeg}, {name: "keepalive.time", t: pNonNeg},
@@ -189,8 +200,8 @@ var imtcpInp = append([]pdesc{
 	{name: "maxframesize", t: pInt}, {name: "listenportfilename", t: pString}, {name: "address", t: pString},
 	{name: "name", t: pString}, {name: "defaulttz", t: pString}, {name: "ruleset", t: pString},
 	{name: "starvationprotection.maxreads", t: pNonNeg}, {name: "supportoctetcountedframing", t: pBinary},
-	{name: "ratelimit.interval", t: pInt}, {name: "framingfix.cisco.asa", t: pBinary},
-	{name: "ratelimit.burst", t: pInt}, {name: "socketbacklog", t: pNonNeg},
+	{name: rateInterval, t: pInt}, {name: "framingfix.cisco.asa", t: pBinary},
+	{name: rateBurst, t: pInt}, {name: "socketbacklog", t: pNonNeg},
 }, imtcpTLS...)
 
 // nv is one parameter as an object writes it: its name as written, its
@@ -420,8 +431,8 @@ func omfwdChecks(p *params) error {
 	}{
 		{"protocol", []string{"udp", "tcp"}},
 		{"tcp_framing", []string{"traditional", "octet-counted"}},
-		{"compression.mode", []string{"stream:always", "none", "single"}},
-		{"streamdriver.permitexpiredcerts", []string{"off", "on", "warn"}},
+		{compressionMode, []string{"stream:always", "none", "single"}},
+		{permitExpiredCerts, []string{"off", "on", "warn"}},
 	}
 	for _, c := range checks {
 		if err := oneOf(p, c.name, c.words); err != nil {
@@ -430,10 +441,10 @@ func omfwdChecks(p *params) error {
 	}
 	// newActInst compares streamdrivermode and streamdriverauthmode twice
 	// each, so these two aliases reach its "non-handled parameter" error.
-	if err := refused(p, []string{"streamdriver.mode", "streamdriver.authmode"}, "omfwd 8.2504 reads it as a parameter it does not handle, and logs an error"); err != nil {
+	if err := refused(p, []string{driverMode, authMode}, "omfwd 8.2504 reads it as a parameter it does not handle, and logs an error"); err != nil {
 		return err
 	}
-	if err := bound(p, "streamdriver.tlsverifydepth", 2, 1<<31-1); err != nil {
+	if err := bound(p, tlsVerifyDepth, 2, 1<<31-1); err != nil {
 		return err
 	}
 	if err := bound(p, "ziplevel", 0, 10); err != nil {
@@ -494,8 +505,8 @@ func refused(p *params, names []string, why string) error {
 // omfile's compression.driver, imudp's schedulingpolicy and every queue's
 // type.
 var foldedParams = map[string]bool{
-	"protocol": true, "tcp_framing": true, "compression.mode": true, "streamdriver.permitexpiredcerts": true,
-	"streamdriverauthmode": true, "streamdriver.authmode": true, "compression.driver": true,
+	"protocol": true, "tcp_framing": true, compressionMode: true, permitExpiredCerts: true,
+	"streamdriverauthmode": true, authMode: true, "compression.driver": true,
 	"schedulingpolicy": true, "queue.type": true,
 }
 
@@ -562,5 +573,5 @@ func imtcpChecks(p *params) error {
 	if err := bound(p, "maxframesize", -1<<63, 200000000); err != nil {
 		return err
 	}
-	return bound(p, "streamdriver.tlsverifydepth", 2, 1<<31-1)
+	return bound(p, tlsVerifyDepth, 2, 1<<31-1)
 }

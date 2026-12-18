@@ -347,7 +347,9 @@ func (l *jLexer) lexOperator(c byte) error {
 		l.token(jColon)
 		l.bodyPending = true
 	case justIdentStart(c):
-		for l.pos++; l.pos < len(l.src) && justIdentContinue(l.src[l.pos]); l.pos++ {
+		l.pos++
+		for l.pos < len(l.src) && justIdentContinue(l.src[l.pos]) {
+			l.pos++
 		}
 		l.token(jIdentifier)
 	default:

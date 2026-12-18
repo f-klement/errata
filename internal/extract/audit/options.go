@@ -18,12 +18,16 @@ var shortOptions = map[byte]bool{
 	'F': true, 'm': true, 'R': true, 'w': true, 'W': true, 'k': true, 'p': true, 'q': true,
 }
 
+// loginuidImmutable is the long option that makes the login UID immutable,
+// which auditctl's option table, its stops and its handlers all name.
+const loginuidImmutable = "loginuid-immutable"
+
 // longOptions are auditctl's long options, each with whether it takes an
 // argument.
 var longOptions = []struct {
 	name string
 	arg  bool
-}{{"help", false}, {"loginuid-immutable", false}, {"backlog_wait_time", true}, {"reset-lost", false}, {"reset_backlog_wait_time_actual", false}, {"signal", true}}
+}{{"help", false}, {loginuidImmutable, false}, {"backlog_wait_time", true}, {"reset-lost", false}, {"reset_backlog_wait_time_actual", false}, {"signal", true}}
 
 // opt is one option getopt_long returns: a short option's letter, or a
 // long option's name, and its argument.
@@ -218,7 +222,7 @@ func build(words []string) (*command, error) {
 // stops are the options whose handlers return OPT_SUCCESS_NO_REPLY,
 // which ends setopt's loop: auditctl refuses a word left after one, and
 // sends no rule of a line that holds one.
-var stops = map[string]bool{"i": true, "c": true, "loginuid-immutable": true}
+var stops = map[string]bool{"i": true, "c": true, loginuidImmutable: true}
 
 // checkStops refuses a line that gives a stop with any other option.
 func checkStops(opts []opt) error {
@@ -311,8 +315,8 @@ var handlers = map[string]func(*builder, opt) error{
 	"i": none, "c": none,
 	"e": (*builder).flag, "f": (*builder).flag,
 	"b": (*builder).number, "r": (*builder).number, "backlog_wait_time": (*builder).number,
-	"loginuid-immutable": (*builder).immutable,
-	"a":                  (*builder).list, "A": (*builder).list, "d": (*builder).list,
+	loginuidImmutable: (*builder).immutable,
+	"a":               (*builder).list, "A": (*builder).list, "d": (*builder).list,
 	"w": (*builder).watch, "W": (*builder).watch,
 	"p": (*builder).perms,
 	"k": (*builder).key,

@@ -44,7 +44,9 @@ func prefixLen(s string) int {
 		i++
 		prefix = i
 		for i+1 < len(s) && s[i] == '.' && suffixByte(s[i+1], false) {
-			for i += 2; i < len(s) && suffixByte(s[i], true); i++ {
+			i += 2
+			for i < len(s) && suffixByte(s[i], true) {
+				i++
 			}
 		}
 	}

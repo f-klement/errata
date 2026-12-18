@@ -45,7 +45,7 @@ var (
 
 // options are the settings option: names, each as auditctl's option
 // writes it without its dashes.
-var options = []string{"b", "backlog_wait_time", "e", "f", "loginuid-immutable", "r"}
+var options = []string{"b", "backlog_wait_time", "e", "f", loginuidImmutable, "r"}
 
 // Place is s with only what decides where it reads: the file or files as
 // core.PlaceFiles writes them, no max_bytes.

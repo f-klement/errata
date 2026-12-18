@@ -11,8 +11,13 @@ spec:
         # sha256 of the ConfigMap's config, so the pods roll when it changes.
         checksum/config: bac26f2bd5deca8d5c2e0601438d946a6e9efea581d9a68c468b0a95c6fe74d4
     spec:
+      # The web front calls no Kubernetes API, so it mounts no token.
+      automountServiceAccountToken: false
       containers:
         - name: web
           image: registry.example.com/larder/web:2.4.1
+          resources:
+            requests: {cpu: 50m, memory: 64Mi, ephemeral-storage: 64Mi}
+            limits: {memory: 128Mi}
           volumeMounts: [{name: config, mountPath: /etc/larder}]
       volumes: [{name: config, configMap: {name: web-config}}]
