@@ -1,0 +1,2859 @@
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr set 10.0.0.1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport set 80 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr & 255.0.0.0 == 10.0.0.0 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr . tcp dport { 10.0.0.1 . 22 } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr . tcp dport vmap { 10.0.0.1 . 22 : accept }
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta mark set tcp dport map { 22 : 1 } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		@th,16,16 22 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		@nh,0,4 4 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr 10.0.0.1 ip saddr set 10.0.0.2 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 tcp dport set 23 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr vmap { 10.0.0.1 : accept, 10.0.0.2 : drop }
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr vmap { 10.0.0.1 : jump d }
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip protocol vmap { tcp : accept }
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iifname vmap { "lo" : accept }
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iif vmap { lo : accept }
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport { 22, 80-90 } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr { 10.0.0.0/8, 172.16.0.0/12 } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr 10.0.0.1-10.0.0.9 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport >= 1024 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport != 22 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr != 10.0.0.1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr < 10.0.0.1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip ttl set 64 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip ttl < 2 drop
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip ttl 64-128 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct state vmap { established : accept, new : drop }
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct state != established drop
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct state ! established drop
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct state { established, related } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct mark set 1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct mark and 0xff == 1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta mark & 0xf == 1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta mark set ct mark accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta mark 0x10-0x20 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set mk {
+		type mark
+		elements = { 1 }
+	}
+	map m {
+		type ipv4_addr : mark
+		elements = { 10.0.0.1 : 1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct mark @mk accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp flags syn / syn,ack accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp flags == syn accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp flags { syn, ack } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp flags syn,ack accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		icmp type { echo-request, 200 } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		icmp type 300 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr 10.0.0.1 counter quota 10 mbytes drop
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		counter name "k" accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		counter packets 1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		log prefix "x" level debug group 1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		log group 1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		log snaplen 10 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meter m { ip saddr limit rate 10/second } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		flags dynamic
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		add @s { ip saddr } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		flags dynamic
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		update @s { ip saddr } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iifname . ip saddr { "lo" . 10.0.0.1 } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set c2 {
+		type ipv4_addr . ipv4_addr
+		elements = { 10.0.0.1 . 10.0.0.2 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr . ip daddr @c2 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iifname "lo" . ip saddr accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta l4proto { tcp, udp } th dport 53 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta l4proto tcp th dport set 1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip daddr 10.0.0.1 tcp dport 22 limit rate 3/minute burst 5 packets accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		limit rate over 10/second burst 0 packets drop
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		limit name "l" accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr 10.0.0.1 notrack
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		notrack accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		reject with tcp reset
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		reject with icmp port-unreachable
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		reject with icmpv6 port-unreachable
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+define NETS = { 10.0.0.0/8, 172.16.0.0/12 }
+define P = 22
+define X = 10.0.0.1
+define IF = "lo"
+define C = d
+define CM = "c"
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		jump $C
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		goto d
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+define NETS = { 10.0.0.0/8, 172.16.0.0/12 }
+define P = 22
+define X = 10.0.0.1
+define IF = "lo"
+define C = d
+define CM = "c"
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr $NETS accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+define NETS = { 10.0.0.0/8, 172.16.0.0/12 }
+define P = 22
+define X = 10.0.0.1
+define IF = "lo"
+define C = d
+define CM = "c"
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr { $NETS, 10.9.9.9 } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+define NETS = { 10.0.0.0/8, 172.16.0.0/12 }
+define P = 22
+define X = 10.0.0.1
+define IF = "lo"
+define C = d
+define CM = "c"
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport $P accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+define NETS = { 10.0.0.0/8, 172.16.0.0/12 }
+define P = 22
+define X = 10.0.0.1
+define IF = "lo"
+define C = d
+define CM = "c"
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr $X accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+define NETS = { 10.0.0.0/8, 172.16.0.0/12 }
+define P = 22
+define X = 10.0.0.1
+define IF = "lo"
+define C = d
+define CM = "c"
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iifname $IF accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+define NETS = { 10.0.0.0/8, 172.16.0.0/12 }
+define P = 22
+define X = 10.0.0.1
+define IF = "lo"
+define C = d
+define CM = "c"
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iif $IF accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta iifname "lo" accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta iif lo accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta oif lo accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr 10.0.0.1 accept comment "a"
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+define NETS = { 10.0.0.0/8, 172.16.0.0/12 }
+define P = 22
+define X = 10.0.0.1
+define IF = "lo"
+define C = d
+define CM = "c"
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept comment $CM
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		comment "x" accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr map { 10.0.0.1 : 1 } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr { 10.0.0.1 } . tcp dport 22 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip daddr 10.0.0.1 dnat to 10.0.0.2
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr 10.0.0.1 counter log accept comment "z"
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr 10.0.0.1 continue
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		return
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 meta nftrace set 1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr . tcp dport { 10.0.0.1 . 22 } counter accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct state established,related counter accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip6 saddr ::1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr 10.0.0.1 ip6 saddr ::1 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip protocol { tcp, udp } accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip protocol 6 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip protocol != tcp accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta l4proto 300 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport 65536 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 udp dport 53 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		th dport 22 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr 10.0.0.1 vmap { 22 : accept }
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map vm {
+		type inet_service : verdict
+		elements = { 22 : accept }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap @vm
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		flags dynamic
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type ipv4_addr : mark
+		elements = { 10.0.0.1 : 1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @m accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @nosuch accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct direction reply accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct status snat accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct status dnat,snat accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip6 hoplimit 256 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		icmpv6 type mld2-listener-report accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		icmp type echo-request icmp code 0 accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 tcp sport 1024-65535 ct state new limit rate 1/second log prefix "s " counter accept
+	}
+	chain d {
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr . inet_service
+		elements = { 10.0.0.1 . 22 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr . tcp dport @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr . inet_service
+		elements = { 10.0.0.1 . 22 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		typeof ip saddr . tcp dport
+		elements = { 10.0.0.1 . 22 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr . inet_service
+		elements = { 10.0.0.1 . 99999 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.1 . 22 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type ipv4_addr : verdict
+		elements = { 10.0.0.1 : accept, 10.0.0.2 : jump nosuch }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type ipv4_addr : verdict
+		elements = { 10.0.0.1 : accept }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr vmap @m
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type ipv4_addr : verdict
+		elements = { 10.0.0.1 : jump nosuch }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr vmap @m
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type ipv4_addr : mark
+		elements = { 10.0.0.1 : 99999999999 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type ipv4_addr : ipv4_addr
+		elements = { 10.0.0.1 : 300.0.0.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type ipv4_addr : verdict
+		elements = { 10.0.0.1 : accept, 10.0.0.1 : drop }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr vmap @m
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type ipv4_addr : verdict
+		flags interval
+		elements = { 10.0.0.0/8 : accept, 10.0.0.0/16 : drop }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr vmap @m
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		flags interval
+		elements = { 10.0.0.0/8, 10.0.0.0/16 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.0/8 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+define E = { 10.0.0.1, 10.0.0.2 }
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = $E
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+define E = { 10.0.0.1 comment "x" }
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { $E, 10.0.0.3 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+define E = 10.0.0.1 timeout 1s
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { $E }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr { @s } accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr { 10.0.0.1, { 10.0.0.2 } } accept
+	}
+}
+#---- case end
+flush ruleset
+define E = { 10.0.0.1 counter }
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr { $E } accept
+	}
+}
+#---- case end
+flush ruleset
+define E = { 10.0.0.1 expires 1s }
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr $E accept
+	}
+}
+#---- case end
+flush ruleset
+define V = { 22 : accept, 23 : drop }
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap $V
+	}
+}
+#---- case end
+flush ruleset
+define A = accept
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap { 22 : $A }
+	}
+}
+#---- case end
+flush ruleset
+define A = accept
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 $A
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap { 22 : accept comment "x" }
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap { 22 comment "x" : accept }
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport { 22 comment "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iifname { "lo" comment "x", "aaaaaaaaaaaaaaaa" } accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ifname
+		elements = { "lo" comment "x" }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iifname @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ifname
+		elements = { "aaaaaaaaaaaaaaaa" timeout 1s }
+		flags timeout
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iifname @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		flags timeout
+		elements = { 10.0.0.1 timeout 1s comment "x" }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.1 comment "x" counter }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		counter
+		elements = { 10.0.0.1 counter packets 1 bytes 2 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.1 comment }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.1 comment "x" comment "y" }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.1 foo }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+add element inet f s { 10.0.0.1 comment "x", 10.0.0.2 timeout 1s }
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+delete set inet f s
+add set inet f s { type ipv4_addr; }
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+delete set inet f s
+create set inet f s { type ipv4_addr; }
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+delete element inet f s { 10.0.0.1 }
+add element inet f s { 10.0.0.1 }
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+delete element inet f s { 10.0.0.1 }
+delete element inet f s { 10.0.0.1 }
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+delete set inet f s
+add rule inet f c ip saddr @s accept
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+delete chain inet f c
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+flush chain inet f c
+delete chain inet f c
+#---- case end
+flush ruleset
+define P = -200
+table ip f {
+	chain c {
+		type nat hook prerouting priority $P; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define P = -199
+table ip f {
+	chain c {
+		type nat hook prerouting priority $P; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define P = dstnat - 101
+table ip f {
+	chain c {
+		type nat hook prerouting priority $P; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip f {
+	chain c {
+		type nat hook prerouting priority -2147483648; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip f {
+	chain c {
+		type nat hook prerouting priority dstnat -100; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip f {
+	chain c {
+		type nat hook prerouting priority -0x100; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type nat hook output priority -200; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip6 f {
+	chain c {
+		type nat hook prerouting priority -200; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip f {
+	chain c {
+		type filter hook prerouting priority -300; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+add chain ip f n { type nat hook prerouting priority -250; }
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+table inet f { flags dormant; }
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+add table inet f { flags dormant; }
+#---- case end
+flush ruleset
+define F = dormant
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+table inet f { flags $F; }
+#---- case end
+flush ruleset
+table inet f {
+	flags dormant
+}
+#---- case end
+flush ruleset
+table inet f {
+	flags dormant,
+}
+#---- case end
+flush ruleset
+table inet f {
+	flags
+}
+#---- case end
+flush ruleset
+define C = "x"
+table inet f {
+	comment $C
+}
+#---- case end
+flush ruleset
+define C = "x"
+table inet f {
+	chain c {
+		comment $C
+	}
+}
+#---- case end
+flush ruleset
+define C = "x"
+table inet f {
+	set s {
+		type ipv4_addr
+		comment $C
+	}
+}
+#---- case end
+flush ruleset
+define F = interval
+table inet f {
+	set s {
+		type ipv4_addr
+		flags $F
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0
+		flags offload
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		policy $P
+	}
+}
+#---- case end
+flush ruleset
+define P = drop
+table inet f {
+	chain c {
+		type filter hook input priority 0
+		policy $P
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0
+		comment "x" "y"
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	comment "x";comment "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}
+#---- case end
+flush ruleset
+add table inet f { comment "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; }
+#---- case end
+flush ruleset
+add table inet f
+add chain inet f c { comment "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; }
+#---- case end
+flush ruleset
+add table inet f
+add set inet f s { type ipv4_addr; comment "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; }
+#---- case end
+flush ruleset
+add table inet f
+add set inet f s { type ipv4_addr; size 1; elements = { 10.0.0.1, 10.0.0.2 }; }
+#---- case end
+flush ruleset
+add table inet f
+add set inet f s { type ipv4_addr; flags foo; }
+#---- case end
+flush ruleset
+add table inet f
+add chain inet f c { type filter hook input priority 0; flags offload; }
+#---- case end
+flush ruleset
+add table inet f
+add counter inet f k
+add rule inet f c counter name k
+#---- case end
+flush ruleset
+add table inet f
+list ruleset
+#---- case end
+flush ruleset
+add table inet f
+list table inet f
+#---- case end
+flush ruleset
+add table inet f
+reset rules
+#---- case end
+flush ruleset
+add table inet f
+replace rule inet f c handle 1 accept
+#---- case end
+flush ruleset
+add table inet f
+rename chain inet f c d
+#---- case end
+flush ruleset
+add table inet f
+add flowtable inet f ft { hook ingress priority 0; devices = { lo }; }
+#---- case end
+flush ruleset
+add table inet f
+get element inet f s { 10.0.0.1 }
+#---- case end
+flush ruleset
+add table inet f
+describe tcp dport
+#---- case end
+flush ruleset
+add table inet f
+export ruleset
+#---- case end
+flush ruleset
+add table inet f
+import ruleset
+#---- case end
+flush ruleset
+add table inet f
+delete table inet f
+delete table inet f
+#---- case end
+flush ruleset
+add table inet f
+destroy set inet f s
+#---- case end
+flush ruleset
+add table inet f
+destroy element inet f s { 10.0.0.1 }
+#---- case end
+flush ruleset
+add table inet f
+add quota inet f q { 1 mbytes }
+add rule inet f c quota name q
+#---- case end
+flush ruleset
+add table inet f
+delete flowtable inet f ft
+#---- case end
+flush ruleset
+add table inet f
+delete counter inet f k
+#---- case end
+flush ruleset
+add table inet f
+insert chain inet f c
+#---- case end
+flush ruleset
+add table inet f
+add foo inet f c
+#---- case end
+flush ruleset
+add table inet f
+flush ruleset ip
+#---- case end
+flush ruleset
+add table inet f
+flush tables
+#---- case end
+flush ruleset
+add table inet f
+add chains inet f
+#---- case end
+flush ruleset
+add table inet f
+delete rule inet f c handle 1
+#---- case end
+flush ruleset
+add table inet f
+delete ruleset
+#---- case end
+flush ruleset
+table inet f {
+	comment 5
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	comment x
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		comment 5
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		comment x
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define C = "x"
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		comment $C
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define C = "x"
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept comment $C
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept comment x
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept comment 5
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.1 comment 5 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.1 comment x }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define C = "x"
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.1 comment $C }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr { 10.0.0.1 comment } accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr { 10.0.0.1 comment "x" comment "y" } accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr { 10.0.0.1 comment 5 } accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		comment 5
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		comment x
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	comment "x"
+	comment "y"
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		comment "x"
+		comment "y"
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		comment "x"
+		comment "y"
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define P = raw
+table ip f {
+	chain c {
+		type nat hook prerouting priority $P; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define P = dstnat
+table ip f {
+	chain c {
+		type nat hook prerouting priority $P; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define P = -201
+table ip f {
+	chain c {
+		type nat hook prerouting priority $P; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define P = dstnat
+table ip f {
+	chain c {
+		type nat hook prerouting priority $P + 1; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define P = 1
+table ip f {
+	chain c {
+		type nat hook prerouting priority $P - 200; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define P = -0x100
+table ip f {
+	chain c {
+		type nat hook prerouting priority $P; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define Q = -300
+define P = $Q
+table ip f {
+	chain c {
+		type nat hook prerouting priority $P; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+define P = "-300"
+table ip f {
+	chain c {
+		type nat hook prerouting priority $P; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip f {
+	chain c {
+		type nat hook prerouting priority "-300"; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip f {
+	chain c {
+		type nat hook prerouting priority "raw"; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip f {
+	chain c {
+		type nat hook prerouting priority -200 + 1; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip f {
+	chain c {
+		type nat hook prerouting priority -199 - 1; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip f {
+	chain c {
+		type nat hook prerouting priority mangle; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip f {
+	chain c {
+		type nat hook prerouting priority conntrack; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table ip f {
+	chain c {
+		type nat hook output priority filter - 200; policy drop;
+		accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c2 {
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap { 22 : continue, 23 : return, 24 : goto c2 }
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap { 22 : queue }
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap { 22 : reject }
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap { 22 : drop, 22 : accept }
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap { 22-25 : drop, 24 : accept }
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr vmap { 10.0.0.0/8 : drop }
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr vmap { 10.0.0.1 counter : drop }
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iif vmap { lo : drop, 1 : accept }
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type inet_service : verdict
+		elements = { 22 : accept comment "x" }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap @m
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type inet_service : verdict
+		elements = { 22 comment "x" : accept }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap @m
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type inet_service : verdict
+		flags timeout
+		elements = { 22 timeout 1s : accept }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap @m
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type inet_service : verdict
+		counter
+		elements = { 22 : accept }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap @m
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		type inet_service : verdict
+		size 1
+		elements = { 22 : accept, 23 : drop }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap @m
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	map m {
+		typeof tcp dport : verdict
+		elements = { 22 : accept }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport vmap @m
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		timeout 1h
+		elements = { 10.0.0.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		flags timeout
+		elements = { 10.0.0.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		flags constant
+		elements = { 10.0.0.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		flags dynamic
+		elements = { 10.0.0.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		policy memory
+		elements = { 10.0.0.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		counter
+		elements = { 10.0.0.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		auto-merge
+		elements = { 10.0.0.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		flags interval
+		auto-merge
+		elements = { 10.0.0.0/8, 10.0.0.0/16 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		flags interval
+		elements = { 10.0.0.1-10.0.0.0 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		flags interval
+		elements = { 10.0.0.0/33 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		typeof ip saddr
+		elements = { ::1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv6_addr
+		elements = { ::1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set s {
+		type ipv4_addr
+		elements = { 10.0.0.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iifname @s accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct state invalid drop
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct state { established, related } accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		iif lo accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta nfproto ipv6 accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip6 nexthdr ipv6-icmp accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		icmpv6 type { nd-neighbor-solicit, nd-router-advert } ip6 hoplimit 255 accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		udp dport 546 ip6 daddr fe80::/64 accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		fib daddr type local accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport ssh ct state new limit rate 5/minute accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta pkttype { broadcast, multicast } accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		log prefix "drop " counter drop
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport { 80, 443 } ct state new counter accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		icmp type echo-request limit rate 5/second accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip protocol icmp icmp type echo-request accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta l4proto ipv6-icmp accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp flags & (fin|syn|rst|ack) != syn ct state new drop
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ct status dnat accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 ct state new meter ssh { ip saddr limit rate 3/minute } accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr 198.51.100.0/24 tcp dport 22 accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		reject with icmpx type admin-prohibited
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		reject with icmpx admin-prohibited
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		meta l4proto tcp reject with tcp reset
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		counter reject
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 log level info prefix "ssh " accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook forward priority 0; policy drop;
+		tcp flags syn tcp option maxseg size set rt mtu
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook forward priority 0; policy drop;
+		oifname "wg0" tcp flags syn tcp option maxseg size set 1360
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook forward priority 0; policy drop;
+		ct state established,related accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook forward priority 0; policy drop;
+		iifname "br0" oifname "eth0" accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	chain c {
+		type filter hook forward priority 0; policy drop;
+		ct status dnat accept
+	}
+}
+#---- case end
+flush ruleset
+table inet f {
+	set bl {
+		type ipv4_addr
+		flags interval
+		auto-merge
+		elements = { 10.0.0.0/8, 192.0.2.1 }
+	}
+	chain c {
+		type filter hook input priority 0; policy drop;
+		ip saddr @bl drop
+	}
+}
+#---- case end

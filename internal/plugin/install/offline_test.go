@@ -90,13 +90,15 @@ func union(a, b []string) []string {
 // error function. encoding and encoding/base64, which yaml.v3 imports for
 // the cfn plugin, convert bytes in memory; cmp, which the dotenv plugin
 // imports, compares two values; encoding/xml, which core/xmlparse imports
-// for the maven plugin, decodes the io.Reader it is given. A package joins
+// for the maven plugin, decodes the io.Reader it is given; net/netip, which
+// the firewall plugin imports, parses and prints addresses and prefixes
+// from strings and opens no socket and resolves no name. A package joins
 // only after a person has read what it can open and written its line.
 var offline = map[string]bool{
 	"bufio": true, "bytes": true, "cmp": true, "encoding": true, "encoding/base64": true, "encoding/binary": true,
 	"encoding/csv": true, "encoding/json": true, "encoding/xml": true,
 	"errors": true, "fmt": true, "hash/crc32": true, "hash/crc64": true, "io": true, "iter": true,
-	"maps": true, "math": true, "math/big": true, "reflect": true, "regexp": true, "regexp/syntax": true,
+	"maps": true, "math": true, "math/big": true, "net/netip": true, "reflect": true, "regexp": true, "regexp/syntax": true,
 	"runtime": true, "runtime/debug": true, "slices": true, "sort": true, "strconv": true, "strings": true,
 	"sync": true, "text/scanner": true, "time": true, "unicode": true, "unicode/utf8": true,
 }
@@ -104,11 +106,11 @@ var offline = map[string]bool{
 // excused are the imports outside offline a linked package may make, each
 // with what it uses: hclsyntax's filepath.Separator shortens a file name
 // in a trace that only a debug build of hcl prints, and the cfn,
-// python-tool, maven, editorconfig, msbuild and prometheus plugins clean,
-// join and match the names of the files a request carries with path, which
-// reads a string and opens nothing; so does the openapi plugin, joining
-// the path a $ref names to its file's directory. A plugin's main may import os besides, for its stdin,
-// stdout and exit status (mainOf).
+// python-tool, maven, editorconfig, msbuild, prometheus and firewall
+// plugins clean, join and match the names of the files a request carries
+// with path, which reads a string and opens nothing; so does the openapi
+// plugin, joining the path a $ref names to its file's directory. A plugin's
+// main may import os besides, for its stdin, stdout and exit status (mainOf).
 var excused = map[string]string{
 	"github.com/hashicorp/hcl/v2/hclsyntax":                 "path/filepath",
 	"github.com/f-klement/errata/internal/ext/cfn":          "path",
@@ -118,6 +120,7 @@ var excused = map[string]string{
 	"github.com/f-klement/errata/internal/ext/msbuild":      "path",
 	"github.com/f-klement/errata/internal/ext/prometheus":   "path",
 	"github.com/f-klement/errata/internal/ext/openapi":      "path",
+	"github.com/f-klement/errata/internal/ext/firewall":     "path",
 }
 
 // beyondOffline are the plugins this test does not hold, each with the

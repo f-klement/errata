@@ -1,0 +1,3 @@
+go test fuzz v1
+[]byte("*filter\n:ufw6-user-input ]\n: r Tudp --dport 22 -j ACCEPT\nCOMMIT")
+bool(false)

@@ -162,7 +162,9 @@ linters:
         # files, so a test of internal/plugin/install holds the modules each
         # plugin links to an allow list of its own, the standard packages they
         # import today, and refuses an assembly or cgo file in any of them, on
-        # every platform errata ships for.
+        # every platform errata ships for. The firewall plugin imports
+        # net/netip, which parses and prints addresses and prefixes from
+        # strings and opens no socket and resolves no name.
         plugin-is-offline:
           list-mode: strict
           files:
@@ -190,6 +192,7 @@ linters:
             - errors$
             - fmt$
             - io$
+            - net/netip$
             - path$
             - reflect$
             - regexp$

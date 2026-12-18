@@ -1,0 +1,7842 @@
+#---- file etc/nftables.conf
+include "missing.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+		jump services
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		iifname lo accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		jump services
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		tcp dport 22 accept
+		ip saddr $admin accept
+	}
+}
+include "/etc/nftables.d/*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "./nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		iifname lo accept
+		jump services
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+		tcp dport $web accept
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr $admin accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr $admin accept
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		tcp dport 22 accept
+		jump services
+	}
+}
+include "missing.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		tcp dport $web accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr $admin accept
+		tcp dport $web accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		iifname lo accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+	chain services {
+	}
+}
+include "missing.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		jump services
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport 22 accept
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr $admin accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		tcp dport 22 accept
+		jump services
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr $admin accept
+	}
+}
+include "missing.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		tcp dport 22 accept
+		ip saddr $admin accept
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport $web accept
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+}
+include "./nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport 22 accept
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		iifname lo accept
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		tcp dport 22 accept
+		jump services
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		iifname lo accept
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		iifname lo accept
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "./nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr @blocked drop
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr $admin accept
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport 22 accept
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr $admin accept
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		iifname lo accept
+		iifname lo accept
+	}
+}
+include "nftables.d/a.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "missing.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport 22 accept
+		jump services
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport 22 accept
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr $admin accept
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport 22 accept
+		jump services
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "nftables.d/none*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+}
+include "./nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr $admin accept
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		iifname lo accept
+		iifname lo accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		jump services
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/none*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "missing.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		iifname lo accept
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/none*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport 22 accept
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr @blocked drop
+	}
+}
+include "./nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr $admin accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		iifname lo accept
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/none*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		iifname lo accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		iifname lo accept
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr @blocked drop
+		jump services
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+}
+include "nftables.d/none*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		iifname lo accept
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/none*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		jump services
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "missing.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		jump services
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr $admin accept
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		iifname lo accept
+		tcp dport $web accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		jump services
+		ip saddr @blocked drop
+	}
+}
+include "./nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr $admin accept
+	}
+}
+include "/etc/nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr @blocked drop
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		tcp dport $web accept
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/none*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport $web accept
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		jump services
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/none*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		jump services
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		jump services
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "missing.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr $admin accept
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport 22 accept
+	}
+}
+include "./nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport $web accept
+		tcp dport $web accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr @blocked drop
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr $admin accept
+		jump services
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		tcp dport $web accept
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport $web accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport 22 accept
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		iifname lo accept
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+}
+include "nftables.d/none*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "missing.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport 22 accept
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr $admin accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		tcp dport 22 accept
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		jump services
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "./nftables.d/a.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport $web accept
+		ip saddr $admin accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		ip saddr @blocked drop
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr @blocked drop
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr $admin accept
+	}
+}
+include "nftables.d/none*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+include "missing.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		iifname lo accept
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport 22 accept
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "/etc/nftables.d/*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "missing.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr $admin accept
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "./nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport $web accept
+		ip saddr $admin accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		jump services
+		jump services
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "./nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr $admin accept
+		ip saddr $admin accept
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		iifname lo accept
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "missing.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr $admin accept
+		jump services
+	}
+}
+include "missing.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		jump services
+		iifname lo accept
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		iifname lo accept
+		jump services
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		iifname lo accept
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		jump services
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "missing.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		iifname lo accept
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		jump services
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport 22 accept
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr $admin accept
+		tcp dport $web accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		tcp dport $web accept
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr $admin accept
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport $web accept
+		jump services
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr $admin accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		iifname lo accept
+		tcp dport $web accept
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+	chain services {
+	}
+}
+include "./nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+include "nftables.d/none*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		jump services
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/a.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/a.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr @blocked drop
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		jump services
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		jump services
+		jump services
+	}
+	chain services {
+	}
+}
+include "./nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		iifname lo accept
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		jump services
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport $web accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		tcp dport 22 accept
+		jump services
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr $admin accept
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		iifname lo accept
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr @blocked drop
+		ip saddr $admin accept
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport 22 accept
+		ip saddr $admin accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "missing.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport $web accept
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		jump services
+	}
+	chain services {
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		tcp dport 22 accept
+		jump services
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		jump services
+		tcp dport $web accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport $web accept
+		jump services
+	}
+}
+include "nftables.d/a.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		jump services
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr @blocked drop
+		tcp dport $web accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr @blocked drop
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		jump services
+		jump services
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "./nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport $web accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		jump services
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/a.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr $admin accept
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/a.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/a.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		jump services
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport $web accept
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr @blocked drop
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/a.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "./nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+}
+include "/etc/nftables.d/a.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		iifname lo accept
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr @blocked drop
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "nftables.d/none*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport 22 accept
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport 22 accept
+		ip saddr @blocked drop
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr $admin accept
+		ip saddr $admin accept
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr $admin accept
+		tcp dport $web accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		jump services
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport $web accept
+		jump services
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		iifname lo accept
+	}
+}
+include "./nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		iifname lo accept
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "./nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		iifname lo accept
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "./nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		jump services
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+include "./nftables.d/a.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		jump services
+		jump services
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		iifname lo accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		jump services
+		ip saddr @blocked drop
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport 22 accept
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		jump services
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport $web accept
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+include "missing.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		iifname lo accept
+		jump services
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/a.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		jump services
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		tcp dport 22 accept
+		iifname lo accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		ip saddr $admin accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		jump services
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "missing.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		iifname lo accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		iifname lo accept
+		tcp dport $web accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport 22 accept
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr $admin accept
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr $admin accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr @blocked drop
+		iifname lo accept
+	}
+}
+include "missing.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport $web accept
+		jump services
+	}
+}
+include "/etc/nftables.d/*.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		tcp dport $web accept
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/a.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr $admin accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "missing.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		tcp dport 22 accept
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+	chain services {
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		iifname lo accept
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "./nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr $admin accept
+	}
+}
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr @blocked drop
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		ip saddr @blocked drop
+		jump services
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		iifname lo accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "./nftables.d/a.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/none*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/none*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "b.nft"
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		tcp dport 22 accept
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		tcp dport $web accept
+		ip saddr @blocked drop
+	}
+}
+include "./nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		jump services
+	}
+	chain services {
+	}
+}
+include "/etc/nftables.d/*.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/a.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr @blocked drop
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/none*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+	}
+}
+include "/etc/nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "missing.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr @blocked drop
+		iifname lo accept
+	}
+}
+include "nftables.d/*.nft"
+add rule inet f input tcp dport $web accept
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+	}
+}
+include "/etc/nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr $admin accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+	}
+}
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		ip saddr @blocked drop
+	}
+	chain services {
+	}
+}
+include "nftables.d/none*.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		iifname lo accept
+		tcp dport $web accept
+	}
+}
+include "nftables.d/none*.nft"
+add rule inet f input jump services
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+		tcp dport $web accept
+		tcp dport $web accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		tcp dport $web accept
+		tcp dport 22 accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/*.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+add rule inet f services udp dport 53 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip saddr $admin accept
+		tcp dport $web accept
+	}
+}
+include "nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		jump services
+		ip saddr $admin accept
+	}
+	chain services {
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+include "nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/a.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+		ip saddr $admin accept
+		tcp dport $web accept
+	}
+}
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+define admin = { 10.0.0.0/8 }
+include "/etc/nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport $web accept
+		iifname lo accept
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+include "nftables.d/none*.nft"
+#---- file etc/nftables.d/a.nft
+table inet f {
+	chain services {
+		tcp dport 22 accept
+	}
+}
+#---- file etc/nftables.d/b.nft
+table inet f {
+	chain services {
+		udp dport 53 accept
+	}
+}
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+include "nftables.d/*.nft"
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr @blocked drop
+		ip saddr @blocked drop
+		iifname lo accept
+	}
+	chain services {
+	}
+}
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		jump services
+		ip saddr @blocked drop
+	}
+}
+include "/etc/nftables.d/a.nft"
+#---- file etc/nftables.d/a.nft
+add chain inet f services
+add rule inet f services tcp dport 22 accept
+include "/etc/nftables.d/b.nft"
+#---- case end
+#---- file etc/nftables.conf
+flush ruleset
+table inet f {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		ip saddr $admin accept
+	}
+}
+include "/etc/nftables.d/a.nft"
+add rule inet f input ip saddr @blocked drop
+#---- file etc/nftables.d/a.nft
+define web = { 80, 443 }
+table inet f {
+	set blocked {
+		type ipv4_addr
+		elements = { 192.0.2.1 }
+	}
+}
+#---- file etc/nftables.d/b.nft
+define web = { 8080 }
+#---- case end

@@ -52,6 +52,7 @@ unleash:
     - cmd/errata-ext-autotools/main.go
     - cmd/errata-ext-baremetal/main.go
     - cmd/errata-ext-cron/main.go
+    - cmd/errata-ext-firewall/main.go
     - cmd/errata-ext-csv/main.go
     - cmd/errata-ext-jsonl/main.go
     - cmd/errata-ext-hcl/main.go

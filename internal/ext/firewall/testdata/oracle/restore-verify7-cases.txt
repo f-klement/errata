@@ -1,0 +1,100 @@
+# iptables
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+-AINPUT -s 10.0.0.0/255.0.255.0 -j ACCEPT
+-I INPUT 2 -j DROP
+COMMIT
+#---- case end
+# iptables
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+--append=INPUT -s 10.0.0.0/255.0.255.0 -j ACCEPT
+-I INPUT 2 -j DROP
+COMMIT
+#---- case end
+# iptables
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+--app INPUT -s 10.0.0.0/255.0.255.0 -j ACCEPT
+-I INPUT 2 -j DROP
+COMMIT
+#---- case end
+# iptables
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+--insert=INPUT -s 10.0.0.0/255.0.255.0 -j ACCEPT
+-I INPUT 2 -j DROP
+COMMIT
+#---- case end
+# iptables
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+-IINPUT -s 10.0.0.0/255.0.255.0 -j ACCEPT
+-I INPUT 2 -j DROP
+COMMIT
+#---- case end
+# iptables
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+-m comment --comment -I -A INPUT -s 10.0.0.0/255.0.255.0 -j ACCEPT
+-I INPUT 2 -j DROP
+COMMIT
+#---- case end
+# ip6tables
+*filter
+:INPUT ACCEPT [0:0]
+-AINPUT -s fe80::1%lo -j DROP
+-I INPUT 2 -j DROP
+COMMIT
+#---- case end
+# iptables
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:foo - [0:0]
+-X foo
+-N foo
+COMMIT
+#---- case end
+# iptables
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:foo - [0:0]
+-X
+-N foo
+COMMIT
+#---- case end
+# iptables
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:foo - [0:0]
+--delete-chain=foo
+-N foo
+COMMIT
+#---- case end
+# iptables
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:foo - [0:0]
+-E foo bar
+-A bar -j ACCEPT
+COMMIT
+#---- case end
+# iptables
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:foo - [0:0]
+-E foo bar
+-N foo
+COMMIT
+#---- case end

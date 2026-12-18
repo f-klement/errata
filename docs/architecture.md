@@ -185,9 +185,12 @@ HashiCorp's `hcl/v2` and evaluates nothing; `cfn`, which reads a CloudFormation 
 a CodeBuild buildspec with `yaml.v3` and `encoding/json`, and a `samconfig.toml` with go-toml's
 parser, and resolves only a `Ref` of a parameter and a `Fn::FindInMap`; `cron`, which reads the
 schedule of each job of a crontab with a scanner of its own, ported from the parsers of Vixie cron,
-cronie and busybox crond, and refuses what they read differently; `autotools`, which reads the
-arguments of the autoconf, automake and pkg-config macros of a `configure.ac` with an m4 scanner of
-its own, and marks an argument m4 could change not literal; `dotenv`, which reads a key of a dotenv
+cronie and busybox crond, and refuses what they read differently; `firewall`, which reads the
+rules of an iptables-restore file, such as ufw's `user.rules`, and of an nftables config with its
+defines and includes, with scanners of its own ported from iptables 1.8.11 and nftables 1.1.3,
+refuses a ruleset for each refusal of the tools the reference lists, and marks what the host
+decides not literal; `autotools`, which reads the arguments of the autoconf, automake and
+pkg-config macros of a `configure.ac` with an m4 scanner of its own, and marks an argument m4 could change not literal; `dotenv`, which reads a key of a dotenv
 file as the loaders of Node, Python, Ruby and Vite read it, at the releases it pins; `kubernetes`, a
 provider that speaks protocol 2 and renders a Helm chart or a kustomization with Helm's and
 Kustomize's libraries; `baremetal`, a provider that speaks protocol 4 and reads a host's files and
@@ -379,6 +382,8 @@ flowchart TB
     extautotools["internal/ext/autotools"]
     cmd_errata_ext_cron["cmd/errata-ext-cron"]
     extcron["internal/ext/cron"]
+    cmd_errata_ext_firewall["cmd/errata-ext-firewall"]
+    extfirewall["internal/ext/firewall"]
     cmd_errata_ext_csv["cmd/errata-ext-csv"]
     extcsv["internal/ext/csv"]
     cmd_errata_ext_hcl["cmd/errata-ext-hcl"]
@@ -493,6 +498,8 @@ flowchart TB
     cmd_errata_ext_cron --> extcron
     extcron --> wire
     extcron --> lineend
+    cmd_errata_ext_firewall --> extfirewall
+    extfirewall --> wire
     cmd_errata_ext_csv --> extcsv
     extcsv --> wire
     extcsv --> lineend
@@ -752,6 +759,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata` | `main`: signal handling and the exit code | anything else; it calls `cli.Execute` |
 | `cmd/errata-ext-autotools` | the Autotools plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/autotools` and exits with its status | anything else |
 | `cmd/errata-ext-cron` | the crontab plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/cron` and exits with its status | anything else |
+| `cmd/errata-ext-firewall` | the firewall plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/firewall` and exits with its status | anything else |
 | `cmd/errata-ext-csv` | the CSV plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/csv` and exits with its status | anything else |
 | `cmd/errata-ext-baremetal` | the bare metal plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/baremetal` and exits with its status; its tests hold each import outside the offline set of what it links to `testdata/beyond-offline.txt`, and read a host through errata from a pin, with a fake `ssh` built into the plugin in place of the system's | anything else |
 | `cmd/errata-ext-kubernetes` | the Kubernetes plugin's `main`, as `cmd/errata-ext-hcl`'s, which hands `internal/ext/kubernetes/cluster`'s read and predict to the render package as a `kubernetes.Online`; its tests hold the render package off the read path, hold each import outside the offline set of what it links to `testdata/beyond-offline.txt`, render through errata from a pin, and render in a network namespace with no network | anything else |
@@ -781,6 +789,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/plugin/install` | `errata plugin install`: the plugin source and its mirrors, the releases API, the checksums file, every download and its 256 MiB bound, the trust of a first pin, a file or a URL with its sum, the cache's and the vendored directory's files and the order they are written in | how a run finds and runs a build; the protocol beyond describe; which rules need a plugin |
 | `internal/ext/autotools` | the autotools kind of plugin protocol 1: its fields and specs, the macros and arguments it reads, an m4 scanner of `configure.ac` with autoconf's quotes and comments, which text m4 could change and so is not literal, what makes m4 read the file otherwise and so is refused, and each argument's line | errata's other packages but `wire` and `core/lineend`; m4, autoconf and the files `configure.ac` includes; files, programs and the network |
 | `internal/ext/cron` | the cron kind of plugin protocol 1: its fields and specs, the user and system formats, the lines, settings and time fields of a crontab as Vixie cron, cronie and busybox crond read them, which of them they read differently and so refuse, and each job's line | errata's other packages but `wire` and `core/lineend`; what a schedule's interval is (`rule`'s `cron_interval`); files, programs and the network |
+| `internal/ext/firewall` | the firewall kind of plugin protocol 1: its fields and specs, the record of a rule and of a chain, an iptables-restore file read as iptables-restore and iptables-save read it, an nftables config with its defines, sets, includes and file order read as nft -f reads it, the rulesets the tools refuse that it knows of, which it refuses, what the host decides and so is not literal, and each record's line | errata's other packages but `wire`; the kernel's ruleset, iptables and nft themselves; files, programs and the network |
 | `internal/ext/csv` | the csv kind of plugin protocol 1: its fields, its specs and their defaults, the read of a file with `encoding/csv` and each cell's line as errata counts it | errata's other packages but `wire` and `core/lineend`; files, programs and the network |
 | `internal/ext/baremetal` | the read operation of plugin protocol 4 for a host and its spec request: its spec, which reader each key goes with, the refusal of a destination, path or sysctl key it would not send, the system's `ssh` and the options that hold over the user's config, the one remote script and the quoting of its argument, the bound and the timeout, and which failures are a gap | errata's other packages but `wire` and `program/pipewait`; render and predict; running anything the config writes |
 | `internal/ext/kubernetes` | the render operation of plugin protocol 2: a Helm chart or a kustomization rendered in memory with Helm's and Kustomize's libraries, its settings, the objects grouped by the file they came from, and the guards that keep it offline | errata's other packages but `wire`; a cluster and the network; extract |

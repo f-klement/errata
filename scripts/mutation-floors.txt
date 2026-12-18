@@ -115,6 +115,8 @@ internal/ext/baremetal             85        85      5
 internal/ext/cfn                   85        85      5
 # ext/cron: new with the crontab plugin (#47), held to the floor every reader has.
 internal/ext/cron                  85        85      5
+# ext/firewall: new with the firewall ruleset plugin (#366), held to the floor every reader has.
+internal/ext/firewall              85        85      5
 # ext/jsonl: new with the JSON Lines plugin (#304), held to the same floor.
 internal/ext/jsonl                 85        85      5
 # ext/maven: new with the Maven plugin (#63), held to the floor every reader has.

@@ -85,6 +85,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [A plugin that reads a render](#a-plugin-that-reads-a-render)
   - [The `autotools` plugin](#the-autotools-plugin)
   - [The `cron` plugin](#the-cron-plugin)
+  - [The `firewall` plugin](#the-firewall-plugin)
   - [The `csv` plugin](#the-csv-plugin)
   - [The `hcl` plugin](#the-hcl-plugin)
   - [The `gemspec` plugin](#the-gemspec-plugin)
@@ -8886,6 +8887,257 @@ errata reads the file's text and not where it is installed. Debian's cron skips 
 `/etc/cron.d` whose name holds a dot, such as `backup.cron`, and each cron checks the file's owner
 and mode. cronie also takes `RANDOM_DELAY` from crond's own environment, so an install that sets it
 there delays every job, though the file sets nothing. Check those where the file is installed.
+
+### The `firewall` plugin
+
+`errata-ext-firewall` provides the kind `firewall`, which reads the rules of a firewall ruleset: a
+file `iptables-restore` or `ip6tables-restore` loads, such as `/etc/iptables/rules.v4` or ufw's
+`user.rules` and `user6.rules`, or a config `nft -f` loads, such as `/etc/nftables.conf` with
+the files it includes. It reads each as iptables 1.8.11 and nftables 1.1.3 read it, from scanners
+ported from their sources. It refuses a ruleset for each refusal of the tools listed below, each
+measured against the tool; a ruleset a tool refuses for a reason the list leaves out may still be
+read as rules.
+
+```yaml
+extract:
+  ufw: {firewall: {file: etc/ufw/user.rules, format: iptables}}
+  nft:
+    firewall: {files: [hosts/gw/etc/nftables.conf, hosts/gw/etc/nftables.d/*.nft], format: nftables, etc: hosts/gw/etc}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind. An nftables config takes the files it includes in `files` too: errata sends the plugin only the files the entry names |
+| `format` | `iptables`, `ip6tables` or `nftables`, required | `iptables` and `ip6tables` read each file alone as `iptables-restore` and `ip6tables-restore` load it; `nftables` reads the files as `nft -f` loads the one no other file includes |
+| `etc` | string | for `nftables`, the directory of the repository that stands for `/etc`, where nft looks for an include after the main file's directory and which an include of `/etc/...` names. It defaults to the main file's directory |
+
+Each value is a record at the line of its rule or chain, keyed `family table chain`, with the
+fields `kind`, `family`, `table`, `chain`, `hook`, `policy`, `protocol`, `saddr`, `daddr`,
+`sport`, `dport`, `iif`, `oif`, `verdict` and `other`:
+
+- `kind` is `rule`, `chain` or `include`. A rule's record is one rule; a chain's record stands for
+  what falls through the chain, so its `verdict` is the policy of a base chain and `return` for any
+  other. An include record is one errata could not resolve.
+- `family` is `ip` or `ip6` for a restore file, and the table's family for nftables. `hook` and
+  `policy` are the chain's, on its record and its rules' alike: a builtin chain's name in lower
+  case for iptables, and `accept` or `drop`. A base chain of nftables without a policy has
+  `accept`, as nft gives it.
+- `protocol`, `saddr`, `daddr`, `sport`, `dport`, `iif` and `oif` are lists, and an empty list
+  matches anything. An entry led by `!` is excluded. Addresses are written as iptables-save and nft
+  list them: a prefix with host bits set is masked, and `/32` and `/128` are left out. In a restore
+  file an IPv4 address may leave out parts, which are 0, and its parts are numbers as C reads
+  them, so `10.1` is `10.1.0.0` and `010.0.0.1` is `8.0.0.1`. A prefix of length 0, such as `0/0`
+  or nft's `0.0.0.0/0`, is no match in both formats, in a set or a vmap's key too, so
+  `size(r.saddr) == 0` holds for an allow from anywhere written either way. A port range is
+  `lo-hi`, and `<`, `<=`, `>` and `>=` give the range they match. A protocol is a name, `6` read as
+  `tcp`. A header such as `tcp dport` names its protocol, and the protocols a rule's matches all
+  allow are the field.
+- iptables makes a rule of each source and destination that `-s a,b` and `-d c,d` list, so each is
+  a record, in iptables' order; one of mask 0 is a record with no address. An nftables set
+  `{ a, b }` stays one list, and a set in a set gives its elements. nft merges a set's elements
+  that overlap or touch when it loads it, and lists `{ 10.0.0.0/8, 10.3.0.1 }` as
+  `{ 10.0.0.0/8 }`; errata keeps them as the file gives them, which match the same addresses.
+- `iif` and `oif` are written as each tool writes them: iptables' wildcard is `eth+` and nft's
+  `eth*`, so a rule over both formats names both. errata does not turn one into the other.
+- `verdict` is `accept`, `drop`, `return`, `continue` (no verdict), `jump X`, `goto X`, or another
+  target in lower case, such as `reject`, `log` or `masquerade`, without its options. A `vmap` over
+  a field gives a record for each element, with that element and its verdict, and so does a named
+  verdict map the files fill.
+- One iptables rule is one record with all its matches: `-s a -m iprange --src-range b` keeps `a`
+  in `saddr` and the range in `other`, since the rule needs both; a range alone fills `saddr`.
+- `other` holds each match and statement errata does not read into a field, as written, such as
+  `-m conntrack --ctstate NEW` or `ct state established,related`. Comments, and nft's `counter`
+  and `log`, are left out.
+
+A define gives its value where a rule names it, in the scope nft gives it: a define inside
+a table's block stands only there. A named set gives its elements, those of `add element`
+too; one the packets fill, with `flags dynamic`, a timeout or a rule's `add @set`, and one
+the files give no element, which the host fills as fail2ban does, are not literal. An include
+resolves as nft resolves it: a path led by `/` as written, with `/etc` read as `etc`, and any
+other against the main file's directory and then `etc`. A wildcard takes its matches from each
+of those directories in turn, in sorted order, so a wildcard include in `/etc/nftables.conf`
+reads each file twice, as nft does. Includes nest 16 deep, as in nft.
+
+A long option of iptables is read as `getopt_long` reads it: an exact name first, else a prefix
+of one option of iptables' own or of the matches and target the line has loaded so far, newest
+first, with `-p`'s match loaded once when nothing matches; a prefix of two options is refused, as
+iptables refuses it. So `-p tcp --dpo 8443` is `--dport 8443`. The option tables come from
+iptables 1.8.11's extensions, and each option is checked as they check it: given once, inverted
+only where it may be, with its mandatory options and without the ones it excludes, such as
+multiport's `--sports` beside `--dports`.
+
+errata checks the values of these options and statements against the tools' own tables, from the
+sources of iptables 1.8.11 and nft 1.1.3, and refuses a value the tool refuses:
+
+- iptables: conntrack's `--ctstate`, `--ctstatus`, `--ctdir` and `--ctexpire`, state's `--state`,
+  `--icmp-type` and `--icmpv6-type`, REJECT's `--reject-with`, LOG's `--log-level` and
+  `--log-prefix`, limit's `--limit` and `--limit-burst`, tcp's `--tcp-flags` and `--tcp-option`,
+  addrtype's `--src-type` and `--dst-type`, comment, recent's `--seconds`, `--hitcount` and
+  `--name`, `--mark` of mark and connmark, MARK's `--set-mark`, `--set-xmark`, `--and-mark`,
+  `--or-mark` and `--xor-mark`, `--pkt-type`, `--length`, and the options of ttl and hl. A match
+  given none of the options it needs, such as `-m multiport` or `-m iprange` alone, is refused,
+  and so is `--syn` beside `--tcp-flags`, and recent's `--set` or `--remove` beside `--seconds`,
+  `--reap` or a `--hitcount` past 0, which the kernel refuses.
+- nftables: `ct state`, `ct status`, `ct direction`, `ct mark`, `meta mark`, `tcp flags`,
+  `icmp type`, `icmpv6 type`, `ip ttl` and `ip6 hoplimit` compared with a value or a set, and the
+  last six of them with `<`, `>`, `<=` or `>=` and one number, `limit rate`, `log` and its
+  options, `counter`, `reject` and what it rejects with, and the hooks a reject may stand in. A
+  keyword where a value stands, such as `tcp dport accept`, a protocol where the field takes none,
+  and a keyword as the chain of `jump` or `goto` are refused.
+
+The kernel also checks where a match or a target stands: its table, its hooks, the rule's
+protocol, and checks of its own. errata models these for comment, conntrack, state, connmark,
+CONNMARK, mark, MARK, iprange, length, pkttype, ttl, hl, tcp, udp, multiport, LOG and REJECT;
+for icmp and icmp6 on `-p` of their protocol; addrtype without `--limit-iface-in` or
+`--limit-iface-out` and, for ip6tables, without a type IPv6 has no route of; limit where no
+kernel refuses it; recent; and MASQUERADE and REDIRECT in a builtin chain. iptables-legacy's
+kernel checks limit's rate and burst in 32-bit arithmetic that wraps, and the result depends on
+the kernel's HZ, while iptables-nft takes any of them. errata reads limit literal only where no
+step wraps at any HZ up to 49710, a burst of 24 at `--limit 1/hour`, and leaves the rest to the
+host: `--limit 1/day` with the default burst of 5 is not literal. nft's `limit rate`, in packets
+or in data, is unchecked where its tokens, the unit's nanoseconds times the burst over the rate,
+pass 64 bits, which Linux 6.12 refuses and older kernels take: `limit rate 1/week burst 30501
+packets`. The source of each is the kernel's `xt_*.c`, `ipt_*.c` and `ip6t_*.c` of Linux 6.12,
+named beside `kernelModelled` in the code. Any other match or target, CT, NOTRACK, TCPMSS,
+rpfilter or socket for instance, given options or not, is a check errata does not make. So is
+`ct` in an nftables table of the family netdev, which the kernel refuses, or bridge, which it takes
+only with bridge conntrack loaded, and a form around a checked statement that errata does not
+read: a mask such as `tcp flags & (syn | ack) == syn`, `!`, a `vmap` or a concatenation.
+
+Any other option or statement errata does not check: a restore file that uses one has every record
+not literal, and so has every file an nftables load reads. The record's condition names the option
+and its line, as in `iptables-restore accepts the values of --uid-owner of -m owner at rules.v4:4,
+which errata does not check`, or `iptables-restore accepts the checks of -j CT once the line is
+read at rules.v4:4, which errata does not check`. So does an iptables value errata does not check
+that starts with `-`.
+
+For nftables errata models an allowlist of nft 1.1.3's grammar, `nftModelled` in the code, where
+each entry names its rule of `parser_bison.y` and the check of `evaluate.c` or the kernel that
+holds it:
+
+- commands: `add`, `create` and `flush` of a table, a chain, a set or a map, `add element`,
+  `add` and `insert rule`, `flush ruleset`, and `delete` and `destroy` of a table or a chain;
+- a table's chains, sets, maps, counters and comment;
+- a chain's type and hook, its device or devices, policy, comment and rules;
+- a set's or a map's `type` or `typeof`, `flags`, `elements`, `auto-merge`, `policy`, comment and
+  a bare `counter`, and an element's comment;
+- the statements whose fields a record carries (`ip`, `ip6`, `meta l4proto`, the ports of `tcp`,
+  `udp`, `sctp`, `dccp`, `udplite` and `th`, `iif`, `oif`, `iifname`, `oifname`, `vmap`), the
+  verdicts, `reject`, `counter`, `log`, `comment`, `notrack`, `limit rate` and the checked
+  statements above.
+
+errata refuses an nftables file only for a check of a construct on this list, or for an error
+nft's scanner or parser reports for every input of its shape, such as a `{` with no `}`, a `$name`
+no define gives, or a word that is no flag of a table. Anything else nft takes leaves every record
+of the read not literal, with a condition naming the construct and its line, such as `nft accepts
+the table flags dormant at nftables.conf:2, which errata does not check` or `errata does not model
+a concatenation at nftables.conf:5, so nft decides whether the file loads`. errata never refuses
+it. Among these are a table's flags (`dormant` registers no hook, `owner` goes when nft exits, and
+kernels before 6.9 refuse `persist`), a chain's `flags offload`, a set's `size`, `timeout`,
+`gc-interval` and statements other than a bare `counter`, an element's `timeout`, `expires` and
+statements, in a set or a vmap, commands such as `add counter`, `delete set`, `list ruleset`,
+`reset rules` or `describe`, a concatenation, a bitwise operation or an order such as `<` on an
+address, a set statement such as `ip saddr set 10.0.0.1` or `tcp dport map { 22 : 1 }`, and a raw
+payload such as `@th,16,16`. errata refuses, as nft does, a word that is no flag of a table, a
+chain or a set, or no policy of a set; a comment with no string after it, a number or a define
+after `comment`, a second comment of one table, chain, set or element, and a comment of more than
+128 bytes on a table, a chain, a set, an element or a rule (a bare word such as `comment x` is a
+string); `auto-merge` on a set with no `flags interval`; a priority in quotes, and a define's
+priority with an offset after it; and a chain of type `nat` at a priority of -200 or less, which
+the kernel refuses. A define's priority in quotes nft reads unquoted, as errata does. Once a
+command or member errata does not model touches a table, such as `delete element`, `rename chain`,
+a delete by `handle`, `-X`, `-E` or a rule errata cannot place, errata no longer refuses a check
+of what that table holds: a chain or set that exists or not, an element that overlaps, a rule
+number of `-I`, or a loop of jumps. Each reads not literal, and nft or iptables-restore decides.
+An include errata cannot read touches every table this way, until a `flush ruleset` after it.
+
+A record is not literal where the host decides it:
+
+- a host name or a service name in place of an address or a port. nft reads a quoted address or
+  port whole, so `"10.0.0.0/8"` is a host name and `"ssh"` a service; it reads a word led by a
+  letter as one service name, such as `http-alt`, and a number, a `-` and a name as a range up to
+  a service, such as `22-http`. multiport's `22:http` is such a range too;
+- for nftables, an interface of `iif` or `oif` other than `lo` or an index: nft looks it up when
+  it loads the file and refuses one the host lacks, so a ruleset naming `wg0` fails at boot when
+  nft loads before `wg0` exists. `iifname` and `oifname` it takes unlooked, and refuses a name
+  of 16 bytes or more, an empty one and a lone `*`, in a rule, a vmap or a set; errata refuses
+  them too;
+- for nftables, an IPv6 address quoted with a zone, such as `"fe80::1%eth0"`, which nft resolves
+  against the host's interfaces, and a quoted IPv4 address mapped into IPv6 in an `ip` match.
+  Unquoted, a mapped address such as `::ffff:10.0.0.1` is an IPv6 address, as nft reads it;
+- a protocol name the tool does not hold in its own table, which it asks the host's
+  `/etc/protocols` for: iptables holds tcp, udp, udplite, sctp, dccp, icmp, icmpv6, ipv6-icmp, esp
+  and ah in any case, and nft its keywords tcp, udp, udplite, sctp, dccp, icmp, icmpv6, igmp, gre,
+  esp and ah in lower case and unquoted. So `-p igmp` and nft's `meta l4proto ipv6-icmp` are not
+  literal, and neither tool takes `icmp6` unless the host names it;
+- for iptables, a tcp or udp match given a port or flags after `-p` of its protocol inverted, such
+  as `! -p tcp --dport 22`, which iptables-nft loads and iptables-legacy refuses;
+- for iptables, a builtin chain the file names without declaring it: iptables-legacy leaves its
+  policy as the host has it. A builtin chain the file never names gives no record;
+- for nftables, every record of the read when the host resolves a value no rule's record carries:
+  a base chain's device other than `lo`, which the kernel looks up; an object other than a counter
+  of `packets` and `bytes`, such as a flowtable, a ct helper, a secmark or a limit, whose block
+  errata does not check; a set no rule names that holds an element errata does not read as a
+  value of its type, and a map no rule names; and a mark's name, which nft reads from
+  `/etc/iproute2/rt_marks`, in `meta mark` or `ct mark`;
+- for nftables, every record of the read when it meets something only the host can hold: a set or
+  a chain no file declares before the rule that names it, an include errata cannot resolve, a
+  wildcard include that matches no file, a define no file defines after such an include, and
+  `create table`, `create chain` or `create set` with no `flush ruleset` before it, which nft
+  refuses when the host holds the table, the chain or the set. After `flush ruleset` the read holds the whole ruleset, so a
+  missing set or chain is refused instead;
+- for nftables, every record of a file the request holds that an include errata cannot resolve may
+  name by its base name, such as `x.nft` for `include "./x.nft"`: the host may load it from nft's
+  working directory, and never loads it alone;
+- for nftables, every record of a file in a directory an include reads from that the include does
+  not name: a `.bak` beside the files `*.nft` matches, a hidden file `*` skips, and any file under
+  a directory include such as `include "/etc/d/"`. An entry should name only the main file and the
+  files it includes.
+
+The rule is unknown, naming the file and the line, for a ruleset either tool refuses in one of these
+ways, each refusal measured against the tool: a NUL, a CR (iptables-restore keeps it in the line,
+nft refuses a CRLF), a restore file without `COMMIT`, a line of more than 10238 bytes, a comment
+after a rule, a port with no protocol match to read it, `-o` in INPUT, `! -s 0.0.0.0/0`, more than
+15 ports in a `multiport`, a port option of `multiport` before `-p`, a tcp or udp match with no
+option, or with `--tcp-option`, and an sctp or dccp match, after `-p` of its protocol inverted,
+`REJECT --reject-with tcp-reset` without `-p tcp`, `REJECT`, `SNAT`,
+`DNAT`, `MASQUERADE` or `REDIRECT` outside the table and builtin chains the kernel allows it, a jump
+to a chain the file does not declare, chains that jump in a loop a base chain reaches, an iptables
+option that is unknown, an abbreviation of two, given twice, given with an option it excludes or
+without a mandatory one, a mask longer than the address, an IPv6 address in an iptables file and an
+IPv4 one in an ip6tables file, a transport header such as `tcp dport` in an arp table without
+a `meta l4proto` of its protocol before it, an nftables statement with no separator before `}`, a statement after
+the verdict, a define nothing before it gives in its scope, a define written twice, a define's value
+that is not a value, values joined by `,` `.` `|` `&` `^` `<<` or `>>`, or a set (a verdict, two
+values side by side, a prefix in a list joined by commas), a define where nft wants a statement, a
+field or a set's type, values a define joins by commas outside `{ }` used as an address, port,
+protocol or interface, a policy set twice in one chain declaration, a policy on a chain with no
+hook, a chain declared with no hook and later with one, a base chain whose type the family does
+not take on its hook, a device on a hook other than `ingress` or `egress`, a named priority the
+hook does not take, a base chain declared again with another priority, `create` of a table,
+chain or set the files declare before, a comment that ends the file with no line end, after `flush ruleset` a jump to a chain or a reference to a set that a later command
+declares, a named set or map with a prefix or a range and no `flags interval`, an element that is
+not of its set's type, elements of a set or keys of a vmap that overlap unless the set has
+`auto-merge`, one key of a map with two values, a set of another type than the field it matches, a
+word led by a digit that is no address, headers of two protocols in one rule, and `flush set` of a
+set the same read gives elements, on which nft 1.1.3 crashes. A comment on a line of its own after a
+`\` takes its line end, so the next line goes on with the rule, as nft's scanner reads it.
+Each match reads its ports as iptables does: `tcp` and `sctp` with base 0, so `0x16` is 22, and
+`udp` and `dccp` in decimal alone, so `0x16` is refused. Where errata reads a ruleset otherwise
+than one field can say, the read is not literal, with a condition naming what it does not model:
+two positive matches on one field, a rule its matches leave no protocol, a concatenation, a port of
+a protocol that has none, a bitwise operation on a field, a match that excludes every address, a
+mask of other ones than leading ones, an iptables option given several in one word, and an address
+iptables hands to getaddrinfo, such as `fe80::1%lo`. A byte that is no UTF-8, which both tools take
+into a name, is refused: a record holds text. So is a CR in an iptables-restore file: errata ends a
+line at a lone CR, iptables-restore reads it inside one, and the two would count the file's lines
+apart.
+
+errata reads the files and not the kernel: a ruleset loaded by hand, a rule added since, or ufw's
+`before.rules`, which the entry does not name, are not in the read. A test of the plugin loads
+generated rulesets of each grammar, and nftables trees of several files with includes, into
+iptables-restore 1.8.11 (nf_tables) and nft 1.1.3 in a network namespace and compares errata's read
+with what each tool lists back.
 
 ### The `csv` plugin
 

@@ -1,0 +1,14 @@
+flush ruleset
+table inet t {
+	map m {
+		type ipv4_addr : verdict
+		elements = { 10.0.0.1 : accept }
+	}
+	chain c {
+		type filter hook input priority 0;
+		ip saddr vmap @m
+	}
+}
+delete element inet t m { 10.0.0.1 }
+add element inet t m { 10.0.0.1 : drop }
+#---- case end
