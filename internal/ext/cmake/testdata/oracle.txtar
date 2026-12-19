@@ -1,0 +1,1626 @@
+The cases TestOracle reads: each a spec, a CMakeLists.txt, the kind's verdict on it, and what CMake
+3.31.6 and 4.5.1 made of the argument (TestRegenerateOracle writes the .oracle parts).
+-- project-version.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION 1.2.3 LANGUAGES NONE)
+-- project-version.want --
+literal
+-- project-version.oracle --
+3.31.6 ["1.2.3"]
+4.5.1 ["1.2.3"]
+-- project-version-quoted.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-quoted.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION "2.0" LANGUAGES NONE)
+-- project-version-quoted.want --
+literal
+-- project-version-quoted.oracle --
+3.31.6 ["2.0"]
+4.5.1 ["2.0"]
+-- project-version-bracket.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-bracket.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION [[3.1]] LANGUAGES NONE)
+-- project-version-bracket.want --
+literal
+-- project-version-bracket.oracle --
+3.31.6 ["3.1"]
+4.5.1 ["3.1"]
+-- project-version-four.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-four.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION 1.2.3.4 LANGUAGES NONE)
+-- project-version-four.want --
+literal
+-- project-version-four.oracle --
+3.31.6 ["1.2.3.4"]
+4.5.1 ["1.2.3.4"]
+-- project-version-five.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-five.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION 1.2.3.4.5 LANGUAGES NONE)
+-- project-version-five.want --
+not literal
+-- project-version-five.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:3 (project): VERSION \"1.2.3.4.5\" format invalid.","line":2,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:3 (project): VERSION \"1.2.3.4.5\" format invalid.","line":2,"before":[]}
+-- project-version-zero.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-zero.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION 01.2 LANGUAGES NONE)
+-- project-version-zero.want --
+not literal
+-- project-version-zero.oracle --
+3.31.6 ["01.2"]
+4.5.1 ["01.2"]
+-- project-version-zero-old.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-zero-old.cmake --
+cmake_minimum_required(VERSION 3.10)
+project(hello VERSION 01.2 LANGUAGES NONE)
+-- project-version-zero-old.want --
+not literal
+-- project-version-zero-old.oracle --
+3.31.6 ["1.2"]
+4.5.1 ["1.2"]
+-- project-version-twice.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-twice.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION 1.2 VERSION 2 LANGUAGES NONE)
+-- project-version-twice.want --
+not literal
+-- project-version-twice.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:3 (project): VERSION may be specified at most once.","line":2,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:3 (project): VERSION may be specified at most once.","line":2,"before":[]}
+-- project-version-extra.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-extra.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION 1.2 extra LANGUAGES NONE)
+-- project-version-extra.want --
+not literal
+-- project-version-extra.oracle --
+3.31.6 {"error":"error: CMake Error: Could not find cmake module file: CMakeDetermineextraCompiler.cmake CMake Error: Error required internal CMake variable not set, cmake may not be built correctly.","line":0,"before":[]}
+4.5.1 {"error":"error: CMake Error: Could not find cmake module file: CMakeDetermineextraCompiler.cmake CMake Error: Error required internal CMake variable not set, cmake may not be built correctly.","line":0,"before":[]}
+-- project-version-language-first.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-language-first.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello NONE VERSION 1.2)
+-- project-version-language-first.want --
+not literal
+-- project-version-language-first.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:3 (project): project with VERSION, DESCRIPTION or HOMEPAGE_URL must use LANGUAGES before","line":2,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:3 (project): project with VERSION, DESCRIPTION or HOMEPAGE_URL must use LANGUAGES before","line":2,"before":[]}
+-- project-version-var.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-var.cmake --
+cmake_minimum_required(VERSION 3.20)
+set(V 4.5.6)
+project(hello VERSION ${V} LANGUAGES NONE)
+-- project-version-var.want --
+literal
+-- project-version-var.oracle --
+3.31.6 ["4.5.6"]
+4.5.1 ["4.5.6"]
+-- project-version-var-quoted.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-var-quoted.cmake --
+cmake_minimum_required(VERSION 3.20)
+set(MAJOR 4)
+set(MINOR 5)
+project(hello VERSION "${MAJOR}.${MINOR}" LANGUAGES NONE)
+-- project-version-var-quoted.want --
+literal
+-- project-version-var-quoted.oracle --
+3.31.6 ["4.5"]
+4.5.1 ["4.5"]
+-- project-version-var-unset.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-var-unset.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION ${V} LANGUAGES NONE)
+-- project-version-var-unset.want --
+not literal
+-- project-version-var-unset.oracle --
+3.31.6 []
+4.5.1 []
+-- project-version-var-if.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-var-if.cmake --
+cmake_minimum_required(VERSION 3.20)
+set(V 1.0)
+if(FALSE)
+  set(V 2.0)
+endif()
+project(hello VERSION ${V} LANGUAGES NONE)
+-- project-version-var-if.want --
+not literal
+-- project-version-var-if.oracle --
+3.31.6 ["1.0"]
+4.5.1 ["1.0"]
+-- project-version-var-include.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-var-include.cmake --
+cmake_minimum_required(VERSION 3.20)
+set(V 1.0)
+include(CMakePrintHelpers)
+project(hello VERSION ${V} LANGUAGES NONE)
+-- project-version-var-include.want --
+not literal
+-- project-version-var-include.oracle --
+3.31.6 ["1.0"]
+4.5.1 ["1.0"]
+-- project-version-var-list.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-var-list.cmake --
+cmake_minimum_required(VERSION 3.20)
+set(V 1.0 extra)
+project(hello VERSION ${V} LANGUAGES NONE)
+-- project-version-var-list.want --
+not literal
+-- project-version-var-list.oracle --
+3.31.6 {"error":"error: CMake Error: Could not find cmake module file: CMakeDetermineextraCompiler.cmake CMake Error: Error required internal CMake variable not set, cmake may not be built correctly.","line":0,"before":[]}
+4.5.1 {"error":"error: CMake Error: Could not find cmake module file: CMakeDetermineextraCompiler.cmake CMake Error: Error required internal CMake variable not set, cmake may not be built correctly.","line":0,"before":[]}
+-- project-version-var-later.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-var-later.cmake --
+cmake_minimum_required(VERSION 3.20)
+set(V 1.0)
+set(V 2.0)
+project(hello VERSION ${V} LANGUAGES NONE)
+-- project-version-var-later.want --
+literal
+-- project-version-var-later.oracle --
+3.31.6 ["2.0"]
+4.5.1 ["2.0"]
+-- project-version-env.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-env.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION $ENV{ERRATA_UNSET} LANGUAGES NONE)
+-- project-version-env.want --
+not literal
+-- project-version-env.oracle --
+3.31.6 []
+4.5.1 []
+-- project-version-in-if.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-in-if.cmake --
+cmake_minimum_required(VERSION 3.20)
+if(TRUE)
+  project(hello VERSION 1.0 LANGUAGES NONE)
+endif()
+-- project-version-in-if.want --
+not literal
+-- project-version-in-if.oracle --
+3.31.6 ["1.0"]
+4.5.1 ["1.0"]
+-- project-version-after-return.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-after-return.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(a VERSION 1.0 LANGUAGES NONE)
+return()
+project(b VERSION 2.0 LANGUAGES NONE)
+-- project-version-after-return.want --
+not literal
+-- project-version-after-return.oracle --
+3.31.6 ["1.0"]
+4.5.1 ["1.0"]
+-- project-version-macro-return.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-macro-return.cmake --
+cmake_minimum_required(VERSION 3.20)
+macro(stop)
+  return()
+endmacro()
+stop()
+project(b VERSION 2.0 LANGUAGES NONE)
+-- project-version-macro-return.want --
+not literal
+-- project-version-macro-return.oracle --
+3.31.6 []
+4.5.1 []
+-- project-version-function-return.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-function-return.cmake --
+cmake_minimum_required(VERSION 3.20)
+function(stop)
+  return()
+endfunction()
+stop()
+project(b VERSION 2.0 LANGUAGES NONE)
+-- project-version-function-return.want --
+not literal
+-- project-version-function-return.oracle --
+3.31.6 ["2.0"]
+4.5.1 ["2.0"]
+-- project-version-escape.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-escape.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION 1\.0 LANGUAGES NONE)
+-- project-version-escape.want --
+not literal
+-- project-version-escape.oracle --
+3.31.6 ["1.0"]
+4.5.1 ["1.0"]
+-- project-version-comment.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-comment.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello # the name
+  VERSION #[[ a bracket comment ]] 7.8
+  LANGUAGES NONE)
+-- project-version-comment.want --
+literal
+-- project-version-comment.oracle --
+3.31.6 ["7.8"]
+4.5.1 ["7.8"]
+-- project-version-upper.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-upper.cmake --
+cmake_minimum_required(VERSION 3.20)
+PROJECT(hello VERSION 1.0 LANGUAGES NONE)
+-- project-version-upper.want --
+literal
+-- project-version-upper.oracle --
+3.31.6 ["1.0"]
+4.5.1 ["1.0"]
+-- project-version-none.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-none.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello LANGUAGES NONE)
+-- project-version-none.want --
+no value
+-- project-version-none.oracle --
+3.31.6 []
+4.5.1 []
+-- project-version-two-lines.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-two-lines.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION
+  1.0
+  LANGUAGES NONE)
+-- project-version-two-lines.want --
+literal
+-- project-version-two-lines.oracle --
+3.31.6 ["1.0"]
+4.5.1 ["1.0"]
+-- project-version-semicolon.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-semicolon.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION 1.0;NONE)
+-- project-version-semicolon.want --
+not literal
+-- project-version-semicolon.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:3 (project): project with VERSION, DESCRIPTION or HOMEPAGE_URL must use LANGUAGES before","line":2,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:3 (project): project with VERSION, DESCRIPTION or HOMEPAGE_URL must use LANGUAGES before","line":2,"before":[]}
+-- project-version-genex.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-version-genex.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello VERSION $<1:2.0> LANGUAGES NONE)
+-- project-version-genex.want --
+not literal
+-- project-version-genex.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:3 (project): VERSION \"$\u003c1:2.0\u003e\" format invalid.","line":2,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:3 (project): VERSION \"$\u003c1:2.0\u003e\" format invalid.","line":2,"before":[]}
+-- project-name.spec --
+{"command": "project", "arg": "NAME"}
+-- project-name.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello-world VERSION 1.0 LANGUAGES NONE)
+-- project-name.want --
+literal
+-- project-name.oracle --
+3.31.6 ["hello-world"]
+4.5.1 ["hello-world"]
+-- project-description.spec --
+{"command": "project", "arg": "DESCRIPTION"}
+-- project-description.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello DESCRIPTION "A small (but fine) tool; really" LANGUAGES NONE)
+-- project-description.want --
+literal
+-- project-description.oracle --
+3.31.6 ["A small (but fine) tool; really"]
+4.5.1 ["A small (but fine) tool; really"]
+-- project-description-multiline.spec --
+{"command": "project", "arg": "DESCRIPTION"}
+-- project-description-multiline.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello DESCRIPTION "one
+two" LANGUAGES NONE)
+-- project-description-multiline.want --
+literal
+-- project-description-multiline.oracle --
+3.31.6 ["one\ntwo"]
+4.5.1 ["one\ntwo"]
+-- project-homepage.spec --
+{"command": "project", "arg": "HOMEPAGE_URL"}
+-- project-homepage.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello HOMEPAGE_URL https://example.org/a#b LANGUAGES NONE)
+-- project-homepage.want --
+refused
+-- project-homepage.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:3: Parse error.  Function missing ending \")\".  End of file reached.","line":0,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:3: Parse error.  Function missing ending \")\".  End of file reached.","line":0,"before":[]}
+-- project-homepage-quoted.spec --
+{"command": "project", "arg": "HOMEPAGE_URL"}
+-- project-homepage-quoted.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(hello HOMEPAGE_URL "https://example.org/a#b" LANGUAGES NONE)
+-- project-homepage-quoted.want --
+literal
+-- project-homepage-quoted.oracle --
+3.31.6 ["https://example.org/a#b"]
+4.5.1 ["https://example.org/a#b"]
+-- project-unknown-command.spec --
+{"command": "project", "arg": "VERSION"}
+-- project-unknown-command.cmake --
+cmake_minimum_required(VERSION 3.20)
+my_setup()
+project(hello VERSION 1.0 LANGUAGES NONE)
+-- project-unknown-command.want --
+not literal
+-- project-unknown-command.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:3 (my_setup): Unknown CMake command \"my_setup\".","line":2,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:3 (my_setup): Unknown CMake command \"my_setup\".","line":2,"before":[]}
+-- minimum.spec --
+{"command": "cmake_minimum_required"}
+-- minimum.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+-- minimum.want --
+literal
+-- minimum.oracle --
+3.31.6 ["3.20"]
+4.5.1 ["3.20"]
+-- minimum-range.spec --
+{"command": "cmake_minimum_required"}
+-- minimum-range.cmake --
+cmake_minimum_required(VERSION 3.20...3.31)
+project(p LANGUAGES NONE)
+-- minimum-range.want --
+literal
+-- minimum-range.oracle --
+3.31.6 ["3.20...3.31"]
+4.5.1 ["3.20...3.31"]
+-- minimum-fatal.spec --
+{"command": "cmake_minimum_required"}
+-- minimum-fatal.cmake --
+cmake_minimum_required(VERSION 3.20 FATAL_ERROR)
+project(p LANGUAGES NONE)
+-- minimum-fatal.want --
+literal
+-- minimum-fatal.oracle --
+3.31.6 ["3.20"]
+4.5.1 ["3.20"]
+-- minimum-bad.spec --
+{"command": "cmake_minimum_required"}
+-- minimum-bad.cmake --
+cmake_minimum_required(VERSION 3.x)
+project(p LANGUAGES NONE)
+-- minimum-bad.want --
+not literal
+-- minimum-bad.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): cmake_minimum_required could not parse VERSION \"3.x\".","line":1,"before":["3.x"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): cmake_minimum_required could not parse VERSION \"3.x\".","line":1,"before":["3.x"]}
+-- set-value.spec --
+{"command": "set", "name": "X"}
+-- set-value.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X 1.2.3)
+-- set-value.want --
+literal
+-- set-value.oracle --
+3.31.6 ["1.2.3"]
+4.5.1 ["1.2.3"]
+-- set-list.spec --
+{"command": "set", "name": "X"}
+-- set-list.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X a b;;c "" d)
+-- set-list.want --
+literal
+-- set-list.oracle --
+3.31.6 ["a;b;c;;d"]
+4.5.1 ["a;b;c;;d"]
+-- set-list-empty-ends.spec --
+{"command": "set", "name": "X"}
+-- set-list-empty-ends.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X ;a;)
+-- set-list-empty-ends.want --
+literal
+-- set-list-empty-ends.oracle --
+3.31.6 ["a"]
+4.5.1 ["a"]
+-- set-paren.spec --
+{"command": "set", "name": "X"}
+-- set-paren.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X (a b))
+-- set-paren.want --
+literal
+-- set-paren.oracle --
+3.31.6 ["(;a;b;)"]
+4.5.1 ["(;a;b;)"]
+-- set-adjacent.spec --
+{"command": "set", "name": "X"}
+-- set-adjacent.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X "a"b)
+-- set-adjacent.want --
+literal
+-- set-adjacent.oracle --
+3.31.6 ["a;b"]
+4.5.1 ["a;b"]
+-- set-legacy.spec --
+{"command": "set", "name": "X"}
+-- set-legacy.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X a"b c"d)
+-- set-legacy.want --
+not literal
+-- set-legacy.oracle --
+3.31.6 ["a\"b c\"d"]
+4.5.1 ["a\"b c\"d"]
+-- set-makevar.spec --
+{"command": "set", "name": "X"}
+-- set-makevar.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X $(v))
+-- set-makevar.want --
+not literal
+-- set-makevar.oracle --
+3.31.6 ["$(v)"]
+4.5.1 ["$(v)"]
+-- set-atvar.spec --
+{"command": "set", "name": "X"}
+-- set-atvar.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(Y 1)
+set(X @Y@)
+-- set-atvar.want --
+not literal
+-- set-atvar.oracle --
+3.31.6 ["@Y@"]
+4.5.1 ["@Y@"]
+-- set-twice.spec --
+{"command": "set", "name": "X"}
+-- set-twice.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X 1)
+set(X 2)
+-- set-twice.want --
+literal
+-- set-twice.oracle --
+3.31.6 ["1","2"]
+4.5.1 ["1","2"]
+-- set-cache.spec --
+{"command": "set", "name": "X"}
+-- set-cache.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X 1 CACHE STRING "doc")
+-- set-cache.want --
+literal
+-- set-cache.oracle --
+3.31.6 ["1"]
+4.5.1 ["1"]
+-- set-cache-twice.spec --
+{"command": "set", "name": "X"}
+-- set-cache-twice.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X 1 CACHE STRING "doc")
+set(X 2 CACHE STRING "doc")
+-- set-cache-twice.want --
+not literal
+-- set-cache-twice.oracle --
+3.31.6 ["1"]
+4.5.1 ["1"]
+-- set-cache-force.spec --
+{"command": "set", "name": "X"}
+-- set-cache-force.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X 1 CACHE STRING "doc" FORCE)
+-- set-cache-force.want --
+literal
+-- set-cache-force.oracle --
+3.31.6 ["1"]
+4.5.1 ["1"]
+-- set-bracket-newline.spec --
+{"command": "set", "name": "X"}
+-- set-bracket-newline.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X [==[
+first ]] line
+second]==])
+-- set-bracket-newline.want --
+literal
+-- set-bracket-newline.oracle --
+3.31.6 ["first ]] line\nsecond"]
+4.5.1 ["first ]] line\nsecond"]
+-- set-hash.spec --
+{"command": "set", "name": "X"}
+-- set-hash.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X a#b)
+-- set-hash.want --
+refused
+-- set-hash.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:4: Parse error.  Function missing ending \")\".  End of file reached.","line":0,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:4: Parse error.  Function missing ending \")\".  End of file reached.","line":0,"before":[]}
+-- set-unknown-in-name.spec --
+{"command": "set", "name": "X"}
+-- set-unknown-in-name.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(${N} 1)
+-- set-unknown-in-name.want --
+not literal
+-- set-unknown-in-name.oracle --
+3.31.6 []
+4.5.1 []
+-- set-ref-self.spec --
+{"command": "set", "name": "X"}
+-- set-ref-self.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(A x)
+set(X ${A}-${A})
+-- set-ref-self.want --
+literal
+-- set-ref-self.oracle --
+3.31.6 ["x-x"]
+4.5.1 ["x-x"]
+-- set-ref-nested.spec --
+{"command": "set", "name": "X"}
+-- set-ref-nested.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(A x)
+set(B A)
+set(X ${${B}})
+-- set-ref-nested.want --
+not literal
+-- set-ref-nested.oracle --
+3.31.6 ["x"]
+4.5.1 ["x"]
+-- set-ref-project.spec --
+{"command": "set", "name": "X"}
+-- set-ref-project.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p VERSION 1.0 LANGUAGES NONE)
+set(X ${PROJECT_VERSION})
+-- set-ref-project.want --
+not literal
+-- set-ref-project.oracle --
+3.31.6 ["1.0"]
+4.5.1 ["1.0"]
+-- set-in-function.spec --
+{"command": "set", "name": "X"}
+-- set-in-function.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+function(f)
+  set(X 1)
+endfunction()
+-- set-in-function.want --
+not literal
+-- set-in-function.oracle --
+3.31.6 []
+4.5.1 []
+-- option-on.spec --
+{"command": "option", "name": "OPT", "arg": "VALUE"}
+-- option-on.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+option(OPT "help text" ON)
+-- option-on.want --
+literal
+-- option-on.oracle --
+3.31.6 ["ON"]
+4.5.1 ["ON"]
+-- option-off.spec --
+{"command": "option", "name": "OPT", "arg": "VALUE"}
+-- option-off.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+option(OPT "help text" OFF)
+-- option-off.want --
+literal
+-- option-off.oracle --
+3.31.6 ["OFF"]
+4.5.1 ["OFF"]
+-- option-yes.spec --
+{"command": "option", "name": "OPT", "arg": "VALUE"}
+-- option-yes.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+option(OPT "help text" yes)
+-- option-yes.want --
+not literal
+-- option-yes.oracle --
+3.31.6 ["ON"]
+4.5.1 ["ON"]
+-- option-none.spec --
+{"command": "option", "name": "OPT", "arg": "VALUE"}
+-- option-none.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+option(OPT "help text")
+-- option-none.want --
+no value
+-- option-none.oracle --
+3.31.6 ["OFF"]
+4.5.1 ["OFF"]
+-- option-twice.spec --
+{"command": "option", "name": "OPT", "arg": "VALUE"}
+-- option-twice.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+option(OPT "help text" OFF)
+option(OPT "help text" ON)
+-- option-twice.want --
+not literal
+-- option-twice.oracle --
+3.31.6 ["OFF"]
+4.5.1 ["OFF"]
+-- option-after-set.spec --
+{"command": "option", "name": "OPT", "arg": "VALUE"}
+-- option-after-set.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(OPT ON)
+option(OPT "help text" OFF)
+-- option-after-set.want --
+not literal
+-- option-after-set.oracle --
+3.31.6 []
+4.5.1 []
+-- option-after-include.spec --
+{"command": "option", "name": "OPT", "arg": "VALUE"}
+-- option-after-include.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+include(CTest)
+option(OPT "help text" ON)
+-- option-after-include.want --
+not literal
+-- option-after-include.oracle --
+3.31.6 ["ON"]
+4.5.1 ["ON"]
+-- option-help.spec --
+{"command": "option", "name": "OPT", "arg": "HELP"}
+-- option-help.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+option(OPT "Build the (optional) docs" ON)
+-- option-help.want --
+literal
+-- option-help.oracle --
+3.31.6 ["Build the (optional) docs"]
+4.5.1 ["Build the (optional) docs"]
+-- find-version.spec --
+{"command": "find_package", "arg": "VERSION", "name": "Zed"}
+-- find-version.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+find_package(Zed 1.70 REQUIRED)
+-- find-version.want --
+literal
+-- find-version.oracle --
+3.31.6 ["1.70"]
+4.5.1 ["1.70"]
+-- find-range.spec --
+{"command": "find_package", "arg": "VERSION", "name": "Zed"}
+-- find-range.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+find_package(Zed 1.2...<2.0 QUIET)
+-- find-range.want --
+literal
+-- find-range.oracle --
+3.31.6 ["1.2...\u003c2.0"]
+4.5.1 ["1.2...\u003c2.0"]
+-- find-components.spec --
+{"command": "find_package", "arg": "COMPONENTS", "name": "Zed"}
+-- find-components.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+find_package(Zed 1.2 COMPONENTS core net OPTIONAL_COMPONENTS gui)
+-- find-components.want --
+literal
+-- find-components.oracle --
+3.31.6 ["core","net"]
+4.5.1 ["core","net"]
+-- find-required-components.spec --
+{"command": "find_package", "arg": "COMPONENTS", "name": "Zed"}
+-- find-required-components.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+find_package(Zed REQUIRED core net)
+-- find-required-components.want --
+literal
+-- find-required-components.oracle --
+3.31.6 ["core","net"]
+4.5.1 ["core","net"]
+-- find-optional.spec --
+{"command": "find_package", "arg": "OPTIONAL_COMPONENTS", "name": "Zed"}
+-- find-optional.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+find_package(Zed COMPONENTS core OPTIONAL_COMPONENTS gui widgets)
+-- find-optional.want --
+literal
+-- find-optional.oracle --
+3.31.6 ["gui","widgets"]
+4.5.1 ["gui","widgets"]
+-- find-names.spec --
+{"command": "find_package", "arg": "NAME"}
+-- find-names.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+find_package(Zed QUIET)
+find_package(Yak 2 QUIET)
+-- find-names.want --
+not literal
+-- find-names.oracle --
+3.31.6 ["Zed","Yak"]
+4.5.1 ["Zed","Yak"]
+-- find-bad.spec --
+{"command": "find_package", "arg": "VERSION", "name": "Zed"}
+-- find-bad.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+find_package(Zed 1.2 QUIET stray)
+-- find-bad.want --
+not literal
+-- find-bad.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:4 (find_package): find_package called with invalid argument \"stray\"","line":3,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:4 (find_package): find_package called with invalid argument \"stray\"","line":3,"before":[]}
+-- find-var-version.spec --
+{"command": "find_package", "arg": "VERSION", "name": "Zed"}
+-- find-var-version.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(ZV 3.1)
+find_package(Zed ${ZV} QUIET)
+-- find-var-version.want --
+literal
+-- find-var-version.oracle --
+3.31.6 ["3.1"]
+4.5.1 ["3.1"]
+-- find-other-name.spec --
+{"command": "find_package", "arg": "VERSION", "name": "Zed"}
+-- find-other-name.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+find_package(Yak 3.1 QUIET)
+-- find-other-name.want --
+no value
+-- find-other-name.oracle --
+3.31.6 []
+4.5.1 []
+-- fc-tag.spec --
+{"command": "FetchContent_Declare", "arg": "GIT_TAG", "name": "dep"}
+-- fc-tag.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+include(FetchContent)
+FetchContent_Declare(dep
+  GIT_REPOSITORY https://example.org/dep.git
+  GIT_TAG v1.2.3
+)
+-- fc-tag.want --
+literal
+-- fc-tag.oracle --
+3.31.6 ["v1.2.3"]
+4.5.1 ["v1.2.3"]
+-- fc-repo.spec --
+{"command": "FetchContent_Declare", "arg": "GIT_REPOSITORY", "name": "dep"}
+-- fc-repo.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+include(FetchContent)
+FetchContent_Declare(dep GIT_REPOSITORY https://example.org/dep.git GIT_TAG v1.2.3)
+-- fc-repo.want --
+literal
+-- fc-repo.oracle --
+3.31.6 ["https://example.org/dep.git"]
+4.5.1 ["https://example.org/dep.git"]
+-- fc-url.spec --
+{"command": "FetchContent_Declare", "arg": "URL", "name": "dep"}
+-- fc-url.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+include(FetchContent)
+FetchContent_Declare(dep URL https://a.example/x.tgz https://b.example/x.tgz URL_HASH SHA256=00)
+-- fc-url.want --
+literal
+-- fc-url.oracle --
+3.31.6 ["https://a.example/x.tgz","https://b.example/x.tgz"]
+4.5.1 ["https://a.example/x.tgz","https://b.example/x.tgz"]
+-- fc-twice.spec --
+{"command": "FetchContent_Declare", "arg": "GIT_TAG", "name": "dep"}
+-- fc-twice.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+include(FetchContent)
+FetchContent_Declare(dep GIT_REPOSITORY https://example.org/dep.git GIT_TAG v1)
+FetchContent_Declare(DEP GIT_REPOSITORY https://example.org/dep.git GIT_TAG v2)
+-- fc-twice.want --
+not literal
+-- fc-twice.oracle --
+3.31.6 ["v1","v1"]
+4.5.1 ["v1","v1"]
+-- fc-tag-two.spec --
+{"command": "FetchContent_Declare", "arg": "GIT_TAG", "name": "dep"}
+-- fc-tag-two.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+include(FetchContent)
+FetchContent_Declare(dep GIT_REPOSITORY https://example.org/dep.git GIT_TAG v1 v2)
+-- fc-tag-two.want --
+not literal
+-- fc-tag-two.oracle --
+3.31.6 ["v1","v2"]
+4.5.1 ["v1","v2"]
+-- fc-module-path.spec --
+{"command": "FetchContent_Declare", "arg": "GIT_TAG", "name": "dep"}
+-- fc-module-path.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
+include(FetchContent)
+FetchContent_Declare(dep GIT_REPOSITORY https://example.org/dep.git GIT_TAG v1)
+-- fc-module-path.want --
+not literal
+-- fc-module-path.oracle --
+3.31.6 ["v1"]
+4.5.1 ["v1"]
+-- fc-include-other.spec --
+{"command": "FetchContent_Declare", "arg": "GIT_TAG", "name": "dep"}
+-- fc-include-other.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+include(FetchContent)
+include(CTest)
+FetchContent_Declare(dep GIT_REPOSITORY https://example.org/dep.git GIT_TAG v1)
+-- fc-include-other.want --
+not literal
+-- fc-include-other.oracle --
+3.31.6 ["v1"]
+4.5.1 ["v1"]
+-- fc-after-make-available.spec --
+{"command": "FetchContent_Declare", "arg": "GIT_TAG", "name": "dep"}
+-- fc-after-make-available.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+include(FetchContent)
+FetchContent_Declare(a URL https://example.org/a.tgz)
+FetchContent_GetProperties(a)
+FetchContent_Declare(dep GIT_REPOSITORY https://example.org/dep.git GIT_TAG v1)
+-- fc-after-make-available.want --
+not literal
+-- fc-after-make-available.oracle --
+3.31.6 ["v1"]
+4.5.1 ["v1"]
+-- fc-name.spec --
+{"command": "FetchContent_Declare", "arg": "NAME"}
+-- fc-name.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+include(FetchContent)
+FetchContent_Declare(dep GIT_REPOSITORY https://example.org/dep.git GIT_TAG v1)
+-- fc-name.want --
+literal
+-- fc-name.oracle --
+3.31.6 ["dep"]
+4.5.1 ["dep"]
+-- refuse-two-commands.spec --
+{"command": "set", "name": "X"}
+-- refuse-two-commands.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(A 1) set(X 2)
+-- refuse-two-commands.want --
+refused
+-- refuse-two-commands.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:4: Parse error.  Expected a newline, got identifier with text \"set\".","line":0,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:4: Parse error.  Expected a newline, got identifier with text \"set\".","line":0,"before":[]}
+-- refuse-unclosed.spec --
+{"command": "set", "name": "X"}
+-- refuse-unclosed.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X 1
+-- refuse-unclosed.want --
+refused
+-- refuse-unclosed.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:4: Parse error.  Function missing ending \")\".  End of file reached.","line":0,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:4: Parse error.  Function missing ending \")\".  End of file reached.","line":0,"before":[]}
+-- refuse-unclosed-string.spec --
+{"command": "set", "name": "X"}
+-- refuse-unclosed-string.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X "1)
+-- refuse-unclosed-string.want --
+refused
+-- refuse-unclosed-string.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:5: Parse error.  Function missing ending \")\".  Instead found unterminated","line":0,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:5: Parse error.  Function missing ending \")\".  Instead found unterminated","line":0,"before":[]}
+-- refuse-bracket-adjacent.spec --
+{"command": "set", "name": "X"}
+-- refuse-bracket-adjacent.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+set(X [[a]]b)
+-- refuse-bracket-adjacent.want --
+refused
+-- refuse-bracket-adjacent.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:4: Syntax Error in cmake code at column 12","line":0,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:4: Syntax Error in cmake code at column 12","line":0,"before":[]}
+-- refuse-unclosed-if.spec --
+{"command": "set", "name": "X"}
+-- refuse-unclosed-if.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+if(TRUE)
+set(X 1)
+-- refuse-unclosed-if.want --
+refused
+-- refuse-unclosed-if.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:4 (if): Flow control statements are not properly nested.","line":3,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:4 (if): Flow control statements are not properly nested.","line":3,"before":[]}
+-- refuse-redefine.spec --
+{"command": "set", "name": "X"}
+-- refuse-redefine.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p LANGUAGES NONE)
+macro(set)
+endmacro()
+set(X 1)
+-- refuse-redefine.want --
+refused
+-- refuse-redefine.oracle --
+3.31.6 []
+4.5.1 []
+-- v2-policy-version-28.spec --
+{"command": "set", "name": "X"}
+-- v2-policy-version-28.cmake --
+cmake_minimum_required(VERSION 3.20)
+cmake_policy(VERSION 2.8)
+set(X a)
+-- v2-policy-version-28.want --
+not literal
+-- v2-policy-version-28.oracle --
+3.31.6 ["a"]
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:3 (cmake_policy): Compatibility with CMake \u003c 3.5 has been removed from CMake.","line":2,"before":[]}
+-- v2-policy-set-old-removed.spec --
+{"command": "set", "name": "X"}
+-- v2-policy-set-old-removed.cmake --
+cmake_minimum_required(VERSION 3.20)
+cmake_policy(SET CMP0048 OLD)
+set(X a)
+-- v2-policy-set-old-removed.want --
+not literal
+-- v2-policy-set-old-removed.oracle --
+3.31.6 ["a"]
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:3 (cmake_policy): Policy CMP0048 may not be set to OLD behavior because this version of CMake","line":2,"before":["a"]}
+-- v2-policy-set-old-0011.spec --
+{"command": "set", "name": "X"}
+-- v2-policy-set-old-0011.cmake --
+cmake_minimum_required(VERSION 3.20)
+cmake_policy(SET CMP0011 OLD)
+set(X a)
+-- v2-policy-set-old-0011.want --
+not literal
+-- v2-policy-set-old-0011.oracle --
+3.31.6 ["a"]
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:3 (cmake_policy): Policy CMP0011 may not be set to OLD behavior because this version of CMake","line":2,"before":["a"]}
+-- v2-min-two-versions.spec --
+{"command": "set", "name": "X"}
+-- v2-min-two-versions.cmake --
+cmake_minimum_required(VERSION 3.20 VERSION 2.8)
+set(X a)
+-- v2-min-two-versions.want --
+not literal
+-- v2-min-two-versions.oracle --
+3.31.6 ["a"]
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): Compatibility with CMake \u003c 3.5 has been removed from CMake.","line":1,"before":[]}
+-- v2-min-extra-arg.spec --
+{"command": "set", "name": "X"}
+-- v2-min-extra-arg.cmake --
+cmake_minimum_required(VERSION 3.20 3.21)
+set(X a)
+-- v2-min-extra-arg.want --
+not literal
+-- v2-min-extra-arg.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): cmake_minimum_required called with unknown argument \"3.21\".","line":1,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): cmake_minimum_required called with unknown argument \"3.21\".","line":1,"before":["a"]}
+-- v2-min-trailing-dots.spec --
+{"command": "set", "name": "X"}
+-- v2-min-trailing-dots.cmake --
+cmake_minimum_required(VERSION 3.20...)
+set(X a)
+-- v2-min-trailing-dots.want --
+not literal
+-- v2-min-trailing-dots.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): cmake_minimum_required VERSION \"3.20...\" does not have a version on both","line":1,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): cmake_minimum_required VERSION \"3.20...\" does not have a version on both","line":1,"before":["a"]}
+-- v2-min-inverted.spec --
+{"command": "set", "name": "X"}
+-- v2-min-inverted.cmake --
+cmake_minimum_required(VERSION 3.20...3.5)
+set(X a)
+-- v2-min-inverted.want --
+not literal
+-- v2-min-inverted.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): Policy VERSION range \"3.20...3.5\" specifies a larger minimum than maximum.","line":1,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): Policy VERSION range \"3.20...3.5\" specifies a later minimum than maximum.","line":1,"before":["a"]}
+-- v2-min-max-old.spec --
+{"command": "set", "name": "X"}
+-- v2-min-max-old.cmake --
+cmake_minimum_required(VERSION 3.5...3.4)
+set(X a)
+-- v2-min-max-old.want --
+not literal
+-- v2-min-max-old.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): Policy VERSION range \"3.5...3.4\" specifies a larger minimum than maximum.","line":1,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): Policy VERSION range \"3.5...3.4\" specifies a later minimum than maximum.","line":1,"before":["a"]}
+-- v2-min-quoted.spec --
+{"command": "set", "name": "X"}
+-- v2-min-quoted.cmake --
+cmake_minimum_required(VERSION "3.20")
+set(X a)
+-- v2-min-quoted.want --
+literal
+-- v2-min-quoted.oracle --
+3.31.6 ["a"]
+4.5.1 ["a"]
+-- v2-min-five.spec --
+{"command": "set", "name": "X"}
+-- v2-min-five.cmake --
+cmake_minimum_required(VERSION 3.20.0.0.0)
+set(X a)
+-- v2-min-five.want --
+not literal
+-- v2-min-five.oracle --
+3.31.6 ["a"]
+4.5.1 ["a"]
+-- v2-min-leading-zero.spec --
+{"command": "set", "name": "X"}
+-- v2-min-leading-zero.cmake --
+cmake_minimum_required(VERSION 03.20)
+set(X a)
+-- v2-min-leading-zero.want --
+literal
+-- v2-min-leading-zero.oracle --
+3.31.6 ["a"]
+4.5.1 ["a"]
+-- v2-min-future.spec --
+{"command": "set", "name": "X"}
+-- v2-min-future.cmake --
+cmake_minimum_required(VERSION 4.0)
+set(X a)
+-- v2-min-future.want --
+not literal
+-- v2-min-future.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): CMake 4.0 or higher is required.  You are running version 3.31.6","line":1,"before":[]}
+4.5.1 ["a"]
+-- v2-min-lower.spec --
+{"command": "set", "name": "X"}
+-- v2-min-lower.cmake --
+cmake_minimum_required(version 3.20)
+set(X a)
+-- v2-min-lower.want --
+not literal
+-- v2-min-lower.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): cmake_minimum_required called with unknown argument \"version\".","line":1,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:2 (cmake_minimum_required): cmake_minimum_required called with unknown argument \"version\".","line":1,"before":["a"]}
+-- v2-min-in-block.spec --
+{"command": "set", "name": "X"}
+-- v2-min-in-block.cmake --
+block()
+cmake_minimum_required(VERSION 3.20)
+endblock()
+set(X a)
+-- v2-min-in-block.want --
+not literal
+-- v2-min-in-block.oracle --
+3.31.6 ["a"]
+4.5.1 ["a"]
+-- v2-min-then-old.spec --
+{"command": "set", "name": "X"}
+-- v2-min-then-old.cmake --
+cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 2.8)
+set(X a)
+-- v2-min-then-old.want --
+not literal
+-- v2-min-then-old.oracle --
+3.31.6 ["a"]
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:3 (cmake_minimum_required): Compatibility with CMake \u003c 3.5 has been removed from CMake.","line":2,"before":[]}
+-- v2-send-error.spec --
+{"command": "set", "name": "X"}
+-- v2-send-error.cmake --
+cmake_minimum_required(VERSION 3.20)
+message(SEND_ERROR stop)
+set(X a)
+-- v2-send-error.want --
+not literal
+-- v2-send-error.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:3 (message): stop","line":2,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:3 (message): stop","line":2,"before":["a"]}
+-- v2-fatal-lower.spec --
+{"command": "set", "name": "X"}
+-- v2-fatal-lower.cmake --
+cmake_minimum_required(VERSION 3.20)
+message(fatal_error stop)
+set(X a)
+-- v2-fatal-lower.want --
+literal
+-- v2-fatal-lower.oracle --
+3.31.6 ["a"]
+4.5.1 ["a"]
+-- v2-option-after-asm.spec --
+{"command": "option", "arg": "VALUE", "name": "O"}
+-- v2-option-after-asm.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+enable_language(ASM)
+option(O "h" ON)
+-- v2-option-after-asm.want --
+literal
+-- v2-option-after-asm.oracle --
+3.31.6 ["ON"]
+4.5.1 ["ON"]
+-- v2-option-after-fortran.spec --
+{"command": "option", "arg": "VALUE", "name": "O"}
+-- v2-option-after-fortran.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p Fortran)
+option(O "h" ON)
+-- v2-option-after-fortran.want --
+literal
+-- v2-option-after-fortran.oracle --
+3.31.6 ["ON"]
+4.5.1 ["ON"]
+-- unmodelled-refused-after.spec --
+{"command": "set", "name": "W"}
+-- unmodelled-refused-after.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_executable()
+-- unmodelled-refused-after.want --
+literal
+-- unmodelled-refused-after.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:5 (add_executable): add_executable called with incorrect number of arguments","line":4,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:5 (add_executable): add_executable called with incorrect number of arguments","line":4,"before":["a"]}
+-- unmodelled-refused-after.designed --
+add_executable() is outside the model: the reading ends at it, and the kind reads what the file sets before it, though both CMakes refuse the call.
+-- r5-project-include.spec --
+{"command": "set", "name": "W"}
+-- r5-project-include.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+set(CMAKE_PROJECT_INCLUDE nope.cmake)
+project(q NONE)
+-- r5-project-include.want --
+not literal
+-- r5-project-include.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (project): project could not find requested file:","line":5,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (project): project could not find requested file:","line":5,"before":["a"]}
+-- r5-policy-default-return.spec --
+{"command": "set", "name": "W"}
+-- r5-policy-default-return.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+set(CMAKE_POLICY_DEFAULT_CMP0140 NEW)
+cmake_policy(VERSION 3.20)
+return(x)
+-- r5-policy-default-return.want --
+not literal
+-- r5-policy-default-return.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:7 (return): return called with unsupported argument \"x\"","line":6,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:7 (return): return called with unsupported argument \"x\"","line":6,"before":["a"]}
+-- r5-disabled-package.spec --
+{"command": "set", "name": "W"}
+-- r5-disabled-package.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+set(CMAKE_DISABLE_FIND_PACKAGE_Zed TRUE)
+find_package(Zed REQUIRED)
+-- r5-disabled-package.want --
+not literal
+-- r5-disabled-package.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (find_package): find_package for module Zed called with REQUIRED, but","line":5,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (find_package): find_package for module Zed called with REQUIRED, but","line":5,"before":["a"]}
+-- r5-allowed-standard.spec --
+{"command": "project", "arg": "VERSION"}
+-- r5-allowed-standard.cmake --
+cmake_minimum_required(VERSION 3.20)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+project(q VERSION 1.2 LANGUAGES C CXX)
+-- r5-allowed-standard.want --
+literal
+-- r5-allowed-standard.oracle --
+3.31.6 ["1.2"]
+4.5.1 ["1.2"]
+-- r5-redefined-policy.spec --
+{"command": "set", "name": "W"}
+-- r5-redefined-policy.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+macro(cmake_policy)
+endmacro()
+cmake_policy(VERSION 3.25)
+if(a PATH_EQUAL b)
+endif()
+-- r5-redefined-policy.want --
+literal
+-- r5-redefined-policy.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:8 (if): if given arguments:","line":7,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:8 (if): if given arguments:","line":7,"before":["a"]}
+-- r5-redefined-policy.designed --
+The macro(cmake_policy) ends the reading, so the kind reads the set() before it, and CMake refuses the if() after it with W already set.
+-- r5-called-function-policy.spec --
+{"command": "set", "name": "W"}
+-- r5-called-function-policy.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+function(f)
+  cmake_policy(SET CMP0140 NEW)
+endfunction()
+f()
+return(x)
+-- r5-called-function-policy.want --
+literal
+-- r5-called-function-policy.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:9 (return): return called with unsupported argument \"x\"","line":8,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:9 (return): return called with unsupported argument \"x\"","line":8,"before":["a"]}
+-- r5-called-function-policy.designed --
+The call of f(), a function the file defines, ends the reading, so the kind reads the set() before it, and CMake refuses the return() after it with W already set.
+-- r5-unread-name-deprecated.spec --
+{"command": "set", "name": "W"}
+-- r5-unread-name-deprecated.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+foreach(v IN ITEMS CMAKE_ERROR_DEPRECATED)
+  option("${v}" "h" ON)
+endforeach()
+cmake_policy(VERSION 3.5)
+-- r5-unread-name-deprecated.want --
+not literal
+-- r5-unread-name-deprecated.oracle --
+3.31.6 {"error":"error: CMake Deprecation Error at CMakeLists.txt:8 (cmake_policy): Compatibility with CMake \u003c 3.10 will be removed from a future version of","line":0,"before":["a"]}
+4.5.1 ["a"]
+-- r5-parsed-hook.spec --
+{"command": "set", "name": "W"}
+-- r5-parsed-hook.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+cmake_parse_arguments(CMAKE "" "PROJECT_INCLUDE" "" PROJECT_INCLUDE nope.cmake)
+project(q NONE)
+-- r5-parsed-hook.want --
+literal
+-- r5-parsed-hook.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (project): project could not find requested file:","line":5,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (project): project could not find requested file:","line":5,"before":["a"]}
+-- r5-parsed-hook.designed --
+The cmake_parse_arguments() ends the reading, so the kind reads the set() before it, and CMake refuses the second project() after it with W already set.
+-- r5-project-after-end.spec --
+{"command": "set", "name": "W"}
+-- r5-project-after-end.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+list(APPEND CMAKE_PROJECT_INCLUDE nope.cmake)
+project(q NONE)
+-- r5-project-after-end.want --
+literal
+-- r5-project-after-end.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (project): project could not find requested file:","line":5,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (project): project could not find requested file:","line":5,"before":["a"]}
+-- r5-project-after-end.designed --
+The list(APPEND CMAKE_PROJECT_INCLUDE) ends the reading, so the kind reads the set() before it, and CMake refuses the second project() after it with W already set.
+-- r5-while-false.spec --
+{"command": "set", "name": "W"}
+-- r5-while-false.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+while(FALSE)
+endwhile()
+set(W a)
+-- r5-while-false.want --
+literal
+-- r5-while-false.oracle --
+3.31.6 ["a"]
+4.5.1 ["a"]
+-- r5-option-developer-error.spec --
+{"command": "set", "name": "W"}
+-- r5-option-developer-error.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+foreach(v IN ITEMS CMAKE_SUPPRESS_DEVELOPER_ERRORS)
+  option("${v}" "h" OFF)
+endforeach()
+set(O2 x)
+cmake_policy(VERSION 3.10)
+option(O2 "h" ON)
+-- r5-option-developer-error.want --
+not literal
+-- r5-option-developer-error.oracle --
+3.31.6 {"error":"error: CMake Error (dev) at CMakeLists.txt:10 (option): Policy CMP0126 is not set: set(CACHE) does not remove a normal variable of","line":0,"before":["a"]}
+4.5.1 ["a"]
+-- r7-nest-endif.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-endif.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+endif()
+-- r7-nest-endif.want --
+refused
+-- r7-nest-endif.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (endif): Flow control statements are not properly nested.","line":5,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (endif): Flow control statements are not properly nested.","line":5,"before":[]}
+-- r7-nest-if.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-if.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+if(1)
+-- r7-nest-if.want --
+refused
+-- r7-nest-if.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (if): Flow control statements are not properly nested.","line":5,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (if): Flow control statements are not properly nested.","line":5,"before":[]}
+-- r7-nest-else-twice.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-else-twice.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+if(1)
+else()
+else()
+endif()
+-- r7-nest-else-twice.want --
+refused
+-- r7-nest-else-twice.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:8 (else): Flow control statements are not properly nested.","line":7,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:8 (else): Flow control statements are not properly nested.","line":7,"before":[]}
+-- r7-nest-endfunction.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-endfunction.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+endfunction()
+-- r7-nest-endfunction.want --
+refused
+-- r7-nest-endfunction.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (endfunction): Flow control statements are not properly nested.","line":5,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (endfunction): Flow control statements are not properly nested.","line":5,"before":[]}
+-- r7-nest-function.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-function.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+function(f)
+-- r7-nest-function.want --
+refused
+-- r7-nest-function.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (function): Flow control statements are not properly nested.","line":5,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (function): Flow control statements are not properly nested.","line":5,"before":[]}
+-- r7-nest-endforeach.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-endforeach.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+endforeach()
+-- r7-nest-endforeach.want --
+refused
+-- r7-nest-endforeach.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (endforeach): Flow control statements are not properly nested.","line":5,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (endforeach): Flow control statements are not properly nested.","line":5,"before":[]}
+-- r7-nest-block.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-block.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+block()
+-- r7-nest-block.want --
+refused
+-- r7-nest-block.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (block): Flow control statements are not properly nested.","line":5,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (block): Flow control statements are not properly nested.","line":5,"before":[]}
+-- r7-nest-endblock.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-endblock.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+endblock()
+-- r7-nest-endblock.want --
+refused
+-- r7-nest-endblock.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (endblock): Flow control statements are not properly nested.","line":5,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (endblock): Flow control statements are not properly nested.","line":5,"before":[]}
+-- r7-nest-while.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-while.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+while(0)
+-- r7-nest-while.want --
+refused
+-- r7-nest-while.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (while): Flow control statements are not properly nested.","line":5,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (while): Flow control statements are not properly nested.","line":5,"before":[]}
+-- r7-nest-else.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-else.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+else()
+-- r7-nest-else.want --
+refused
+-- r7-nest-else.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:6 (else): Flow control statements are not properly nested.","line":5,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:6 (else): Flow control statements are not properly nested.","line":5,"before":[]}
+-- r7-nest-endforeach-in-if.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-endforeach-in-if.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+if(1)
+endforeach()
+endif()
+-- r7-nest-endforeach-in-if.want --
+refused
+-- r7-nest-endforeach-in-if.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:7 (endforeach): Flow control statements are not properly nested.","line":6,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:7 (endforeach): Flow control statements are not properly nested.","line":6,"before":[]}
+-- r7-nest-elseif-after-else.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-elseif-after-else.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+if(1)
+else()
+elseif(1)
+endif()
+-- r7-nest-elseif-after-else.want --
+refused
+-- r7-nest-elseif-after-else.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:8 (elseif): Flow control statements are not properly nested.","line":7,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:8 (elseif): Flow control statements are not properly nested.","line":7,"before":[]}
+-- r7-nest-endmacro-in-if.spec --
+{"command": "set", "name": "W"}
+-- r7-nest-endmacro-in-if.cmake --
+cmake_minimum_required(VERSION 3.20)
+project(p NONE)
+set(W a)
+add_custom_target(t)
+macro(m)
+if(1)
+endmacro()
+endif()
+-- r7-nest-endmacro-in-if.want --
+refused
+-- r7-nest-endmacro-in-if.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:8 (endmacro): Flow control statements are not properly nested.","line":7,"before":[]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:8 (endmacro): Flow control statements are not properly nested.","line":7,"before":[]}
+-- r7-elseif-guard.spec --
+{"command": "set", "name": "W"}
+-- r7-elseif-guard.cmake --
+cmake_minimum_required(VERSION 3.20)
+set(W a)
+if(POLICY CMP0139)
+elseif(1)
+  cmake_policy(SET CMP0139 NEW)
+endif()
+if(a PATH_EQUAL b)
+endif()
+-- r7-elseif-guard.want --
+literal
+-- r7-elseif-guard.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:8 (if): if given arguments:","line":7,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:8 (if): if given arguments:","line":7,"before":["a"]}
+-- r7-elseif-guard.designed --
+The cmake_policy() in the elseif() branch of if(POLICY) ends the reading, so the kind reads the set() before it, and both CMakes refuse the PATH_EQUAL after it with W already set.
+-- r7-elseif-guard-after.spec --
+{"command": "set", "name": "W"}
+-- r7-elseif-guard-after.cmake --
+cmake_minimum_required(VERSION 3.20)
+if(POLICY CMP0139)
+elseif(NOT POLICY CMP0139)
+  cmake_policy(SET CMP0139 NEW)
+endif()
+set(W a)
+if(a PATH_EQUAL b)
+endif()
+-- r7-elseif-guard-after.want --
+not literal
+-- r7-elseif-guard-after.oracle --
+3.31.6 {"error":"error: CMake Error at CMakeLists.txt:8 (if): if given arguments:","line":7,"before":["a"]}
+4.5.1 {"error":"error: CMake Error at CMakeLists.txt:8 (if): if given arguments:","line":7,"before":["a"]}
+-- r7-guard-then-elseif.spec --
+{"command": "set", "name": "W"}
+-- r7-guard-then-elseif.cmake --
+cmake_minimum_required(VERSION 3.20)
+if(POLICY CMP0139)
+  cmake_policy(SET CMP0139 NEW)
+elseif(1)
+endif()
+set(W a)
+if(a PATH_EQUAL b)
+endif()
+-- r7-guard-then-elseif.want --
+literal
+-- r7-guard-then-elseif.oracle --
+3.31.6 ["a"]
+4.5.1 ["a"]

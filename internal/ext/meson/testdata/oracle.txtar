@@ -1,0 +1,648 @@
+The cases TestOracle reads: each a spec, a meson.build and a meson_options.txt, the kind's verdict on it,
+and what Meson 1.7.0 and 1.12.1 made of the argument (TestRegenerateOracle writes the .oracle parts).
+-- project-version.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version.build --
+project('hello', version: '1.2.3')
+-- project-version.want --
+literal
+-- project-version.oracle --
+1.7.0 ["1.2.3"]
+1.12.1 ["1.2.3"]
+-- project-version-multiline-call.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-multiline-call.build --
+project(
+  'hello',
+  version : '1.2.3',
+  license: 'MIT',
+)
+-- project-version-multiline-call.want --
+literal
+-- project-version-multiline-call.oracle --
+1.7.0 ["1.2.3"]
+1.12.1 ["1.2.3"]
+-- project-version-concat.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-concat.build --
+project('hello', version: '1.2' + '.3')
+-- project-version-concat.want --
+not literal
+-- project-version-concat.oracle --
+1.7.0 ["1.2.3"]
+1.12.1 ["1.2.3"]
+-- project-version-var.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-var.build --
+project('hello', version: v)
+-- project-version-var.want --
+not literal
+-- project-version-var.oracle --
+1.7.0 {"error":"error: src/meson.build:1:26: ERROR: Unknown variable \"v\".","line":1,"before":[]}
+1.12.1 {"error":"error: src/meson.build:1:26: ERROR: Unknown variable name \"v\".","line":1,"before":[]}
+-- project-version-files.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-files.build --
+project('hello', version: files('VERSION'))
+-- project-version-files.want --
+not literal
+-- project-version-files.oracle --
+1.7.0 {"error":"error: src/meson.build:1:26: ERROR: File VERSION does not exist.","line":1,"before":[]}
+1.12.1 {"error":"error: src/meson.build:1:26: ERROR: File VERSION does not exist.","line":1,"before":[]}
+-- project-version-format.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-format.build --
+project('hello', version: '@0@'.format('1.0'))
+-- project-version-format.want --
+not literal
+-- project-version-format.oracle --
+1.7.0 ["1.0"]
+1.12.1 ["1.0"]
+-- project-version-fstring.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-fstring.build --
+project('hello', version: f'1.0')
+-- project-version-fstring.want --
+not literal
+-- project-version-fstring.oracle --
+1.7.0 ["1.0"]
+1.12.1 ["1.0"]
+-- project-version-triple.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-triple.build --
+project('hello', version: '''2.0''')
+-- project-version-triple.want --
+literal
+-- project-version-triple.oracle --
+1.7.0 ["2.0"]
+1.12.1 ["2.0"]
+-- project-version-escape-tab.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-escape-tab.build --
+project('hello', version: '1\t0')
+-- project-version-escape-tab.want --
+literal
+-- project-version-escape-tab.oracle --
+1.7.0 ["1\t0"]
+1.12.1 ["1\t0"]
+-- project-version-escape-quote.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-escape-quote.build --
+project('hello', version: 'it\'s')
+-- project-version-escape-quote.want --
+literal
+-- project-version-escape-quote.oracle --
+1.7.0 ["it's"]
+1.12.1 ["it's"]
+-- project-version-escape-backslash.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-escape-backslash.build --
+project('hello', version: 'a\\b')
+-- project-version-escape-backslash.want --
+literal
+-- project-version-escape-backslash.oracle --
+1.7.0 ["a\\b"]
+1.12.1 ["a\\b"]
+-- project-version-escape-unknown.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-escape-unknown.build --
+project('hello', version: 'a\qb')
+-- project-version-escape-unknown.want --
+literal
+-- project-version-escape-unknown.oracle --
+1.7.0 ["a\\qb"]
+1.12.1 ["a\\qb"]
+-- project-version-escape-hex.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-escape-hex.build --
+project('hello', version: '\x41')
+-- project-version-escape-hex.want --
+not literal
+-- project-version-escape-hex.oracle --
+1.7.0 ["A"]
+1.12.1 ["A"]
+-- project-version-escape-octal.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-escape-octal.build --
+project('hello', version: '\101')
+-- project-version-escape-octal.want --
+not literal
+-- project-version-escape-octal.oracle --
+1.7.0 ["A"]
+1.12.1 ["A"]
+-- project-version-twice.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-twice.build --
+project('hello', version: '1.0', version: '2.0')
+-- project-version-twice.want --
+not literal
+-- project-version-twice.oracle --
+1.7.0 ["2.0"]
+1.12.1 ["2.0"]
+-- project-version-comment.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-comment.build --
+# version: '9'
+project('hello', # the name
+  version: '1.0') # a comment
+-- project-version-comment.want --
+literal
+-- project-version-comment.oracle --
+1.7.0 ["1.0"]
+1.12.1 ["1.0"]
+-- project-version-continued.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-continued.build --
+project('hello', \
+  version: '1.0')
+-- project-version-continued.want --
+literal
+-- project-version-continued.oracle --
+1.7.0 ["1.0"]
+1.12.1 ["1.0"]
+-- project-version-none.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-none.build --
+project('hello')
+-- project-version-none.want --
+no value
+-- project-version-none.oracle --
+1.7.0 ["undefined"]
+1.12.1 ["undefined"]
+-- project-version-crlf.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-crlf.build --
+project('hello',
+  version: '1.0')
+-- project-version-crlf.want --
+literal
+-- project-version-crlf.oracle --
+1.7.0 ["1.0"]
+1.12.1 ["1.0"]
+-- project-version-double-quote.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-double-quote.build --
+project("hello", version: "1.0")
+-- project-version-double-quote.want --
+refused
+-- project-version-double-quote.oracle --
+1.7.0 {"error":"error: src/meson.build:1:8: ERROR: Double quotes are not supported. Use single quotes.","line":1,"before":[]}
+1.12.1 {"error":"error: src/meson.build:1:8: ERROR: Double quotes are not supported. Use single quotes.","line":1,"before":[]}
+-- project-version-unclosed.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-unclosed.build --
+project('hello', version: '1.0'
+-- project-version-unclosed.want --
+refused
+-- project-version-unclosed.oracle --
+1.7.0 {"error":"error: src/meson.build:1:32: ERROR: Expecting rparen got eof.","line":1,"before":[]}
+1.12.1 {"error":"error: src/meson.build:1:32: ERROR: Expecting rparen got eof.","line":1,"before":[]}
+-- project-version-newline-string.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-newline-string.build --
+project('hello', version: '1.
+0')
+-- project-version-newline-string.want --
+literal
+-- project-version-newline-string.oracle --
+1.7.0 ["1.\n0"]
+1.12.1 ["1.\n0"]
+-- project-version-crlf-string.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-crlf-string.build --
+project('hello', version: '1.
+0')
+-- project-version-crlf-string.want --
+literal
+-- project-version-crlf-string.oracle --
+1.7.0 ["1.\n0"]
+1.12.1 ["1.\n0"]
+-- project-version-escaped-line-end.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-escaped-line-end.build --
+project('hello', version: '1.\
+0')
+-- project-version-escaped-line-end.want --
+refused
+-- project-version-escaped-line-end.oracle --
+1.7.0 {"error":"error: src/meson.build:1:25: ERROR: lexer","line":1,"before":[]}
+1.12.1 {"error":"error: src/meson.build:1:26: ERROR: lexer: unrecognized token \"'\"","line":1,"before":[]}
+-- project-version-positional-after-kw.spec --
+{"call": "project", "kwarg": "version"}
+-- project-version-positional-after-kw.build --
+project(version: '1.0', 'hello')
+-- project-version-positional-after-kw.want --
+refused
+-- project-version-positional-after-kw.oracle --
+1.7.0 {"error":"error: src/meson.build:1:0: ERROR: All keyword arguments must be after positional arguments.","line":1,"before":[]}
+1.12.1 {"error":"error: src/meson.build:1:0: ERROR: All keyword arguments must be after positional arguments.","line":1,"before":[]}
+-- project-name.spec --
+{"call": "project", "positional": 0}
+-- project-name.build --
+project('hello-world', version: '1.0')
+-- project-name.want --
+literal
+-- project-name.oracle --
+1.7.0 ["hello-world"]
+1.12.1 ["hello-world"]
+-- project-name-array.spec --
+{"call": "project", "positional": 0}
+-- project-name-array.build --
+project(['hello'], version: '1.0')
+-- project-name-array.want --
+not literal
+-- project-name-array.oracle --
+1.7.0 ["hello"]
+1.12.1 ["hello"]
+-- dep-version.spec --
+{"call": "dependency", "kwarg": "version", "name": "zlib"}
+-- dep-version.build --
+project('p')
+zdep = dependency('zlib', version: '>=1.2.11', required: false)
+-- dep-version.want --
+literal
+-- dep-version.oracle --
+1.7.0 ["\u003e=1.2.11"]
+1.12.1 ["\u003e=1.2.11"]
+-- dep-version-array.spec --
+{"call": "dependency", "kwarg": "version", "name": "zlib"}
+-- dep-version-array.build --
+project('p')
+zdep = dependency('zlib', version: ['>=1.2', '<2'], required: false)
+-- dep-version-array.want --
+literal
+-- dep-version-array.oracle --
+1.7.0 ["\u003e=1.2","\u003c2"]
+1.12.1 ["\u003e=1.2","\u003c2"]
+-- dep-version-if.spec --
+{"call": "dependency", "kwarg": "version", "name": "zlib"}
+-- dep-version-if.build --
+project('p')
+if get_option('buildtype') == 'debug'
+  dependency('zlib', version: '>=1', required: false)
+endif
+-- dep-version-if.want --
+not literal
+-- dep-version-if.oracle --
+1.7.0 ["\u003e=1"]
+1.12.1 ["\u003e=1"]
+-- dep-version-foreach.spec --
+{"call": "dependency", "kwarg": "version", "name": "zlib"}
+-- dep-version-foreach.build --
+project('p')
+foreach x : ['a']
+  dependency('zlib', version: '>=1', required: false)
+endforeach
+-- dep-version-foreach.want --
+not literal
+-- dep-version-foreach.oracle --
+1.7.0 ["\u003e=1"]
+1.12.1 ["\u003e=1"]
+-- dep-version-ternary.spec --
+{"call": "dependency", "kwarg": "version", "name": "zlib"}
+-- dep-version-ternary.build --
+project('p')
+d = true ? dependency('zlib', version: '>=1', required: false) : []
+-- dep-version-ternary.want --
+not literal
+-- dep-version-ternary.oracle --
+1.7.0 ["\u003e=1"]
+1.12.1 ["\u003e=1"]
+-- dep-version-and.spec --
+{"call": "dependency", "kwarg": "version", "name": "zlib"}
+-- dep-version-and.build --
+project('p')
+d = false and dependency('zlib', version: '>=1', required: false).found()
+-- dep-version-and.want --
+not literal
+-- dep-version-and.oracle --
+1.7.0 []
+1.12.1 []
+-- dep-version-after-subdir-done.spec --
+{"call": "dependency", "kwarg": "version", "name": "zlib"}
+-- dep-version-after-subdir-done.build --
+project('p')
+subdir_done()
+dependency('zlib', version: '>=1', required: false)
+-- dep-version-after-subdir-done.want --
+not literal
+-- dep-version-after-subdir-done.oracle --
+1.7.0 []
+1.12.1 []
+-- dep-version-name-var.spec --
+{"call": "dependency", "kwarg": "version", "name": "zlib"}
+-- dep-version-name-var.build --
+project('p')
+n = 'zlib'
+dependency(n, version: '>=1', required: false)
+-- dep-version-name-var.want --
+not literal
+-- dep-version-name-var.oracle --
+1.7.0 ["\u003e=1"]
+1.12.1 ["\u003e=1"]
+-- dep-version-other.spec --
+{"call": "dependency", "kwarg": "version", "name": "zlib"}
+-- dep-version-other.build --
+project('p')
+dependency('glib-2.0', version: '>=2.56', required: false)
+-- dep-version-other.want --
+no value
+-- dep-version-other.oracle --
+1.7.0 []
+1.12.1 []
+-- dep-version-var.spec --
+{"call": "dependency", "kwarg": "version", "name": "zlib"}
+-- dep-version-var.build --
+project('p')
+v = '>=1'
+dependency('zlib', version: v, required: false)
+-- dep-version-var.want --
+not literal
+-- dep-version-var.oracle --
+1.7.0 ["\u003e=1"]
+1.12.1 ["\u003e=1"]
+-- dep-names.spec --
+{"call": "dependency", "positional": 0}
+-- dep-names.build --
+project('p')
+dependency('zlib', required: false)
+dependency('glib-2.0', version: '>=2.56', required: false)
+-- dep-names.want --
+literal
+-- dep-names.oracle --
+1.7.0 ["zlib","glib-2.0"]
+1.12.1 ["zlib","glib-2.0"]
+-- dep-version-nested-ternary.spec --
+{"call": "dependency", "kwarg": "version", "name": "zlib"}
+-- dep-version-nested-ternary.build --
+project('p')
+d = true ? false ? 1 : 2 : 3
+-- dep-version-nested-ternary.want --
+refused
+-- dep-version-nested-ternary.oracle --
+1.7.0 {"error":"error: src/meson.build:2:11: ERROR: Nested ternary operators are not allowed.","line":2,"before":[]}
+1.12.1 {"error":"error: src/meson.build:2:11: ERROR: Nested ternary operators are not allowed.","line":2,"before":[]}
+-- dep-version-method-call.spec --
+{"call": "dependency", "kwarg": "version", "name": "zlib"}
+-- dep-version-method-call.build --
+project('p')
+cc = meson.get_compiler('c')
+-- dep-version-method-call.want --
+no value
+-- dep-version-method-call.oracle --
+1.7.0 {"error":"error: src/meson.build:2:11: ERROR: Tried to access compiler for language \"c\", not specified for host machine.","line":2,"before":[]}
+1.12.1 {"error":"error: src/meson.build:2:11: ERROR: Tried to access compiler for language \"c\", not specified for host machine.","line":2,"before":[]}
+-- option-string.spec --
+{"call": "option", "kwarg": "value", "name": "o"}
+-- option-string.build --
+project('p')
+-- option-string.options --
+option('o', type: 'string', value: 'abc')
+-- option-string.want --
+literal
+-- option-string.oracle --
+1.7.0 ["abc"]
+1.12.1 ["abc"]
+-- option-int.spec --
+{"call": "option", "kwarg": "value", "name": "o"}
+-- option-int.build --
+project('p')
+-- option-int.options --
+option('o', type: 'integer', value: 42)
+-- option-int.want --
+literal
+-- option-int.oracle --
+1.7.0 ["42"]
+1.12.1 ["42"]
+-- option-int-hex.spec --
+{"call": "option", "kwarg": "value", "name": "o"}
+-- option-int-hex.build --
+project('p')
+-- option-int-hex.options --
+option('o', type: 'integer', value: 0x2a)
+-- option-int-hex.want --
+literal
+-- option-int-hex.oracle --
+1.7.0 ["42"]
+1.12.1 ["42"]
+-- option-bool.spec --
+{"call": "option", "kwarg": "value", "name": "o"}
+-- option-bool.build --
+project('p')
+-- option-bool.options --
+option('o', type: 'boolean', value: false)
+-- option-bool.want --
+literal
+-- option-bool.oracle --
+1.7.0 ["false"]
+1.12.1 ["false"]
+-- option-array.spec --
+{"call": "option", "kwarg": "value", "name": "o"}
+-- option-array.build --
+project('p')
+-- option-array.options --
+option('o', type: 'array', value: ['a', 'b'])
+-- option-array.want --
+literal
+-- option-array.oracle --
+1.7.0 ["a","b"]
+1.12.1 ["a","b"]
+-- option-combo.spec --
+{"call": "option", "kwarg": "choices", "name": "o"}
+-- option-combo.build --
+project('p')
+-- option-combo.options --
+option('o', type: 'combo', choices: ['x', 'y'], value: 'y')
+-- option-combo.want --
+literal
+-- option-combo.oracle --
+1.7.0 ["x","y"]
+1.12.1 ["x","y"]
+-- option-description.spec --
+{"call": "option", "kwarg": "description", "name": "o"}
+-- option-description.build --
+project('p')
+-- option-description.options --
+option('o', type: 'string', value: 'v', description: 'A (fine) option: yes')
+-- option-description.want --
+literal
+-- option-description.oracle --
+1.7.0 ["A (fine) option: yes"]
+1.12.1 ["A (fine) option: yes"]
+-- option-none.spec --
+{"call": "option", "kwarg": "value", "name": "o"}
+-- option-none.build --
+project('p')
+-- option-none.options --
+option('o', type: 'boolean')
+-- option-none.want --
+no value
+-- option-none.oracle --
+1.7.0 ["true"]
+1.12.1 ["true"]
+-- option-negative.spec --
+{"call": "option", "kwarg": "value", "name": "o"}
+-- option-negative.build --
+project('p')
+-- option-negative.options --
+option('o', type: 'integer', value: -1)
+-- option-negative.want --
+not literal
+-- option-negative.oracle --
+1.7.0 ["-1"]
+1.12.1 ["-1"]
+-- option-other.spec --
+{"call": "option", "kwarg": "value", "name": "o"}
+-- option-other.build --
+project('p')
+-- option-other.options --
+option('p', type: 'string', value: 'abc')
+-- option-other.want --
+no value
+-- option-other.oracle --
+1.7.0 []
+1.12.1 []
+-- unmodelled-refused-after.spec --
+{"call": "project", "kwarg": "version"}
+-- unmodelled-refused-after.build --
+project('p', version: '1')
+assert(false)
+-- unmodelled-refused-after.want --
+literal
+-- unmodelled-refused-after.oracle --
+1.7.0 {"error":"error: src/meson.build:2:0: ERROR: Assert failed: false","line":2,"before":["1"]}
+1.12.1 {"error":"error: src/meson.build:2:0: ERROR: Assert failed: false","line":2,"before":["1"]}
+-- unmodelled-refused-after.designed --
+assert() is outside the model: the reading ends at it, and the kind reads what the file sets before it, though both Mesons refuse the call.
+-- unmodelled-refused-after-option.spec --
+{"call": "option", "kwarg": "value", "name": "o"}
+-- unmodelled-refused-after-option.build --
+project('p')
+subdir('nope')
+-- unmodelled-refused-after-option.options --
+option('o', type: 'string', value: 'x')
+-- unmodelled-refused-after-option.want --
+literal
+-- unmodelled-refused-after-option.oracle --
+1.7.0 {"error":"error: src/meson.build:2:0: ERROR: Nonexistent build file 'nope/meson.build'","line":2,"before":["x"]}
+1.12.1 {"error":"error: src/meson.build:2:0: ERROR: Nonexistent build file 'nope/meson.build'","line":2,"before":["x"]}
+-- unmodelled-refused-after-option.designed --
+subdir() is outside the model: the reading ends at it, after the options a setup reads at project(), though both Mesons refuse the call.
+-- r5-builtin-assigned.spec --
+{"call": "project", "kwarg": "version"}
+-- r5-builtin-assigned.build --
+project('p', version: '1')
+meson = 'x'
+-- r5-builtin-assigned.want --
+not literal
+-- r5-builtin-assigned.oracle --
+1.7.0 {"error":"error: src/meson.build:2:8: ERROR: Tried to overwrite internal variable \"meson\"","line":2,"before":["1"]}
+1.12.1 {"error":"error: src/meson.build:2:8: ERROR: Tried to overwrite internal variable \"meson\"","line":2,"before":["1"]}
+-- r5-builtin-loop.spec --
+{"call": "dependency", "kwarg": "version", "name": "z"}
+-- r5-builtin-loop.build --
+project('p')
+dependency('z', version: '>=1', required: false)
+foreach host_machine : [1]
+endforeach
+-- r5-builtin-loop.want --
+literal
+-- r5-builtin-loop.oracle --
+1.7.0 {"error":"error: src/meson.build:3:24: ERROR: Tried to overwrite internal variable \"host_machine\"","line":3,"before":["\u003e=1"]}
+1.12.1 {"error":"error: src/meson.build:3:24: ERROR: Tried to overwrite internal variable \"host_machine\"","line":3,"before":["\u003e=1"]}
+-- r5-builtin-loop.designed --
+The foreach ends the reading, so the kind reads the dependency() before it, and Meson refuses the loop over host_machine after it with that version already read.
+-- r5-named-escape.spec --
+{"call": "project", "kwarg": "version"}
+-- r5-named-escape.build --
+project('p', version: '1')
+x = '\N{NOPE}'
+-- r5-named-escape.want --
+not literal
+-- r5-named-escape.oracle --
+1.7.0 {"error":"error: ERROR: Unhandled python exception","line":0,"before":[]}
+1.12.1 {"error":"error: ERROR: Unhandled python exception","line":0,"before":[]}
+-- r5-hex-escape.spec --
+{"call": "project", "kwarg": "version"}
+-- r5-hex-escape.build --
+project('p', version: '1')
+x = '\x41'
+-- r5-hex-escape.want --
+not literal
+-- r5-hex-escape.oracle --
+1.7.0 ["1"]
+1.12.1 ["1"]
+-- r5-simple-escape.spec --
+{"call": "project", "kwarg": "version"}
+-- r5-simple-escape.build --
+project('p', version: '1')
+x = 'a\tb\q'
+-- r5-simple-escape.want --
+literal
+-- r5-simple-escape.oracle --
+1.7.0 ["1"]
+1.12.1 ["1"]
+-- r5-integer-default-out.spec --
+{"call": "option", "kwarg": "value", "name": "o"}
+-- r5-integer-default-out.build --
+project('p')
+-- r5-integer-default-out.options --
+option('o', type: 'string', value: 'x')
+option('n', type: 'integer', min: 5)
+-- r5-integer-default-out.want --
+not literal
+-- r5-integer-default-out.oracle --
+1.7.0 {"error":"error: src/meson_options.txt:2:0: ERROR: Value 1 for option \"n\" is less than minimum value 5.","line":0,"before":[]}
+1.12.1 {"error":"error: src/meson_options.txt:2:0: ERROR: Value 1 for option \"n\" is less than minimum value 5.","line":0,"before":[]}
+-- r5-integer-default-in.spec --
+{"call": "option", "kwarg": "value", "name": "o"}
+-- r5-integer-default-in.build --
+project('p')
+-- r5-integer-default-in.options --
+option('o', type: 'string', value: 'x')
+option('n', type: 'integer', min: 0, max: 5)
+-- r5-integer-default-in.want --
+literal
+-- r5-integer-default-in.oracle --
+1.7.0 ["x"]
+1.12.1 ["x"]
+-- r7-system-unknown.spec --
+{"call": "project", "kwarg": "version"}
+-- r7-system-unknown.build --
+project('p', 'c', 'cpp', version: '1')
+dependency('zz', method: 'system')
+-- r7-system-unknown.want --
+not literal
+-- r7-system-unknown.oracle --
+1.7.0 {"error":"error: src/meson.build:2:0: ERROR: Dependency \"zz\" not found","line":2,"before":["1"]}
+1.12.1 {"error":"error: src/meson.build:2:0: ERROR: Dependency \"zz\" not found","line":2,"before":["1"]}
+-- r7-config-tool-unknown.spec --
+{"call": "project", "kwarg": "version"}
+-- r7-config-tool-unknown.build --
+project('p', 'c', 'cpp', version: '1')
+dependency('zz', method: 'config-tool', required: true)
+-- r7-config-tool-unknown.want --
+not literal
+-- r7-config-tool-unknown.oracle --
+1.7.0 {"error":"error: src/meson.build:2:0: ERROR: Dependency \"zz\" not found","line":2,"before":["1"]}
+1.12.1 {"error":"error: src/meson.build:2:0: ERROR: Dependency \"zz\" not found","line":2,"before":["1"]}
+-- r7-system-unknown-optional.spec --
+{"call": "project", "kwarg": "version"}
+-- r7-system-unknown-optional.build --
+project('p', 'c', 'cpp', version: '1')
+dependency('zz', method: 'system', required: false)
+-- r7-system-unknown-optional.want --
+literal
+-- r7-system-unknown-optional.oracle --
+1.7.0 ["1"]
+1.12.1 ["1"]
+-- r7-system-zlib.spec --
+{"call": "project", "kwarg": "version"}
+-- r7-system-zlib.build --
+project('p', 'c', 'cpp', version: '1')
+dependency('zlib', method: 'system', required: false)
+-- r7-system-zlib.want --
+literal
+-- r7-system-zlib.oracle --
+1.7.0 ["1"]
+1.12.1 ["1"]

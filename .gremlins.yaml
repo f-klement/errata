@@ -65,6 +65,7 @@ unleash:
     - cmd/errata-ext-gemspec/main.go
     - cmd/errata-ext-editorconfig/main.go
     - cmd/errata-ext-codeowners/main.go
+    - cmd/errata-ext-make/main.go
     - cmd/errata-ext-msbuild/main.go
     - cmd/errata-ext-istio/main.go
     - cmd/errata-ext-prometheus/main.go
@@ -72,6 +73,9 @@ unleash:
     - cmd/errata-ext-encrypted/main.go
     - cmd/errata-ext-taskrunner/main.go
     - cmd/errata-ext-openapi/main.go
+    # The CMake and Meson plugins (#61).
+    - cmd/errata-ext-cmake/main.go
+    - cmd/errata-ext-meson/main.go
     # The heap watchdog every test binary links under the mutation tag: a
     # mutant of it would only change when other mutants stop.
     - ^internal/heapcap/

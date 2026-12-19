@@ -106,11 +106,12 @@ var offline = map[string]bool{
 // excused are the imports outside offline a linked package may make, each
 // with what it uses: hclsyntax's filepath.Separator shortens a file name
 // in a trace that only a debug build of hcl prints, and the cfn,
-// python-tool, maven, editorconfig, msbuild, prometheus and firewall
-// plugins clean, join and match the names of the files a request carries
-// with path, which reads a string and opens nothing; so does the openapi
-// plugin, joining the path a $ref names to its file's directory. A plugin's
-// main may import os besides, for its stdin, stdout and exit status (mainOf).
+// python-tool, maven, editorconfig, msbuild, prometheus, firewall and
+// make plugins clean, join and match the names of the files a request
+// carries with path, which reads a string and opens nothing; so does the
+// openapi plugin, joining the path a $ref names to its file's directory. A
+// plugin's main may import os besides, for its stdin, stdout and exit
+// status (mainOf).
 var excused = map[string]string{
 	"github.com/hashicorp/hcl/v2/hclsyntax":                 "path/filepath",
 	"github.com/f-klement/errata/internal/ext/cfn":          "path",
@@ -121,6 +122,7 @@ var excused = map[string]string{
 	"github.com/f-klement/errata/internal/ext/prometheus":   "path",
 	"github.com/f-klement/errata/internal/ext/openapi":      "path",
 	"github.com/f-klement/errata/internal/ext/firewall":     "path",
+	"github.com/f-klement/errata/internal/ext/makefile":     "path",
 	// The bazel plugin (#44), whose package joins an included file's name
 	// with path: buildtools' build package cuts a file name with path and
 	// path/filepath, and labels a label with path, each reading a string;

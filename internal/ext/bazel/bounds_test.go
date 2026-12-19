@@ -219,12 +219,22 @@ func reading(t *testing.T, data string) func() {
 // deadline is answered with an error reply naming the file and the
 // deadline, and Main exits 0, so errata makes the rule unknown with the
 // plugin's message and reports no crash and no timeout of its own. The
-// deadline is set to a nanosecond here, which any parse passes. Planted
-// breaks: extract waiting on no deadline; the deadline fixed at 20 s.
+// deadline is set to a nanosecond here, which any parse passes. The
+// cleanup waits for the read the deadline abandoned
+// (TestTheDeadlineTestLeavesNoReadRunning). Planted breaks: extract
+// waiting on no deadline; the deadline fixed at 20 s.
 func TestAnExtractPastTheDeadlineIsAnErrorReply(t *testing.T) {
 	was := deadline
 	deadline = time.Nanosecond
-	t.Cleanup(func() { deadline = was })
+	t.Cleanup(func() {
+		deadline = was
+		for end := time.Now().Add(time.Minute); readsRunning(); time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Error("the read abandoned at the deadline still runs a minute after the reply")
+				return
+			}
+		}
+	})
 	spec := buildOne(t, specOf(t, "f", "v", "")).Spec
 	req, err := json.Marshal(wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: spec, Files: []wire.File{file("BUILD", strings.Repeat("f(v = 1)\n", 20000))}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
 	if err != nil {
@@ -241,6 +251,21 @@ func TestAnExtractPastTheDeadlineIsAnErrorReply(t *testing.T) {
 	const want = "error: BUILD: not read within 1ns, the plugin's own deadline, which it keeps below errata's 30 s so it can still answer; parsing takes longer on a slower or busier machine, so a file near this deadline can pass it on one machine and not on another"
 	if got := shown(reply); len(got) != 1 || got[0] != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// The read the deadline abandons has ended once
+// TestAnExtractPastTheDeadlineIsAnErrorReply returns. Left running, it
+// parses on into the tests after it, and their measures of allocation
+// and CPU time, which count every goroutine of the process, count its
+// work too. In shuffled order it took
+// TestAWhereKeyCopiesNoComputedText to 13.7 MB against its bound of
+// 10 MiB. Planted break: the cleanup waiting for no
+// read.
+func TestTheDeadlineTestLeavesNoReadRunning(t *testing.T) {
+	t.Run("past the deadline", TestAnExtractPastTheDeadlineIsAnErrorReply)
+	if readsRunning() {
+		t.Fatal("the read abandoned at the deadline still runs after its test")
 	}
 }
 

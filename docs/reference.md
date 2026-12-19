@@ -103,9 +103,12 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `openapi` plugin](#the-openapi-plugin)
   - [The `editorconfig` plugin](#the-editorconfig-plugin)
   - [The `codeowners` plugin](#the-codeowners-plugin)
+  - [The `make` plugin](#the-make-plugin)
   - [The `msbuild` plugin](#the-msbuild-plugin)
   - [The `prometheus` and `alertmanager` plugins](#the-prometheus-and-alertmanager-plugins)
   - [The `taskrunner` plugin](#the-taskrunner-plugin)
+  - [The `cmake` plugin](#the-cmake-plugin)
+  - [The `meson` plugin](#the-meson-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -12378,6 +12381,278 @@ reads the first 10 MiB; and two GitLab section names that differ and hold a char
 which GitLab compares by Unicode's full case folding. The matching work is bounded: a read past 8
 steps for each byte of `max_bytes` makes the rule unknown.
 
+### The `make` plugin
+
+`errata-ext-make` provides the kind `make`, which reads a variable's value, a target's
+prerequisites or a target's recipe lines from a Makefile and the files it includes. It reads the
+files as GNU make 4.4 reads them (`read.c`), or with `dialect: bsd` as BSD make (bmake) does, and
+runs no make and no shell.
+
+```yaml
+extract:
+  lint_version:
+    make: {file: Makefile, variable: GOLANGCI_LINT_VERSION, includes: [mk/*.mk]}
+  build_deps:
+    make: {file: Makefile, target: build}
+  test_command:
+    make: {file: Makefile, target: test, recipe: '^go test'}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `max_bytes` | | errata's, as for any kind: the Makefile make starts from. An entry names one file, with `file` |
+| `variable` | string | the variable whose value make holds once it has read the files. An entry sets one of `variable` and `target` |
+| `target` | string | the target whose prerequisites to read, one value for each |
+| `recipe` | regular expression | with `target`: read the target's recipe lines that match it, rather than its prerequisites |
+| `dialect` | `gnu` or `bsd`, default `gnu` | which make reads the files |
+| `includes` | list of strings | more files for errata to send: the files the Makefile includes, such as `[mk/common.mk, mk/*.mk]` (below) |
+
+A variable gives one value, at the line that last sets it, and a `define` gives the lines of its
+body joined by newlines, at the `define`'s line. A value `+=` appends to is at the line of the last
+`+=`. A target gives one value per prerequisite, at the line of the rule that names it: as make
+holds them, the prerequisites of a rule with a recipe come before those of the rules read before
+it (GNU make only), and order-only prerequisites, after a `|`, come last with the condition
+`order-only`. Each rule of a `::` target gives its own prerequisites. A prerequisite with a
+wildcard or an archive member, such as `*.c` or `lib(a.o b.o)`, is not literal, as make expands it
+into the names of files or members as it reads the rule. Make adds the prerequisites and recipe
+lines an implicit or suffix rule finds, and those of a `.USE` source, only when it builds the
+target, so the kind gives none of them. So does it find a cycle, such as `t: t`, only then: the
+kind gives the prerequisite as the rule names it. A recipe line is the line as make hands it to the shell: `$$` is `$`, and a
+continued line keeps its backslash and newline, the tab that starts the next line dropped. A
+single-colon target takes the recipe of its last rule that has one.
+
+The plugin speaks protocol 3. Its searches have errata send the Makefile make would read first in
+the entry's directory (`GNUmakefile`, `makefile`, `Makefile` for GNU make; `makefile`, `Makefile`
+for BSD make), and the kind refuses an entry whose `file` is a later one than a name that is
+there. For BSD make they also ask for the `.depend` beside it, which bmake reads last. A file the
+Makefile includes is sent only when `includes` names it. Each entry is a path
+from the top of the repository, with `/` between names; a `*` in its last name matches any run of
+bytes but `/`. The plugin refuses an entry that is not names joined by `/`, one with a `?`, `[`,
+`]`, `{`, `}` or `,`, one with a `*` before its last name, an entry named twice, and more than 64
+entries. GNU make reads an `include` from the directory it runs in, taken as the Makefile's, and
+BSD make reads `.include "file"` from the including file's directory. GNU make reads an `include`
+of a pattern, such as `include mk/*.mk`, as the files it matches in sorted order, leaving out
+hidden files. The kind reads them when `includes` lists that pattern, or an entry of one `*` in
+the same directory that covers it, such as `mk/*.mk` for `mk/a*.mk`, so errata sent every file
+it matches; otherwise every value is unknown.
+
+A literal value is the one make holds once it has read the files when it runs without variables
+on its command line (`make V=y`) and without `-e`, in any environment. The command line and `-e`
+are out of the kind's scope, as they are for the other kinds that read a tool's files: either can
+replace a plain `V = x`, and the kind still gives `x` as literal. What the environment reaches
+without `-e` is in scope, so a value that depends on it is not literal. `.EXTRA_PREREQS`,
+`MAKEFILES` and `MAKEFLAGS` in the environment are make's own inputs, out of scope like the command
+line. These give a value that is not literal, with the reason as its condition:
+
+- a recursive (`=`) value that refers to another variable, which make expands where it uses it;
+  a `:=` value with a reference is literal when the variable it refers to is;
+- a reference to a variable no file sets, which the environment or make's defaults may set;
+  `?=`, and `+=` to a variable no file sets, for the same reason;
+- `!=`, `$(shell ...)` and the other functions the kind does not compute. It computes `$(if ...)`,
+  `$(or ...)` and `$(and ...)` from literal arguments as make does, expanding only the arguments
+  make reaches, so an `$(error ...)` in a branch make does not take stops nothing; where an
+  argument the kind cannot see decides the branch, the result is not literal;
+- an assignment inside a conditional's branch, with the conditional as its condition, since the
+  kind decides no conditional; an assignment after the `endif` is literal again. An `undefine`
+  inside one leaves the old value, not literal, since make removes it or not;
+- `override +=`, which appends to what the command line sets; a plain `override V = x` is literal,
+  as no command line or environment changes it, and a later line without `override` changes
+  nothing. An `export` of a variable no file sets keeps the environment's value;
+- a target-specific or pattern-specific value, such as `prog: CFLAGS = -g`, with the targets as
+  its condition, beside the global value;
+- a prerequisite computed from such a value, a static pattern rule's prerequisites, every
+  prerequisite under `.SECONDEXPANSION`, every prerequisite once any line sets `.EXTRA_PREREQS`,
+  before or after the rule, and a prerequisite whose expansion holds a newline. Once a line sets
+  `.EXTRA_PREREQS`, a target no rule names, or whose rules name no prerequisite, gives an error
+  rather than no value, as make may give it the prerequisites that line adds;
+- a recipe line with a reference in it, which make expands when it runs the recipe.
+
+A `;` in a rule's expanded prerequisites starts its recipe, as make reads it when the line as
+written has none.
+
+The reading ends at the first line whose effect the kind does not model but which reaches only the
+lines after it: a `$(shell ...)` or `!=`, a `$(file >...)`, and an `$(error ...)` or a variable
+that refers to itself where make may expand it, in a branch of `$(if ...)` the kind cannot decide or
+in the value a conditional line replaced. A value set before that line is literal, though make
+may stop at it or after it; every value set at it or after it is not literal.
+
+These make every value of the read not literal, and a variable no file sets unknown: `$(eval ...)`,
+`$(call ...)` or `$(guile ...)`, a variable whose name is computed from an unknown value, setting
+`MAKEFLAGS`, `MFLAGS` or `.RECIPEPREFIX`, `.POSIX`, `load`, an `include` of a file outside the
+repository or not in the request, and in BSD make `.include <file>` and a rule of `.MAKEFLAGS` or
+`.MFLAGS`, whose sources bmake reads as its command line. So does a file make reads after a shell
+or a `$(file >...)` ran, an include or bmake's depend file, as the shell may have written it. So
+do the lines that change how the lines before them are read: a line that expands to text the kind
+cannot see, which may be a rule, an assignment or a line make stops on; a rule whose expanded
+prerequisites hold a colon in the part the kind sees; and an `$(eval ...)` where make may expand
+it, which includes a variable make expands to give a `$(shell ...)` its environment. make does
+that for each variable the environment may have set, unless `unexport` names it or a `?=` sets
+it, which make exports only with the environment's value. A line that starts with a tab after a
+conditional whose branches leave different rules open may be a recipe line or not, which makes
+every value unknown too, and so does a `define` inside a conditional of any shape but a name, a
+body none of whose lines starts with `define` or `endef` after its blanks, and an `endef` line of
+`endef` and blanks alone: GNU make counts the nested `define`s of a branch it reads and ends one in
+a branch it skips at the first `endef`, so outside that shape the two may end it at different
+lines. Outside a conditional make and the kind end a `define` at the same line, and an `endef`
+with more than a comment after it ends the reading, as make reports it. The message of an include
+errata did not send names the file to add to `includes`. An `include` of a file `includes` names
+and the repository does not hold stops make, unless a rule may make it, and `-include` and
+`sinclude` skip it.
+
+The variable of `$(foreach ...)` and `$(let ...)` takes each word of the list inside the body, so
+a reference to it there is not literal, whatever the global of that name holds; `$(foreach ...)`
+of an empty list expands no body.
+
+A Makefile make stops on gives an error naming the file and line: a recipe line before the first
+rule, `define` with no `endef`, an `endif` with no conditional, a grouped `&:` rule with no
+recipe, a static pattern rule with more than one target pattern or none with a `%`, a variable
+with an empty name, includes nested deeper than 64, and `$(error ...)` or `.error` outside a
+conditional. So does a file that is not UTF-8, starts with a byte order mark, or holds a NUL or a
+CR that ends no line. The read is bounded: its expansions, and each read of a file, count against
+64 bytes for each byte of `max_bytes`, and a read past that gives an error.
+
+Some variables are make's own: make sets them while it reads, or once it has, whatever a file
+assigns them, so no value of one is literal. For GNU make 4.4.1 they are `MAKEFILE_LIST`,
+`.DEFAULT_GOAL`, `.VARIABLES`, `.SHELLSTATUS`, `GNUMAKEFLAGS`, `.LOADED`, `MAKEFLAGS` and
+`MFLAGS`; for bmake, `.PARSEFILE`, `.PARSEDIR`, `.INCLUDEDFROMFILE`, `.INCLUDEDFROMDIR`,
+`.MAKE.MAKEFILES`, `.ALLTARGETS`, `.TARGETS`, `.PATH`, `.INCLUDES`, `.LIBS`, `.OBJDIR`,
+`.MAKE.EXPORTED`, `.MAKEFLAGS`, `MFLAGS`, `%POSIX` and `.MAKE.LEVEL.ENV`. Each list comes from the make's sources,
+which `gnuSets` and `bsdSets` cite by file and line. `undefine .DEFAULT_GOAL` gives an error, as
+GNU make 4.4.1 then reads memory it has freed when it reads a rule, and crashes or names another
+goal; inside a conditional it makes every value unknown.
+
+With `dialect: bsd` the kind reads the files as bmake reads them when it runs without `-r`, in
+each of the releases people run: 20200710 (Debian 13 and Ubuntu), 20251111 (FreeBSD 14),
+20260704 (FreeBSD's main) and 20261212 (upstream's newest). A value is literal only where they all
+read it the same. bmake's reading ends at a shell (`!=`, `:!cmd!`, `:sh`), at a line one release
+stops on where another reads past, and at a line make stops on that a conditional may skip. A
+value set before that line is literal in every release, though one may stop at it or after it;
+every value set at it or after it is not literal.
+
+- Once it has read the makefiles, bmake reads the depend file that `.MAKE.DEPENDFILE` names,
+  `.depend` unless a file sets it, from the Makefile's directory. A depend file names
+  prerequisites, as `make depend` or `mkdep` writes them, and it can change any value. The kind
+  reads it after the makefiles when errata sends it: `.depend` comes from the search, and another
+  name needs an `includes` entry. Without it the kind reads none, as bmake skips a depend file
+  that is not there; one a build writes is out of the kind's scope. Every value is unknown when
+  `.MAKE.DEPENDFILE` is not literal, names more than one file, or names a path with a `/`, which
+  bmake 20200710 reads by its last name and later releases as written; an empty one ends the
+  reading.
+- bmake 20200710 leaves the makefiles' last rule open while it reads the depend file, so a script
+  the depend file gives that rule's targets is added to theirs, where later releases ignore it.
+  Such a target's script is not literal.
+
+- A line that starts with a tab is a line of the open rule's script, and make stops on one where
+  no rule is open; blanks alone, or a comment after them, are no line. An assignment closes the
+  open rule. An include neither closes it nor brings back the one before it, so a rule an
+  included file leaves open takes the script lines after the include. bmake drops the script
+  lines after an include of a file that is not there. A line with blanks before
+  its `.` is no directive: it is read as an assignment or a rule, as bmake reads it. A `#` that
+  bmake takes for a comment where the kind does not, or the other way (after a `[`, or inside
+  a reference), makes every value unknown.
+- A directive starts with a `.` in the line's first column: `.include "file"` and `.-include`, `.sinclude` and `.dinclude`
+  read a file from the including file's directory, and `.include <file>` makes every value
+  unknown, as make finds it in its system directories. So does a file outside the Makefile's
+  directory that includes a name not beside it, which bmake looks for next in the directory it
+  runs in, an `obj` directory when there is one. `include file`, `-include file` and
+  `sinclude file` without the dot, in the first column, read each file the same way, on a line
+  with no colon at its end or before a blank or another colon. GNU make's `export NAME=value`
+  puts the value, expanded, in the environment and sets no variable of the files.
+  `.undef` removes a variable from the files, after which a reference to it reads the
+  environment's; bmake expands the name first, and an `.undef` of more than one name, or of a
+  name that is not literal, makes every value unknown, as bmake 20200710 removes only the first
+  word where later releases remove each. `.error` stops make, and so does an `.info` or
+  `.warning` with no message. An include of a file `includes` names and the repository does not
+  hold is absent: bmake skips it after `.-include`, `.sinclude` and `.dinclude`, and stops at
+  `.include`. After a `.PATH` or `.SYSPATH` rule bmake looks for such a file in the directories
+  the rule names, so every value is unknown. A misspelled directive such as `.undefX`, which bmake
+  20200710 reads as `.undef X` and later releases stop on, makes every value unknown. bmake
+  expands the message of `.info` and `.warning`, the list of `.export`, `.export-env` and
+  `.export-literal`, each variable `.export-env` names, and every variable when it runs the shell
+  of a `!=`, so a variable there that refers to itself, or a modifier the releases read otherwise,
+  is found. `.export-all` with a reference after it, `.unexport-env` with an argument, and an
+  assignment to `.MAKE.EXPORTED` that is not a list of plain names make every value unknown.
+- `.if`, `.ifdef`, `.ifndef`, `.ifmake`, `.ifnmake`, their `.elif` forms, `.else`, `.endif`,
+  `.for` and `.endfor` take the place of GNU make's conditionals. As there, the kind decides
+  none, so a line inside one gives a value that is not literal. bmake stops on a `.if` or `.elif`
+  that refers to a variable which is not defined, unless a `:U` or `:D` modifier gives it a
+  value, so a reference there to one no file sets, or one only a conditional line sets, makes
+  every value unknown. bmake expands the condition's references and the variable `empty()` names
+  with its modifiers. A condition is read only in the forms every release reads alike: terms
+  joined by `&&` and `||`, each after any `!`, in parentheses, a function (`defined`, `make`,
+  `exists`, `target`, `commands`, `empty`) of an argument, a bare word alone, or a reference or a
+  quoted string, alone or compared by `==` or `!=` with a reference, a quoted string or a bare
+  word; after `.ifdef`, `.ifmake` and their kin, a bare word alone. A function's argument is one
+  word, and a bare word does not start with `-`. Any other form, and a
+  reference after `.ifdef` or `.ifmake`, makes every value unknown. So do text after `.else` or
+  `.endif`, a single `&` or `|` or a string never closed in a condition, and a `.for` variable
+  that is not a plain name, which later releases stop on. bmake expands a `.for`'s list as it
+  reads, and stops on a head with no variable or no `in`, or a list whose words do not fill its
+  variables evenly. It reads a `.for`'s body to its `.endfor` first, so it stops on an `.endif`,
+  `.else` or `.elif` where the innermost open is a `.for`, and on an `.endfor` where it is a
+  `.if`; where a conditional may skip such a line, the reading ends there and the conditionals
+  stay open, as bmake passes over the line in a branch it skips. Inside a `.for` body a
+  reference to its variables is not literal: bmake writes each word of the list into the body
+  before it reads it.
+- `=`, `:=`, `?=`, `+=` and `!=` set a variable; `::=` and `:::=` are no operators. A line is an
+  assignment only where bmake's `Parse_IsVar` takes it for one: it counts each `(` and `{` before
+  the operator up and each `)` and `}` down, so a name with a bracket no partner closes makes a
+  rule line, which bmake stops on. A name of other than letters, digits, `.`, `_`, `-`, `/` and
+  references makes every value unknown. A value loses
+  the blanks that end it, and a continued line keeps the blanks before its backslash. bmake has
+  no simple variables: it expands a `:=` value where it is set and again where it is used, so a
+  `$` the first expansion leaves, as from `$$`, makes the value not literal. bmake keeps a
+  reference in a `:=` value to a variable no line has set yet, as it stands inside the values the
+  `:=` expands, and expands it again where it uses the value, so a `:=` whose value is not literal
+  gives a value that is not literal, and every value is unknown once a line bmake expands as it
+  reads, such as a rule's sources or a condition, refers to that variable. An assignment to
+  `.MAKE.SAVE_DOLLARS`, which decides whether `:=` keeps a `$$`, makes every value unknown. A
+  reference to one of bmake's local variables, such as `$@`, `$<` or `${.TARGET}`, in a `:=` value
+  or a rule's sources is not literal, as bmake keeps it for each target to expand. `+=` adds a blank
+  before what it appends even to an empty value, and `+=` to a variable no file sets, or one
+  `.undef` removed, appends to the environment's, and `?=` to one keeps the environment's.
+- An assignment to, or an `.undef` of, a name later releases hold read-only (`.MAKE.OS`,
+  `.MAKE.VERSION`, `.newline`, `.MAKE.JOBS.C`, `.MAKE.LEVEL.ENV`, `.MAKE.PID`, `.MAKE.PPID`,
+  `.MAKE.UID`, `.MAKE.GID`) ends the reading, as they stop on it; so does a `.READONLY`,
+  `.NOREADONLY` or `.SYSPATH` rule. A `.POSIX` rule makes every value unknown, and so does a name
+  with `:sh` in it. `.SHELL`, `.SUFFIXES` and
+  `.SYSPATH` are make's own in later releases, which ignore a file's assignment, so none is
+  literal.
+- A reference with a modifier, such as `${VERSION:S/v//}`, gives a value that is not literal, and
+  GNU make's functions are none: `$(shell date)` is a reference to the variable `shell date`. A
+  System V substitution such as `${SRC:.c=.o}`, of letters, digits, `.`, `_`, `-` and `/` with no
+  modifier after it, gives each word that ends in the old text the new one instead, as every
+  release reads it, of a variable with a value and no word that is the old text alone. A `$`
+  before a blank is not literal, as bmake keeps it as it keeps a reference to a variable no line
+  sets, and a `$` that ends the text ends the reading, as bmake 20200710 stops on it.
+  Where bmake expands one as it reads (a `:=` value, a rule line, an include's name, and the
+  directives above), a modifier other than `:U`, `:D`, `:M`, `:N`, `:S`, `:C` and the one-letter
+  ones every release parses, or one with a reference in it but after `:U` or `:D`, makes every
+  value unknown, as later releases stop on one they cannot parse; and a variable that refers to
+  itself there stops bmake ("Variable V1 is recursive"). A reference never closed makes every
+  value unknown, as bmake 20200710 reads on past it where later releases may stop.
+- A rule's targets and sources are split by `:`, `::` or `!`, and the sources of a target's rules
+  are its prerequisites in the order of the file, the depend file's last. A target with both `:`
+  and `!` rules stops make. An attribute source such as `.PHONY`, and `.WAIT`, names no
+  prerequisite. A source with a `$` its expansion leaves is not literal, as bmake expands it
+  again, nor is one with a wildcard, braces or an archive member, which bmake expands into names.
+  A source that has the shape of an assignment, which releases since 20220126 read as a variable
+  of the target's own, or a `\;` in a rule line, which releases since 20260609 read as the start
+  of the script, makes every value unknown. A target keeps the recipe of its first rule that has
+  one, and a continued recipe line is joined to the next with a blank. The script after a rule's
+  `;` loses its comment and the blanks at either end, and an empty one adds no line.
+
+The kind is held to each make's own answers. `testdata/oracle.json` holds what GNU make 4.4.1
+reads from 5000 generated Makefiles. `testdata/bmake.json`, `bmake-20260704.json` and
+`bmake-20261212.json` hold what bmake 20200710, 20260704 and 20261212 read, without `-r`, from the
+same 1000 generated BSD Makefiles, half of them with a `.depend`. Each file was read with no
+environment and with the variables its conditionals test set, and the tests hold each literal
+value to both answers. FreeBSD 14's 20251111, built from FreeBSD's stable/14 sources, reads the
+same 1000 Makefiles to the same answers, and is checked outside the tree. Where make stopped on a
+case and the kind's reading ended before, a literal value is not held to make's answer, which
+lacks it. A bmake case with a depend or included file only in an `obj` directory, which a build
+makes, is out of the kind's scope.
+
 ### The `msbuild` plugin
 
 `errata-ext-msbuild` provides the kind `msbuild`, which reads a property or the versions of a
@@ -12817,6 +13092,325 @@ an included Taskfile, whose winner depends on include order; a
 just variable two imports as deep define; and a Taskfile `env:` name no `env:` sets in a Taskfile
 that reads `dotenv:` files. An unstable just feature, such as `&&` in an expression, is refused
 unless the file sets `unstable`.
+
+### The `cmake` plugin
+
+`errata-ext-cmake` provides the kind `cmake`, which reads an argument of each call of a CMake
+command in a `CMakeLists.txt` or another file of CMake's language: the version `project()` names,
+the value `set()` or `option()` gives a variable, the version and components `find_package()` asks
+for, the tag `FetchContent_Declare()` fetches. It reads the file with a lexer of CMake's command
+invocations, with quoted, unquoted and bracket arguments and comments as CMake 3.31's parser reads
+them, and runs no CMake. It was checked against CMake 3.31.6 and 4.5.1.
+
+A literal value is the one the file gives under a plain `cmake -S . -B build`. Definitions given
+only on the command line are out of scope: a `-D` cache entry, a toolchain file, and the files
+`CMAKE_PROJECT_INCLUDE`, `CMAKE_PROJECT_TOP_LEVEL_INCLUDES` or `CMAKE_MODULE_PATH` name there. What
+CMake itself does under a plain configure is in scope, such as the variables `project()` sets.
+CMake 4 refuses a top level file with no `cmake_minimum_required()` of 3.5 or later, and the
+policies of a file without one come from a parent errata does not read, so a value is literal only
+after such a call at the top level. A file below a `CMakeLists.txt` the request carries is read as
+one that file adds: the parent may set any variable before it, among them one CMake reads that
+makes a call of the file fail, so no value of such a file is literal.
+
+```yaml
+extract:
+  version:
+    cmake: {file: CMakeLists.txt, command: project, arg: VERSION}
+  boost:
+    cmake: {file: CMakeLists.txt, command: find_package, arg: VERSION, name: Boost}
+  docs:
+    cmake: {file: CMakeLists.txt, command: option, arg: VALUE, name: BUILD_DOCS}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind |
+| `command` | string, required | the command whose calls the entry reads, spelled as the table below spells it |
+| `arg` | string | the argument of each call, by the name the table gives it; required for a command with more than one |
+| `name` | string | the variable a `set()` or `option()` sets, required for those two; for `find_package` and `FetchContent_Declare`, the package or content whose calls count, every call when left out |
+
+| Command | Arguments | Values |
+|---|---|---|
+| `project` | `NAME`, `VERSION`, `DESCRIPTION`, `HOMEPAGE_URL` | the argument |
+| `cmake_minimum_required` | `VERSION` | the argument, a range such as `3.20...3.31` as written |
+| `set` | `VALUE` | the value, its arguments joined by `;` as CMake joins them; for a cache entry without `FORCE`, the default, which a `-D` or an earlier configure's cache overrides |
+| `option` | `VALUE`, `HELP` | the default, `ON` or `OFF`, which a `-D` or an earlier configure's cache overrides; the help text |
+| `find_package` | `NAME`, `VERSION`, `COMPONENTS`, `OPTIONAL_COMPONENTS` | the package; its version; each component |
+| `FetchContent_Declare` | `NAME`, `GIT_REPOSITORY`, `GIT_TAG`, `URL`, `URL_HASH` | the content; each value of the keyword |
+
+Each value is at the line its text starts on, keyed by the argument's name. A command's name is
+in any case, as CMake reads it; a content's name compares in any case too, as FetchContent lowers
+it. A reference `${NAME}` takes the value a literal `set()` earlier in the same file gave the
+variable, and a value that is one reference alone is at the line of that `set()`, where a user
+changes it. An unquoted argument stands for the elements of its list, split at each `;` outside
+`[]` as CMake splits it, so `a;b` is two values and `a[b;c]d` one; a `]` with no `[` before it
+counts the nesting below zero, as in CMake, so `x]y;z[w` is one too. A call that leaves the argument
+out gives no value; when no call gives one, the extractor says so, so `allow_empty` decides. A
+`set()` to `PARENT_SCOPE` outside every block gives no value either. The file's scope has no
+parent, so both CMakes warn and leave the variable as it was, and an `unset()` to `PARENT_SCOPE`
+there leaves it too. A name starting `ENV{` is the exception: both CMakes write the environment
+before they look for `PARENT_SCOPE`.
+
+The reading ends at the first call the model does not follow. A value before the end stays
+literal even when a later call fails the configure, and every value after it is not literal; only
+a call before the end that a CMake may refuse, or one that changes how an earlier value reads,
+makes every value of the file not literal.
+
+The walk follows the calls of a model, and a value is literal only when every call a plain
+configure runs before it, and the call that gives it, is one of these, in a form both CMake
+3.31.6 and 4.5.1 accept:
+
+| Command | Forms the model takes |
+|---|---|
+| `cmake_minimum_required` | `VERSION` and two to four numbers between dots from 3.5 to 3.31.6, or a range `min...max` whose `max` is not before `min`, or such a version followed by `..` and any text, which both CMakes read as the version alone, with `FATAL_ERROR` before or after; at the top level or in a block with a policy scope |
+| `cmake_policy` | `VERSION` as above; `SET` of a policy up to CMP0180 to `NEW`, or to `OLD` from CMP0066 on; `GET` of one into a variable; directly inside `if(POLICY CMPnnnn)` at the top level and before its `elseif()` or `else()`, `SET` of that policy to `NEW` or `OLD`, which runs on a CMake that knows the policy and on no other |
+| `project` | a name and languages; or a name and `VERSION`, `DESCRIPTION`, `HOMEPAGE_URL` and `LANGUAGES`, each at most once, one value each but `LANGUAGES` |
+| `enable_language` | languages, and `OPTIONAL`, after a `project()` |
+| `set` | a name not starting `CACHE{`, values, and `PARENT_SCOPE`, or `CACHE`, a type, a docstring and `FORCE` where CMake looks for them |
+| `unset`, `option` | a name not starting `CACHE{`, alone or with `CACHE` or `PARENT_SCOPE`; a name, a help text and a default or none |
+| `message` | a first argument errata reads, other than `FATAL_ERROR` and `SEND_ERROR`, and other than `DEPRECATION` or `AUTHOR_WARNING` after a call that may have made that warning an error through `CMAKE_ERROR_DEPRECATED` or `CMAKE_SUPPRESS_DEVELOPER_ERRORS` |
+| `include`, `FetchContent_Declare`, `find_package` | `include(FetchContent)`; a form CMake takes |
+| `if`, `elseif` | terms joined by `AND` and `OR`: `NOT` any times, then an operand, a unary test and its operand, or two operands around a binary test other than `MATCHES`; an operand quoted, as `"${V}"`, when each reference in it ends and it holds no `\` |
+| `while` | one constant CMake reads as false, such as `FALSE` or `0`: any other loop may never end |
+| `else`, `foreach`, `block`, `function`, `macro`, `break`, `continue`, `return` and the closing commands | a form CMake takes, `break()` and `continue()` inside a loop and with no argument |
+
+A form that a policy decides, such as `PATH_EQUAL` (CMP0139) or `return()` with an argument other
+than `PROPAGATE` (CMP0140), is judged under the policies the walk tracks: those of the minimum,
+the largest of a range, and `cmake_policy(SET)` at the top level. A function, a macro or a
+`block()` with a policy scope restores them at its end; a policy call in any other block, or in a
+loop, leaves them unknown, and the form then makes the file not literal. A `set()` whose arguments
+errata cannot read is in the model when its last literal arguments show it is not a cache entry
+CMake may refuse; any other such `set()` ends the reading. An unquoted argument such as
+`${CMAKE_CURRENT_SOURCE_DIR}/name`, whose only references name a directory CMake sets, is one
+argument, and its value is not literal, since the directory is the build machine's.
+
+CMake 4.5.1 reads a `set()` or `unset()` of a name starting `CACHE{`, such as `set(CACHE{Z} VALUE
+a)`, as one of a cache entry, a form CMake 3.31.6 lacks and reads as a variable named `CACHE{Z}`.
+4.5.1 refuses such a `set()` without `VALUE`, and with it sets the entry, `CMAKE_C_COMPILER` as
+any other, whatever `PARENT_SCOPE` follows. Such a call makes every value of the file not literal,
+and a `set()` whose name errata cannot read and may start `CACHE{`, such as `set(${N} a)`, ends the
+reading.
+
+CMake reads variables that decide what a later call of the model does: a policy default and
+`CMAKE_POLICY_VERSION_MINIMUM` at a policy version, the `project()` hooks such as
+`CMAKE_PROJECT_INCLUDE`, the toolchain file, a compiler and the rules override at `project()` and
+`enable_language()`, `CMAKE_DISABLE_FIND_PACKAGE_<name>` at `find_package()`, FetchContent's
+`FETCHCONTENT_` variables, the environment, and the switches that turn warnings into errors. A
+`set()`, `unset()`, `option()`, `cmake_policy(GET)`, `foreach()` or `project()` that writes a
+variable starting `CMAKE_`, `_CMAKE_`, `__CMAKE_` or `FETCHCONTENT_`, or `ENV{}`, makes every
+value of the file not literal; a `set()` or `unset()` to `PARENT_SCOPE` outside every block writes
+none, but one of `ENV{}`. The exceptions were each measured with seven kinds of value,
+before and after `project()`, on both CMakes, and changed no value and failed no call of the
+model: the `CMAKE_` variables `CXX_STANDARD`, `CXX_STANDARD_REQUIRED`, `CXX_EXTENSIONS`,
+`C_STANDARD`, `C_STANDARD_REQUIRED`, `C_EXTENSIONS`, `EXPORT_COMPILE_COMMANDS`,
+`POSITION_INDEPENDENT_CODE`, `MODULE_PATH`, `BUILD_TYPE`, `INSTALL_PREFIX`,
+`INCLUDE_CURRENT_DIR`, `VERBOSE_MAKEFILE`, `RUNTIME_OUTPUT_DIRECTORY`,
+`LIBRARY_OUTPUT_DIRECTORY`, `ARCHIVE_OUTPUT_DIRECTORY`, `CXX_VISIBILITY_PRESET`,
+`VISIBILITY_INLINES_HIDDEN`, `INTERPROCEDURAL_OPTIMIZATION`, `DEBUG_POSTFIX` and
+`COLOR_DIAGNOSTICS`; and
+`CMAKE_ERROR_DEPRECATED` or `CMAKE_SUPPRESS_DEVELOPER_ERRORS` given a value that leaves warnings
+warnings. After a write of a variable whose name errata cannot read, any such variable may be
+set, so a call that reads one makes every value of the file not literal: a policy version,
+`project()`, `enable_language()`, `find_package()` and `FetchContent_Declare()`. So does a call
+CMake warns at once a switch may have turned the warning into an error: a policy version before
+3.10, `cmake_policy(SET)` to `OLD`, `option()` under the old behaviour of policy CMP0077, a
+`set()` or `unset()` to `PARENT_SCOPE`, and `message(DEPRECATION)` or `message(AUTHOR_WARNING)`.
+
+CMake's compiler and platform modules, which a `project()` or `enable_language()` of a language
+runs, read names of their own, such as `__COMPILER_GNU` and `src_in`. A write before such a call
+of a name outside a measured list makes every value of the file not literal. The list holds the
+exceptions above and the names that a `set()` to `1`, `""`, `a;b` and `-bogus` before such a call
+left configuring on both CMakes, among them every name 15 real projects write before their first
+`project()`.
+
+
+The languages the model takes are those `testdata/variables.txt` records what CMake sets for:
+`NONE`, `C`, `CXX`, `Fortran`, `OBJC`, `OBJCXX`, `ASM`, `ASM_NASM` and `ASM-ATT`.
+
+A call of any other command, of a command the file defines, of `include()` of another file, or a
+language CMake has that no pod could measure, such as `CUDA` or `Swift`, ends the reading: every
+value after it is not literal, and so is every value after a `find_package()`, which runs a find
+module, after a `return()`, and after a definition of a command of the model, such as
+`macro(cmake_policy)`. A call of a function that an `include()`d file defines is a call of a
+command errata does not know, so it ends the reading too. From the end on the walk keeps no
+policy and no variable and judges no call: what a later call does, the configure may refuse
+after the values before the end are set. A call before the end that either CMake may refuse makes
+every value of the file not literal: a form of the table's commands outside the table,
+`message(FATAL_ERROR)` and `message(SEND_ERROR)`, a command neither has, such as one of ctest's or
+one only CMake 4 has, and one that a minimum of 3.5 or later refuses, such as `build_name()`. A
+function or macro body runs only where a call of it ends the reading, so the walk does not judge
+the calls inside it. What the build machine has is outside the rule: a compiler, a package
+`find_package()` requires, or a file `include()` names. A call outside the model that a CMake
+refuses ends the reading like any other, so the values before it stay literal, though that
+configure fails.
+
+These values are not literal too, given as the file writes them with the reason as their
+condition:
+
+- a call before the first top level `cmake_minimum_required()`, or in a file with none, which
+  CMake 4 refuses;
+- a call inside `if()`, `foreach()`, `while()`, `block()` or a function or macro body;
+- a reference errata cannot resolve: a variable no literal `set()` before gave a value, or one that
+  a call since may have written, such as `cmake_policy(GET)`, and one that `project()` or CMake
+  itself sets, starting `CMAKE_` or `PROJECT_`; `$ENV{}`, `$CACHE{}` and nested references. A
+  `project()` or `enable_language()` call runs files that may set any variable, so a reference
+  after one resolves only from a `set()` after it;
+- an unquoted argument whose references bring in a `\`, which CMake's list split reads as an
+  escape, or a `;` among brackets that do not balance;
+- a generator expression `$<...>`, an `@NAME@` that an old policy expands, an escape, a legacy
+  unquoted argument with quotes or `$(NAME)` in it, and an unquoted argument errata cannot read,
+  which may stand for any number of arguments and so move the others;
+- a `project()` version with a leading zero, which CMake drops under policy CMP0096's old
+  behaviour;
+- an `option()` whose variable a call before or CMake itself may have set, since CMake then leaves
+  it as it is, or whose default is other than `ON` or `OFF`; a `set(... CACHE ...)` without `FORCE`
+  of such a variable. CMake sets, before the file's first call or in `project()` and
+  `enable_language()`, every variable starting `_`, `CMAKE_`, `PROJECT_` or the project's name and
+  `_`, and a few others on Linux, such as `UNIX`, `LINUX`, `lang`, `extension` and `var`;
+- a `FetchContent_Declare()` of a content a call before may have declared, since FetchContent keeps
+  the first declaration;
+- a quoted or bracket `find_package()` or `FetchContent_Declare()` argument with a `;` outside
+  `[]`, which CMake splits there into more than one argument, and every value of such a call when
+  one argument's brackets do not balance, which joins it to its neighbours in that list.
+
+A `FetchContent_Declare()` value is what the file declares under a plain configure, where
+`include(FetchContent)` loads CMake's own module; when the file wrote `CMAKE_MODULE_PATH` first,
+the declarations after it are not literal. A
+parent project, which the file cannot see, may declare the same content first, and FetchContent
+keeps the first declaration.
+
+A file CMake's parser refuses, such as two commands on one line, an unclosed call or string, or
+bytes that are not UTF-8, is refused, which makes the rule unknown. So is a file with a `$NAME{}`
+reference other than `$ENV{}` and `$CACHE{}`, wherever it stands. CMake refuses such a reference
+only when it expands the argument, so a configure still sets the values before that call, and one
+in an `if()` branch that never runs fails nothing; the kind refuses the file in each case. So is a file whose blocks do not nest, wherever that stands, after the
+end of the reading too, since CMake checks the nesting of the whole file before it runs a call: a
+block it never closes, a closer of other than the innermost open block, or an `else()` or
+`elseif()` outside an `if()` or after its `else()`. So is a file that redefines a command the kind
+reads or follows: `set`, `unset`, `option`, `project`, `enable_language`, `return`, `include`, the
+commands of the table, the block and flow commands, `cmake_language` and FetchContent's functions.
+A redefinition of any other command CMake has, such as a `function(add_executable)` that wraps
+`_add_executable`, makes it one of the file's own, whose calls end the reading.
+
+### The `meson` plugin
+
+`errata-ext-meson` provides the kind `meson`, which reads an argument of each call of a Meson
+function in a `meson.build` or a `meson_options.txt`: the version `project()` names, the version
+`dependency()` asks for, the default `option()` gives. It reads the file with a lexer and a parser
+of Meson's grammar after Meson's own `mparser.py`, and runs no Meson. It was checked against Meson
+1.7.0 and 1.12.1.
+
+A literal value is the one the files give under a plain `meson setup build`; a `-D` given only on
+the command line is out of scope. An `option()`'s value is the default it declares, which
+`project(default_options:)` in the `meson.build` beside the options file overrides under that
+setup. So an `option()` value is literal only when the entry's files carry that `meson.build` too,
+as in `files: [meson_options.txt, meson.build]`, and the files are within a model, in forms both
+Mesons accept:
+
+- the options file holds `option()` calls alone, each with one literal name of letters, digits,
+  `_` and `-` that Meson does not reserve, a `type` of `string`, `boolean`, `combo`, `integer`,
+  `array` or `feature`, and only the keywords that type takes (`value`, `description`, `yield`,
+  `choices` for a combo or an array, `min` and `max` for an integer), each once, each a literal of
+  its kind, with a value the type takes as written. `deprecated` of `true` or `false`, which only
+  warns, is in it; `deprecated` of a string or a dict, which renames an option or maps its values,
+  is outside it;
+- no `meson.build` the request carries is in a directory above the options file, which would make
+  it a subproject's: that project may set the option first through `subproject()` or its own
+  `default_options`;
+- the request carries no second options file beside it, `meson.options` beside
+  `meson_options.txt`, which Meson refuses;
+- the `meson.build` starts with `project()`, whose `default_options` are literal `name=value`
+  strings, each name once: a builtin among `buildtype`, `debug`, `default_library`,
+  `optimization`, `strip`, `warning_level`, `werror`, `b_ndebug`, `c_std`, `cpp_std` and `cpp_eh`
+  with a value both Mesons were seen to take in a project of C, C++, both or neither (such as
+  `c_std=gnu99,c99` or `cpp_std=c++17`, but not `c_std=c2y` or `cpp_std=vc++14`), or an `option()`
+  of the file with a value its type takes. An entry that names an option makes that
+  option's value not literal.
+
+Anything else makes every `option()` value of the file not literal, as does a `meson.build` that
+fails the setup, below. A feature option's `auto` is the value read, before `auto_features` acts
+on it.
+
+```yaml
+extract:
+  version:
+    meson: {file: meson.build, call: project, kwarg: version}
+  zlib:
+    meson: {file: meson.build, call: dependency, kwarg: version, name: zlib}
+  docs:
+    meson: {files: [meson_options.txt, meson.build], call: option, kwarg: value, name: docs}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind |
+| `call` | string, required | the function whose calls the entry reads |
+| `kwarg` | string | the keyword argument of each call |
+| `positional` | integer | the positional argument of each call, from 0; give it or `kwarg`, not both |
+| `name` | string | the value the call's first positional argument must have for the call to count, such as a dependency's or an option's name; every call when left out |
+
+Each value is at the line its text starts on, keyed by the keyword or the place. A string gives
+its text with Meson's escapes `\\`, `\'`, `\a`, `\b`, `\f`, `\n`, `\r`, `\t` and `\v` decoded, an
+unknown escape kept as written, and a line end as a LF; a `'''` string is read as written. A number
+gives its value in decimal, `0x10` as `16`, and a boolean `true` or `false`. An array of these gives
+a value for each element, each at its own line. A call that leaves the argument out gives no value;
+when no call gives one, the extractor says so, so `allow_empty` decides.
+
+These values are not literal, given as the file writes them with the reason as their condition:
+
+- a call inside `if`, `foreach`, a branch of `?:`, the right of `and` or `or`, or after a
+  `subdir_done()`; every call of a file that may fail the setup before the end of the reading,
+  below: one with a `dependency()` there that names a dependency twice, or an assignment there to
+  `meson`, `build_machine`, `host_machine` or `target_machine`, the objects Meson keeps; one with
+  a string anywhere that holds a numeric or named escape such as `\x41` or `\N{...}`, which
+  Meson's parser hands Python's codec before it runs a line, and which may refuse it; and a
+  `meson.build` whose `default_options` are outside the model above or whose options file Meson
+  refuses at `project()`;
+- every value of a `dependency()` with a `''` among its names, which Meson drops before it reads
+  the others, so no name is at the place written;
+- any value Meson computes: a variable, `get_option()`, `files()`, a sum, a method call, an
+  f-string, a negative number;
+- an integer past 64 bits;
+- a keyword argument given twice, since Meson keeps the last; a call whose name errata cannot
+  read; a positional argument after an array, which Meson flattens into the arguments;
+- a value of a type Meson refuses or converts there: a `project()` or `dependency()` version that
+  is not a string, and a `project()` version array, which Meson takes only of a `File`;
+- in an options file, every `option()` value when one `option()` of the file is outside the model,
+  such as one whose value does not match its `type`, an integer past `min` or `max` (without a
+  value, its default 1, which Meson holds to them too), a combo value
+  or an array element outside `choices`, or a name Meson reserves for its own options, such as
+  `prefix`, `buildtype` or one starting `b_`, `backend_` or a language and `_` (`c_`, `cpp_`,
+  `rust_` and the rest);
+- an `option()` that a later `option()` of the same name replaces, since Meson keeps the last;
+  and every `option()` value the `meson.build` beside it sets, as above.
+
+A `meson.build` is read in order. Its `project()` must be in a form both Mesons take: a literal
+name, the languages C and C++, and the keywords `version` and `license` of literal strings,
+`meson_version` of a requirement both 1.7.0 and 1.12.1 meet, `subproject_dir` of a relative path
+without a `..` segment or a leading period, and `default_options` as above. After it the model
+follows top level `dependency()` calls of literal names and of the keywords `version`, `modules`,
+`required`, `native`, `static`, `method` and `include_type` with values of their kinds, and
+assignments of a literal or of such a `dependency()`. Both Mesons refuse four of those forms,
+which fail the setup: a `method` that the factory Meson keeps for the name does not take, such as
+`dependency('threads', method: 'pkg-config')` or `dependency('dl', method: 'cmake')`; the name
+`coarray`, which needs Fortran; the name `''` alone, unless `required` is `false`; and the
+`method` `system` or `config-tool` when every name of the call is one Meson keeps no factory for,
+such as `dependency('zz', method: 'system')`, which finds it nowhere, unless `required` is `false`.
+Meson takes the first name it finds, so `dependency('zz', 'zlib', method: 'system')` passes. A wrap
+in `subprojects/` that provides such a name would satisfy the lookup, but the kind reads no wrap,
+so it fails that file too. A
+`version` of a name Meson keeps a factory for, unless `required` is `false`, ends the reading,
+since some of them know no version: `dependency('threads', version: '>=1')` fails the setup. Any other statement ends the reading. A
+value before the end stays literal even when a later statement fails the setup, and every value
+at or after it is not literal; only a statement before the end that a Meson may refuse, or one
+that changes how an earlier value reads, makes every value of the file not literal. So a form of
+those calls that either Meson refuses, before the end, fails every value of the file, and an
+`error()`, a second `project()` or an assignment to `meson` after the end leaves the values before
+it literal, though that setup fails.
+
+A file Meson's parser refuses, such as a double quote, an unclosed call, a nested `?:`, a
+positional argument after a keyword one, or bytes that are not UTF-8, is refused, which makes the
+rule unknown.
 
 ## Limits
 

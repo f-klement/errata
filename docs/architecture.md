@@ -218,7 +218,11 @@ it, with a glob matcher of its own checked against EditorConfig's three referenc
 what they read differently; `codeowners`, which reads the owners GitHub or GitLab assigns a path from
 the CODEOWNERS each forge finds first, GitLab's rules, sections and patterns as its parser and Ruby's
 `File.fnmatch` read them, ported, and GitHub's as its documentation states them, a line it leaves
-open refused where it could decide the owners; `encrypted`, which reads what a SOPS file or a Bitnami SealedSecret
+open refused where it could decide the owners; `make`, which reads a Makefile and the files it
+includes as GNU make 4.4's `read.c` reads them, or as BSD make does, with an expander of its own held
+to GNU make's and bmake's answers for generated Makefiles in two environments, and gives a value as literal
+only when make holds it in every environment, with no variable on its command line and no `-e`,
+which are out of its scope, and no shell or `eval` can change it; `encrypted`, which reads what a SOPS file or a Bitnami SealedSecret
 states of its secrets, and which Secret keys a workload reads, without decrypting a value;
 `openapi`, which reads an OpenAPI or Swagger document with `yaml.v3` and `encoding/json` past each
 local `$ref`, with a JSON Pointer and a relative path resolution of its own checked against RFC
@@ -232,7 +236,11 @@ kind's parser for a Taskfile.
 Both kinds live in `internal/ext/prometheus`, which shares one reader between them;
 `internal/ext/alertmanager` holds only the second plugin's release and main, since a plugin's
 release sets the version of a package of the plugin's name, and it imports
-`internal/ext/prometheus`, which plugin-is-offline allows for that reason. A plugin package imports
+`internal/ext/prometheus`, which plugin-is-offline allows for that reason. `cmake` and `meson`
+read the literal arguments of `project()`, `option()`, `find_package()`, `dependency()` and their
+like in a `CMakeLists.txt` or a `meson.build`, each with a lexer of its own, and run neither tool; a
+value the tool could compute otherwise is not literal, as measured against CMake 3.31.6 and 4.5.1
+and Meson 1.7.0 and 1.12.1. A plugin package imports
 `wire`, and `core/lineend` when it numbers lines, so that it numbers them by errata's rule, and no
 other package of errata's, but for `maven`, which imports `core/xmlparse`, itself importing only
 `core/clip` and `core/lineend`, and `jsonl`, which reads each line with errata's own JSON reader:
@@ -399,6 +407,8 @@ flowchart TB
     exteditorconfig["internal/ext/editorconfig"]
     cmd_errata_ext_codeowners["cmd/errata-ext-codeowners"]
     extcodeowners["internal/ext/codeowners"]
+    cmd_errata_ext_make["cmd/errata-ext-make"]
+    extmakefile["internal/ext/makefile"]
     cmd_errata_ext_gemspec["cmd/errata-ext-gemspec"]
     extgemspec["internal/ext/gemspec"]
     cmd_errata_ext_cfn["cmd/errata-ext-cfn"]
@@ -426,6 +436,10 @@ flowchart TB
     extalertmanager["internal/ext/alertmanager"]
     cmd_errata_ext_taskrunner["cmd/errata-ext-taskrunner"]
     exttaskrunner["internal/ext/taskrunner"]
+    cmd_errata_ext_cmake["cmd/errata-ext-cmake"]
+    extcmake["internal/ext/cmake"]
+    cmd_errata_ext_meson["cmd/errata-ext-meson"]
+    extmeson["internal/ext/meson"]
     cmd_errata_ext_encrypted["cmd/errata-ext-encrypted"]
     extencrypted["internal/ext/encrypted"]
     cmd_errata_ext_openapi["cmd/errata-ext-openapi"]
@@ -521,6 +535,8 @@ flowchart TB
     exteditorconfig --> wire
     cmd_errata_ext_codeowners --> extcodeowners
     extcodeowners --> wire
+    cmd_errata_ext_make --> extmakefile
+    extmakefile --> wire
     cmd_errata_ext_gemspec --> extgemspec
     extgemspec --> wire
     extgemspec --> lineend
@@ -570,6 +586,12 @@ flowchart TB
     exttaskrunner --> yaml
     exttaskrunner --> lineend
     exttaskrunner --> core
+    cmd_errata_ext_cmake --> extcmake
+    extcmake --> wire
+    extcmake --> lineend
+    cmd_errata_ext_meson --> extmeson
+    extmeson --> wire
+    extmeson --> lineend
     cmd_errata_ext_encrypted --> extencrypted
     extencrypted --> wire
     extencrypted --> yaml
@@ -785,8 +807,11 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-openapi` | the OpenAPI plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/openapi` and exits with its status; `licences.txt` holds the reviewed licence of yaml.v3, the one module it links | anything else |
 | `cmd/errata-ext-editorconfig` | the EditorConfig plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/editorconfig` and exits with its status | anything else |
 | `cmd/errata-ext-codeowners` | the CODEOWNERS plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/codeowners` and exits with its status | anything else |
+| `cmd/errata-ext-make` | the Makefile plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/makefile` and exits with its status | anything else |
 | `cmd/errata-ext-msbuild` | the MSBuild plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/msbuild` and exits with its status | anything else |
 | `cmd/errata-ext-prometheus` | the Prometheus plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/prometheus` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, as `cmd/errata-ext-cfn`'s does | anything else |
+| `cmd/errata-ext-cmake` | the CMake plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/cmake` and exits with its status | anything else |
+| `cmd/errata-ext-meson` | the Meson plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/meson` and exits with its status | anything else |
 | `cmd/errata-ext-alertmanager` | the Alertmanager plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/alertmanager` and exits with its status; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
 | `cmd/errata-ext-taskrunner` | the task runner plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/taskrunner` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, as `cmd/errata-ext-encrypted`'s do, and run a rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `internal/cli` | flags, wiring, the exit code contract (0 clean, 1 errata, 2 usage) | how a check runs or how output looks |
@@ -812,6 +837,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/bazel` | the bazel kind of plugin protocol 1: its spec of a call, an arg and where, the parse of a file with buildtools' `build`, the checks of what Bazel refuses that buildtools reads, the calls that match and run once, which arguments are literal as Bazel reads them, a MODULE.bazel's includes, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; evaluating Starlark; files, programs and the network |
 | `internal/ext/msbuild` | the msbuild kind of plugin protocol 3: its property and package fields, the searches for the files MSBuild reads beside a project without its naming them, the parse of a project, props or targets file with `encoding/xml`, the evaluation of each project's properties through its imports, `Directory.Build.props`, `Directory.Build.targets` and `Directory.Packages.props` in MSBuild's order, which conditions it decides, the items pass of package references and central versions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running MSBuild, an SDK or NuGet; files, programs and the network |
 | `internal/ext/editorconfig` | the editorconfig kind of plugin protocol 3: its spec, the search for `.editorconfig` from a path's directory up, the files up to `root = true` as editorconfig-core-c, -py and -js read them, their globs, the keys the cores derive, what the cores read differently and so refuse, and the value's line | errata's other packages but `wire`; files, programs and the network |
+| `internal/ext/makefile` | the make kind of plugin protocol 3: its spec and dialects, the searches for the default makefile names and the listed includes, logical lines, comments and continuations as GNU make 4.4's `read.c` reads them and as BSD make does, assignments, `define`, conditionals, includes and rules, the expansion of references and the functions it computes, `$(if ...)`, `$(or ...)` and `$(and ...)` expanded as far as make expands them, which values the shell, `eval` or the environment can change and so are not literal, the command line and `-e` being out of scope, and each value's line | errata's other packages but `wire`; running make or a shell; files, programs and the network |
 | `internal/ext/codeowners` | the codeowners kind of plugin protocol 3: its spec, the search for CODEOWNERS where each forge looks, GitLab's sections, entries, exclusions and owner references as its parser reads them, Ruby's `File.fnmatch` ported, GitHub's rules as its documentation states them, the lines it leaves open and so refuses, and each owner's line | errata's other packages but `wire`; files, programs and the network |
 | `internal/ext/gemspec` | the gemspec kind of plugin protocol 1: its two fields, a lexer of Ruby's tokens, the block of `Gem::Specification.new` and the calls on its parameter, which assignments are literal, RubyGems 3.6.7's writers, version and requirement grammar, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running or evaluating Ruby; files, programs and the network |
 | `internal/ext/cfn` | the cfn kind of plugin protocol 1: its selectors, key and names, the parse of a template or buildspec in YAML or JSON and of a parameter file, which values are literal, SAM's `Globals` merge, the `Ref` and `Fn::FindInMap` it resolves from the template and its parameter files, the names its functions use and declare, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; deploying or calling AWS; files, programs and the network |
@@ -819,6 +845,8 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/dotenv` | the dotenv kind of plugin protocol 1: its spec and dialects, the read of a file as node's dotenv, dotenv-expand, Vite, python-dotenv and ruby's dotenv read it at the releases it pins, which values are literal, the bound on expansion, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; reading the environment; running a command; files, programs and the network |
 | `internal/ext/python-tool` | the python-tool kind of plugin protocol 1: its fields and the one way a spec is written, the table of tools with the files each looks for, in its order, and how it reads them, the search from a directory up to the root, ruff's extend and pyright's extends, the parse of TOML with go-toml's parser, of INI as configparser and iniconfig read it and of JSON with comments, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running a tool; files, programs and the network |
 | `internal/ext/proto` | the proto kind of plugin protocol 1: its path and the one way it is written, a lexer that reads a file as protoc's tokenizer does, the parse with emicklei/proto, the model read from both and checked against each other, the numbers and names protoc refuses, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; an imported file; files, programs and the network |
+| `internal/ext/cmake` | the cmake kind of plugin protocol 1: its command, argument and name, a lexer of CMake's command invocations with quoted, unquoted and bracket arguments and comments, the model of the commands and forms whose calls the walk follows, with the reason for each, which ends the reading at any other call and makes every value of a file not literal at a call either CMake may refuse, a walk of the file that resolves `${NAME}` from a literal `set()` before it and tracks blocks, `return()`, the policy version and definitions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running CMake; included files and subdirectories; files, programs and the network |
+| `internal/ext/meson` | the meson kind of plugin protocol 1: its call, argument and name, a lexer and a recursive descent parser of Meson's grammar after its `mparser.py`, which calls stand under `if`, `foreach`, `?:`, `and`, `or` or after `subdir_done()`, the model of options files and the `meson.build` a request carries beside one, outside which no option value is literal, the setups both Mesons refuse, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running Meson; subdirectories; files, programs and the network |
 | `internal/ext/prometheus` | the prometheus and alertmanager kinds of plugin protocol 1, prometheus of 5 too, in which it reads a render: their selectors, key and names, the parse of a configuration, a rule file or a manifest with `yaml.v3`, which values are literal and which are templates, a job's scrape interval and timeout from `global`, the rule groups of a rule file and of a `PrometheusRule`, Alertmanager's route tree, its matchers and what a route inherits, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running Prometheus, Alertmanager or PromQL; files, programs and the network |
 | `internal/ext/alertmanager` | the alertmanager plugin's release, which its release sets, and its `Main`, which answers through `internal/ext/prometheus` at that release | the kind itself, which is `internal/ext/prometheus`'s |
 | `internal/ext/taskrunner` | the taskrunner kind of plugin protocol 1: its spec, the lexers and parsers of just 1.43.1 and ninja 1.13.2, ported, the checks just's analyzer and resolvers and ninja's parser make before they run, which value each tool keeps for a variable, a recipe's parameter, a setting, a task or a build edge, go-task 3.45.5's order of vars and env across included Taskfiles, which values are literal, and each value's line as errata counts it | parsing YAML, which is `extract/yaml`'s; running just, go-task or ninja; files, programs and the network |

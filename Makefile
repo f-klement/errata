@@ -447,9 +447,10 @@ test-reports:
 
 # Tests too slow for the race detector or for a rerun per mutant: each calls
 # slowOnly, which skips under -race, -short and the mutation tag (except
-# internal/minimatch's, which keeps running under mutation since its slow
-# tests hold cases no other test holds, expansionMaxDepth among them), and
-# runs here once, plain. SLOW_TESTS comes from the tree (#214): scripts/slowtests
+# those of internal/minimatch and internal/ext/makefile, which keep running
+# under mutation since their slow tests hold cases no other test holds,
+# expansionMaxDepth and the oracle cases among them), and runs here once,
+# plain. SLOW_TESTS comes from the tree (#214): scripts/slowtests
 # lists every test whose body calls slowOnly, and fails, listing none, on a
 # call it would miss, so a new slow test needs no edit here. go test passes
 # when -run matches nothing, so each must report its own PASS line, and an

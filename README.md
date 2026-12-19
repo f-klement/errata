@@ -98,12 +98,15 @@ files, such as a `bazel_dep`'s version, `gemspec` the literals a Ruby gemspec as
 a Protocol Buffers file declares, `jsonl` a path in each document of a JSON Lines file, `istio` what
 the routes of Istio's VirtualServices name and what answers each, `encrypted` the keys and master
 keys of SOPS files and SealedSecrets, never decrypted, `editorconfig` the value EditorConfig gives a
-key for a path, `codeowners` the owners GitHub or GitLab assigns a path in its CODEOWNERS, `openapi`
-the paths, operationIds and server URLs of an OpenAPI or Swagger document past its local `$ref`s,
-`msbuild` the properties and package versions of .NET projects, `prometheus` and `alertmanager` the
-scrape jobs, rules, receivers and routes of Prometheus and Alertmanager, and `taskrunner` the
-variables of a justfile, a Taskfile and a build.ninja as just, go-task and ninja resolve them
-([Plugins](docs/reference.md#plugins)). Install one before the first check that reads with it:
+key for a path, `codeowners` the owners GitHub or GitLab assigns a path in its CODEOWNERS, `make`
+the variables, prerequisites and recipe lines of a Makefile as GNU make or BSD make reads it,
+`openapi` the paths, operationIds and server URLs of an OpenAPI or Swagger document past its local
+`$ref`s, `msbuild` the properties and package versions of .NET projects, `prometheus` and
+`alertmanager` the scrape jobs, rules, receivers and routes of Prometheus and Alertmanager,
+`taskrunner` the variables of a justfile, a Taskfile and a build.ninja as just, go-task and ninja
+resolve them, and `cmake` and `meson` the literal versions, options and dependencies a
+`CMakeLists.txt` or a `meson.build` names ([Plugins](docs/reference.md#plugins)). Install one
+before the first check that reads with it:
 
 ```bash
 errata plugin install csv
