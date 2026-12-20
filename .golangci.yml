@@ -185,6 +185,8 @@ linters:
             - "!**/internal/ext/encrypted/*.go"
             - "!**/internal/ext/taskrunner/*.go"
             - "!**/internal/ext/baremetal/*.go"
+            - "!**/internal/ext/truenas/*.go"
+            - "!**/internal/ext/truenas/truenastest/*.go"
             - "!**/internal/ext/kubernetes/*.go"
             - "!**/internal/ext/kubernetes/cluster/*.go"
             - "!**/internal/ext/kubernetes/cluster/**/*.go"
@@ -363,6 +365,44 @@ linters:
             - time$
             - github.com/f-klement/errata/internal/plugin/wire$
             - github.com/f-klement/errata/internal/program/pipewait$
+        # The TrueNAS plugin's read reaches a host's middleware over TLS, which is its purpose
+        # (ADR 0023), so its package imports net, crypto/tls and golang.org/x/net/websocket, and
+        # cannot be held to plugin-is-offline or only-install-fetches. It is held to this allow
+        # list: net to dial the one host the entry names, crypto/tls, crypto/sha256 and
+        # encoding/hex to check the host's certificate against the entry's pin, net/url and
+        # net/http for the websocket's handshake, net/netip to judge an IPv6 address a host writes,
+        # os for the API key's variable. It calls only
+        # the methods of its read list (methods.go). A test of cmd/errata-ext-truenas holds
+        # every package the plugin links to the rows of testdata/beyond-offline.txt. Its
+        # truenastest is a fake middleware on the loopback for the tests, linked by no binary.
+        truenas-reads:
+          list-mode: strict
+          files:
+            - "**/internal/ext/truenas/*.go"
+            - "!$test"
+          allow:
+            - bytes$
+            - context$
+            - crypto/sha256$
+            - crypto/tls$
+            - encoding/hex$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - net$
+            - net/http$
+            - net/netip$
+            - net/url$
+            - os$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - time$
+            - unicode$
+            - golang.org/x/net/websocket$
+            - github.com/f-klement/errata/internal/plugin/wire$
         # pipewait is the wait on a program's output that internal/program and the bare metal
         # plugin share, so baremetal-reads admits it. It starts the program it is handed and
         # asks the kernel about that program's pipes (poll, through golang.org/x/sys/unix). It
@@ -515,7 +555,9 @@ linters:
         # golang.org/x/net/html, which parses and opens none), so a verdict cannot depend on a
         # network. net/url and net/netip open none. The Kubernetes plugin's cluster package is
         # left out: it runs in the plugin's process, for its read, which errata starts with the
-        # variables the plugin names (ADR 0023), and kubernetes-reads above holds it.
+        # variables the plugin names (ADR 0023), and kubernetes-reads above holds it. The TrueNAS
+        # plugin's package is left out for the same reason, held by truenas-reads, and its
+        # truenastest, a fake middleware only tests import.
         # internal/ext/kubernetes/offline.go names net/http only to put a transport that
         # refuses every request in place of Go's own (ADR 0024).
         # only-cli-installs holds every file but internal/cli/plugin.go off the installer
@@ -529,6 +571,8 @@ linters:
             - "!**/internal/ext/kubernetes/cluster/*.go"
             - "!**/internal/ext/kubernetes/cluster/**/*.go"
             - "!**/internal/ext/kubernetes/offline.go"
+            - "!**/internal/ext/truenas/*.go"
+            - "!**/internal/ext/truenas/truenastest/*.go"
             - "!$test"
           deny:
             - pkg: net$

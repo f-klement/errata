@@ -1,0 +1,53 @@
+# What the plugin links beyond the offline set and the baseline program
+# (internal/plugin/plugintest): "<package> <standard import>", "* <standard import>" for any
+# package, or "<package> assembly" or "<package> cgo", for an import of a linked package;
+# "links <function>" or "links <package>" for a function of a package that can reach out of a
+# request, linked beyond what the baseline links. A row joins only after a person has read why.
+# go test -run TestNoLinkedPackageReachesBeyondTheList -update rewrites the file for that
+# reading.
+#
+# The plugin's read reaches the TrueNAS middleware over TLS (ADR 0023): its package imports net to
+# dial the host, crypto/tls to check the host's certificate against the entry's pin,
+# crypto/sha256 and encoding/hex for the pin, net/url and net/http for the websocket's
+# handshake, net/netip to judge an IPv6 address a host writes in brackets (it parses a string and
+# opens nothing), context to bound the read, and os for the API key's variable. It speaks the
+# websocket through golang.org/x/net/websocket, which imports net/http to write the handshake
+# and read its response, crypto/sha1 and crypto/rand for the handshake's key and the frames'
+# masks. The "links" rows are the packages that can reach out whose functions dialing, TLS
+# and the handshake link; net/http's DefaultTransport links its proxy, DNS and HTTP/2
+# packages, which the read never calls, since it dials one TCP connection itself.
+github.com/f-klement/errata/internal/ext/truenas context
+github.com/f-klement/errata/internal/ext/truenas crypto/sha256
+github.com/f-klement/errata/internal/ext/truenas crypto/tls
+github.com/f-klement/errata/internal/ext/truenas encoding/hex
+github.com/f-klement/errata/internal/ext/truenas net
+github.com/f-klement/errata/internal/ext/truenas net/http
+github.com/f-klement/errata/internal/ext/truenas net/netip
+github.com/f-klement/errata/internal/ext/truenas net/url
+github.com/f-klement/errata/internal/ext/truenas os
+golang.org/x/net/websocket context
+golang.org/x/net/websocket crypto/rand
+golang.org/x/net/websocket crypto/sha1
+golang.org/x/net/websocket crypto/tls
+golang.org/x/net/websocket net
+golang.org/x/net/websocket net/http
+golang.org/x/net/websocket net/url
+links crypto/tls
+links internal/poll
+links internal/syscall/unix
+links io/fs
+links net
+links net/http
+links net/http/internal
+links net/http/internal/http2
+links net/netip
+links net/textproto
+links net/url
+links os
+links path/filepath
+links syscall
+links vendor/golang.org/x/net/dns/dnsmessage
+links vendor/golang.org/x/net/http/httpguts
+links vendor/golang.org/x/net/http/httpproxy
+links vendor/golang.org/x/net/http2/hpack
+links vendor/golang.org/x/net/idna

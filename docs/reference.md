@@ -94,6 +94,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `maven` plugin](#the-maven-plugin)
   - [The `dotenv` plugin](#the-dotenv-plugin)
   - [The `baremetal` plugin](#the-baremetal-plugin)
+  - [The `truenas` plugin](#the-truenas-plugin)
   - [The `kubernetes` plugin](#the-kubernetes-plugin)
   - [The `python-tool` plugin](#the-python-tool-plugin)
   - [The `proto` plugin](#the-proto-plugin)
@@ -10989,6 +10990,108 @@ index, `rpmdb.sqlite-shm`. The script checks the path's letters with `tr`, and o
 
 On RHEL and its rebuilds `dnf` keeps up to `installonly_limit` kernels, 3 by default, so
 `package: kernel` is unknown on any host that has taken a kernel update.
+
+### The `truenas` plugin
+
+`errata-ext-truenas` speaks protocol 4 and provides read, which the [`live`](#live) kind asks. It
+calls one read method of a TrueNAS host's middleware, through the JSON-RPC 2.0 API the middleware
+serves over a websocket at `/api/current` from TrueNAS 25.04 on, and replies the method's result as
+one JSON file, `<method>.json`, which `json` reads. It has no render and no predict, and reports no
+reconciler: a host's settings are true or false as they stand. Its `object` takes four keys, each
+required:
+
+| Key | What it is |
+|---|---|
+| `host` | the host's name or address, with a port after a colon where it is not 443, such as `nas1.example.org` or `[fd00::5]:8443`; no scheme, user or path |
+| `user` | the user the API key is bound to, which the login names beside the key |
+| `method` | a method of the plugin's read list (below) |
+| `pin` | `sha256:` and the 64 lower case hex digits of the sha256 of the host's TLS certificate in DER ([The pin](#the-pin)) |
+
+This rule holds while the host runs a release whose API a storage driver's login still supports:
+
+```yaml
+- id: truenas-release
+  reason: the CSI driver logs in with a method TrueNAS 25.10 still serves
+  scope: live
+  provider: truenas
+  extract:
+    release: {live: {provider: truenas, object: {host: nas1.example.org, user: errata, method: system.version, pin: 'sha256:<64 hex digits>'}, read: {json: {path: $}}}}
+  assert: release.all(r, r.startsWith('25.10.'))
+```
+
+A method's result goes with `json` alone, as a field or the whole document (`$`), or with
+`as: record`; the load refuses any other reader, `exists` among them, since a read replies a
+document whatever the host holds.
+
+#### The read list
+
+The plugin calls only the methods of its list, each of which returns state and changes none. An
+object that names another method does not load: the refusal names the list. The list belongs to
+the plugin, not to the protocol, so a method joins it in a release of the plugin, and a repository
+calls it once its lock pins that release. This release lists one method:
+
+| Method | Its result |
+|---|---|
+| `system.version` | the release the host runs, as a JSON string |
+
+#### The API key
+
+The read logs in with `auth.login_ex`, as `user` with an API key that it takes from the variable
+`ERRATA_TRUENAS_API_KEY` of errata's environment, and from nowhere else. `errata.lock` records the
+variable's name, `env=ERRATA_TRUENAS_API_KEY`, never its value
+([Protocol 2](plugin-protocol.md#the-environment-of-read-and-predict)). The plugin writes the key in
+no reply, error or message of its own. A refused login is named by its error code, or by its `response_type`
+when that is one `auth.login_ex` defines, and never by the middleware's own text, which may echo
+the key whole or in part. A key that holds whitespace or a control character, such as the trailing
+newline of a variable set from a file, is sent to no host, and the rule is skipped. In any other
+message that holds the whole key, as it is, escaped as JSON writes it or quoted as Go writes it,
+the variable's name in angle brackets stands in its place. An error a method returns after the
+login is shown as the middleware wrote it, with only that whole key taken out: a host that passed
+the pin and took the key could write part of it there. The name starts with `ERRATA_` so that a key
+exported for another tool, which may hold write access, is not sent by mistake. One variable serves every host a repository's rules read, so
+the hosts share one user and key, or each run sets the key of the hosts it reads.
+
+Give errata a user that can read and change nothing. On the host, as an administrator:
+
+1. Under Credentials, add a local user, such as `errata`, with password login disabled and no
+   shell. It needs no home directory and no SMB access.
+2. Give it the built in privilege Read-Only Administrator, through the user's role where the form
+   offers one, or through a group that holds that privilege.
+3. Add an API key for that user, under the user's API keys, and copy it: TrueNAS shows it once.
+
+Set the key in the environment errata runs in, such as a CI job's masked variable, and never in a
+committed file. A key the middleware refuses, and a key that is not set, skip the rule.
+
+#### The pin
+
+The read checks the host's certificate against `pin` and against nothing else: a NAS commonly
+serves a certificate it signed itself, so the chain and the name are not judged, and there is no
+key that reads without a pin. A certificate whose sha256 is not the pin makes the rule unknown,
+naming the sha256 the host served, and the read sends no key to it. Take the pin from a machine
+that reaches the host on a network you trust:
+
+```sh
+openssl s_client -connect nas1.example.org:443 -servername nas1.example.org </dev/null 2>/dev/null \
+  | openssl x509 -outform der | sha256sum
+```
+
+and write `sha256:` before the 64 hex digits it prints. A certificate the host replaces, by a
+renewal or by a reinstall, changes the pin: the rule goes unknown until you check the new
+certificate and write its pin.
+
+#### Gaps and errors
+
+| What happens | The rule |
+|---|---|
+| the host cannot be reached: its name does not resolve, nothing listens, or the connection times out within 10 s | skipped, naming the host |
+| `ERRATA_TRUENAS_API_KEY` is not set | skipped |
+| `ERRATA_TRUENAS_API_KEY` holds whitespace or a control character | skipped, and no key is sent |
+| the middleware refuses the login | skipped, naming the refusal's error code or `response_type` |
+| the certificate does not match the pin | unknown, naming the sha256 the host served |
+| the host serves no websocket at `/api/current`, as TrueNAS before 25.04 does | unknown |
+| the middleware fails the method, or its result with the file's path is larger than the read's `max_bytes` | unknown |
+
+The whole read finishes within 50 s, inside errata's 60 s for a read.
 
 ### The `kubernetes` plugin
 

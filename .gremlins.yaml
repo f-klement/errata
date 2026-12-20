@@ -76,6 +76,8 @@ unleash:
     # The CMake and Meson plugins (#61).
     - cmd/errata-ext-cmake/main.go
     - cmd/errata-ext-meson/main.go
+    # The TrueNAS plugin (#394).
+    - cmd/errata-ext-truenas/main.go
     # The heap watchdog every test binary links under the mutation tag: a
     # mutant of it would only change when other mutants stop.
     - ^internal/heapcap/
@@ -84,6 +86,7 @@ unleash:
     - ^internal/extract/extracttest/
     - ^internal/extract/coretest/
     - ^internal/ext/kubernetes/cluster/clustertest/
+    - ^internal/ext/truenas/truenastest/
     # Generated copies of the sources: make public-dry and make release-dry.
     - ^public/
     - ^dist/

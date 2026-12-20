@@ -26,6 +26,7 @@ var errataReads = map[string]string{
 	"internal/extract/extracttest/oracle.go os.Getenv(\"PATH\")": "test support: an oracle that writes a corpus finds its tools by it; no credential",
 	"internal/treecopy/treecopy.go os.LookupEnv(name)":           "git's steering variables, refused when set, never read for a value",
 	"internal/extract/core/fixturetree.go os.LookupEnv(v)":       "GIT_DIR and GIT_WORK_TREE, refused when set and no repository holds the root, never read for a value",
+	"internal/ext/truenas/truenas.go os.Getenv(KeyEnv)":          "the NAS provider's API key, which its describe names in env and its read alone gets; errata never reads it",
 }
 
 // Every variable errata's code reads is in wire.ErrataEnv, which env may

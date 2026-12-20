@@ -1,0 +1,8 @@
+# The licence of each module errata-ext-truenas links besides errata's, by SPDX identifier, as
+# the module's licence file reads. A module comes in only after a person has read its licence and
+# written its row here. The release writes errata-ext-truenas_NOTICES.txt from these rows and
+# the module cache (ci/plugin-notices.sh). TestEveryLinkedModuleHasALicenceRow, in
+# internal/plugin/install, and the release refuse a linked module with no row and a row for a
+# module the plugin no longer links. x/net comes in for its websocket package, the client the
+# read speaks the middleware's JSON-RPC API through.
+golang.org/x/net BSD-3-Clause

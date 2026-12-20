@@ -1,0 +1,5 @@
+go test fuzz v1
+string("[00]")
+string("a")
+string("system.version")
+string("sha256:abababababababababababababababababababababababababababababababab")

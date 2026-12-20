@@ -209,7 +209,8 @@ pkg-config macros of a `configure.ac` with an m4 scanner of its own, and marks a
 file as the loaders of Node, Python, Ruby and Vite read it, at the releases it pins; `kubernetes`, a
 provider that speaks protocol 2 and renders a Helm chart or a kustomization with Helm's and
 Kustomize's libraries; `baremetal`, a provider that speaks protocol 4 and reads a host's files and
-kernel state over the system's `ssh`; `python-tool` (its package is named `pythontool`, since a Go package name
+kernel state over the system's `ssh`; `truenas`, a provider that speaks protocol 4 and calls one
+read method of a TrueNAS host's middleware over its JSON-RPC API; `python-tool` (its package is named `pythontool`, since a Go package name
 holds no hyphen), which finds the file a Python tool would read among pyproject.toml, setup.cfg,
 tox.ini and the tool's own, with go-toml's parser and readers of its own for INI and JSON with
 comments, and reads a setting from it; `proto`, which reads what a `.proto` file declares, parsed
@@ -323,7 +324,7 @@ not import it: the command hands its operations to
 package links it or the client-go packages only it imports. Its depguard rule is
 `kubernetes-reads`. `clustertest` is a fake API server on the loopback for the tests.
 
-`internal/ext/baremetal` is the other exception: its read starts the system's `ssh`, by its
+`internal/ext/baremetal` is another exception: its read starts the system's `ssh`, by its
 absolute path, since errata passes a plugin no `PATH`. Its depguard rule, `baremetal-reads`, admits
 `os/exec` for that, and its own `testdata/beyond-offline.txt` names each import outside the
 offline set of what the plugin links, and each package of those that reach out whose functions it
@@ -335,6 +336,15 @@ errata's; `syscall` and `unix` offer sockets too, and a test of `pipewait` holds
 names of the two it uses. It never runs text the config writes: it refuses a path or a sysctl key
 that a shell could read as syntax and a destination ssh could read as an option, and the remote
 command is one fixed script, handed the path as its quoted argument.
+
+`internal/ext/truenas` is the third: its read dials the one host the entry names and speaks the
+middleware's JSON-RPC API over a TLS websocket, through `golang.org/x/net/websocket`. Its
+depguard rule, `truenas-reads`, admits `net`, `crypto/tls`, `net/http` and `net/url` for that,
+and `only-install-fetches` leaves it and its fake, `truenastest`, out. Its
+`testdata/beyond-offline.txt` names each import and each package that reaches out that it links,
+`net/http`'s whole client among them, which the websocket's handshake links and the read never
+calls. It calls only the methods of its read list, and checks the host's certificate against the
+entry's pin alone.
 
 **rendered** (`internal/rendered`) holds the extractor kinds that read the objects a provider
 returns. `rendered` hands the files an entry names to the provider's `Render`; `applied` hands
@@ -443,6 +453,8 @@ flowchart TB
     extdotenv["internal/ext/dotenv"]
     cmd_errata_ext_baremetal["cmd/errata-ext-baremetal"]
     extbaremetal["internal/ext/baremetal"]
+    cmd_errata_ext_truenas["cmd/errata-ext-truenas"]
+    exttruenas["internal/ext/truenas"]
     cmd_errata_ext_kubernetes["cmd/errata-ext-kubernetes"]
     extkubernetes["internal/ext/kubernetes"]
     extcluster["internal/ext/kubernetes/cluster"]
@@ -502,6 +514,7 @@ flowchart TB
     subgraph testonly ["imported only by test files"]
         heapcap["internal/heapcap"]
         clustertest["internal/ext/kubernetes/cluster/clustertest"]
+        truenastest["internal/ext/truenas/truenastest"]
         plugintest["internal/plugin/plugintest"]
         accepttest["internal/plugin/accepttest"]
     end
@@ -614,6 +627,8 @@ flowchart TB
     cmd_errata_ext_baremetal --> extbaremetal
     extbaremetal --> wire
     extbaremetal --> pipewait
+    cmd_errata_ext_truenas --> exttruenas
+    exttruenas --> wire
     cmd_errata_ext_kubernetes --> extkubernetes
     cmd_errata_ext_kubernetes --> extcluster
     extkubernetes --> wire
@@ -871,6 +886,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-firewall` | the firewall plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/firewall` and exits with its status | anything else |
 | `cmd/errata-ext-csv` | the CSV plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/csv` and exits with its status | anything else |
 | `cmd/errata-ext-baremetal` | the bare metal plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/baremetal` and exits with its status; its `testdata/beyond-offline.txt` holds the rows of what it links beyond the offline set, and its tests read a host through errata from a pin, with a fake `ssh` built into the plugin in place of the system's | anything else |
+| `cmd/errata-ext-truenas` | the TrueNAS plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/truenas` and exits with its status; its `testdata/beyond-offline.txt` holds the rows of what it links beyond the offline set, `licences.txt` the reviewed licence of `golang.org/x/net`, and its tests read a fake middleware through errata from a pin | anything else |
 | `cmd/errata-ext-kubernetes` | the Kubernetes plugin's `main`, as `cmd/errata-ext-hcl`'s, which hands `internal/ext/kubernetes/cluster`'s read and predict to the render package as a `kubernetes.Online`; its tests hold the render package off the read path, hold what it links to the rows of `testdata/beyond-offline.txt`, render through errata from a pin, and render in a network namespace with no network | anything else |
 | `cmd/errata-ext-hcl` | the HCL plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/hcl` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, from which `ci/plugin-notices.sh` writes its release's notices, and a test of `internal/plugin/install` holds the rows to the modules it links | anything else |
 | `cmd/errata-ext-bazel` | the Bazel plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/bazel` and exits with its status; `licences.txt` holds the reviewed licence of each module it links | anything else |
@@ -907,6 +923,8 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/firewall` | the firewall kind of plugin protocol 1: its fields and specs, the record of a rule and of a chain, an iptables-restore file read as iptables-restore and iptables-save read it, an nftables config with its defines, sets, includes and file order read as nft -f reads it, the rulesets the tools refuse that it knows of, which it refuses, what the host decides and so is not literal, and each record's line | errata's other packages but `wire` and `serve`; the kernel's ruleset, iptables and nft themselves; files, programs and the network |
 | `internal/ext/csv` | the csv kind of plugin protocol 1: its fields, its specs and their defaults, the read of a file with `encoding/csv` and each cell's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; files, programs and the network |
 | `internal/ext/baremetal` | the read operation of plugin protocol 4 for a host and its spec request: its spec, which reader each key goes with, the refusal of a destination, path or sysctl key it would not send, the system's `ssh` and the options that hold over the user's config, the one remote script and the quoting of its argument, the bound and the timeout, and which failures are a gap | errata's other packages but `wire` and `program/pipewait`; render and predict; running anything the config writes |
+| `internal/ext/truenas` | the read operation of plugin protocol 4 for a TrueNAS host and its spec request: its spec, the read list of methods, the key's variable and its redaction from every message, the TLS connection checked against the entry's pin alone, the websocket and the JSON-RPC calls of the login and the method, the bounds, and which failures are a gap | errata's other packages but `wire`; any method off the list; render and predict |
+| `internal/ext/truenas/truenastest` | a fake TrueNAS middleware on the loopback for the tests: a TLS websocket at `/api/current` that answers the login with one user's key and the methods it is given, and can echo a refused login's params | the plugin; every binary |
 | `internal/ext/kubernetes` | the render operation of plugin protocol 2: a Helm chart or a kustomization rendered in memory with Helm's and Kustomize's libraries, its settings, the objects grouped by the file they came from, and the guards that keep it offline | errata's other packages but `wire`; a cluster and the network; extract |
 | `internal/ext/kubernetes/cluster` | the Kubernetes plugin's path to a cluster and its read operation: the kubeconfig loaded through the variables the plugin names, the dynamic client and the RESTMapper built from discovery, the guard every request passes, the request timeout and the operation's deadline, which failures are a gap, which of the server's refusals of a dry run are the apply's, the read's spec, its gets and paged lists, and one file for each object under the reply's bound; the reconciler of each object a read returns, the Argo CD Application or the Flux Kustomization or HelmRelease that applies it, with the facts of the reconciler model (ADR [0034](adr/0034-the-read-reply-names-each-objects-reconciler-and-one-table-judges-the-drift.md), [0035](adr/0035-flux-reports-the-facts-of-the-reconciler-model-through-its-kustomization.md)); the predict's settings, its server-side apply dry run under the field manager, the one place that builds patch options, and the objects the server would store under the file each came from | rendering, which a predict is sent the output of; an apply that is no dry run; errata's other packages but `wire` and `repourl` |
 | `internal/ext/kubernetes/cluster/clustertest` | a fake Kubernetes API server on the loopback for the tests: discovery, gets and paged lists of the resources it is given, and a status every request can be made to get | the plugin; every binary |

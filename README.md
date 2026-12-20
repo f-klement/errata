@@ -141,7 +141,9 @@ and what it checks.
   compare it with the chart in the repository; no cluster, or no permission to read it, skips the
   rule with the gap. `errata-ext-baremetal` reads a host over the system's `ssh`: a file by its
   absolute path, a sysctl, `/proc/cmdline` or `/proc/modules`, through one fixed script and never
-  a command the config writes. errata never applies anything: an applied check's predict is a server-side
+  a command the config writes. `errata-ext-truenas` calls a read method of a TrueNAS host's
+  middleware, such as `system.version`, over its JSON-RPC API, with a read-only user's API key and
+  the host's certificate pinned. errata never applies anything: an applied check's predict is a server-side
   apply with `dryRun=All` under the reconciler's field manager, which the entry names
   (`argocd-controller` for Argo CD, `kustomize-controller` or `helm-controller` for Flux), sent
   only to a kind the API server serves itself, which Kubernetes holds to the dry run. The
