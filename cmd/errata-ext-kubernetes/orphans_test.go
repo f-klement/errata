@@ -7,6 +7,7 @@ import (
 
 	"github.com/f-klement/errata/internal/cli"
 	"github.com/f-klement/errata/internal/ext/kubernetes/cluster/clustertest"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
 // orphansConfig holds the rule docs/reference.md gives for orphans: the
@@ -33,15 +34,11 @@ func orphansRepo(t *testing.T) (root, first, head string) {
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	t.Setenv("KUBERNETES_SERVICE_PORT", "")
 	t.Setenv("HOME", t.TempDir())
-	root = repo(t, map[string]string{"errata.yaml": orphansConfig})
-	if err := git(t.Context(), root, "remote", "add", "origin", "https://gitlab.com/team/deploy.git"); err != nil {
-		t.Fatal(err)
-	}
+	root = plug.Repo(t, map[string]string{"errata.yaml": orphansConfig})
+	plugintest.Git(t, root, "remote", "add", "origin", "https://gitlab.com/team/deploy.git")
 	commit := func(args ...string) string {
 		t.Helper()
-		if err := git(t.Context(), root, append([]string{"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q"}, args...)...); err != nil {
-			t.Fatal(err)
-		}
+		plugintest.Git(t, root, append([]string{"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q"}, args...)...)
 		cmd := exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD")
 		cmd.Dir = root
 		out, err := cmd.Output()
@@ -108,7 +105,7 @@ func TestTheReferencesOrphansRule(t *testing.T) {
 	} {
 		cluster := shopCluster(t, head, c.applied, c.prune, c.orphan)
 		t.Setenv("KUBECONFIG", clustertest.WriteKubeconfig(t, cluster.URL))
-		code, out := check(t, root)
+		code, out := plug.Check(t, root)
 		if code != c.code || !strings.Contains(out, c.want) {
 			t.Errorf("%s: exit %d, want %d naming %q:\n%s", name, code, c.code, c.want, out)
 		}

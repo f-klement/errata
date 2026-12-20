@@ -23,6 +23,18 @@ import (
 // writes.
 const ufwStatus = "status"
 
+// ufwModule is ufw: status, the rules and policies ufw status verbose
+// writes, replied as a JSON document.
+var ufwModule = oneValueTool(oneValueRead{
+	value: ufwStatus, field: func(s Spec) string { return s.Ufw },
+	tool: tool{key: "ufw", argv: []string{"ufw", "status", "verbose"}, more: [][]string{ufwNumbered}, check: run.ufwReply},
+	path: "/ufw/status.json", what: "the rules and policies ufw status verbose writes", sudo: sudoTool,
+	document: func(s Spec) document {
+		return document{"ufw " + s.Ufw, "'rules[*]', as: record, fields: {action: action, port: to_port, from: from_address}"}
+	},
+	reader: "json, such as json: {path: status}, which is inactive for a firewall that is off",
+})
+
 // ufwInactive is what ufw status verbose writes where its chains are not
 // loaded: iptables -L ufw-user-input exits 1. It writes nothing else then.
 const ufwInactive = "Status: inactive\n"

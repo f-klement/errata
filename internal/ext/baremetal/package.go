@@ -30,6 +30,20 @@ var (
 // maxPackage is the longest package name a read takes.
 const maxPackage = 256
 
+// packageModule is package: a package whose installed version the read
+// asks dpkg or rpm for.
+var packageModule = module{
+	key: "package", takes: "a package's name",
+	set:       func(s Spec) bool { return s.Package != "" },
+	modifiers: noModifiers, parse: parseNothing,
+	path:     func(s Spec) (string, error) { return packagePath(s.Package), checkPackage(s.Package) },
+	kind:     always(kindPackage),
+	tool:     noTool,
+	sudo:     sudoNever,
+	document: noDocument,
+	exists:   thereAlways,
+}
+
 // checkPackage refuses n unless it is a package name by dpkg's rule or by
 // rpm's. Which applies is the host's to say, so the read takes a name of
 // either, and the answer refuses a name the host's manager would not

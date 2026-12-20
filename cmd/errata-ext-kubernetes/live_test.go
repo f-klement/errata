@@ -34,7 +34,7 @@ func liveRepo(t *testing.T, server, replicas string) string {
 	if server != "" {
 		t.Setenv("KUBECONFIG", clustertest.WriteKubeconfig(t, server))
 	}
-	return repo(t, map[string]string{"errata.yaml": liveConfig, "want.yaml": "replicas: " + replicas + "\n"})
+	return plug.Repo(t, map[string]string{"errata.yaml": liveConfig, "want.yaml": "replicas: " + replicas + "\n"})
 }
 
 // prod is a cluster that runs api in prod with 3 replicas.
@@ -52,11 +52,11 @@ func prod(t *testing.T) *clustertest.Server {
 // the read got no KUBECONFIG.
 func TestErrataReadsALiveObjectThroughThePlugin(t *testing.T) {
 	s := prod(t)
-	code, out := check(t, liveRepo(t, s.URL, "3"))
+	code, out := plug.Check(t, liveRepo(t, s.URL, "3"))
 	if code != cli.ExitOK || !strings.Contains(out, "ran 1, skipped 0") {
 		t.Fatalf("exit %d, want 0 with the rule run:\n%s", code, out)
 	}
-	code, out = check(t, liveRepo(t, s.URL, "2"))
+	code, out = plug.Check(t, liveRepo(t, s.URL, "2"))
 	if code != cli.ExitErrata || !strings.Contains(out, `"3" at apps/v1/Deployment/prod/api.json (running)`) {
 		t.Fatalf("exit %d, want 1 naming the live object:\n%s", code, out)
 	}
@@ -67,13 +67,13 @@ func TestErrataReadsALiveObjectThroughThePlugin(t *testing.T) {
 // unknown nor an erratum. Planted breaks: Classify leaving 403 as it is;
 // the rule making the gap an unknown.
 func TestNoClusterOrNoPermissionSkipsTheLiveRule(t *testing.T) {
-	code, out := check(t, liveRepo(t, "", "3"))
+	code, out := plug.Check(t, liveRepo(t, "", "3"))
 	if code != cli.ExitOK || !strings.Contains(out, "skipped running (live): ") || !strings.Contains(out, "no cluster: no kubeconfig names one") {
 		t.Errorf("no cluster: exit %d, want 0 with the rule skipped:\n%s", code, out)
 	}
 	s := prod(t)
 	s.Fail(http.StatusForbidden)
-	code, out = check(t, liveRepo(t, s.URL, "3"))
+	code, out = plug.Check(t, liveRepo(t, s.URL, "3"))
 	if code != cli.ExitOK || !strings.Contains(out, "skipped running (live): ") || !strings.Contains(out, "no permission to read") {
 		t.Errorf("403: exit %d, want 0 with the rule skipped:\n%s", code, out)
 	}
@@ -85,7 +85,7 @@ func TestNoClusterOrNoPermissionSkipsTheLiveRule(t *testing.T) {
 // allow_empty.
 func TestALiveSelectorThatMatchesNothingIsUnknown(t *testing.T) {
 	s := clustertest.New(t, clustertest.Deployments)
-	code, out := check(t, liveRepo(t, s.URL, "3"))
+	code, out := plug.Check(t, liveRepo(t, s.URL, "3"))
 	if code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN running") || !strings.Contains(out, `holds no object of kind "Deployment", namespace "prod", name "api"`) {
 		t.Errorf("exit %d, want 1 with the rule unknown:\n%s", code, out)
 	}

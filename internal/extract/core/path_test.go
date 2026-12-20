@@ -73,6 +73,7 @@ func TestParsePathRefuses(t *testing.T) {
 		"a.bé/":                   `path "a.bé/": column 5: expected . or [ but found '/'`,
 		"a./":                     `path "a./": column 3: expected a key name but found '/'; write ['...'] for a key with that character`,
 		"/a":                      `path "/a": column 1: expected a key name but found '/'`,
+		"\t$":                     `path "\t$": column 1: control character U+0009 is not allowed in a path`,
 		"$a":                      `path "$a": column 2: expected . or [ but found 'a'`,
 		"a[":                      `path "a[": column 3: expected a quoted key, an index or * after [ but the path ends`,
 		"a[b]":                    `path "a[b]": column 3: expected a quoted key, an index or * after [ but found 'b'`,
@@ -116,6 +117,22 @@ func TestParsePathRefuses(t *testing.T) {
 		}
 		if !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%q: got %q, want it to start with %q", in, err, want)
+		}
+	}
+}
+
+// A path refuses a control character below U+0020 alone, in a quoted key
+// too, and holds U+007F and U+0080 to U+009F, as RFC 9535 does: the rule
+// pathstep holds for the cfn, prometheus and hcl plugins' paths as well.
+// Planted break: checkPathText refusing every unicode.IsControl.
+func TestAPathRefusesTheControlCharactersBelowU0020Alone(t *testing.T) {
+	for r := rune(0); r < 0xA0; r++ {
+		p, err := parsePath("['a" + string(r) + "']")
+		switch {
+		case r < 0x20 && (err == nil || !strings.HasSuffix(err.Error(), fmt.Sprintf(": column 4: control character U+%04X is not allowed in a path", r))):
+			t.Errorf("U+%04X: got %v, want it refused", r, err)
+		case r >= 0x20 && r != '\'' && r != '\\' && (err != nil || !reflect.DeepEqual(p.sels, []selector{name("a" + string(r))})):
+			t.Errorf("U+%04X: got %v, %v, want the one key", r, p.sels, err)
 		}
 	}
 }

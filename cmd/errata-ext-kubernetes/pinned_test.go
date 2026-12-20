@@ -71,7 +71,7 @@ func pinnedRepo(t *testing.T, server string, images map[string]string) string {
 		files["deploy/"+id+"/api.yaml"] = "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: api, namespace: prod}\nspec:\n  template:\n    spec:\n" +
 			"      containers:\n      - name: api\n        image: \"" + image + "\"\n"
 	}
-	return repo(t, files)
+	return plug.Repo(t, files)
 }
 
 // errata reads the pods through the plugin, follows each to the
@@ -85,7 +85,7 @@ func pinnedRepo(t *testing.T, server string, images map[string]string) string {
 // pin refused, so its rule is unknown.
 func TestErrataReportsARunningImageThatIsNotThePin(t *testing.T) {
 	s := running(t, "nginx@"+digest("b"))
-	code, out := check(t, pinnedRepo(t, s.URL, map[string]string{
+	code, out := plug.Check(t, pinnedRepo(t, s.URL, map[string]string{
 		"holds": "nginx@" + digest("b"), "another-digest": "nginx:1.27@" + digest("a"), "tag-alone": "nginx:1.27",
 	}))
 	if code != cli.ExitErrata || !strings.Contains(out, "2 errata, 0 unknown. Coverage: ran 3, skipped 0") {
@@ -144,7 +144,7 @@ func TestErrataReportsARunningImageThatIsNotTheChartsPin(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("KUBECONFIG", clustertest.WriteKubeconfig(t, s.URL))
 	deployment := "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: {{ .Release.Name }}}\nspec:\n  template:\n    spec:\n      containers:\n      - name: api\n        image: \"{{ .Values.image.repository }}@{{ .Values.image.digest }}\"\n"
-	root := repo(t, map[string]string{
+	root := plug.Repo(t, map[string]string{
 		"errata.yaml":                         chartPinnedConfig,
 		"deploy/api/Chart.yaml":               "apiVersion: v2\nname: api\nversion: 0.1.0\n",
 		"deploy/api/values.yaml":              "image: {repository: nginx, digest: \"" + digest("a") + "\"}\n",
@@ -153,7 +153,7 @@ func TestErrataReportsARunningImageThatIsNotTheChartsPin(t *testing.T) {
 		"deploy/broken/values.yaml":           "image: {repository: nginx, digest: \"" + digest("b") + "\"}\n",
 		"deploy/broken/templates/deploy.yaml": strings.Replace(deployment, "{{ .Release.Name }}", "{{ .Release.Name ", 1),
 	})
-	code, out := check(t, root)
+	code, out := plug.Check(t, root)
 	if code != cli.ExitErrata || !strings.Contains(out, "1 erratum, 2 unknown. Coverage: ran 3, skipped 0") {
 		t.Fatalf("exit %d, want 1 with one erratum and one unknown:\n%s", code, out)
 	}

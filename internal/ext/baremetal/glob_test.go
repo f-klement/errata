@@ -295,7 +295,7 @@ func TestAGlobThePluginWouldNotSendIsRefused(t *testing.T) {
 // with contents by any reader but exists, which the glob without contents
 // answers, as stat answers it for file. The command is sh running
 // globScript, every word quoted, maxGlobMatches its last, and the script
-// survives quote whole. Planted breaks: existsRefusal's contents case
+// survives quote whole. Planted breaks: globExists's contents case
 // dropped; document true with contents.
 func TestAGlobIsReadByJSONOrExistsAndWithContentsByAFilesReader(t *testing.T) {
 	list, files := mustSpec(t, globSpec("/sys/*", false)), mustSpec(t, globSpec("/sys/*", true))

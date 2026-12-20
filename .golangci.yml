@@ -145,13 +145,15 @@ linters:
         # carries: it opens no file, starts no program and uses no network
         # (docs/plugin-protocol.md, How errata runs a plugin). An allow list, as
         # above, so a package that reaches the disk or the network through a
-        # path no deny list names is refused too. It holds wire and lineend,
-        # the two packages of errata's a plugin imports, as well. Its main,
+        # path no deny list names is refused too. It holds the packages of
+        # errata's a plugin imports as well: wire, serve, core/lineend,
+        # core/xmlparse, core/clip, core/pathstep and repourl. Its main,
         # below, adds os for stdin, stdout and the exit status, and nothing
         # else. time gives wire the extract timeout and the hcl plugin its
         # deadline, for timers and durations; it reads the zone database in
         # LoadLocation and on first use of Local, such as formatting
-        # time.Now(), neither of which a plugin may call. The hcl plugin
+        # time.Now(), neither of which a plugin may call. sync gives serve
+        # the lock on its count of reads still running. The hcl plugin
         # imports hcl/v2, its hclsyntax and go-cty's cty; the cfn plugin imports
         # yaml.v3, go-toml's unstable parser, and path, whose Clean reads a
         # string; the python-tool plugin imports go-toml's unstable parser and
@@ -170,9 +172,11 @@ linters:
           files:
             - "**/internal/ext/**/*.go"
             - "**/internal/plugin/wire/*.go"
+            - "**/internal/plugin/serve/*.go"
             - "**/internal/extract/core/lineend/*.go"
             - "**/internal/extract/core/xmlparse/*.go"
             - "**/internal/extract/core/clip/*.go"
+            - "**/internal/extract/core/pathstep/*.go"
             - "**/internal/repourl/*.go"
             - "!**/internal/ext/jsonl/*.go"
             - "!**/internal/ext/istio/*.go"
@@ -199,13 +203,16 @@ linters:
             - slices$
             - strconv$
             - strings$
+            - sync$
             - time$
             - unicode$
             - unicode/utf8$
             - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
             - github.com/f-klement/errata/internal/extract/core/lineend$
             - github.com/f-klement/errata/internal/extract/core/xmlparse$
             - github.com/f-klement/errata/internal/extract/core/clip$
+            - github.com/f-klement/errata/internal/extract/core/pathstep$
             # internal/ext/alertmanager holds only the alertmanager plugin's release and main;
             # its kind lives here, beside the prometheus kind, which this same rule holds.
             - github.com/f-klement/errata/internal/ext/prometheus$
@@ -398,6 +405,7 @@ linters:
             - strings$
             - unicode/utf8$
             - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
             - github.com/f-klement/errata/internal/check$
             - github.com/f-klement/errata/internal/extract/core$
             - github.com/f-klement/errata/internal/extract/json$
@@ -421,6 +429,7 @@ linters:
             - strconv$
             - strings$
             - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
             - github.com/f-klement/errata/internal/check$
             - github.com/f-klement/errata/internal/extract/core$
             - github.com/f-klement/errata/internal/extract/core/workload$
@@ -455,6 +464,7 @@ linters:
             - unicode$
             - unicode/utf8$
             - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
             - github.com/f-klement/errata/internal/check$
             - github.com/f-klement/errata/internal/extract/core$
             - github.com/f-klement/errata/internal/extract/core/lineend$
@@ -488,6 +498,7 @@ linters:
             - unicode$
             - unicode/utf8$
             - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
             - github.com/f-klement/errata/internal/extract/core$
             - github.com/f-klement/errata/internal/extract/core/lineend$
             - github.com/f-klement/errata/internal/extract/yaml$

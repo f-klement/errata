@@ -133,7 +133,11 @@ a request through `program.Run`. To `config` a plugin is one more extractor kind
 when the plugin describes itself; `internal/plugin/wire` holds the protocol's messages, their
 strict decoding and the check of a describe reply, which a plugin built from this repository
 imports too, with `internal/extract/core/lineend` to count lines as errata does and nothing else
-of errata.
+of errata. An extractor plugin answers through `internal/plugin/serve`, the server half of the
+protocol, which imports only `wire`: it reads the request, chooses the version, refuses a request
+in another, builds each entry and keeps the count of values across the files, and the plugin's
+own package holds only its fields, its spec, an entry's description and its read. A plugin moves
+to a new version by one change to `serve` and the version added to the plugin's own list.
 The host speaks protocol 2 too, whose render, read and predict requests make a plugin a provider:
 `plugin.Set.Providers` gives `config` a `provider.Provider` for each plugin a check names
 ([ADR 0023](adr/0023-a-provider-is-a-plugin-that-speaks-protocol-2.md)).
@@ -241,42 +245,49 @@ read the literal arguments of `project()`, `option()`, `find_package()`, `depend
 like in a `CMakeLists.txt` or a `meson.build`, each with a lexer of its own, and run neither tool; a
 value the tool could compute otherwise is not literal, as measured against CMake 3.31.6 and 4.5.1
 and Meson 1.7.0 and 1.12.1. A plugin package imports
-`wire`, and `core/lineend` when it numbers lines, so that it numbers them by errata's rule, and no
-other package of errata's, but for `maven`, which imports `core/xmlparse`, itself importing only
+`wire` and `serve`, and `core/lineend` when it numbers lines, so that it numbers them by errata's
+rule, and no other package of errata's, but for `cfn`, `prometheus` and `hcl`, which read their key
+or path with `core/pathstep`, `maven`, which imports `core/xmlparse`, itself importing only
 `core/clip` and `core/lineend`, and `jsonl`, which reads each line with errata's own JSON reader:
 the json kind's parser in `extract/json` and the path, map and record reading of `extract/core`,
 with `check` for the values they return. Its depguard rule, `jsonl-is-offline`, allows those three.
 `istio` reads a manifest as the k8s kind does, with `core/workload`'s parse and the yaml and json
 readers' parsers, and `core`'s path reading and template marks; its rule, `istio-is-offline`, allows
-those and `check`, and its executable is held to a baseline program as `jsonl`'s is. `encrypted`
+those and `check`. `encrypted`
 reads YAML and JSON with the yaml and json kinds' parsers, a manifest's objects and pod specs with
 `core/workload`, the object model the k8s kind reads with, and a path with `core`'s reading, under
-its own rule, `encrypted-is-offline`, and the same test of the functions it links as `jsonl`.
+its own rule, `encrypted-is-offline`.
 `taskrunner` reads a Taskfile with the yaml kind's parser and `core`'s nodes, under its own rule,
-`taskrunner-is-offline`, and the same test. `core`
-also holds the reads of files a built in reader makes, which the plugin never calls and the linker
-leaves out, so a test of `cmd/errata-ext-jsonl` builds the plugin and holds every function it links
-from `os`, `syscall`, `golang.org/x/sys`, `io/fs`, `path/filepath`, `net` and the packages below
-them to what a baseline program in its `testdata`, built by the same toolchain, links: an allow
-list, so a call through `core` that reaches out fails it, and a Go release moves both alike. A raw
-system call through `syscall.Syscall` or `unix.Syscall` links nothing new, so forbidigo refuses that
-call in every package, under any import name. The depguard rule `plugin-is-offline` in
-`.golangci.yml` holds it, `wire` and `core/lineend` to imports that open no file, start no program
-and use no network. depguard reads only this repository's files, so a test of
-`internal/plugin/install` holds every package each plugin but `kubernetes` and `baremetal` links
-from outside the standard library, `hcl/v2` and its dependencies, go-toml's and `emicklei/proto`
-among them, to an allow list of its own: the standard packages they import today, none of which
-opens a file by name, starts a program or uses the network, and no assembly or cgo file, on every
-platform errata ships for. A test of `internal/plugin/install` holds the modules each plugin links
+`taskrunner-is-offline`. The depguard rule `plugin-is-offline` in `.golangci.yml` holds the other
+plugins' packages, `wire`, `serve` and `core/lineend` to imports that open no file, start no program and use
+no network.
+
+depguard reads only this repository's files, so one guard holds every plugin's executable offline:
+`Plugin.HoldOffline` of `internal/plugin/plugintest`, which each `cmd/errata-ext-*` calls in its
+`TestNoLinkedPackageReachesBeyondTheList`. It holds what the plugin links to the rows of its
+`testdata/beyond-offline.txt`, both ways, a plugin without the file having no rows. By import, on
+every platform errata ships for, every package the plugin links from outside the standard library,
+the modules from elsewhere included, imports only standard packages of an offline set that open no
+file by name, start no program and use no network, and has no assembly or cgo file, but for what a
+row names. By function, the plugin built for linux/amd64 with inlining off in errata's packages
+links nothing of `os`, `syscall`, `golang.org/x/sys`, `io/fs`, `path/filepath`, `net` and the
+packages below them beyond what a baseline program in `plugintest`'s `testdata` links, built by
+the same toolchain, but for what a `links` row names. `core` holds the reads of files a built in
+reader makes and imports `os` for them; no plugin calls them, the linker leaves them out, and a
+call through `core` that reaches out fails the function check. A raw system call through
+`syscall.Syscall` or `unix.Syscall` links nothing new, so forbidigo refuses that call in every
+package, under any import name. A test of `plugintest` fails a `cmd/errata-ext-*` that does not
+call the guard. The same package builds each plugin for its end to end tests as its release
+builds it, makes repositories that vendor and pin it, and runs `errata check` in them. A test of `internal/plugin/install` holds the modules each plugin links
 to the reviewed licence rows of its `licences.txt`, from which the release writes its notices; a
 plugin without the file has no rows, so it may link no module besides errata's.
 
 `internal/ext/kubernetes` is the exception to `plugin-is-offline`
 ([ADR 0024](adr/0024-the-kubernetes-plugin-stays-offline-by-guards.md)). Helm and Kustomize link
 packages that open files, start programs and use the network, so its own depguard rule,
-`kubernetes-renders`, names every package it imports, and a test of `cmd/errata-ext-kubernetes`
-holds each import outside the offline set of every package the plugin links to the rows of
-`testdata/beyond-offline.txt`. The package stays offline by refusing what would reach out: a
+`kubernetes-renders`, names every package it imports, and its rows in
+`testdata/beyond-offline.txt` name each import outside the offline set of every package the plugin
+links, and each package of those that reach out whose functions it links. The package stays offline by refusing what would reach out: a
 kustomization location errata did not send, `lookup`, a chart dependency that is not vendored,
 and a schema `$ref` outside the schema. Before a render it puts a transport that refuses every
 request in place of `http.DefaultTransport`, empties `PATH` and closes the HTTP proxy. An object
@@ -302,8 +313,9 @@ package links it or the client-go packages only it imports. Its depguard rule is
 
 `internal/ext/baremetal` is the other exception: its read starts the system's `ssh`, by its
 absolute path, since errata passes a plugin no `PATH`. Its depguard rule, `baremetal-reads`, admits
-`os/exec` for that, and a test of `cmd/errata-ext-baremetal` holds each import outside the offline
-set of what the plugin links to its own `testdata/beyond-offline.txt`. It waits for `ssh` through
+`os/exec` for that, and its own `testdata/beyond-offline.txt` names each import outside the
+offline set of what the plugin links, and each package of those that reach out whose functions it
+links. It waits for `ssh` through
 `internal/program/pipewait`, as errata waits for its own programs, so an `ssh` that exited 0 is
 never failed for the plugin being late to read its output. `pipewait`'s own rule holds it to a
 few packages of the standard library and `golang.org/x/sys/unix`, with no `net` and nothing of
@@ -449,6 +461,7 @@ flowchart TB
     workload["internal/extract/core/workload"]
     lineend["internal/extract/core/lineend"]
     xmlparse["internal/extract/core/xmlparse"]
+    pathstep["internal/extract/core/pathstep"]
     cli["internal/cli"]
     config["internal/config"]
     engine["internal/engine"]
@@ -462,6 +475,7 @@ flowchart TB
     pipewait["internal/program/pipewait"]
     plugin["internal/plugin"]
     wire["internal/plugin/wire"]
+    serve["internal/plugin/serve"]
     install["internal/plugin/install"]
     treecopy["internal/treecopy"]
     provider["internal/provider"]
@@ -474,6 +488,7 @@ flowchart TB
     subgraph testonly ["imported only by test files"]
         heapcap["internal/heapcap"]
         clustertest["internal/ext/kubernetes/cluster/clustertest"]
+        plugintest["internal/plugin/plugintest"]
     end
     cmd_errata --> cli
     cli --> config
@@ -486,6 +501,8 @@ flowchart TB
     cli --> provider
     install --> plugin
     install --> semver
+    plugintest --> cli
+    plugintest --> plugin
     config --> extract
     config --> rule
     config --> core
@@ -511,44 +528,61 @@ flowchart TB
     plugin --> core
     plugin --> check
     plugin --> provider
+    serve --> wire
     cmd_errata_ext_autotools --> extautotools
     extautotools --> wire
+    extautotools --> serve
     extautotools --> lineend
     cmd_errata_ext_cron --> extcron
     extcron --> wire
+    extcron --> serve
     extcron --> lineend
     cmd_errata_ext_firewall --> extfirewall
     extfirewall --> wire
+    extfirewall --> serve
     cmd_errata_ext_csv --> extcsv
     extcsv --> wire
+    extcsv --> serve
     extcsv --> lineend
     cmd_errata_ext_hcl --> exthcl
     exthcl --> wire
+    exthcl --> serve
     exthcl --> lineend
+    exthcl --> pathstep
     cmd_errata_ext_bazel --> extbazel
     extbazel --> wire
+    extbazel --> serve
     extbazel --> lineend
     cmd_errata_ext_msbuild --> extmsbuild
     extmsbuild --> wire
+    extmsbuild --> serve
     extmsbuild --> lineend
     cmd_errata_ext_editorconfig --> exteditorconfig
     exteditorconfig --> wire
+    exteditorconfig --> serve
     cmd_errata_ext_codeowners --> extcodeowners
     extcodeowners --> wire
+    extcodeowners --> serve
     cmd_errata_ext_make --> extmakefile
     extmakefile --> wire
+    extmakefile --> serve
     cmd_errata_ext_gemspec --> extgemspec
     extgemspec --> wire
+    extgemspec --> serve
     extgemspec --> lineend
     cmd_errata_ext_cfn --> extcfn
     extcfn --> wire
+    extcfn --> serve
     extcfn --> lineend
+    extcfn --> pathstep
     cmd_errata_ext_maven --> extmaven
     extmaven --> wire
+    extmaven --> serve
     extmaven --> lineend
     extmaven --> xmlparse
     cmd_errata_ext_dotenv --> extdotenv
     extdotenv --> wire
+    extdotenv --> serve
     extdotenv --> lineend
     cmd_errata_ext_baremetal --> extbaremetal
     extbaremetal --> wire
@@ -560,17 +594,21 @@ flowchart TB
     extcluster --> repourl
     cmd_errata_ext_python_tool --> extpythontool
     extpythontool --> wire
+    extpythontool --> serve
     extpythontool --> lineend
     cmd_errata_ext_proto --> extproto
     extproto --> wire
+    extproto --> serve
     extproto --> lineend
     cmd_errata_ext_jsonl --> extjsonl
     extjsonl --> wire
+    extjsonl --> serve
     extjsonl --> json
     extjsonl --> core
     extjsonl --> check
     cmd_errata_ext_istio --> extistio
     extistio --> wire
+    extistio --> serve
     extistio --> json
     extistio --> yaml
     extistio --> core
@@ -578,22 +616,28 @@ flowchart TB
     extistio --> check
     cmd_errata_ext_prometheus --> extprometheus
     extprometheus --> wire
+    extprometheus --> serve
     extprometheus --> lineend
+    extprometheus --> pathstep
     cmd_errata_ext_alertmanager --> extalertmanager
     extalertmanager --> extprometheus
     cmd_errata_ext_taskrunner --> exttaskrunner
     exttaskrunner --> wire
+    exttaskrunner --> serve
     exttaskrunner --> yaml
     exttaskrunner --> lineend
     exttaskrunner --> core
     cmd_errata_ext_cmake --> extcmake
     extcmake --> wire
+    extcmake --> serve
     extcmake --> lineend
     cmd_errata_ext_meson --> extmeson
     extmeson --> wire
+    extmeson --> serve
     extmeson --> lineend
     cmd_errata_ext_encrypted --> extencrypted
     extencrypted --> wire
+    extencrypted --> serve
     extencrypted --> yaml
     extencrypted --> json
     extencrypted --> workload
@@ -602,6 +646,7 @@ flowchart TB
     extencrypted --> check
     cmd_errata_ext_openapi --> extopenapi
     extopenapi --> wire
+    extopenapi --> serve
     extopenapi --> lineend
     engine --> protocol
     engine --> rule
@@ -679,6 +724,7 @@ flowchart TB
     subgraph below ["below core: core's own, kept apart"]
         clip["internal/extract/core/clip"]
         lineend["internal/extract/core/lineend"]
+        pathstep["internal/extract/core/pathstep"]
         gitindex["internal/extract/core/gitindex"]
         lexer["internal/extract/core/lexer"]
     end
@@ -721,6 +767,7 @@ flowchart TB
     marker --> mdparse
     core --> clip
     core --> lineend
+    core --> pathstep
     core --> gitindex
     core --> lexer
     core --> check
@@ -791,8 +838,8 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-cron` | the crontab plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/cron` and exits with its status | anything else |
 | `cmd/errata-ext-firewall` | the firewall plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/firewall` and exits with its status | anything else |
 | `cmd/errata-ext-csv` | the CSV plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/csv` and exits with its status | anything else |
-| `cmd/errata-ext-baremetal` | the bare metal plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/baremetal` and exits with its status; its tests hold each import outside the offline set of what it links to `testdata/beyond-offline.txt`, and read a host through errata from a pin, with a fake `ssh` built into the plugin in place of the system's | anything else |
-| `cmd/errata-ext-kubernetes` | the Kubernetes plugin's `main`, as `cmd/errata-ext-hcl`'s, which hands `internal/ext/kubernetes/cluster`'s read and predict to the render package as a `kubernetes.Online`; its tests hold the render package off the read path, hold each import outside the offline set of what it links to `testdata/beyond-offline.txt`, render through errata from a pin, and render in a network namespace with no network | anything else |
+| `cmd/errata-ext-baremetal` | the bare metal plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/baremetal` and exits with its status; its `testdata/beyond-offline.txt` holds the rows of what it links beyond the offline set, and its tests read a host through errata from a pin, with a fake `ssh` built into the plugin in place of the system's | anything else |
+| `cmd/errata-ext-kubernetes` | the Kubernetes plugin's `main`, as `cmd/errata-ext-hcl`'s, which hands `internal/ext/kubernetes/cluster`'s read and predict to the render package as a `kubernetes.Online`; its tests hold the render package off the read path, hold what it links to the rows of `testdata/beyond-offline.txt`, render through errata from a pin, and render in a network namespace with no network | anything else |
 | `cmd/errata-ext-hcl` | the HCL plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/hcl` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, from which `ci/plugin-notices.sh` writes its release's notices, and a test of `internal/plugin/install` holds the rows to the modules it links | anything else |
 | `cmd/errata-ext-bazel` | the Bazel plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/bazel` and exits with its status; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `cmd/errata-ext-gemspec` | the gemspec plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/gemspec` and exits with its status | anything else |
@@ -800,7 +847,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-maven` | the Maven plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/maven` and exits with its status | anything else |
 | `cmd/errata-ext-dotenv` | the dotenv plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/dotenv` and exits with its status | anything else |
 | `cmd/errata-ext-python-tool` | the Python tool configuration plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/python-tool` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, from which `ci/plugin-notices.sh` writes its release's notices, and a test of `internal/plugin/install` holds the rows to the modules it links | anything else |
-| `cmd/errata-ext-proto` | the Protocol Buffers plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/proto` and exits with its status; `licences.txt` holds the reviewed licence of emicklei/proto, the one module it links, and a test of `internal/plugin/install` holds the row to the modules it links and what they import offline | anything else |
+| `cmd/errata-ext-proto` | the Protocol Buffers plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/proto` and exits with its status; `licences.txt` holds the reviewed licence of emicklei/proto, the one module it links, and a test of `internal/plugin/install` holds the row to the modules it links | anything else |
 | `cmd/errata-ext-jsonl` | the JSON Lines plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/jsonl` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request | anything else |
 | `cmd/errata-ext-istio` | the Istio routing plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/istio` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, and `licences.txt` holds the reviewed licence of yaml.v3, the one module it links | anything else |
 | `cmd/errata-ext-encrypted` | the encrypted secrets plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/encrypted` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, and run the ready-made rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
@@ -821,10 +868,11 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/treecopy` | a throwaway copy of the repository's working tree for a check to run in, at a stable path for each slot of the pool in the user's cache: a git repository of its own that borrows the objects through alternates, on the same branch, with the working tree's changes, untracked files and ignored files copied on top and git's index when a tracked file differs; whether a tree can be copied truly (ADR [0019](adr/0019-a-program-check-runs-in-a-copy-of-the-tree.md)) | checks, the pool, what a check writes, which checks pay for a copy |
 | `internal/plugin` | the plugin host: `errata.lock` and its writing, where a build sits and the check of its sha256, the describe, build and extract requests, render, read and predict, and the spec request with the root paths it declares, the check of each reply against the protocol and the rule's bounds, a plugin's extractor kind, an entry that reads a render, a plugin as a `provider.Provider`, the variables read and predict get | the plugin's format; fetching a build or the network; which rules need it |
 | `internal/plugin/install` | `errata plugin install`: the plugin source and its mirrors, the releases API, the checksums file, every download and its 256 MiB bound, the trust of a first pin, a file or a URL with its sum, the cache's and the vendored directory's files and the order they are written in | how a run finds and runs a build; the protocol beyond describe; which rules need a plugin |
-| `internal/ext/autotools` | the autotools kind of plugin protocol 1: its fields and specs, the macros and arguments it reads, an m4 scanner of `configure.ac` with autoconf's quotes and comments, which text m4 could change and so is not literal, what makes m4 read the file otherwise and so is refused, and each argument's line | errata's other packages but `wire` and `core/lineend`; m4, autoconf and the files `configure.ac` includes; files, programs and the network |
-| `internal/ext/cron` | the cron kind of plugin protocol 1: its fields and specs, the user and system formats, the lines, settings and time fields of a crontab as Vixie cron, cronie and busybox crond read them, which of them they read differently and so refuse, and each job's line | errata's other packages but `wire` and `core/lineend`; what a schedule's interval is (`rule`'s `cron_interval`); files, programs and the network |
-| `internal/ext/firewall` | the firewall kind of plugin protocol 1: its fields and specs, the record of a rule and of a chain, an iptables-restore file read as iptables-restore and iptables-save read it, an nftables config with its defines, sets, includes and file order read as nft -f reads it, the rulesets the tools refuse that it knows of, which it refuses, what the host decides and so is not literal, and each record's line | errata's other packages but `wire`; the kernel's ruleset, iptables and nft themselves; files, programs and the network |
-| `internal/ext/csv` | the csv kind of plugin protocol 1: its fields, its specs and their defaults, the read of a file with `encoding/csv` and each cell's line as errata counts it | errata's other packages but `wire` and `core/lineend`; files, programs and the network |
+| `internal/plugin/plugintest` | a plugin's end to end test setup: its build as its release builds it, a repository that vendors and pins it, `errata check` run in it; and the one guard that holds each plugin's executable offline, by import and by function, to the rows of its `testdata/beyond-offline.txt`, against a baseline program | what a plugin reads or replies |
+| `internal/ext/autotools` | the autotools kind of plugin protocol 1: its fields and specs, the macros and arguments it reads, an m4 scanner of `configure.ac` with autoconf's quotes and comments, which text m4 could change and so is not literal, what makes m4 read the file otherwise and so is refused, and each argument's line | errata's other packages but `wire`, `serve` and `core/lineend`; m4, autoconf and the files `configure.ac` includes; files, programs and the network |
+| `internal/ext/cron` | the cron kind of plugin protocol 1: its fields and specs, the user and system formats, the lines, settings and time fields of a crontab as Vixie cron, cronie and busybox crond read them, which of them they read differently and so refuse, and each job's line | errata's other packages but `wire`, `serve` and `core/lineend`; what a schedule's interval is (`rule`'s `cron_interval`); files, programs and the network |
+| `internal/ext/firewall` | the firewall kind of plugin protocol 1: its fields and specs, the record of a rule and of a chain, an iptables-restore file read as iptables-restore and iptables-save read it, an nftables config with its defines, sets, includes and file order read as nft -f reads it, the rulesets the tools refuse that it knows of, which it refuses, what the host decides and so is not literal, and each record's line | errata's other packages but `wire` and `serve`; the kernel's ruleset, iptables and nft themselves; files, programs and the network |
+| `internal/ext/csv` | the csv kind of plugin protocol 1: its fields, its specs and their defaults, the read of a file with `encoding/csv` and each cell's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; files, programs and the network |
 | `internal/ext/baremetal` | the read operation of plugin protocol 4 for a host and its spec request: its spec, which reader each key goes with, the refusal of a destination, path or sysctl key it would not send, the system's `ssh` and the options that hold over the user's config, the one remote script and the quoting of its argument, the bound and the timeout, and which failures are a gap | errata's other packages but `wire` and `program/pipewait`; render and predict; running anything the config writes |
 | `internal/ext/kubernetes` | the render operation of plugin protocol 2: a Helm chart or a kustomization rendered in memory with Helm's and Kustomize's libraries, its settings, the objects grouped by the file they came from, and the guards that keep it offline | errata's other packages but `wire`; a cluster and the network; extract |
 | `internal/ext/kubernetes/cluster` | the Kubernetes plugin's path to a cluster and its read operation: the kubeconfig loaded through the variables the plugin names, the dynamic client and the RESTMapper built from discovery, the guard every request passes, the request timeout and the operation's deadline, which failures are a gap, which of the server's refusals of a dry run are the apply's, the read's spec, its gets and paged lists, and one file for each object under the reply's bound; the reconciler of each object a read returns, the Argo CD Application or the Flux Kustomization or HelmRelease that applies it, with the facts of the reconciler model (ADR [0034](adr/0034-the-read-reply-names-each-objects-reconciler-and-one-table-judges-the-drift.md), [0035](adr/0035-flux-reports-the-facts-of-the-reconciler-model-through-its-kustomization.md)); the predict's settings, its server-side apply dry run under the field manager, the one place that builds patch options, and the objects the server would store under the file each came from | rendering, which a predict is sent the output of; an apply that is no dry run; errata's other packages but `wire` and `repourl` |
@@ -832,25 +880,26 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/jsonl` | the jsonl kind of plugin protocol 1: its fields and specs, the split of a file into lines and what makes errata refuse one (a blank line, a lone CR, a line separator, a byte order mark, bytes that are not UTF-8, a lone surrogate, a JSON text sequence), `where` over a document's top level strings, and each value's place at its line | parsing JSON and reading a path, which are `extract/json`'s and `core`'s; files, programs and the network |
 | `internal/ext/istio` | the istio kind of plugin protocols 1 and 5, in which it reads a render: its selectors, key and names, which kinds and versions of `networking.istio.io` it reads, the references a VirtualService's routes make, Istio's rules for a short host, a wildcard, a gateway's name and `exportTo`, the DestinationRule Istio applies to a host, what answers each reference, and which are not literal | parsing a manifest and reading a path, which are `core/workload`'s, the yaml and json readers' and `core`'s; a cluster or Istio's control plane; files, programs and the network |
 | `internal/ext/encrypted` | the encrypted kind of plugin protocol 1: its fields and specs, each file's format by its name as sops chooses it, sops 3.13.3's dotenv and INI readers and its unflattening of their metadata, what sops refuses in a file's metadata, which values sops holds encrypted, the master keys as sops names them, a SealedSecret's keys, scope and template as sealed-secrets unseals them, and the Secret keys a Secret source makes and a workload reads | parsing YAML and JSON, walking a manifest's objects to their pod specs and reading a path, which are `extract/yaml`'s, `extract/json`'s, `core/workload`'s and `core`'s; decrypting, keys, sops and kubeseal; files, programs and the network |
-| `internal/ext/openapi` | the openapi kind of plugin protocol 1: its path and selectors, the parse of a document or a file a `$ref` names in YAML or JSON, each version's rules, the resolution of a local `$ref` as a URI reference and a JSON Pointer, where the tools read a `$ref` apart and so refuse, the paths, operationIds and server URLs the selectors read, and each value's line in the file that writes it | errata's other packages but `wire` and `core/lineend`; a remote `$ref`; files, programs and the network |
-| `internal/ext/hcl` | the hcl kind of plugin protocol 1: its path and the one way it is written, the parse of a file with `hclsyntax`, the walk of a path through blocks, attributes, objects and lists, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; evaluating an expression; files, programs and the network |
-| `internal/ext/bazel` | the bazel kind of plugin protocol 1: its spec of a call, an arg and where, the parse of a file with buildtools' `build`, the checks of what Bazel refuses that buildtools reads, the calls that match and run once, which arguments are literal as Bazel reads them, a MODULE.bazel's includes, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; evaluating Starlark; files, programs and the network |
-| `internal/ext/msbuild` | the msbuild kind of plugin protocol 3: its property and package fields, the searches for the files MSBuild reads beside a project without its naming them, the parse of a project, props or targets file with `encoding/xml`, the evaluation of each project's properties through its imports, `Directory.Build.props`, `Directory.Build.targets` and `Directory.Packages.props` in MSBuild's order, which conditions it decides, the items pass of package references and central versions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running MSBuild, an SDK or NuGet; files, programs and the network |
-| `internal/ext/editorconfig` | the editorconfig kind of plugin protocol 3: its spec, the search for `.editorconfig` from a path's directory up, the files up to `root = true` as editorconfig-core-c, -py and -js read them, their globs, the keys the cores derive, what the cores read differently and so refuse, and the value's line | errata's other packages but `wire`; files, programs and the network |
-| `internal/ext/makefile` | the make kind of plugin protocol 3: its spec and dialects, the searches for the default makefile names and the listed includes, logical lines, comments and continuations as GNU make 4.4's `read.c` reads them and as BSD make does, assignments, `define`, conditionals, includes and rules, the expansion of references and the functions it computes, `$(if ...)`, `$(or ...)` and `$(and ...)` expanded as far as make expands them, which values the shell, `eval` or the environment can change and so are not literal, the command line and `-e` being out of scope, and each value's line | errata's other packages but `wire`; running make or a shell; files, programs and the network |
-| `internal/ext/codeowners` | the codeowners kind of plugin protocol 3: its spec, the search for CODEOWNERS where each forge looks, GitLab's sections, entries, exclusions and owner references as its parser reads them, Ruby's `File.fnmatch` ported, GitHub's rules as its documentation states them, the lines it leaves open and so refuses, and each owner's line | errata's other packages but `wire`; files, programs and the network |
-| `internal/ext/gemspec` | the gemspec kind of plugin protocol 1: its two fields, a lexer of Ruby's tokens, the block of `Gem::Specification.new` and the calls on its parameter, which assignments are literal, RubyGems 3.6.7's writers, version and requirement grammar, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running or evaluating Ruby; files, programs and the network |
-| `internal/ext/cfn` | the cfn kind of plugin protocol 1: its selectors, key and names, the parse of a template or buildspec in YAML or JSON and of a parameter file, which values are literal, SAM's `Globals` merge, the `Ref` and `Fn::FindInMap` it resolves from the template and its parameter files, the names its functions use and declare, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; deploying or calling AWS; files, programs and the network |
-| `internal/ext/maven` | the maven kind of plugin protocol 1: its path and context, the POM as Maven 3.9's reader reads it, the parent chain by relativePath, inheritance, `${...}` interpolation with maven.config's properties, dependencyManagement with its BOM imports, pluginManagement, which values a profile or the machine can change, and each value's line as errata counts it | errata's other packages but `wire`, `core/lineend` and `core/xmlparse`; running Maven or reading a repository; files, programs and the network |
-| `internal/ext/dotenv` | the dotenv kind of plugin protocol 1: its spec and dialects, the read of a file as node's dotenv, dotenv-expand, Vite, python-dotenv and ruby's dotenv read it at the releases it pins, which values are literal, the bound on expansion, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; reading the environment; running a command; files, programs and the network |
-| `internal/ext/python-tool` | the python-tool kind of plugin protocol 1: its fields and the one way a spec is written, the table of tools with the files each looks for, in its order, and how it reads them, the search from a directory up to the root, ruff's extend and pyright's extends, the parse of TOML with go-toml's parser, of INI as configparser and iniconfig read it and of JSON with comments, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running a tool; files, programs and the network |
-| `internal/ext/proto` | the proto kind of plugin protocol 1: its path and the one way it is written, a lexer that reads a file as protoc's tokenizer does, the parse with emicklei/proto, the model read from both and checked against each other, the numbers and names protoc refuses, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; an imported file; files, programs and the network |
-| `internal/ext/cmake` | the cmake kind of plugin protocol 1: its command, argument and name, a lexer of CMake's command invocations with quoted, unquoted and bracket arguments and comments, the model of the commands and forms whose calls the walk follows, with the reason for each, which ends the reading at any other call and makes every value of a file not literal at a call either CMake may refuse, a walk of the file that resolves `${NAME}` from a literal `set()` before it and tracks blocks, `return()`, the policy version and definitions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running CMake; included files and subdirectories; files, programs and the network |
-| `internal/ext/meson` | the meson kind of plugin protocol 1: its call, argument and name, a lexer and a recursive descent parser of Meson's grammar after its `mparser.py`, which calls stand under `if`, `foreach`, `?:`, `and`, `or` or after `subdir_done()`, the model of options files and the `meson.build` a request carries beside one, outside which no option value is literal, the setups both Mesons refuse, which values are literal, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running Meson; subdirectories; files, programs and the network |
-| `internal/ext/prometheus` | the prometheus and alertmanager kinds of plugin protocol 1, prometheus of 5 too, in which it reads a render: their selectors, key and names, the parse of a configuration, a rule file or a manifest with `yaml.v3`, which values are literal and which are templates, a job's scrape interval and timeout from `global`, the rule groups of a rule file and of a `PrometheusRule`, Alertmanager's route tree, its matchers and what a route inherits, and each value's line as errata counts it | errata's other packages but `wire` and `core/lineend`; running Prometheus, Alertmanager or PromQL; files, programs and the network |
+| `internal/ext/openapi` | the openapi kind of plugin protocol 1: its path and selectors, the parse of a document or a file a `$ref` names in YAML or JSON, each version's rules, the resolution of a local `$ref` as a URI reference and a JSON Pointer, where the tools read a `$ref` apart and so refuse, the paths, operationIds and server URLs the selectors read, and each value's line in the file that writes it | errata's other packages but `wire`, `serve` and `core/lineend`; a remote `$ref`; files, programs and the network |
+| `internal/ext/hcl` | the hcl kind of plugin protocol 1: its path and the one way it is written, the parse of a file with `hclsyntax`, the walk of a path through blocks, attributes, objects and lists, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; evaluating an expression; files, programs and the network |
+| `internal/ext/bazel` | the bazel kind of plugin protocol 1: its spec of a call, an arg and where, the parse of a file with buildtools' `build`, the checks of what Bazel refuses that buildtools reads, the calls that match and run once, which arguments are literal as Bazel reads them, a MODULE.bazel's includes, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; evaluating Starlark; files, programs and the network |
+| `internal/ext/msbuild` | the msbuild kind of plugin protocol 3: its property and package fields, the searches for the files MSBuild reads beside a project without its naming them, the parse of a project, props or targets file with `encoding/xml`, the evaluation of each project's properties through its imports, `Directory.Build.props`, `Directory.Build.targets` and `Directory.Packages.props` in MSBuild's order, which conditions it decides, the items pass of package references and central versions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running MSBuild, an SDK or NuGet; files, programs and the network |
+| `internal/ext/editorconfig` | the editorconfig kind of plugin protocol 3: its spec, the search for `.editorconfig` from a path's directory up, the files up to `root = true` as editorconfig-core-c, -py and -js read them, their globs, the keys the cores derive, what the cores read differently and so refuse, and the value's line | errata's other packages but `wire` and `serve`; files, programs and the network |
+| `internal/ext/makefile` | the make kind of plugin protocol 3: its spec and dialects, the searches for the default makefile names and the listed includes, logical lines, comments and continuations as GNU make 4.4's `read.c` reads them and as BSD make does, assignments, `define`, conditionals, includes and rules, the expansion of references and the functions it computes, `$(if ...)`, `$(or ...)` and `$(and ...)` expanded as far as make expands them, which values the shell, `eval` or the environment can change and so are not literal, the command line and `-e` being out of scope, and each value's line | errata's other packages but `wire` and `serve`; running make or a shell; files, programs and the network |
+| `internal/ext/codeowners` | the codeowners kind of plugin protocol 3: its spec, the search for CODEOWNERS where each forge looks, GitLab's sections, entries, exclusions and owner references as its parser reads them, Ruby's `File.fnmatch` ported, GitHub's rules as its documentation states them, the lines it leaves open and so refuses, and each owner's line | errata's other packages but `wire` and `serve`; files, programs and the network |
+| `internal/ext/gemspec` | the gemspec kind of plugin protocol 1: its two fields, a lexer of Ruby's tokens, the block of `Gem::Specification.new` and the calls on its parameter, which assignments are literal, RubyGems 3.6.7's writers, version and requirement grammar, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running or evaluating Ruby; files, programs and the network |
+| `internal/ext/cfn` | the cfn kind of plugin protocol 1: its selectors, key and names, the parse of a template or buildspec in YAML or JSON and of a parameter file, which values are literal, SAM's `Globals` merge, the `Ref` and `Fn::FindInMap` it resolves from the template and its parameter files, the names its functions use and declare, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; deploying or calling AWS; files, programs and the network |
+| `internal/ext/maven` | the maven kind of plugin protocol 1: its path and context, the POM as Maven 3.9's reader reads it, the parent chain by relativePath, inheritance, `${...}` interpolation with maven.config's properties, dependencyManagement with its BOM imports, pluginManagement, which values a profile or the machine can change, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/xmlparse`; running Maven or reading a repository; files, programs and the network |
+| `internal/ext/dotenv` | the dotenv kind of plugin protocol 1: its spec and dialects, the read of a file as node's dotenv, dotenv-expand, Vite, python-dotenv and ruby's dotenv read it at the releases it pins, which values are literal, the bound on expansion, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; reading the environment; running a command; files, programs and the network |
+| `internal/ext/python-tool` | the python-tool kind of plugin protocol 1: its fields and the one way a spec is written, the table of tools with the files each looks for, in its order, and how it reads them, the search from a directory up to the root, ruff's extend and pyright's extends, the parse of TOML with go-toml's parser, of INI as configparser and iniconfig read it and of JSON with comments, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running a tool; files, programs and the network |
+| `internal/ext/proto` | the proto kind of plugin protocol 1: its path and the one way it is written, a lexer that reads a file as protoc's tokenizer does, the parse with emicklei/proto, the model read from both and checked against each other, the numbers and names protoc refuses, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; an imported file; files, programs and the network |
+| `internal/ext/cmake` | the cmake kind of plugin protocol 1: its command, argument and name, a lexer of CMake's command invocations with quoted, unquoted and bracket arguments and comments, the model of the commands and forms whose calls the walk follows, with the reason for each, which ends the reading at any other call and makes every value of a file not literal at a call either CMake may refuse, a walk of the file that resolves `${NAME}` from a literal `set()` before it and tracks blocks, `return()`, the policy version and definitions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running CMake; included files and subdirectories; files, programs and the network |
+| `internal/ext/meson` | the meson kind of plugin protocol 1: its call, argument and name, a lexer and a recursive descent parser of Meson's grammar after its `mparser.py`, which calls stand under `if`, `foreach`, `?:`, `and`, `or` or after `subdir_done()`, the model of options files and the `meson.build` a request carries beside one, outside which no option value is literal, the setups both Mesons refuse, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running Meson; subdirectories; files, programs and the network |
+| `internal/ext/prometheus` | the prometheus and alertmanager kinds of plugin protocol 1, prometheus of 5 too, in which it reads a render: their selectors, key and names, the parse of a configuration, a rule file or a manifest with `yaml.v3`, which values are literal and which are templates, a job's scrape interval and timeout from `global`, the rule groups of a rule file and of a `PrometheusRule`, Alertmanager's route tree, its matchers and what a route inherits, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; running Prometheus, Alertmanager or PromQL; files, programs and the network |
 | `internal/ext/alertmanager` | the alertmanager plugin's release, which its release sets, and its `Main`, which answers through `internal/ext/prometheus` at that release | the kind itself, which is `internal/ext/prometheus`'s |
 | `internal/ext/taskrunner` | the taskrunner kind of plugin protocol 1: its spec, the lexers and parsers of just 1.43.1 and ninja 1.13.2, ported, the checks just's analyzer and resolvers and ninja's parser make before they run, which value each tool keeps for a variable, a recipe's parameter, a setting, a task or a build edge, go-task 3.45.5's order of vars and env across included Taskfiles, which values are literal, and each value's line as errata counts it | parsing YAML, which is `extract/yaml`'s; running just, go-task or ninja; files, programs and the network |
 | `internal/plugin/wire` | the messages of plugin protocols 1 and 2 and their strict decoding | errata's other packages: it imports only the standard library, so a plugin can import it |
+| `internal/plugin/serve` | the server half of every extractor plugin: the request loop, the dispatch of describe, build and extract, the choice of a protocol version and the refusal of a request in another, the versions it answers (1, 3 and 5), each entry of a build in order, the count of values across an extract's files and the plugin's own deadline | each kind's spec, description and read, which the plugin hands it; providers; errata's other packages but `wire` |
 | `internal/program` | starting a program and waiting for it: argv, working directory, environment, stdin, timeout, a bound on each output stream, the kill of the process group | what its exit or its output means; checks, config, output |
 | `internal/program/pipewait` | starting an `exec.Cmd` with pipes of its own and waiting for it and for its output's end; whether a process still holds an output open once the program has exited, which it asks the kernel; the error a run ends with | timeouts, bounds and process groups, which are its callers'; errata's other packages: it imports only the standard library and `golang.org/x/sys`, so the bare metal plugin can import it |
 | `internal/rule` | evaluating a rule: run its extractors, compare their values or evaluate its assert, fail closed; the CEL environment, the assert helpers, the embedded time zone database and the limits | how an extractor reads a file, config, output |
@@ -863,6 +912,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/extract/core/gitindex` | git's index, the list of files a clone holds (ADR [0008](adr/0008-an-extractor-reads-a-file-set-from-git-and-cel-groups-by-file.md)), reachable only through `Index`'s methods, whose every list leaves out the fixtures of witnesses; and the tags on HEAD, read from the refs and objects git writes, which `package_version`'s `tag` reads through core; and the url of each remote, read from git's config, which the `gitops` reader's `value_files` reads through core | any reader |
 | `internal/extract/core/clip` | cutting file text or a path for a message, kept apart so `gitindex`, which `core` imports, quotes as `core` does | everything else |
 | `internal/extract/core/lineend` | the one rule of where a line ends, at a LF, a CRLF or a lone CR, by which every reader numbers its lines and folds its text; `core` hands it on as `LineCursor`, `LineIndex`, `LineOf`, `LastLine`, `LineStart`, `NextLine` and `LineFeeds`, and it is kept apart so `extracttest`, which `core`'s own tests import, counts lines by it too | everything else |
+| `internal/extract/core/pathstep` | the step grammar by which the cfn, prometheus and hcl plugins read a key or a path, each with its own names and words, the one way to write one, and which characters a path holds, the rule `core`'s own paths refuse by too; kept apart so that a plugin can link it | everything else; `core`'s own grammar of `$`, filters and RFC 9535 escapes |
 | `internal/extract/yaml`, `internal/extract/json`, `internal/extract/toml` | one reader each that parses its format into core's tree, for core's path to select from; the yaml reader marks a scalar under a tag it does not know, such as `!Ref`, or below a node under one, not literal, but for the tags the calling reader names as its own (compose's `!override`, gitlab-ci's `!reference`), and hands a reader the tag the file wrote on each node | each other |
 | `internal/extract/jsonc` | the jsonc and json5 kinds: a parse of its own of JSONC and of JSON5 into core's tree, each kind reading every file in its own dialect | the other readers; which tool reads which file |
 | `internal/extract/regex` | the regex extractor, which is core's search over the file | the other readers |
@@ -961,6 +1011,9 @@ Four seams carry the design:
    more implementation, which `internal/plugin` makes from the plugin's describe reply and
    `config` adds to an entry with `extract.Spec.With`, since the registry is fixed when errata
    is built (ADR [0020](adr/0020-a-plugin-is-an-executable-errata-speaks-to-over-stdin-and-stdout.md)).
+   On the plugin's side of the process, a plugin built from this repository hands
+   `serve.Kind` its spec parser, an entry's description and its read, and `serve` answers the
+   protocol for it.
 
 The types on either side of them, and who implements each:
 

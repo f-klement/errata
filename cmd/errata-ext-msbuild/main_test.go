@@ -1,50 +1,24 @@
 package main
 
 import (
-	"bytes"
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/f-klement/errata/internal/cli"
-	"github.com/f-klement/errata/internal/plugin"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
-// version is the release the tests build the plugin as, set the way the
-// release sets it.
-const version = "0.1.0"
+// plug is the plugin under test, built once for the tests as its release
+// builds it (plugintest).
+var plug = &plugintest.Plugin{Name: "msbuild", Config: config}
 
-// bin is the plugin, built once for the tests with the release's ldflags.
-var bin []byte
+func TestMain(m *testing.M) { plug.Main(m) }
 
-func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "errata-ext-msbuild-")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	path := filepath.Join(dir, "errata-ext-msbuild")
-	ldflags := "-X github.com/f-klement/errata/internal/ext/msbuild.Version=" + version
-	build := exec.CommandContext(context.Background(), "go", "build", "-ldflags", ldflags, "-o", path, ".")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		fmt.Fprintf(os.Stderr, "building errata-ext-msbuild: %v\n%s", err, out)
-		os.Exit(1)
-	}
-	bin, err = os.ReadFile(path)
-	os.RemoveAll(dir)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	os.Exit(m.Run())
-}
+// What the plugin links is held to the offline set and the rows of
+// testdata/beyond-offline.txt (plugintest.Plugin.HoldOffline).
+func TestNoLinkedPackageReachesBeyondTheList(t *testing.T) { plug.HoldOffline(t) }
 
 // config holds one rule: the version of Serilog the application's project
 // asks for, which Directory.Packages.props manages centrally, is the one
@@ -95,53 +69,6 @@ func tree(serilog string) map[string]string {
 	}
 }
 
-// repo is a git repository holding files and errata.yaml, with the plugin
-// vendored at its sum and pinned in errata.lock, as errata plugin install
-// --vendor will leave one.
-func repo(t *testing.T, files map[string]string) string {
-	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	root := t.TempDir()
-	s := sha256.Sum256(bin)
-	sum := hex.EncodeToString(s[:])
-	write(t, plugin.BuildPath(filepath.Join(root, plugin.VendorDir), "msbuild", version, plugin.Platform(), sum), string(bin), 0o755)
-	write(t, filepath.Join(root, plugin.LockFile), "msbuild "+version+" "+plugin.Platform()+" sha256:"+sum+"\n", 0o644)
-	if _, ok := files["errata.yaml"]; !ok {
-		write(t, filepath.Join(root, "errata.yaml"), config, 0o644)
-	}
-	for name, text := range files {
-		write(t, filepath.Join(root, name), text, 0o644)
-	}
-	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
-		git := exec.CommandContext(t.Context(), "git", args...)
-		git.Dir = root
-		git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
-		if out, err := git.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	return root
-}
-
-func write(t *testing.T, path, text string, mode os.FileMode) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), mode); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// check runs errata check in root, as a user runs it, and returns its exit
-// status and what it wrote.
-func check(t *testing.T, root string) (int, string) {
-	t.Helper()
-	var out bytes.Buffer
-	code := cli.Execute(t.Context(), []string{"check", "--root", root}, &out, &out)
-	return code, out.String()
-}
-
 // errata runs the built plugin from the lock's pin in a repository, through
 // its host, and the rule's verdict follows the version: it holds when the
 // central version, set through a property of Directory.Build.props, is the
@@ -150,11 +77,11 @@ func check(t *testing.T, root string) (int, string) {
 // 0.1.0 refused; central reading no Directory.Packages.props, which made
 // the version not literal.
 func TestErrataRunsThePluginFromItsPin(t *testing.T) {
-	code, out := check(t, repo(t, tree("3.1.1")))
+	code, out := plug.Check(t, plug.Repo(t, tree("3.1.1")))
 	if code != cli.ExitOK {
 		t.Fatalf("exit %d, want 0:\n%s", code, out)
 	}
-	code, out = check(t, repo(t, tree("4.0.0")))
+	code, out = plug.Check(t, plug.Repo(t, tree("4.0.0")))
 	if code != cli.ExitErrata || !strings.Contains(out, "Directory.Packages.props:3") || !strings.Contains(out, "3.1.1") {
 		t.Fatalf("exit %d, want 1 naming Directory.Packages.props:3 and 3.1.1:\n%s", code, out)
 	}
@@ -179,7 +106,7 @@ func TestErrataSendsWhatThePluginsSearchesFind(t *testing.T) {
 	} {
 		files := tree("3.1.1")
 		files[c.path] = c.text
-		if code, out := check(t, repo(t, files)); code != cli.ExitErrata || !strings.Contains(out, c.want) {
+		if code, out := plug.Check(t, plug.Repo(t, files)); code != cli.ExitErrata || !strings.Contains(out, c.want) {
 			t.Errorf("%s: exit %d, want 1 with %q:\n%s", c.path, code, c.want, out)
 		}
 	}
@@ -191,7 +118,7 @@ func TestErrataSendsWhatThePluginsSearchesFind(t *testing.T) {
 func TestAFileThatDoesNotParseMakesTheRuleUnknown(t *testing.T) {
 	files := tree("3.1.1")
 	files["Directory.Build.props"] = "<Project>\n  <PropertyGroup>\n</Project>\n"
-	code, out := check(t, repo(t, files))
+	code, out := plug.Check(t, plug.Repo(t, files))
 	if code != cli.ExitErrata || !strings.Contains(out, "unknown") || !strings.Contains(out, "Directory.Build.props:3: ") {
 		t.Fatalf("exit %d, want 1 with the rule unknown at Directory.Build.props:3:\n%s", code, out)
 	}
@@ -203,23 +130,23 @@ func TestAFileThatDoesNotParseMakesTheRuleUnknown(t *testing.T) {
 // a path with .., which loaded the config.
 func TestAPathOutsideTheRepositoryIsRefused(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "App.csproj")
-	write(t, outside, appProject, 0o644)
+	plugintest.Write(t, outside, appProject, 0o644)
 	files := tree("3.1.1")
 	files["errata.yaml"] = strings.Replace(config, "src/App/App.csproj", "../App.csproj", 1)
-	code, out := check(t, repo(t, files))
+	code, out := plug.Check(t, plug.Repo(t, files))
 	if code != cli.ExitUsage || !strings.Contains(out, "outside the repository") {
 		t.Fatalf("a file with ..: exit %d, want 2 naming the path outside the repository:\n%s", code, out)
 	}
 	files = tree("3.1.1")
 	delete(files, "src/App/App.csproj")
-	root := repo(t, files)
+	root := plug.Repo(t, files)
 	if err := os.MkdirAll(filepath.Join(root, "src", "App"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(outside, filepath.Join(root, "src", "App", "App.csproj")); err != nil {
 		t.Skipf("no symbolic links here: %v", err)
 	}
-	code, out = check(t, root)
+	code, out = plug.Check(t, root)
 	if code != cli.ExitErrata || !strings.Contains(out, "unknown") || !strings.Contains(out, "outside the repository") {
 		t.Fatalf("a link out: exit %d, want 1 with the rule unknown, naming the path outside the repository:\n%s", code, out)
 	}
@@ -251,7 +178,7 @@ func TestTheImportsFieldSendsAProjectsOwnImport(t *testing.T) {
 		files["Directory.Build.props"] = "<Project>\n  <Import Project=\"eng/Versions.props\" />\n</Project>\n"
 		files["eng/Versions.props"] = buildProps
 		files["errata.yaml"] = strings.Replace(config, entry, strings.TrimSuffix(entry, "}")+c.imports+"}", 1)
-		if code, out := check(t, repo(t, files)); code != c.code || !strings.Contains(out, c.want) {
+		if code, out := plug.Check(t, plug.Repo(t, files)); code != c.code || !strings.Contains(out, c.want) {
 			t.Errorf("imports %q, manifest %s: exit %d, want %d with %q:\n%s", c.imports, c.serilog, code, c.code, c.want, out)
 		}
 	}

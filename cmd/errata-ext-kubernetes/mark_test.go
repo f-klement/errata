@@ -94,13 +94,13 @@ spec:
 // unknown; a base path left unresolved, which made image and args unknown;
 // Capabilities left out of cluster, which made kube false.
 func TestARuleReadsWhatAnIdiomDoesNotReach(t *testing.T) {
-	code, out := check(t, repo(t, markFiles()))
+	code, out := plug.Check(t, plug.Repo(t, markFiles()))
 	if code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN kube (repo)") || !strings.Contains(out, "0 errata, 1 unknown. Coverage: ran 4, skipped 0.") {
 		t.Errorf("exit %d, want 1 with kube unknown and claim, image and args true:\n%s", code, out)
 	}
 	f := markFiles()
 	f["want.yaml"] = "claim: other\nimage: web:2.0\nargs: run\nversion: v1.20.0\n"
-	code, out = check(t, repo(t, f))
+	code, out = plug.Check(t, plug.Repo(t, f))
 	for _, want := range []string{"FALSE claim (repo)", `"store-data" at deploy/web/templates/store.yaml (rendered)`, "FALSE image (repo)", `"web:1.0" at deploy/web/templates/api.yaml (rendered)`, "FALSE args (repo)", `"serve" at deploy/web/templates/api.yaml (rendered)`} {
 		if code != cli.ExitErrata || !strings.Contains(out, want) {
 			t.Errorf("exit %d, want 1 with %s:\n%s", code, want, out)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/f-klement/errata/internal/cli"
 	"github.com/f-klement/errata/internal/plugin"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
 // hostStateConfig holds a rule for each tool read of #375, and for a unit
@@ -102,8 +103,8 @@ const userUnitShow = "LoadState=loaded\nActiveState=active\nUnitFileState=enable
 // each fixture as edit changes it, by the name it is served under.
 func hostStateRepo(t *testing.T) string {
 	t.Helper()
-	root := repo(t)
-	write(t, filepath.Join(root, "errata.yaml"), hostStateConfig, 0o644)
+	root := plug.Repo(t, nil)
+	plugintest.Write(t, filepath.Join(root, "errata.yaml"), hostStateConfig, 0o644)
 	git := exec.CommandContext(t.Context(), "git", "add", "-A")
 	git.Dir = root
 	git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
@@ -131,7 +132,7 @@ func serveHostState(t *testing.T, edit map[string]func(string) string) {
 		if e := edit[name]; e != nil {
 			text = e(text)
 		}
-		write(t, filepath.Join(fakeDir, name), text, 0o644)
+		plugintest.Write(t, filepath.Join(fakeDir, name), text, 0o644)
 	}
 }
 
@@ -154,7 +155,7 @@ func serveHostState(t *testing.T, edit map[string]func(string) string) {
 // watchdog rule asking no device, or no ping.
 func TestEachHostStateRuleRunsAndIsFalseOnItsBreak(t *testing.T) {
 	root := hostStateRepo(t)
-	code, out := check(t, root)
+	code, out := plug.Check(t, root)
 	for _, command := range []string{"journalctl --list-boots -o json", "needrestart -b"} {
 		if !strings.Contains(out, "would read the output of "+command+" as root") {
 			t.Errorf("an unrecorded %s: exit %d, want the run refusing it:\n%s", command, code, out)
@@ -174,7 +175,7 @@ func TestEachHostStateRuleRunsAndIsFalseOnItsBreak(t *testing.T) {
 		t.Errorf("the lock after errata plugin sudo:\n%s", got)
 	}
 	host(t, "", true)
-	if code, out := check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 5, skipped 0") {
+	if code, out := plug.Check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 5, skipped 0") {
 		t.Fatalf("the fixtures as captured: exit %d, want 0 with the five rules run:\n%s", code, out)
 	}
 	user := false
@@ -208,7 +209,7 @@ func TestEachHostStateRuleRunsAndIsFalseOnItsBreak(t *testing.T) {
 	}
 	for _, b := range breaks {
 		serveHostState(t, b.edit)
-		if code, out := check(t, root); code != cli.ExitErrata || !strings.Contains(out, b.id) || strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "ran 5, skipped 0") {
+		if code, out := plug.Check(t, root); code != cli.ExitErrata || !strings.Contains(out, b.id) || strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "ran 5, skipped 0") {
 			t.Errorf("%s with its break: exit %d, want 1 with the rule false:\n%s", b.id, code, out)
 		}
 	}

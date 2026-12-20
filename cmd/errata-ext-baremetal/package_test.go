@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/cli"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
 // packageConfig holds the rules the package acceptance names: the
@@ -54,13 +55,13 @@ const packageConfig = `checks:
 // debian/control whose package depends on that release or a later one.
 func packageRepo(t *testing.T) string {
 	t.Helper()
-	root := repo(t)
-	write(t, filepath.Join(root, "errata.yaml"), packageConfig, 0o644)
-	write(t, filepath.Join(root, "Dockerfile"), "FROM debian:12\nRUN apt-get install -y nginx=1.22.1-9+deb12u2\n", 0o644)
+	root := plug.Repo(t, nil)
+	plugintest.Write(t, filepath.Join(root, "errata.yaml"), packageConfig, 0o644)
+	plugintest.Write(t, filepath.Join(root, "Dockerfile"), "FROM debian:12\nRUN apt-get install -y nginx=1.22.1-9+deb12u2\n", 0o644)
 	if err := os.MkdirAll(filepath.Join(root, "debian"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(root, "debian", "control"), "Package: nas-web\nDepends: nginx (>= 1.22.1-9+deb12u2)\n", 0o644)
+	plugintest.Write(t, filepath.Join(root, "debian", "control"), "Package: nas-web\nDepends: nginx (>= 1.22.1-9+deb12u2)\n", 0o644)
 	git := exec.CommandContext(t.Context(), "git", "add", "-A")
 	git.Dir = root
 	if out, err := git.CombinedOutput(); err != nil {
@@ -103,8 +104,8 @@ func TestTheInstalledVersionAgreesWithThePinAsDpkgOrdersIt(t *testing.T) {
 		{"1.22.1-9", false, false},
 		{"1.22.1~rc1-1", false, false},
 	} {
-		write(t, filepath.Join(fakeDir, "package"), "install ok installed "+c.version+"\n", 0o644)
-		code, out := check(t, root)
+		plugintest.Write(t, filepath.Join(fakeDir, "package"), "install ok installed "+c.version+"\n", 0o644)
+		code, out := plug.Check(t, root)
 		wantCode := cli.ExitOK
 		if !c.pin || !c.floor {
 			wantCode = cli.ExitErrata
@@ -113,13 +114,13 @@ func TestTheInstalledVersionAgreesWithThePinAsDpkgOrdersIt(t *testing.T) {
 			t.Errorf("installed %s: exit %d, want %d with the pin holding %v and the floor %v:\n%s", c.version, code, wantCode, c.pin, c.floor, out)
 		}
 	}
-	write(t, filepath.Join(fakeDir, "package"), "install ok installed git20230101-1\n", 0o644)
-	if code, out := check(t, root); code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN nginx-matches-image") || !strings.Contains(out, "UNKNOWN nginx-has-the-security-fix") ||
+	plugintest.Write(t, filepath.Join(fakeDir, "package"), "install ok installed git20230101-1\n", 0o644)
+	if code, out := plug.Check(t, root); code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN nginx-matches-image") || !strings.Contains(out, "UNKNOWN nginx-has-the-security-fix") ||
 		!strings.Contains(out, "compare semver reads every value as a version or a range") || !strings.Contains(out, "where a digit starts one") || strings.Contains(out, "FALSE") {
 		t.Errorf("installed git20230101-1: exit %d, want 1 with both version rules unknown for the version's first character:\n%s", code, out)
 	}
-	write(t, filepath.Join(fakeDir, "package"), "deinstall ok config-files 1.22.1-9\n", 0o644)
-	if code, out := check(t, root); code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN nginx-matches-image") || !strings.Contains(out, "UNKNOWN nginx-has-the-security-fix") || !strings.Contains(out, "replied with no file") {
+	plugintest.Write(t, filepath.Join(fakeDir, "package"), "deinstall ok config-files 1.22.1-9\n", 0o644)
+	if code, out := plug.Check(t, root); code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN nginx-matches-image") || !strings.Contains(out, "UNKNOWN nginx-has-the-security-fix") || !strings.Contains(out, "replied with no file") {
 		t.Errorf("removed with its configuration kept: exit %d, want 1 with the version rules unknown:\n%s", code, out)
 	}
 }

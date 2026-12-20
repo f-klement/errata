@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/f-klement/errata/internal/extract/core/pathstep"
 )
 
 // The path grammar the yaml, json and toml extractors share: the part of
@@ -117,17 +119,15 @@ func parsePath(s string) (Path, error) {
 }
 
 // checkPathText refuses a path that is not valid UTF-8 or holds a control
-// character, at the first byte that is either.
+// character, at the first byte that is either. pathstep holds the rule,
+// so that the plugins whose paths it reads refuse the characters core
+// refuses.
 func checkPathText(s string) error {
-	for i := 0; i < len(s); {
-		r, size := utf8.DecodeRuneInString(s[i:])
-		switch {
-		case r == utf8.RuneError && size == 1:
-			return PathError(s, i, "the path is not valid UTF-8")
-		case r < 0x20:
-			return PathError(s, i, "control character U+%04X is not allowed in a path", r)
-		}
-		i += size
+	switch i, r := pathstep.Unheld(s); {
+	case r == utf8.RuneError:
+		return PathError(s, i, "the path is not valid UTF-8")
+	case i >= 0:
+		return PathError(s, i, "control character U+%04X is not allowed in a path", r)
 	}
 	return nil
 }

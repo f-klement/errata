@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"path"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
@@ -82,9 +81,6 @@ type Spec struct {
 	path string
 }
 
-// kernelFiles are the files kernel names, by its value.
-var kernelFiles = map[string]string{"cmdline": "/proc/cmdline", "modules": "/proc/modules"}
-
 // The characters a read takes. A path and a sysctl key reach the remote
 // shell, which reads ssh's command line, so each holds only characters no
 // shell reads as syntax, and is quoted besides (quote). The destination
@@ -114,44 +110,20 @@ func ParseSpec(raw json.RawMessage) (Spec, error) {
 	if err := checkModifiers(s); err != nil {
 		return Spec{}, err
 	}
-	t, err := parseTable(s.Nftables)
+	m, err := named(s)
 	if err != nil {
 		return Spec{}, err
 	}
-	s.nft = t
-	if s.zfs, err = parseZfs(s.Zfs); err != nil {
+	if err := m.parse(&s); err != nil {
 		return Spec{}, err
 	}
-	if err := s.parseHostState(); err != nil {
+	if s.Sudo && m.sudo == sudoNoRoot {
+		return Spec{}, fmt.Errorf("%s runs as the ssh user, who needs no root for it, so %s takes no sudo", s.tool().line(), m.key)
+	}
+	if s.path, err = m.path(s); err != nil {
 		return Spec{}, err
 	}
-	if s.jail, err = parseJail(s.Fail2ban); err != nil {
-		return Spec{}, err
-	}
-	p, err := target(s)
-	if err != nil {
-		return Spec{}, err
-	}
-	s.path = p
 	return s, checkSudo(s)
-}
-
-// checkModifiers refuses a key that says how to read another key, beside
-// an object without that key: properties without unit, type without stat
-// and contents without glob. A value of type no stat replies is refused
-// too, so a misspelt type is never read as file.
-func checkModifiers(s Spec) error {
-	switch {
-	case s.Unit == "" && s.Properties != nil:
-		return errors.New("properties names what to read of a unit, and the object names no unit")
-	case s.Stat == "" && s.Type != "":
-		return errors.New("type names what stat asks to find at its path, and the object names no stat")
-	case s.Glob == "" && s.Contents:
-		return errors.New("contents reads each file a glob matches, and the object names no glob")
-	case s.Type != "" && !slices.Contains(statTypes, s.Type):
-		return fmt.Errorf("type %q is none of %s", s.Type, strings.Join(statTypes, ", "))
-	}
-	return nil
 }
 
 // checkSudo refuses sudo on any key but file and the tool reads. The
@@ -170,7 +142,7 @@ func checkModifiers(s Spec) error {
 // the host, and the gap's line would grant the read to each of them.
 func checkSudo(s Spec) error {
 	switch {
-	case s.Sudo && s.File == "" && !s.isTool():
+	case s.Sudo && s.module().sudo == sudoNever:
 		return errors.New("sudo reads a file as root through sudo -n -u root cat, or runs a tool read's command through sudo -n -u root, so it goes with those alone; name the path with file, such as file: /proc/sys/kernel/kptr_restrict for a sysctl")
 	case s.Sudo && sshUser(s) == "ALL":
 		return errors.New("sudo reads as the ssh user, and the sudoers line for the user ALL grants every user of the host; log in as a named user")
@@ -189,142 +161,45 @@ const existsReader = "exists"
 const jsonReader = "json"
 
 // readBy refuses s under reader, the key of the reader that reads its
-// reply, where the two do not go together: stat and a glob without
-// contents reply a JSON document, which exists reads as there and json
-// reads the fields of, and in which any other reader would find no value
-// or a value of the document's syntax; and exists where it would not ask
-// whether the thing is there (existsRefusal). A spec request carries the
-// reader; a read does not, so only the load refuses these.
+// reply, where the two do not go together: a subject that replies a JSON
+// document of its own, stat and a glob without contents among them, is
+// read by json, which reads its fields, and by exists where exists asks
+// whether the thing is there, and any other reader would find no value or
+// a value of the document's syntax in it; and exists where it would not
+// ask whether the thing is there (existsRefusal). A spec request carries
+// the reader; a read does not, so only the load refuses these.
 func (s Spec) readBy(reader string) error {
 	if reader == existsReader {
 		return s.existsRefusal()
 	}
-	if s.document() && reader != jsonReader {
-		return fmt.Errorf("%s replies a JSON document, which %s would not read as its fields; read it with json, such as json: {path: %s}%s", s.documentName(), reader, s.documentField(), s.orExists())
+	if d := s.module().document(s); d.name != "" && reader != jsonReader {
+		return fmt.Errorf("%s replies a JSON document, which %s would not read as its fields; read it with json, such as json: {path: %s}%s", d.name, reader, d.field, s.orExists())
 	}
 	return nil
 }
 
 // orExists ends readBy's refusal of a reader over a document: exists
-// goes there too, unless s always replies one, as zpool does.
+// goes there too, where it asks whether the thing is there, unless s
+// always replies one, as zpool does.
 func (s Spec) orExists() string {
-	if s.asksThere() {
+	if s.existsRefusal() == nil {
 		return ", or with exists"
 	}
 	return ""
 }
 
 // existsRefusal refuses exists over s where it would not ask whether the
-// thing s names is there: a kernel table is always there, so exists would
-// read it as true whatever it holds; a glob with contents reads each
-// match's bytes, so a match the ssh user may not read would skip the rule
-// that the glob without contents says true of; and file, sysctl and
-// kernel read the file's bytes, likewise, where stat asks only after it.
-// A unit is read by systemctl show, which needs no permission on the
-// unit's file, and a package by dpkg or rpm, which read the package
-// database; each replies no file only for a unit that is not there or a
-// package not installed, and an error where it cannot tell, a package
+// thing s names is there: its module's refusal, such as a kernel table's,
+// which is always there, a glob's with contents, a tool's that always
+// replies, and a file's, whose bytes a read reads where stat asks only
+// after it. A unit is read by systemctl show, which needs no permission
+// on the unit's file, and a package by dpkg or rpm, which read the
+// package database; each replies no file only for a unit that is not there
+// or a package not installed, and an error where it cannot tell, a package
 // database the ssh user may not read among them, so exists reads them too
 // (unit.go, package.go).
 func (s Spec) existsRefusal() error {
-	switch {
-	case kernelTables[s.Kernel] != "":
-		return fmt.Errorf("kernel %s always replies its table, which exists would read as true whatever it holds; read it with json, such as json: {path: '%s[*]', as: record, fields: {...}}", s.Kernel, tableArray(s.Kernel))
-	case s.Contents:
-		return fmt.Errorf("exists asks whether glob %s matches anything, which the glob asks without contents; leave contents out, since a read of each match's bytes skips the rule when the ssh user may not read one", s.Glob)
-	case s.toolAlwaysReplies():
-		return fmt.Errorf("%s always replies what %s writes while it runs, which exists would read as true whatever it holds; read it with %s", s.tool().key, s.tool().line(), toolReader(s))
-	case s.Zpool != "":
-		return fmt.Errorf("zpool always replies a document of what %s writes while it runs, which exists would read as true whatever it holds; read it with json, such as json: {path: 'unhealthy[*].name'}", s.tool().line())
-	case !s.asksThere():
-		return fmt.Errorf("exists asks whether a file is there, which stat asks without reading the file; write stat: %s, since a read of the file's bytes skips the rule when the ssh user may not read it, where exists says true", s.path)
-	}
-	return nil
-}
-
-// toolAlwaysReplies reports whether s is a tool read that always replies
-// what its command writes, which exists would read as true whatever it
-// holds: sshd, audit, fail2ban, ufw and those of hoststate.go.
-func (s Spec) toolAlwaysReplies() bool {
-	return s.Sshd != "" || s.Audit != "" || s.Fail2ban != nil || s.Ufw != "" || s.isHostTool()
-}
-
-// asksThere reports whether s asks whether something is there without
-// reading a file's bytes, which exists reads: stat, glob, unit, package,
-// nftables, whose table nft lists or says is not there, and zfs, whose
-// dataset zfs get reads or says is not there.
-func (s Spec) asksThere() bool {
-	return s.Stat != "" || s.Glob != "" || s.Unit != "" || s.Package != "" || s.Nftables != nil ||
-		s.Zfs != nil
-}
-
-// toolReader is the reader a refusal of exists over s, a tool read that
-// always replies, names.
-func toolReader(s Spec) string {
-	if s.isHostTool() {
-		return hostToolReader(s)
-	}
-	switch {
-	case s.Sshd != "":
-		return "regex, such as regex: {pattern: '^permitrootlogin (.+)$'}"
-	case s.Fail2ban != nil:
-		return "json, such as json: {path: running}, which is false for a jail the server does not run"
-	case s.Ufw != "":
-		return "json, such as json: {path: status}, which is inactive for a firewall that is off"
-	}
-	return "regex, such as regex: {pattern: '^(.+)$'}"
-}
-
-// document reports whether s replies a JSON document of its own: stat,
-// a glob without contents, nftables, zfs, zpool, journal, fail2ban and
-// ufw.
-func (s Spec) document() bool {
-	return s.Stat != "" || s.Glob != "" && !s.Contents || s.Nftables != nil ||
-		s.Zfs != nil || s.Zpool != "" || s.Journal != "" || s.Fail2ban != nil || s.Ufw != ""
-}
-
-// documentName is the key and the value of s that reply a document, as
-// a refusal names them.
-func (s Spec) documentName() string {
-	switch {
-	case s.Stat != "":
-		return "stat " + s.Stat
-	case s.Nftables != nil:
-		return "nftables " + s.nft.Family + " " + s.nft.Table
-	case s.Zfs != nil:
-		return "zfs " + s.zfs.Dataset + " " + s.zfs.Property
-	case s.Zpool != "":
-		return "zpool " + s.Zpool
-	case s.Journal != "":
-		return "journal " + s.Journal
-	case s.Fail2ban != nil:
-		return "fail2ban jail " + s.jail
-	case s.Ufw != "":
-		return "ufw " + s.Ufw
-	}
-	return "glob " + s.Glob
-}
-
-// documentField is a path of json into the document s replies, for a
-// refusal to name.
-func (s Spec) documentField() string {
-	switch {
-	case s.Stat != "":
-		return "mode"
-	case s.Nftables != nil:
-		return "'nftables[*].chain.hook'"
-	case s.Zfs != nil:
-		return "value"
-	case s.Zpool != "":
-		return "'unhealthy[*].name'"
-	case s.Journal != "":
-		return "'[*].boot_id'"
-	case s.Fail2ban != nil:
-		return "running"
-	case s.Ufw != "":
-		return "'rules[*]', as: record, fields: {action: action, port: to_port, from: from_address}"
-	}
-	return "'paths[*]'"
+	return s.module().exists(s)
 }
 
 // root is the root reads of s, as errata.lock records them: when sudo is
@@ -386,63 +261,32 @@ func checkParts(h string) error {
 	return nil
 }
 
-// target is the absolute path on the host that s names, from exactly one
-// of file, stat, glob, sysctl, kernel, unit and package; for a glob its
-// pattern; for a unit or a
-// package, the path its reply goes under, which is no file on the host
-// (unitPath, packagePath).
-func target(s Spec) (string, error) {
-	if keys(s) != 1 {
-		return "", errors.New("the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, glob, an absolute pattern, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, package, a package's name, nftables, a table as {family: inet, table: crowdsec}, sshd, effective, audit, rules, zfs, a property as {dataset: rpool/ROOT/debian, property: readonly}, zpool, status, ethtool, an interface and its features as {iface: enp1s0, features: [large-receive-offload]}, journal, boots, needrestart, services, systemd, manager, fail2ban, a jail as {jail: sshd}, and ufw, status")
-	}
-	switch {
-	case s.isTool():
-		return toolPath(s)
-	case s.File != "":
-		return s.File, checkPath("file", s.File)
-	case s.Stat != "":
-		return s.Stat, checkPath("stat", s.Stat)
-	case s.Glob != "":
-		return s.Glob, checkGlob(s.Glob)
-	case s.Sysctl != "":
-		return sysctlPath(s.Sysctl)
-	case s.Unit != "":
-		return unitPath(s.Unit, s.Properties)
-	case s.Package != "":
-		return packagePath(s.Package), checkPackage(s.Package)
-	}
-	return kernelPath(s.Kernel)
+// fileModule is file: an absolute path whose bytes the read replies, as
+// the ssh user or through sudo -n -u root cat.
+var fileModule = module{
+	key: "file", takes: "an absolute path",
+	set:       func(s Spec) bool { return s.File != "" },
+	modifiers: noModifiers, parse: parseNothing,
+	path:     func(s Spec) (string, error) { return s.File, checkPath("file", s.File) },
+	kind:     always(kindFile),
+	tool:     noTool,
+	sudo:     sudoCat,
+	document: noDocument,
+	exists:   asksStat,
 }
 
-// kernelPath is the path a kernel value reads: a kernel file's, or a
-// table's reply path.
-func kernelPath(kernel string) (string, error) {
-	if p, ok := kernelFiles[kernel]; ok {
-		return p, nil
-	}
-	if p, ok := kernelTables[kernel]; ok {
-		return p, nil
-	}
-	return "", fmt.Errorf("kernel %q is none of cmdline, modules, mounts and listening", kernel)
-}
-
-// keys is how many of the keys that name what a read asks s sets.
-func keys(s Spec) int {
-	set := 0
-	for _, v := range []string{s.File, s.Stat, s.Glob, s.Sysctl, s.Kernel, s.Unit, s.Package, s.Sshd, s.Audit, s.Journal, s.Needrestart, s.Systemd} {
-		if v != "" {
-			set++
-		}
-	}
-	if s.Nftables != nil {
-		set++
-	}
-	for _, v := range []bool{s.Zfs != nil, s.Zpool != "", s.Ethtool != nil, s.Fail2ban != nil, s.Ufw != ""} {
-		if v {
-			set++
-		}
-	}
-	return set
+// sysctlModule is sysctl: a key as sysctl(8) writes it, read from its file
+// under /proc/sys.
+var sysctlModule = module{
+	key: "sysctl", takes: "a key such as vm.swappiness",
+	set:       func(s Spec) bool { return s.Sysctl != "" },
+	modifiers: noModifiers, parse: parseNothing,
+	path:     func(s Spec) (string, error) { return sysctlPath(s.Sysctl) },
+	kind:     always(kindFile),
+	tool:     noTool,
+	sudo:     sudoNever,
+	document: noDocument,
+	exists:   asksStat,
 }
 
 // checkPath refuses p, the value of key, unless it is an absolute path,
@@ -601,24 +445,9 @@ const (
 	kindTool                // nftables, sshd, audit, zfs, zpool, hoststate.go's, fail2ban and ufw: toolScript (tool.go)
 )
 
-// kind is the kind of read s names. ParseSpec takes exactly one key, so
-// at most one of these is set.
+// kind is the kind of read s names, its module's.
 func (s Spec) kind() kind {
-	switch {
-	case s.Package != "":
-		return kindPackage
-	case s.Unit != "":
-		return kindUnit
-	case kernelTables[s.Kernel] != "":
-		return kindTable
-	case s.Stat != "":
-		return kindStat
-	case s.Glob != "":
-		return kindGlob
-	case s.isTool():
-		return kindTool
-	}
-	return kindFile
+	return s.module().kind(s)
 }
 
 // ask is what fetch needs of a read's kind: the command ssh sends the

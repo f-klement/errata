@@ -1,0 +1,12 @@
+# What the plugin links beyond the offline set and the baseline program
+# (internal/plugin/plugintest): "<package> <standard import>", "* <standard import>" for any
+# package, or "<package> assembly" or "<package> cgo", for an import of a linked package;
+# "links <function>" or "links <package>" for a function of a package that can reach out of a
+# request, linked beyond what the baseline links. A row joins only after a person has read why.
+# go test -run TestNoLinkedPackageReachesBeyondTheList -update rewrites the file for that
+# reading.
+#
+# hclsyntax's filepath.Separator shortens a file name in a trace that only a debug build of hcl
+# prints; the import links path/filepath's init and nothing else of it.
+github.com/hashicorp/hcl/v2/hclsyntax path/filepath
+links path/filepath.init

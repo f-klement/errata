@@ -158,7 +158,7 @@ func keptRepo(t *testing.T, server string) string {
 	f["deploy/web/templates/pvc.yaml"] = claimTemplate
 	f["deploy/web/templates/hpa.yaml"] = hpaTemplate
 	f["deploy/flags.yaml"] = flagsManifest
-	return repo(t, f)
+	return plug.Repo(t, f)
 }
 
 // The chart dropped paused, and the dry run shows that kubectl patch and
@@ -176,7 +176,7 @@ func keptRepo(t *testing.T, server string) string {
 // errata or by the plugin.
 func TestErrataReportsAFieldKubectlPatchKeeps(t *testing.T) {
 	s := keptCluster(t, true)
-	code, out := check(t, keptRepo(t, s.URL))
+	code, out := plug.Check(t, keptRepo(t, s.URL))
 	want := `{"managers": [{"name": "kubectl-patch", "operation": "Update", "subresource": ""}, {"name": "rollout-guard", "operation": "Apply", "subresource": ""}], "path": "spec.paused"} at deploy/web/templates/deploy.yaml from Deployment prod/api, kept by ` +
 		`kubectl-patch, which wrote it by an update: the field stays until kubectl-patch no longer writes it and it is deleted from the live object, such as with kubectl edit; ` +
 		`rollout-guard, which applied it: the field stays until rollout-guard applies again without it, as kubectl apply --server-side does with --field-manager naming it`
@@ -191,7 +191,7 @@ func TestErrataReportsAFieldKubectlPatchKeeps(t *testing.T) {
 	if held := s.Objects(clustertest.Deployments); len(held) != 1 || len(held[0]["metadata"].(map[string]any)["managedFields"].([]any)) != 4 {
 		t.Errorf("the cluster changed: %v", held)
 	}
-	code, out = check(t, keptRepo(t, keptCluster(t, false).URL))
+	code, out = plug.Check(t, keptRepo(t, keptCluster(t, false).URL))
 	if code != cli.ExitOK || !strings.Contains(out, "ran 2, skipped 0") {
 		t.Errorf("only the reconciler owning paused: exit %d, want 0:\n%s", code, out)
 	}

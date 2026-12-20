@@ -24,105 +24,55 @@ import (
 // so they take no sudo. A unit with user: true is read by unit.go, from
 // the ssh user's own manager.
 
-// hostKey is a tool read of this file whose object is one fixed value:
-// its key, the value, the field of Spec that holds it, its command, what
-// reads the command's answer (check), the reply's path, whether the ssh
-// user runs it as itself (noRoot), the reader a refusal of exists names,
-// and what the value reads, for a refusal of another value.
-type hostKey struct {
-	key, value string
-	field      func(Spec) string
-	argv       []string
-	check      func(r run, data []byte) ([]byte, error)
-	path       string
-	noRoot     bool
-	reader     string
-	what       string
-}
+// journalModule is journal: boots, the boots the journal holds.
+var journalModule = oneValueTool(oneValueRead{
+	value: "boots", field: func(s Spec) string { return s.Journal },
+	tool: tool{key: "journal", argv: []string{"journalctl", "--list-boots", "-o", "json"}, check: alone(run.journalReply)},
+	path: "/journal/boots.json", what: "the boots the journal holds, as journalctl --list-boots lists them", sudo: sudoTool,
+	document: func(s Spec) document { return document{"journal " + s.Journal, "'[*].boot_id'"} },
+	reader:   "json, such as json: {path: '[*].boot_id'}",
+})
 
-// hostKeys are the keys of this file that take one fixed value, by key.
-var hostKeys = []hostKey{
-	{
-		key: "journal", value: "boots", field: func(s Spec) string { return s.Journal },
-		argv: []string{"journalctl", "--list-boots", "-o", "json"}, check: run.journalReply, path: "/journal/boots.json",
-		reader: "json, such as json: {path: '[*].boot_id'}", what: "the boots the journal holds, as journalctl --list-boots lists them",
-	},
-	{
-		key: "needrestart", value: "services", field: func(s Spec) string { return s.Needrestart },
-		argv: []string{"needrestart", "-b"}, check: run.needrestartReply, path: "/needrestart/services",
-		reader: "regex, such as regex: {pattern: '^NEEDRESTART-SVC: (.+)$'}", what: "the lines needrestart -b writes",
-	},
-	{
-		key: "systemd", value: "manager", field: func(s Spec) string { return s.Systemd },
-		argv: []string{"systemctl", "show"}, check: run.systemdReply, path: "/systemd/manager", noRoot: true,
-		reader: "regex, such as regex: {pattern: '^RuntimeWatchdogUSec=(.+)$'}", what: "the manager's properties, as systemctl show writes them with no unit",
-	},
-}
+// needrestartModule is needrestart: services, the lines needrestart -b
+// writes.
+var needrestartModule = oneValueTool(oneValueRead{
+	value: "services", field: func(s Spec) string { return s.Needrestart },
+	tool: tool{key: "needrestart", argv: []string{"needrestart", "-b"}, check: alone(run.needrestartReply)},
+	path: "/needrestart/services", what: "the lines needrestart -b writes", sudo: sudoTool, document: noDocument,
+	reader: "regex, such as regex: {pattern: '^NEEDRESTART-SVC: (.+)$'}",
+})
 
-// hostKey is the key of hostKeys that s sets, if any.
-func (s Spec) hostKey() (hostKey, bool) {
-	for _, k := range hostKeys {
-		if k.field(s) != "" {
-			return k, true
-		}
-	}
-	return hostKey{}, false
-}
+// systemdModule is systemd: manager, the manager's own properties, which
+// systemctl show writes as the ssh user.
+var systemdModule = oneValueTool(oneValueRead{
+	value: "manager", field: func(s Spec) string { return s.Systemd },
+	tool: tool{key: "systemd", argv: []string{"systemctl", "show"}, check: alone(run.systemdReply)},
+	path: "/systemd/manager", what: "the manager's properties, as systemctl show writes them with no unit", sudo: sudoNoRoot, document: noDocument,
+	reader: "regex, such as regex: {pattern: '^RuntimeWatchdogUSec=(.+)$'}",
+})
 
-// isHostTool reports whether s names a tool read of this file.
-func (s Spec) isHostTool() bool {
-	_, ok := s.hostKey()
-	return ok || s.Ethtool != nil
-}
-
-// hostToolPath checks the value of s's key of this file and returns the
-// path its reply goes under, with a / before it, as Spec's path keeps it.
+// ethtoolModule is ethtool: an interface and its features, read strictly
+// (parseEthtool) into eth, whose lines ethtool -k writes as the ssh user.
 // An interface's name is checked by parseEthtool and holds no /.
-func hostToolPath(s Spec) (string, error) {
-	k, ok := s.hostKey()
-	switch {
-	case !ok:
-		return "/ethtool/" + s.eth.Iface + "/features", nil
-	case k.field(s) != k.value:
-		return "", fmt.Errorf("%s %q is not %s, the one value %s takes: %s", k.key, k.field(s), k.value, k.key, k.what)
-	}
-	return k.path, nil
-}
-
-// hostTool is the tool read of this file s names.
-func (s Spec) hostTool() tool {
-	if k, ok := s.hostKey(); ok {
-		return tool{key: k.key, argv: k.argv, check: alone(k.check), noRoot: k.noRoot}
-	}
-	return tool{key: "ethtool", argv: []string{"ethtool", "-k", s.eth.Iface}, check: alone(run.ethtoolReply), noRoot: true}
-}
-
-// hostToolReader is the reader a refusal of exists over s names.
-func hostToolReader(s Spec) string {
-	if k, ok := s.hostKey(); ok {
-		return k.reader
-	}
-	return `regex, such as regex: {pattern: '^large-receive-offload: (\S+)'}, and ask whether an interface is there with stat: /sys/class/net/<iface>, type: link`
-}
-
-// parseHostState reads s's ethtool strictly into s.eth, and refuses user
-// without a unit or with a user name the plugin would not hand systemctl
-// (checkUnitUser), and sudo beside a command that runs as the ssh user.
-func (s *Spec) parseHostState() error {
-	e, err := parseEthtool(s.Ethtool)
-	if err != nil {
+var ethtoolModule = module{
+	key: "ethtool", takes: "an interface and its features as {iface: enp1s0, features: [large-receive-offload]}",
+	set:       func(s Spec) bool { return s.Ethtool != nil },
+	modifiers: noModifiers,
+	parse: func(s *Spec) (err error) {
+		s.eth, err = parseEthtool(s.Ethtool)
 		return err
-	}
-	s.eth = e
-	switch {
-	case s.User && s.Unit == "":
-		return errors.New("user reads a unit from the ssh user's own systemd, and the object names no unit")
-	case s.User:
-		return checkUnitUser(*s)
-	case s.Sudo && s.isHostTool() && s.hostTool().noRoot:
-		return fmt.Errorf("%s runs as the ssh user, who needs no root for it, so %s takes no sudo", s.hostTool().line(), s.hostTool().key)
-	}
-	return nil
+	},
+	path:     func(s Spec) (string, error) { return "/ethtool/" + s.eth.Iface + "/features", nil },
+	kind:     always(kindTool),
+	tool:     ethtoolTool,
+	sudo:     sudoNoRoot,
+	document: noDocument,
+	exists:   alwaysReplies(ethtoolTool, `regex, such as regex: {pattern: '^large-receive-offload: (\S+)'}, and ask whether an interface is there with stat: /sys/class/net/<iface>, type: link`),
+}
+
+// ethtoolTool is the tool read of s's interface.
+func ethtoolTool(s Spec) tool {
+	return tool{key: "ethtool", argv: []string{"ethtool", "-k", s.eth.Iface}, check: alone(run.ethtoolReply)}
 }
 
 // ethtoolSpec is what ethtool names: an interface and the features of it

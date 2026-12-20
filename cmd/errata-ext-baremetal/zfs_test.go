@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/cli"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
 // zfsConfig holds a rule for each OpenZFS read of #374, each run as the
@@ -38,8 +39,8 @@ const zfsConfig = `checks:
 // fixture from internal/ext/baremetal/testdata/tool (serveZfs).
 func zfsRepo(t *testing.T) string {
 	t.Helper()
-	root := repo(t)
-	write(t, filepath.Join(root, "errata.yaml"), zfsConfig, 0o644)
+	root := plug.Repo(t, nil)
+	plugintest.Write(t, filepath.Join(root, "errata.yaml"), zfsConfig, 0o644)
 	git := exec.CommandContext(t.Context(), "git", "add", "-A")
 	git.Dir = root
 	git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
@@ -63,9 +64,9 @@ func serveZfs(t *testing.T, zpool, stderr, zfs string) {
 			}
 			text = string(data)
 		}
-		write(t, filepath.Join(fakeDir, program), text, 0o644)
+		plugintest.Write(t, filepath.Join(fakeDir, program), text, 0o644)
 	}
-	write(t, filepath.Join(fakeDir, "zpool.err"), stderr, 0o644)
+	plugintest.Write(t, filepath.Join(fakeDir, "zpool.err"), stderr, 0o644)
 }
 
 // The acceptance's runs: each rule holds on its fixture as recorded, run
@@ -80,7 +81,7 @@ func serveZfs(t *testing.T, zpool, stderr, zfs string) {
 func TestEachZfsRuleRunsAsTheUserAndIsFalseOnItsBreak(t *testing.T) {
 	root := zfsRepo(t)
 	serveZfs(t, "zpool-status-x-healthy.txt", "", "zfs-get-readonly.txt")
-	if code, out := check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 2, skipped 0") {
+	if code, out := plug.Check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 2, skipped 0") {
 		t.Fatalf("the fixtures as recorded: exit %d, want 0 with the two rules run:\n%s", code, out)
 	}
 	for _, c := range []struct {
@@ -92,7 +93,7 @@ func TestEachZfsRuleRunsAsTheUserAndIsFalseOnItsBreak(t *testing.T) {
 		{"boot-readonly", "zpool-status-x-healthy.txt", "", "rpool/ROOT/debian\treadonly\ton\tinherited from rpool/ROOT\n"},
 	} {
 		serveZfs(t, c.zpool, c.stderr, c.zfs)
-		if code, out := check(t, root); code != cli.ExitErrata || !strings.Contains(out, c.id) || strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "ran 2, skipped 0") {
+		if code, out := plug.Check(t, root); code != cli.ExitErrata || !strings.Contains(out, c.id) || strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "ran 2, skipped 0") {
 			t.Errorf("%s on zpool %q, %q and zfs %q: exit %d, want 1 with the rule false:\n%s", c.id, c.zpool, c.stderr, c.zfs, code, out)
 		}
 	}

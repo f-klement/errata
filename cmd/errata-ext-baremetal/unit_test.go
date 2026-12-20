@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/cli"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
 // unitConfig reads the four properties the acceptance names of k3s.service
@@ -43,8 +44,8 @@ const unitConfig = `checks:
 // is not systemctl's and is cut.
 func unitRepo(t *testing.T, show string, values ...string) string {
 	t.Helper()
-	root := repo(t)
-	write(t, filepath.Join(root, "errata.yaml"), strings.NewReplacer(values...).Replace(unitConfig), 0o644)
+	root := plug.Repo(t, nil)
+	plugintest.Write(t, filepath.Join(root, "errata.yaml"), strings.NewReplacer(values...).Replace(unitConfig), 0o644)
 	git := exec.CommandContext(t.Context(), "git", "add", "-A")
 	git.Dir = root
 	git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
@@ -57,7 +58,7 @@ func unitRepo(t *testing.T, show string, values ...string) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		write(t, filepath.Join(fakeDir, name), strings.TrimSuffix(string(data), "rc=0\n"), 0o644)
+		plugintest.Write(t, filepath.Join(fakeDir, name), strings.TrimSuffix(string(data), "rc=0\n"), 0o644)
 	}
 	return root
 }
@@ -79,12 +80,12 @@ func TestAUnitsPropertiesReadWithIniFromSystemd252And257(t *testing.T) {
 	}
 	for show, values := range hosts {
 		root := unitRepo(t, show, values...)
-		if code, out := check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 2, skipped 0") {
+		if code, out := plug.Check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 2, skipped 0") {
 			t.Errorf("%s: exit %d, want 0 with both rules run:\n%s", show, code, out)
 		}
 	}
 	root := unitRepo(t, "257-oneshot.txt", hosts["252/probe.props.txt"]...)
-	if code, out := check(t, root); code != cli.ExitErrata || !strings.Contains(out, "k3s-unit") || strings.Contains(out, "UNKNOWN") {
+	if code, out := plug.Check(t, root); code != cli.ExitErrata || !strings.Contains(out, "k3s-unit") || strings.Contains(out, "UNKNOWN") {
 		t.Errorf("the 252 host's rule on 257's output: exit %d, want 1 with the rule false:\n%s", code, out)
 	}
 }

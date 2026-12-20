@@ -22,14 +22,13 @@
 package openapi
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"regexp"
-	"slices"
 	"strconv"
 	"time"
 
+	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -50,103 +49,27 @@ var fields = []wire.Field{
 }
 
 // Main answers the one request in stdin on stdout, as the plugin's main
-// does, and returns the status to exit with: 0 with a reply written, 2 with
-// a request it cannot answer, whose reason goes to stderr.
-func Main(stdin io.Reader, stdout, stderr io.Writer) int {
-	request, err := io.ReadAll(stdin)
-	if err == nil {
-		var reply []byte
-		if reply, err = Respond(request); err == nil {
-			_, err = stdout.Write(reply)
-		}
-	}
-	if err != nil {
-		fmt.Fprintln(stderr, "errata-ext-openapi:", err)
-		return 2
-	}
-	return 0
+// does, and returns the status to exit with (serve.Kind.Main).
+func Main(stdin io.Reader, stdout, stderr io.Writer) int { return served().Main(stdin, stdout, stderr) }
+
+// Respond reads one request and returns the reply to write
+// (serve.Kind.Respond).
+func Respond(request []byte) ([]byte, error) { return served().Respond(request) }
+
+// served is the plugin as package serve answers for it, at Version. It
+// speaks protocol 1: an entry lists the files its $refs name, since their
+// paths are known only once the document is read (ADR 0030, Consequences),
+// so the plugin needs no search.
+func served() serve.Kind[spec] {
+	return serve.Kind[spec]{Name: Name, Version: Version, Speaks: []int{wire.Protocol}, Where: wire.WhereFiles, Fields: fields,
+		Parse: parseSpec, Written: spec.written, Description: describe, Extract: extract}
 }
 
-// Respond reads one request and returns the reply to write. An error is a
-// request the plugin cannot answer, such as one that breaks the protocol;
-// a file the plugin cannot read as OpenAPI's tools do is a reply, which
-// makes the rule unknown.
-func Respond(request []byte) ([]byte, error) {
-	var head struct {
-		Op string `json:"op"`
-	}
-	if err := json.Unmarshal(request, &head); err != nil {
-		return nil, fmt.Errorf("the request is no JSON object: %w", err)
-	}
-	switch head.Op {
-	case wire.OpDescribe:
-		return describe(request)
-	case wire.OpBuild:
-		return build(request)
-	case wire.OpExtract:
-		return extract(request)
-	}
-	return nil, fmt.Errorf("the request's op is %s, none of describe, build and extract", strconv.Quote(head.Op))
+// describe is the description of an entry of spec s. A path may end at a
+// value marked not literal, a selector never does.
+func describe(s spec) wire.Description {
+	return wire.Description{Label: Name, NotLiteral: s.selector == ""}
 }
-
-// describe replies to a describe request: protocol 1 when errata offers it,
-// else the versions the plugin speaks. An entry lists the files its $refs
-// name, since their paths are known only once the document is read (ADR
-// 0030, Consequences), so the plugin needs no search.
-func describe(request []byte) ([]byte, error) {
-	var req wire.DescribeRequest
-	if err := wire.Decode(request, &req); err != nil {
-		return nil, err
-	}
-	if !slices.Contains(req.Protocols, wire.Protocol) {
-		return json.Marshal(wire.Version{Protocols: []int{wire.Protocol}, Name: Name, Version: Version})
-	}
-	return json.Marshal(wire.DescribeReply{Protocol: wire.Protocol, Name: Name, Version: Version, Where: wire.WhereFiles, Fields: fields})
-}
-
-// checkProtocol refuses a request written in a version other than 1.
-func checkProtocol(version int) error {
-	if version != wire.Protocol {
-		return fmt.Errorf("the request is written in protocol %d, and errata-ext-openapi speaks %d", version, wire.Protocol)
-	}
-	return nil
-}
-
-// build replies to a build request with one result for each entry, in
-// order: its spec written one way and its description, or why the spec is
-// refused.
-func build(request []byte) ([]byte, error) {
-	var req wire.BuildRequest
-	if err := wire.Decode(request, &req); err != nil {
-		return nil, err
-	}
-	if err := checkProtocol(req.Protocol); err != nil {
-		return nil, err
-	}
-	out := wire.BuildReply{Built: make([]wire.Built, len(req.Entries))}
-	for i, e := range req.Entries {
-		out.Built[i] = built(e.Spec)
-	}
-	return json.Marshal(out)
-}
-
-// built is the result of one entry's spec. A path may end at a value
-// marked not literal, a selector never does.
-func built(raw json.RawMessage) wire.Built {
-	s, err := parseSpec(raw)
-	if err != nil {
-		msg := err.Error()
-		return wire.Built{Error: &msg}
-	}
-	d := wire.Description{Label: Name, NotLiteral: s.selector == "", Shape: wire.ShapeFlat, Fields: []string{}, Reads: []string{}}
-	return wire.Built{Spec: s.written(), Description: &d}
-}
-
-// deadline is how long the plugin reads one extract request's files
-// before it refuses them: below wire.ExtractTimeout, errata's 30 s for an
-// extract, so the plugin still answers with an error that names the file
-// before errata kills it. Tests set it shorter.
-var deadline = 20 * time.Second
 
 // extract replies to an extract request with the values the spec selects
 // in each document of its files, in the files' order and each document's
@@ -154,61 +77,40 @@ var deadline = 20 * time.Second
 // document, when a $ref cannot be followed or when the spec selects what
 // has no value; and with no value, saying so, when the spec selects
 // nothing.
-func extract(request []byte) ([]byte, error) {
-	var req wire.ExtractRequest
-	if err := wire.Decode(request, &req); err != nil {
-		return nil, err
-	}
-	if err := checkProtocol(req.Protocol); err != nil {
-		return nil, err
-	}
-	s, err := parseSpec(req.Spec)
-	if err != nil {
-		return nil, fmt.Errorf("the extract request's spec: %w", err)
-	}
+func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
 	expired := time.NewTimer(deadline)
 	defer expired.Stop()
 	values, err := within(expired.C, req.Files, func() ([]wire.Value, error) { return s.read(req.Files, req.MaxBytes) })
-	if err != nil {
-		msg := err.Error()
-		return json.Marshal(wire.ExtractReply{Error: &msg})
+	switch {
+	case err != nil:
+		return serve.Failed(err)
+	case len(values) == 0:
+		return serve.NoValue(s.nothing(req.Files))
 	}
-	if len(values) == 0 {
-		msg := s.nothing(req.Files)
-		return json.Marshal(wire.ExtractReply{NoValue: &msg})
-	}
-	return json.Marshal(wire.ExtractReply{Values: values})
+	return wire.ExtractReply{Values: values}
 }
 
 // within is what read returns, or an error naming the files and deadline
-// when expired fires first. read runs in a goroutine that hands its result
-// to a buffered channel, so it ends when read does, waited on or not, and
-// never keeps the process alive: the plugin exits once Main returns.
+// when expired fires first (serve.Within).
 func within(expired <-chan time.Time, files []wire.File, read func() ([]wire.Value, error)) ([]wire.Value, error) {
-	type result struct {
-		values []wire.Value
-		err    error
-	}
-	done := make(chan result, 1)
-	go func() {
-		vs, err := read()
-		done <- result{vs, err}
-	}()
-	select {
-	case r := <-done:
-		return r.values, r.err
-	case <-expired:
-		return nil, fmt.Errorf("%s: not read within %s, the plugin's own deadline, which it keeps below errata's 30 s so it can still answer; reading takes longer on a slower or busier machine, so files near this deadline can pass it on one machine and not on another", filesText(files), deadline)
-	}
+	return serve.Within(expired, read, func() error { return late(files) })
 }
 
 // filesText names files in a message: the one file's path, or how many.
-func filesText(files []wire.File) string {
-	if len(files) == 1 {
-		return files[0].Path
-	}
-	return "the " + strconv.Itoa(len(files)) + " files"
+func filesText(files []wire.File) string { return serve.FilesText(files) }
+
+// late is the error of files not read within deadline. A read of a
+// document follows its $refs through every file, so the message names the
+// reading of the files together, not the parsing of one.
+func late(files []wire.File) error {
+	return fmt.Errorf("%s: not read within %s, the plugin's own deadline, which it keeps below errata's 30 s so it can still answer; reading takes longer on a slower or busier machine, so files near this deadline can pass it on one machine and not on another", filesText(files), deadline)
 }
+
+// deadline is how long the plugin reads one extract request's files
+// before it refuses them: below wire.ExtractTimeout, errata's 30 s for an
+// extract, so the plugin still answers with an error that names the file
+// before errata kills it. Tests set it shorter.
+var deadline = 20 * time.Second
 
 // nothing is why the spec found no value in files.
 func (s spec) nothing(files []wire.File) string {

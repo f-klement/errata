@@ -1,0 +1,11 @@
+# What the plugin links beyond the offline set and the baseline program
+# (internal/plugin/plugintest): "<package> <standard import>", "* <standard import>" for any
+# package, or "<package> assembly" or "<package> cgo", for an import of a linked package;
+# "links <function>" or "links <package>" for a function of a package that can reach out of a
+# request, linked beyond what the baseline links. A row joins only after a person has read why.
+# go test -run TestNoLinkedPackageReachesBeyondTheList -update rewrites the file for that
+# reading.
+#
+# The proto parser tokenizes with text/scanner, which reads the io.Reader it is given and
+# prints an error to os.Stderr only when its caller sets no error function, as the parser does.
+github.com/emicklei/proto text/scanner

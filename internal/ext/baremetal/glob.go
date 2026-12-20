@@ -29,6 +29,40 @@ const (
 // before it as Spec's path keeps it: no file on the host holds the JSON.
 const globListing = "glob/paths.json"
 
+// globModule is glob: an absolute pattern whose matches the read lists in
+// a JSON document, or with contents reads, each as a file.
+var globModule = module{
+	key: "glob", takes: "an absolute pattern",
+	set:       func(s Spec) bool { return s.Glob != "" },
+	modifiers: []modifier{{"contents", func(s Spec) bool { return s.Contents }, "reads each file a glob matches"}},
+	parse:     parseNothing,
+	path:      func(s Spec) (string, error) { return s.Glob, checkGlob(s.Glob) },
+	kind:      always(kindGlob),
+	tool:      noTool,
+	sudo:      sudoNever,
+	document:  globDocument,
+	exists:    globExists,
+}
+
+// globDocument is the document of a glob without contents, its list of
+// matches; a glob with contents replies each match's file.
+func globDocument(s Spec) document {
+	if s.Contents {
+		return document{}
+	}
+	return document{"glob " + s.Glob, "'paths[*]'"}
+}
+
+// globExists refuses exists over a glob with contents, which reads each
+// match's bytes, so a match the ssh user may not read would skip the rule
+// that the glob without contents says true of.
+func globExists(s Spec) error {
+	if s.Contents {
+		return fmt.Errorf("exists asks whether glob %s matches anything, which the glob asks without contents; leave contents out, since a read of each match's bytes skips the rule when the ssh user may not read one", s.Glob)
+	}
+	return nil
+}
+
 // globName is a name of a glob's pattern: the characters of pathName, *,
 // ? and bracket expressions of them, [a-z] among them, with no negation,
 // since ! would reach a csh's history in the quoted word, and no nested

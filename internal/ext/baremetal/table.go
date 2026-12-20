@@ -27,6 +27,51 @@ const (
 // Spec's path keeps it: no file on the host holds the JSON.
 var kernelTables = map[string]string{kernelMounts: "/kernel/mounts.json", kernelListening: "/kernel/listening.json"}
 
+// kernelFiles are the files kernel names, by its value.
+var kernelFiles = map[string]string{"cmdline": "/proc/cmdline", "modules": "/proc/modules"}
+
+// kernelModule is kernel: a file of the kernel's, cmdline or modules,
+// whose bytes the read replies as file's, or a table the plugin parses,
+// mounts or listening.
+var kernelModule = module{
+	key: "kernel", takes: "cmdline, modules, mounts or listening",
+	set:       func(s Spec) bool { return s.Kernel != "" },
+	modifiers: noModifiers, parse: parseNothing,
+	path: func(s Spec) (string, error) { return kernelPath(s.Kernel) },
+	kind: func(s Spec) kind {
+		if kernelTables[s.Kernel] != "" {
+			return kindTable
+		}
+		return kindFile
+	},
+	tool:     noTool,
+	sudo:     sudoNever,
+	document: noDocument,
+	exists:   kernelExists,
+}
+
+// kernelPath is the path a kernel value reads: a kernel file's, or a
+// table's reply path.
+func kernelPath(kernel string) (string, error) {
+	if p, ok := kernelFiles[kernel]; ok {
+		return p, nil
+	}
+	if p, ok := kernelTables[kernel]; ok {
+		return p, nil
+	}
+	return "", fmt.Errorf("kernel %q is none of cmdline, modules, mounts and listening", kernel)
+}
+
+// kernelExists refuses exists over a kernel read: a table is always
+// there, so exists would read it as true whatever it holds, and a file's
+// bytes are read, as file's are (asksStat).
+func kernelExists(s Spec) error {
+	if kernelTables[s.Kernel] != "" {
+		return fmt.Errorf("kernel %s always replies its table, which exists would read as true whatever it holds; read it with json, such as json: {path: '%s[*]', as: record, fields: {...}}", s.Kernel, tableArray(s.Kernel))
+	}
+	return asksStat(s)
+}
+
 // mountsScript is the program the plugin runs on a host for kernel:
 // mounts, by sh. It writes init's mountinfo behind the mark mounts where
 // the ssh user may read it; else hidden, or noproc on a host with no

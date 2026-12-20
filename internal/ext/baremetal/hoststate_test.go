@@ -79,9 +79,9 @@ func TestAToolThatNeedsNoRootRunsAsTheSshUser(t *testing.T) {
 // features; sudo beside a command that needs no root; and two keys. user
 // beside no unit, beside a host that names no user, or one that is no
 // unitUserName, is refused too. Planted breaks: the value
-// check of hostToolPath dropped; checkIface taking /; the leading -
-// check dropped; the duplicate feature check dropped; the sudo refusal of
-// parseHostState dropped; checkUnitUser not called.
+// check of oneValue dropped; checkIface taking /; the leading -
+// check dropped; the duplicate feature check dropped; ParseSpec's refusal
+// of sudo for sudoNoRoot dropped; checkUnitUser not called.
 func TestAHostToolObjectThePluginWouldNotSendIsRefused(t *testing.T) {
 	f := fakeSSH(t, "exit 0")
 	eth := func(iface string, features ...string) string {

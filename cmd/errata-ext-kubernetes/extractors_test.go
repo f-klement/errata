@@ -1,17 +1,12 @@
 package main
 
 import (
-	"context"
-	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/f-klement/errata/internal/cli"
-	"github.com/f-klement/errata/internal/plugin"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
 // extractor is an extractor plugin of this repository that reads rendered
@@ -30,44 +25,25 @@ var (
 	prometheus = &extractor{name: "prometheus", main: "../errata-ext-prometheus", versioned: "github.com/f-klement/errata/internal/ext/prometheus"}
 )
 
-// built is x's build, made on the first call.
+// built is x's build, made on the first call into the directory of the
+// kubernetes plugin's.
 func (x *extractor) built(t *testing.T) (path, sum string) {
 	t.Helper()
-	x.once.Do(func() {
-		x.path = filepath.Join(work, "errata-ext-"+x.name)
-		build := exec.CommandContext(context.Background(), "go", "build", "-ldflags", "-X "+x.versioned+".Version="+version, "-o", x.path, x.main)
-		build.Env = append(os.Environ(), "CGO_ENABLED=0")
-		if out, err := build.CombinedOutput(); err != nil {
-			x.err = fmt.Errorf("building errata-ext-%s: %w\n%s", x.name, err, out)
-			return
-		}
-		x.sum, x.err = sha256Of(x.path)
-	})
+	x.once.Do(func() { x.path, x.sum, x.err = plugintest.Build(plug.Dir(), x.name, x.main, x.versioned, "") })
 	if x.err != nil {
 		t.Fatal(x.err)
 	}
 	return x.path, x.sum
 }
 
-// repoWith is repo, with x vendored beside the kubernetes plugin and
+// repoWith is plug.Repo, with x vendored beside the kubernetes plugin and
 // pinned in errata.lock too.
 func repoWith(t *testing.T, files map[string]string, x *extractor) string {
 	t.Helper()
-	path, s := x.built(t)
-	root := repo(t, files)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, plugin.BuildPath(filepath.Join(root, plugin.VendorDir), x.name, version, plugin.Platform(), s), string(data), 0o755)
-	lock, err := os.ReadFile(filepath.Join(root, plugin.LockFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, filepath.Join(root, plugin.LockFile), string(lock)+x.name+" "+version+" "+plugin.Platform()+" sha256:"+s+"\n", 0o644)
-	if err := git(t.Context(), root, "add", "-A"); err != nil {
-		t.Fatal(err)
-	}
+	path, sum := x.built(t)
+	root := plug.Repo(t, files)
+	plugintest.Pin(t, root, x.name, path, sum, nil)
+	plugintest.Git(t, root, "add", "-A")
 	return root
 }
 
@@ -122,12 +98,12 @@ spec:
 // Planted breaks: the istio plugin describing protocol 1 alone, which
 // refused render; sources sending the chart's own files.
 func TestIstioReadsAChartsRender(t *testing.T) {
-	if code, out := check(t, repoWith(t, mesh(), istio)); code != cli.ExitOK {
+	if code, out := plug.Check(t, repoWith(t, mesh(), istio)); code != cli.ExitOK {
 		t.Fatalf("exit %d, want 0:\n%s", code, out)
 	}
 	f := mesh()
 	f["prod.yaml"] = "subset: v3\n"
-	code, out := check(t, repoWith(t, f, istio))
+	code, out := plug.Check(t, repoWith(t, f, istio))
 	if code != cli.ExitErrata || !strings.Contains(out, "FALSE subsets-exist") || !strings.Contains(out, "subset v3\" at mesh/templates/vs.yaml when") {
 		t.Fatalf("exit %d, want subsets-exist false at the template:\n%s", code, out)
 	}
@@ -139,7 +115,7 @@ func TestIstioReadsAChartsRender(t *testing.T) {
 func TestAChartThatDoesNotRenderMakesTheRuleUnknown(t *testing.T) {
 	f := mesh()
 	f["mesh/templates/vs.yaml"] = "kind: VirtualService\nmetadata: {name: {{ .Values.subset }\n"
-	code, out := check(t, repoWith(t, f, istio))
+	code, out := plug.Check(t, repoWith(t, f, istio))
 	if code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN subsets-exist") || !strings.Contains(out, "istio: kubernetes could not render mesh") || strings.Contains(out, "FALSE") {
 		t.Fatalf("exit %d, want subsets-exist unknown naming the render:\n%s", code, out)
 	}
@@ -182,12 +158,12 @@ spec:
 // reads, and a wait production does not want fails, naming the base's
 // file. Planted break: the prometheus plugin describing protocol 1 alone.
 func TestPrometheusReadsAKustomizationsRender(t *testing.T) {
-	if code, out := check(t, repoWith(t, rules(), prometheus)); code != cli.ExitOK {
+	if code, out := plug.Check(t, repoWith(t, rules(), prometheus)); code != cli.ExitOK {
 		t.Fatalf("exit %d, want 0:\n%s", code, out)
 	}
 	f := rules()
 	f["want.yaml"] = "wait: 5m\n"
-	code, out := check(t, repoWith(t, f, prometheus))
+	code, out := plug.Check(t, repoWith(t, f, prometheus))
 	if code != cli.ExitErrata || !strings.Contains(out, "FALSE alert-wait") || !strings.Contains(out, `"10m" at base/rules.yaml key "for" (wait)`) {
 		t.Fatalf("exit %d, want alert-wait false at the base's file:\n%s", code, out)
 	}
@@ -198,7 +174,7 @@ func TestPrometheusReadsAKustomizationsRender(t *testing.T) {
 func TestARenderThatNeedsTheNetworkMakesTheRuleUnknown(t *testing.T) {
 	f := rules()
 	f["overlay/kustomization.yaml"] = "resources: [../base, \"https://github.com/kubernetes-sigs/kustomize//examples/helloWorld?ref=v5.0.0\"]\n"
-	code, out := check(t, repoWith(t, f, prometheus))
+	code, out := plug.Check(t, repoWith(t, f, prometheus))
 	if code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN alert-wait") || !strings.Contains(out, "a URL, which Kustomize would fetch; errata fetches nothing") || strings.Contains(out, "FALSE") {
 		t.Fatalf("exit %d, want alert-wait unknown naming the remote base:\n%s", code, out)
 	}

@@ -1,50 +1,24 @@
 package main
 
 import (
-	"bytes"
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/f-klement/errata/internal/cli"
-	"github.com/f-klement/errata/internal/plugin"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
-// version is the release the tests build the plugin as, set the way the
-// release sets it.
-const version = "0.1.0"
+// plug is the plugin under test, built once for the tests as its release
+// builds it (plugintest).
+var plug = &plugintest.Plugin{Name: "prometheus", Config: config}
 
-// bin is the plugin, built once for the tests with the release's ldflags.
-var bin []byte
+func TestMain(m *testing.M) { plug.Main(m) }
 
-func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "errata-ext-prometheus-")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	path := filepath.Join(dir, "errata-ext-prometheus")
-	ldflags := "-X github.com/f-klement/errata/internal/ext/prometheus.Version=" + version
-	build := exec.CommandContext(context.Background(), "go", "build", "-ldflags", ldflags, "-o", path, ".")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		fmt.Fprintf(os.Stderr, "building errata-ext-prometheus: %v\n%s", err, out)
-		os.Exit(1)
-	}
-	bin, err = os.ReadFile(path)
-	os.RemoveAll(dir)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	os.Exit(m.Run())
-}
+// What the plugin links is held to the offline set and the rows of
+// testdata/beyond-offline.txt (plugintest.Plugin.HoldOffline).
+func TestNoLinkedPackageReachesBeyondTheList(t *testing.T) { plug.HoldOffline(t) }
 
 // config holds one rule: every alert on the node job waits at least two
 // scrapes of it before it fires, which the job's interval, taken from
@@ -87,11 +61,11 @@ const nodeRules = `groups:
 // ignoring global, which made the interval no value and the rule unknown.
 func TestErrataRunsThePluginFromItsPin(t *testing.T) {
 	files := map[string]string{"prometheus.yml": prometheusYML, "rules/node.yml": nodeRules}
-	if code, out := check(t, repo(t, files)); code != cli.ExitOK {
+	if code, out := plug.Check(t, plug.Repo(t, files)); code != cli.ExitOK {
 		t.Fatalf("exit %d, want 0:\n%s", code, out)
 	}
 	files["rules/node.yml"] = strings.Replace(nodeRules, "for: 5m", "for: 45s", 1)
-	code, out := check(t, repo(t, files))
+	code, out := plug.Check(t, plug.Repo(t, files))
 	if code != cli.ExitErrata || !strings.Contains(out, "rules/node.yml:6") || !strings.Contains(out, "the expression is false") {
 		t.Fatalf("exit %d, want 1 naming rules/node.yml:6:\n%s", code, out)
 	}
@@ -125,7 +99,7 @@ const ready = `checks:
 // annotation.
 func TestTheReadyMadeRulesHold(t *testing.T) {
 	files := map[string]string{"errata.yaml": ready, "prometheus.yml": prometheusYML, "rules/node.yml": nodeRules}
-	if code, out := check(t, repo(t, files)); code != cli.ExitOK {
+	if code, out := plug.Check(t, plug.Repo(t, files)); code != cli.ExitOK {
 		t.Fatalf("exit %d, want 0:\n%s", code, out)
 	}
 	for name, broken := range map[string]map[string]string{
@@ -139,7 +113,7 @@ func TestTheReadyMadeRulesHold(t *testing.T) {
 		for k, v := range broken {
 			f[k] = v
 		}
-		code, out := check(t, repo(t, f))
+		code, out := plug.Check(t, plug.Repo(t, f))
 		if code != cli.ExitErrata || !strings.Contains(out, name) || !strings.Contains(out, "the expression is false") {
 			t.Errorf("exit %d, want the rule %s to fail:\n%s", code, name, out)
 		}
@@ -151,7 +125,7 @@ func TestTheReadyMadeRulesHold(t *testing.T) {
 // repeated key, which held the rule.
 func TestAFileThatDoesNotParseMakesTheRuleUnknown(t *testing.T) {
 	files := map[string]string{"prometheus.yml": prometheusYML + "global: {}\n", "rules/node.yml": nodeRules}
-	code, out := check(t, repo(t, files))
+	code, out := plug.Check(t, plug.Repo(t, files))
 	if code != cli.ExitErrata || !strings.Contains(out, "unknown") || !strings.Contains(out, `prometheus.yml:9: the key \"global\" is repeated`) {
 		t.Fatalf("exit %d, want 1 with the rule unknown at prometheus.yml:9:\n%s", code, out)
 	}
@@ -163,65 +137,18 @@ func TestAFileThatDoesNotParseMakesTheRuleUnknown(t *testing.T) {
 // a path with .., which loaded the config.
 func TestAPathOutsideTheRepositoryIsRefused(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "prometheus.yml")
-	write(t, outside, prometheusYML, 0o644)
+	plugintest.Write(t, outside, prometheusYML, 0o644)
 	files := map[string]string{"errata.yaml": strings.Replace(config, "file: prometheus.yml", "file: ../prometheus.yml", 1), "rules/node.yml": nodeRules}
-	code, out := check(t, repo(t, files))
+	code, out := plug.Check(t, plug.Repo(t, files))
 	if code != cli.ExitUsage || !strings.Contains(out, "outside the repository") {
 		t.Fatalf("a file with ..: exit %d, want 2 naming the path outside the repository:\n%s", code, out)
 	}
-	root := repo(t, map[string]string{"rules/node.yml": nodeRules})
+	root := plug.Repo(t, map[string]string{"rules/node.yml": nodeRules})
 	if err := os.Symlink(outside, filepath.Join(root, "prometheus.yml")); err != nil {
 		t.Skipf("no symbolic links here: %v", err)
 	}
-	code, out = check(t, root)
+	code, out = plug.Check(t, root)
 	if code != cli.ExitErrata || !strings.Contains(out, "unknown") || !strings.Contains(out, "outside the repository") {
 		t.Fatalf("a link out: exit %d, want 1 with the rule unknown, naming the path outside the repository:\n%s", code, out)
 	}
-}
-
-// repo is a git repository holding files and errata.yaml, with the plugin
-// vendored at its sum and pinned in errata.lock, as errata plugin install
-// --vendor will leave one.
-func repo(t *testing.T, files map[string]string) string {
-	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	root := t.TempDir()
-	s := sha256.Sum256(bin)
-	sum := hex.EncodeToString(s[:])
-	write(t, plugin.BuildPath(filepath.Join(root, plugin.VendorDir), "prometheus", version, plugin.Platform(), sum), string(bin), 0o755)
-	write(t, filepath.Join(root, plugin.LockFile), "prometheus "+version+" "+plugin.Platform()+" sha256:"+sum+"\n", 0o644)
-	if _, ok := files["errata.yaml"]; !ok {
-		write(t, filepath.Join(root, "errata.yaml"), config, 0o644)
-	}
-	for name, text := range files {
-		write(t, filepath.Join(root, name), text, 0o644)
-	}
-	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
-		git := exec.CommandContext(t.Context(), "git", args...)
-		git.Dir = root
-		git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
-		if out, err := git.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	return root
-}
-
-func write(t *testing.T, path, text string, mode os.FileMode) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), mode); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// check runs errata check in root, as a user runs it, and returns its exit
-// status and what it wrote.
-func check(t *testing.T, root string) (int, string) {
-	t.Helper()
-	var out bytes.Buffer
-	code := cli.Execute(t.Context(), []string{"check", "--root", root}, &out, &out)
-	return code, out.String()
 }

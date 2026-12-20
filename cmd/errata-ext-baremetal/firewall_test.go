@@ -10,6 +10,7 @@ import (
 
 	"github.com/f-klement/errata/internal/cli"
 	"github.com/f-klement/errata/internal/plugin"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
 // firewallConfig holds a rule for each tool read of #373, each read as
@@ -67,8 +68,8 @@ const jailConfig = `checks:
 // fixture (serveFirewall).
 func firewallRepo(t *testing.T, config string) string {
 	t.Helper()
-	root := repo(t)
-	write(t, filepath.Join(root, "errata.yaml"), config, 0o644)
+	root := plug.Repo(t, nil)
+	plugintest.Write(t, filepath.Join(root, "errata.yaml"), config, 0o644)
 	git := exec.CommandContext(t.Context(), "git", "add", "-A")
 	git.Dir = root
 	git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
@@ -102,14 +103,14 @@ func serveFirewall(t *testing.T, ufw, f2b string, edit func(string) string, stat
 		if edit != nil && strings.HasPrefix(program, "fail2ban-client") {
 			text = edit(text)
 		}
-		write(t, filepath.Join(fakeDir, program), text, 0o644)
+		plugintest.Write(t, filepath.Join(fakeDir, program), text, 0o644)
 	}
 	statusFile := filepath.Join(fakeDir, "fail2ban-client.status")
 	if err := os.Remove(statusFile); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
 	if status != "" {
-		write(t, statusFile, status, 0o644)
+		plugintest.Write(t, statusFile, status, 0o644)
 	}
 }
 
@@ -128,7 +129,7 @@ func serveFirewall(t *testing.T, ufw, f2b string, edit func(string) string, stat
 // ufw.
 func TestEachFirewallRuleRunsOnceRecordedAndIsFalseOnItsBreak(t *testing.T) {
 	root := firewallRepo(t, firewallConfig)
-	code, out := check(t, root)
+	code, out := plug.Check(t, root)
 	for _, command := range []string{"ufw status ", "fail2ban-client "} {
 		if !strings.Contains(out, "would read the output of "+command) {
 			t.Errorf("an unrecorded %s: exit %d, want the run refusing it:\n%s", command, code, out)
@@ -148,7 +149,7 @@ func TestEachFirewallRuleRunsOnceRecordedAndIsFalseOnItsBreak(t *testing.T) {
 		t.Errorf("the lock after errata plugin sudo:\n%s", got)
 	}
 	serveFirewall(t, "ufw-status-verbose.txt", "fail2ban-sshd.txt", nil, "")
-	if code, out := check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 2, skipped 0") {
+	if code, out := plug.Check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 2, skipped 0") {
 		t.Fatalf("the fixtures as captured: exit %d, want 0 with the two rules run:\n%s", code, out)
 	}
 	breaks := []struct {
@@ -164,11 +165,11 @@ func TestEachFirewallRuleRunsOnceRecordedAndIsFalseOnItsBreak(t *testing.T) {
 	for _, b := range breaks {
 		if b.ufw == "" {
 			serveFirewall(t, "ufw-status-verbose.txt", b.f2b, b.edit, b.status)
-			write(t, filepath.Join(fakeDir, "ufw"), "Status: inactive\n", 0o644)
+			plugintest.Write(t, filepath.Join(fakeDir, "ufw"), "Status: inactive\n", 0o644)
 		} else {
 			serveFirewall(t, b.ufw, b.f2b, b.edit, b.status)
 		}
-		if code, out := check(t, root); code != cli.ExitErrata || !strings.Contains(out, b.id) || strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "ran 2, skipped 0") {
+		if code, out := plug.Check(t, root); code != cli.ExitErrata || !strings.Contains(out, b.id) || strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "ran 2, skipped 0") {
 			t.Errorf("%s with %s %s: exit %d, want 1 with the rule false:\n%s", b.id, b.ufw, b.f2b, code, out)
 		}
 	}
@@ -199,7 +200,7 @@ func TestAJailsFilesReadAndItsUnsureMatchesNeverPass(t *testing.T) {
 		{"fail2ban-sshd.txt", nil, []string{"sshd-on-auth-log", "sshd-matches-sshd"}},
 	} {
 		serveFirewall(t, "ufw-status-verbose.txt", c.f2b, c.edit, "")
-		code, out := check(t, root)
+		code, out := plug.Check(t, root)
 		if code != cli.ExitErrata || strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "ran 2, skipped 0") {
 			t.Errorf("%s: exit %d, want 1 with the rules false, none unknown:\n%s", c.f2b, code, out)
 		}

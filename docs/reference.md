@@ -9215,6 +9215,8 @@ on in the block's body: `resource.aws_instance.web.ami` is the `ami` of `resourc
 two `ingress` blocks of one resource each give a value. The top of a `.tfvars` file is a body like
 a block's, so its key `region` reads as `variable.region.default` does. A name after a dot starts
 with a letter or `_` and goes on with letters, digits, `_` and `-`, as HCL writes an identifier.
+A path holds no control character below U+0020, not even between quotes, as errata's own paths
+hold none; U+007F and U+0080 to U+009F may stand in a quoted name.
 Every path is written one way when the config loads, so `resource["aws_instance"].web.ami` and
 `resource.aws_instance.web.ami` read one place.
 

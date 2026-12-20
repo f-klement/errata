@@ -209,6 +209,9 @@ internal/extract/core/litparse     85        85      5      from internal/extrac
 # markup: new in v0.2.5 (#30), what the markup readers share.
 internal/extract/core/markup       85        85      5
 internal/extract/core/mdparse      85        85      5      from internal/extract/text
+# pathstep: new (#384), the path step grammar the cfn, prometheus and hcl
+# plugins copied, and the characters a path holds, which core refuses by too.
+internal/extract/core/pathstep     85        85      5
 # xmlparse: new with the Maven plugin (#63), the XML parse the xml reader,
 # the dependency reader and the maven plugin share, moved out of xml.
 internal/extract/core/xmlparse     85        85      5      from internal/extract/xml
@@ -316,6 +319,12 @@ internal/minimatch                 85        85      5      mutant 8.6 measuring
 # floor every reader has.
 internal/plugin                    85        85      5
 internal/plugin/install            85        85      5
+# plugin/plugintest: new with one end to end setup and one offline guard for
+# every plugin (#382), held to the floor every package has.
+internal/plugin/plugintest         85        85      5
+# plugin/serve: new with the extractor plugins' one server (#380), held to
+# the floor every reader has.
+internal/plugin/serve              85        85      5
 internal/plugin/wire               85        85      5
 internal/program                   85        85      5
 # program/pipewait: split out of program, its wait on a program's output,

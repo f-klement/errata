@@ -1,7 +1,66 @@
-# Each import outside the offline set (tree_test.go) of a package errata-ext-kubernetes
-# links: <package> <standard import>, or <package> assembly or cgo. A row joins only after a
-# person has read why the package imports it (ADR 0024). go test -run
-# TestNoLinkedPackageReachesBeyondTheList -update rewrites it for that reading.
+# What the plugin links beyond the offline set and the baseline program
+# (internal/plugin/plugintest): "<package> <standard import>", "* <standard import>" for any
+# package, or "<package> assembly" or "<package> cgo", for an import of a linked package;
+# "links <function>" or "links <package>" for a function of a package that can reach out of a
+# request, linked beyond what the baseline links. A row joins only after a person has read why
+# (ADR 0024). go test -run TestNoLinkedPackageReachesBeyondTheList -update rewrites the file for
+# that reading.
+#
+# The "*" rows are the standard packages Helm, Kustomize and their dependencies import from many
+# places that compute, encode, hash or format, and open no file by name, start no program and use
+# no network. log and log/slog write to the process's stderr alone; crypto/rand reads the
+# system's random source and nothing named; net/url parses and opens nothing; net/netip parses
+# and prints addresses and prefixes from strings, and opens no socket and resolves no name; flag
+# reads the arguments it is given. The "links" rows are the packages that can reach out whose
+# functions the plugin links: Helm and Kustomize link the file system, programs and the network,
+# and the plugin's guards refuse what would reach them (ADR 0024).
+* archive/tar
+* compress/flate
+* compress/gzip
+* compress/zlib
+* container/heap
+* container/list
+* context
+* crypto
+* crypto/aes
+* crypto/cipher
+* crypto/dsa
+* crypto/ecdsa
+* crypto/ed25519
+* crypto/elliptic
+* crypto/hmac
+* crypto/md5
+* crypto/pbkdf2
+* crypto/rand
+* crypto/rsa
+* crypto/sha1
+* crypto/sha256
+* crypto/sha512
+* crypto/subtle
+* crypto/x509/pkix
+* database/sql/driver
+* embed
+* encoding/asn1
+* encoding/base32
+* encoding/hex
+* encoding/pem
+* flag
+* go/ast
+* go/doc
+* go/token
+* hash
+* hash/adler32
+* hash/fnv
+* hash/maphash
+* log
+* log/slog
+* math/bits
+* math/rand
+* net/netip
+* net/url
+* sync/atomic
+* unicode/utf16
+* weak
 github.com/BurntSushi/toml io/fs
 github.com/BurntSushi/toml os
 github.com/Masterminds/sprig/v3 crypto/x509
@@ -19,7 +78,6 @@ github.com/emicklei/go-restful/v3 net
 github.com/emicklei/go-restful/v3 net/http
 github.com/emicklei/go-restful/v3 os
 github.com/emicklei/go-restful/v3/log os
-github.com/f-klement/errata/cmd/errata-ext-kubernetes os
 github.com/f-klement/errata/internal/ext/kubernetes net/http
 github.com/f-klement/errata/internal/ext/kubernetes os
 github.com/f-klement/errata/internal/ext/kubernetes text/template/parse
@@ -278,3 +336,29 @@ sigs.k8s.io/kustomize/kyaml/yaml/internal/k8sgen/pkg/util/validation net
 sigs.k8s.io/kustomize/kyaml/yaml/walk os
 sigs.k8s.io/randfill unsafe
 sigs.k8s.io/structured-merge-diff/v6/fieldpath unsafe
+links crypto/tls
+links golang.org/x/sys/unix
+links internal/poll
+links internal/syscall/unix
+links io/fs
+links io/ioutil
+links net
+links net/http
+links net/http/httptrace
+links net/http/internal
+links net/http/internal/ascii
+links net/http/internal/http2
+links net/http/internal/httpcommon
+links net/netip
+links net/textproto
+links net/url
+links os
+links os/exec
+links os/user
+links path/filepath
+links syscall
+links vendor/golang.org/x/net/dns/dnsmessage
+links vendor/golang.org/x/net/http2/hpack
+links vendor/golang.org/x/net/http/httpguts
+links vendor/golang.org/x/net/http/httpproxy
+links vendor/golang.org/x/net/idna

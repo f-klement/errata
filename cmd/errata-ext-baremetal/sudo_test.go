@@ -9,6 +9,7 @@ import (
 
 	"github.com/f-klement/errata/internal/cli"
 	"github.com/f-klement/errata/internal/plugin"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
 // shadowCheck is a rule that reads /etc/shadow on the host through sudo:
@@ -40,11 +41,11 @@ func sudoRecord(t *testing.T, root string, flags ...string) (int, string) {
 // asking rootRecorded; RecordSudo keeping a path no entry reads; Format
 // leaving out the sudo lines.
 func TestASudoPathRunsOnlyOnceTheLockRecordsIt(t *testing.T) {
-	root := repo(t)
+	root := plug.Repo(t, nil)
 	host(t, "acpi_enforce_resources=lax\n", true)
-	write(t, filepath.Join(fakeDir, "shadow"), "root:!*:20000:0:99999:7:::\n", 0o644)
-	write(t, filepath.Join(root, "errata.yaml"), config+shadowCheck, 0o644)
-	code, out := check(t, root)
+	plugintest.Write(t, filepath.Join(fakeDir, "shadow"), "root:!*:20000:0:99999:7:::\n", 0o644)
+	plugintest.Write(t, filepath.Join(root, "errata.yaml"), config+shadowCheck, 0o644)
+	code, out := plug.Check(t, root)
 	if code != cli.ExitErrata || !strings.Contains(out, "would read /etc/shadow as root") || !strings.Contains(out, "errata plugin sudo records every path the config reads as root") {
 		t.Fatalf("an unrecorded sudo path: exit %d, want 1 with the rule refused:\n%s", code, out)
 	}
@@ -61,10 +62,10 @@ func TestASudoPathRunsOnlyOnceTheLockRecordsIt(t *testing.T) {
 	if got := lockText(t, lock); got != pin+"baremetal sudo /etc/shadow\n" {
 		t.Errorf("the lock after errata plugin sudo:\n%s", got)
 	}
-	if code, out := check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 3, skipped 0") {
+	if code, out := plug.Check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 3, skipped 0") {
 		t.Errorf("a recorded sudo path: exit %d, want 0 with the rule run:\n%s", code, out)
 	}
-	write(t, filepath.Join(root, "errata.yaml"), config, 0o644)
+	plugintest.Write(t, filepath.Join(root, "errata.yaml"), config, 0o644)
 	if code, out := sudoRecord(t, root); code != cli.ExitOK || out != "errata-ext-baremetal no longer reads /etc/shadow as root: dropped\n" {
 		t.Errorf("errata plugin sudo, the entry gone: exit %d:\n%s", code, out)
 	}
@@ -93,10 +94,10 @@ const gshadowConfig = `checks:
 // --check writing the lock; --check exiting 0 on a difference; the second
 // --config replacing the first.
 func TestPluginSudoCheckFailsOnDriftAndRecordsTheUnionOfConfigs(t *testing.T) {
-	root := repo(t)
+	root := plug.Repo(t, nil)
 	main, hosts := filepath.Join(root, "errata.yaml"), filepath.Join(root, "hosts.yaml")
-	write(t, main, config+shadowCheck, 0o644)
-	write(t, hosts, gshadowConfig, 0o644)
+	plugintest.Write(t, main, config+shadowCheck, 0o644)
+	plugintest.Write(t, hosts, gshadowConfig, 0o644)
 	lock := filepath.Join(root, plugin.LockFile)
 	pin := lockText(t, lock)
 	both := []string{"--config", main, "--config", hosts}

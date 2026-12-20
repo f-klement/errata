@@ -1,0 +1,15 @@
+# What the plugin links beyond the offline set and the baseline program
+# (internal/plugin/plugintest): "<package> <standard import>", "* <standard import>" for any
+# package, or "<package> assembly" or "<package> cgo", for an import of a linked package;
+# "links <function>" or "links <package>" for a function of a package that can reach out of a
+# request, linked beyond what the baseline links. A row joins only after a person has read why.
+# go test -run TestNoLinkedPackageReachesBeyondTheList -update rewrites the file for that
+# reading.
+#
+# The plugin's package joins an included file's name with path. buildtools' build package cuts
+# a file name with path and path/filepath, reading a string, which links path/filepath's init
+# alone; tables imports os for its JSON parsers, which read a file their caller names. Neither
+# build nor the plugin calls them, which the function check holds.
+github.com/bazel-contrib/buildtools/v10/build path/filepath
+github.com/bazel-contrib/buildtools/v10/tables os
+links path/filepath.init

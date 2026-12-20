@@ -12,6 +12,7 @@ import (
 	"github.com/f-klement/errata/internal/cli"
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/plugin"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
 // toolConfig holds a rule for each tool read of #352, each read as root
@@ -66,9 +67,9 @@ const hardeningRules = `-D
 // as edit changes it, by program.
 func toolRepo(t *testing.T, edit map[string]func(string) string) string {
 	t.Helper()
-	root := repo(t)
-	write(t, filepath.Join(root, "errata.yaml"), toolConfig, 0o644)
-	write(t, filepath.Join(root, "roles/audit/files/hardening.rules"), hardeningRules, 0o644)
+	root := plug.Repo(t, nil)
+	plugintest.Write(t, filepath.Join(root, "errata.yaml"), toolConfig, 0o644)
+	plugintest.Write(t, filepath.Join(root, "roles/audit/files/hardening.rules"), hardeningRules, 0o644)
 	git := exec.CommandContext(t.Context(), "git", "add", "-A")
 	git.Dir = root
 	git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
@@ -98,8 +99,8 @@ func serve(t *testing.T, edit map[string]func(string) string) {
 			files[name] = e(files[name])
 		}
 	}
-	write(t, filepath.Join(fakeDir, "sshd_config"), files["sshd_config"], 0o644)
-	write(t, filepath.Join(fakeDir, "glob"), "errata-baremetal:glob\nerrata-baremetal:path\n"+hexOf("/etc/ssh/sshd_config.d/10-keys.conf")+"errata-baremetal:data\n"+hexOf(files["dropin"])+"errata-baremetal:end\n", 0o644)
+	plugintest.Write(t, filepath.Join(fakeDir, "sshd_config"), files["sshd_config"], 0o644)
+	plugintest.Write(t, filepath.Join(fakeDir, "glob"), "errata-baremetal:glob\nerrata-baremetal:path\n"+hexOf("/etc/ssh/sshd_config.d/10-keys.conf")+"errata-baremetal:data\n"+hexOf(files["dropin"])+"errata-baremetal:end\n", 0o644)
 	for program, file := range map[string]string{"nft": "nft-crowdsec.json", "sshd": "sshd-T.txt", "auditctl": "auditctl-l.txt"} {
 		data, err := os.ReadFile(filepath.Join("../../internal/ext/baremetal/testdata/tool", file))
 		if err != nil {
@@ -109,7 +110,7 @@ func serve(t *testing.T, edit map[string]func(string) string) {
 		if e := edit[program]; e != nil {
 			text = e(text)
 		}
-		write(t, filepath.Join(fakeDir, program), text, 0o644)
+		plugintest.Write(t, filepath.Join(fakeDir, program), text, 0o644)
 	}
 }
 
@@ -262,7 +263,7 @@ func TestTheMatchPatternFindsEveryLineSshdReadsAsMatch(t *testing.T) {
 // its NUL alternative.
 func TestEachToolsRuleRunsOnceRecordedAndIsFalseOnItsBreak(t *testing.T) {
 	root := toolRepo(t, nil)
-	code, out := check(t, root)
+	code, out := plug.Check(t, root)
 	for _, command := range []string{"nft -j list table inet crowdsec", "sshd -T", "auditctl -l"} {
 		if !strings.Contains(out, "would read the output of "+command+" as root") {
 			t.Errorf("an unrecorded %s: exit %d, want the run refusing it:\n%s", command, code, out)
@@ -281,7 +282,7 @@ func TestEachToolsRuleRunsOnceRecordedAndIsFalseOnItsBreak(t *testing.T) {
 	if got := lockText(t, lock); got != pin+"baremetal sudo auditctl -l\nbaremetal sudo nft -j list table inet crowdsec\nbaremetal sudo sshd -T\n" {
 		t.Errorf("the lock after errata plugin sudo:\n%s", got)
 	}
-	if code, out := check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 3, skipped 0") {
+	if code, out := plug.Check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 3, skipped 0") {
 		t.Fatalf("the fixtures as captured: exit %d, want 0 with the three rules run:\n%s", code, out)
 	}
 	type planted struct {
@@ -311,12 +312,12 @@ func TestEachToolsRuleRunsOnceRecordedAndIsFalseOnItsBreak(t *testing.T) {
 	}
 	for _, b := range breaks {
 		serve(t, b.edit)
-		if code, out := check(t, root); code != cli.ExitErrata || !strings.Contains(out, b.id) || strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "ran 3, skipped 0") {
+		if code, out := plug.Check(t, root); code != cli.ExitErrata || !strings.Contains(out, b.id) || strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "ran 3, skipped 0") {
 			t.Errorf("%s with its break: exit %d, want 1 with the rule false:\n%s", b.id, code, out)
 		}
 	}
 	serve(t, map[string]func(string) string{"auditctl": func(string) string { return "No rules\n" }})
-	if code, out := check(t, root); code == cli.ExitOK || !strings.Contains(out, "audit-rules-loaded") {
+	if code, out := plug.Check(t, root); code == cli.ExitOK || !strings.Contains(out, "audit-rules-loaded") {
 		t.Errorf("no audit rules loaded: exit %d, want the rule not to hold:\n%s", code, out)
 	}
 }
@@ -325,8 +326,8 @@ func TestEachToolsRuleRunsOnceRecordedAndIsFalseOnItsBreak(t *testing.T) {
 // rule with the grant to add. Planted break: needroot read as an error.
 func TestAToolReadWithoutSudoSkipsNamingTheGrant(t *testing.T) {
 	root := toolRepo(t, nil)
-	write(t, filepath.Join(root, "errata.yaml"), strings.ReplaceAll(toolConfig, ", sudo: true}", "}"), 0o644)
-	code, out := check(t, root)
+	plugintest.Write(t, filepath.Join(root, "errata.yaml"), strings.ReplaceAll(toolConfig, ", sudo: true}", "}"), 0o644)
+	code, out := plug.Check(t, root)
 	if code != cli.ExitOK || !strings.Contains(out, "skipped bouncer-forward") || !strings.Contains(out, "nft -j list table inet crowdsec needs root, and the ssh user on admin@nas1 is not root: write sudo: true beside nftables, record it with errata plugin sudo, and grant it on the host with the sudoers line admin ALL=(root) NOPASSWD: /usr/sbin/nft -j list table inet crowdsec") {
 		t.Errorf("exit %d, want 0 with the rule skipped:\n%s", code, out)
 	}

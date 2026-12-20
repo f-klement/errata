@@ -3,11 +3,11 @@ package cfn
 import (
 	"bytes"
 	"encoding/json"
-	"runtime/pprof"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -107,15 +107,8 @@ func TestAReadPastTheDeadlineEndsWithoutAWaiter(t *testing.T) {
 	}
 }
 
-// readsRunning reports whether a goroutine within started is still
-// running.
-func readsRunning() bool {
-	var b strings.Builder
-	if err := pprof.Lookup("goroutine").WriteTo(&b, 2); err != nil {
-		panic(err)
-	}
-	return strings.Contains(b.String(), "cfn.within.func")
-}
+// readsRunning reports whether a read within started is still running.
+func readsRunning() bool { return serve.Reads() > 0 }
 
 // A message names the one file of a request by its path, and more by how
 // many. Planted break: filesText naming the first of many.

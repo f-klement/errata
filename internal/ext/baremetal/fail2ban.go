@@ -41,6 +41,29 @@ var jailName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@+-]*$`)
 // path and a lock line hold.
 const maxJail = 255
 
+// fail2banModule is fail2ban: a jail, {jail}, read strictly (parseJail)
+// into jail, whose status the read replies as a JSON document.
+var fail2banModule = module{
+	key: "fail2ban", takes: "a jail as {jail: sshd}",
+	set:       func(s Spec) bool { return s.Fail2ban != nil },
+	modifiers: noModifiers,
+	parse: func(s *Spec) (err error) {
+		s.jail, err = parseJail(s.Fail2ban)
+		return err
+	},
+	path:     func(s Spec) (string, error) { return "/fail2ban/" + s.jail + ".json", nil },
+	kind:     always(kindTool),
+	tool:     fail2banTool,
+	sudo:     sudoTool,
+	document: func(s Spec) document { return document{"fail2ban jail " + s.jail, "running"} },
+	exists:   alwaysReplies(fail2banTool, "json, such as json: {path: running}, which is false for a jail the server does not run"),
+}
+
+// fail2banTool is the tool read of s's jail.
+func fail2banTool(s Spec) tool {
+	return tool{key: "fail2ban", argv: []string{"fail2ban-client", "status", s.jail}, more: f2bMore(s.jail), check: run.fail2banReply, absent: run.f2bAbsent}
+}
+
 // parseJail reads raw, the object's fail2ban, strictly, as the object
 // itself is read: a jail's name, required. No fail2ban is no jail.
 func parseJail(raw json.RawMessage) (string, error) {

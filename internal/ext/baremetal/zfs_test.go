@@ -312,8 +312,8 @@ func TestAZpoolAnswerTellsNoPoolsFromHealthy(t *testing.T) {
 // the root read errata.lock records, and none without. Both reply JSON,
 // so they go with json and exists alone; exists asks whether the dataset
 // is there, and is refused for zpool, which always replies, and never
-// offered in a refusal of another reader there. Planted breaks: zfs left
-// out of document; zfs left out of asksThere; the zpool refusal dropped,
+// offered in a refusal of another reader there. Planted breaks: zfsModule's
+// document noDocument; zfsModule's exists asksStat; the zpool refusal dropped,
 // so exists reads it as true; exists offered beside zpool's document.
 func TestASpecRequestDeclaresAZfsCommandAsItsRootRead(t *testing.T) {
 	var reply wire.SpecReply

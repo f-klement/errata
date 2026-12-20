@@ -1,8 +1,18 @@
-# Each import outside the offline set (tree_test.go) of a package errata-ext-baremetal
-# links: <package> <standard import>, or <package> assembly or cgo. A row joins only after a
-# person has read why the package imports it. go test -run
-# TestNoLinkedPackageReachesBeyondTheList -update rewrites it for that reading.
-github.com/f-klement/errata/cmd/errata-ext-baremetal os
+# What the plugin links beyond the offline set and the baseline program
+# (internal/plugin/plugintest): "<package> <standard import>", "* <standard import>" for any
+# package, or "<package> assembly" or "<package> cgo", for an import of a linked package;
+# "links <function>" or "links <package>" for a function of a package that can reach out of a
+# request, linked beyond what the baseline links. A row joins only after a person has read why.
+# go test -run TestNoLinkedPackageReachesBeyondTheList -update rewrites the file for that
+# reading.
+#
+# The plugin's read starts the system's ssh (ADR 0023): its package imports os for the system
+# root where Windows keeps ssh, os/exec for ssh alone, context to bound a run, and net/netip for
+# the addresses of socket tables and ufw rules (it parses and prints addresses from strings, and
+# opens no socket and resolves no name). It waits for ssh through internal/program/pipewait and
+# golang.org/x/sys/unix. The "links" rows are the packages that can reach out whose functions
+# starting and waiting for ssh links.
+github.com/f-klement/errata/internal/ext/baremetal context
 github.com/f-klement/errata/internal/ext/baremetal net/netip
 github.com/f-klement/errata/internal/ext/baremetal os
 github.com/f-klement/errata/internal/ext/baremetal os/exec
@@ -13,3 +23,12 @@ golang.org/x/sys/unix assembly
 golang.org/x/sys/unix math/bits
 golang.org/x/sys/unix syscall
 golang.org/x/sys/unix unsafe
+links golang.org/x/sys/unix
+links internal/poll
+links internal/syscall/unix
+links io/fs
+links net/netip
+links os
+links os/exec
+links path/filepath
+links syscall

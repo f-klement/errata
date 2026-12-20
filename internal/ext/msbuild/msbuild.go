@@ -111,13 +111,11 @@
 package msbuild
 
 import (
-	"encoding/json"
-	"fmt"
 	"io"
 	"slices"
-	"strconv"
 	"time"
 
+	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -139,99 +137,52 @@ var fields = []wire.Field{
 }
 
 // Main answers the one request in stdin on stdout, as the plugin's main
-// does, and returns the status to exit with: 0 with a reply written, 2 with
-// a request it cannot answer, whose reason goes to stderr.
-func Main(stdin io.Reader, stdout, stderr io.Writer) int {
-	request, err := io.ReadAll(stdin)
-	if err == nil {
-		var reply []byte
-		if reply, err = Respond(request); err == nil {
-			_, err = stdout.Write(reply)
-		}
-	}
-	if err != nil {
-		fmt.Fprintln(stderr, "errata-ext-msbuild:", err)
-		return 2
-	}
-	return 0
+// does, and returns the status to exit with (serve.Kind.Main).
+func Main(stdin io.Reader, stdout, stderr io.Writer) int { return served().Main(stdin, stdout, stderr) }
+
+// Respond reads one request and returns the reply to write
+// (serve.Kind.Respond).
+func Respond(request []byte) ([]byte, error) { return served().Respond(request) }
+
+// served is the plugin as package serve answers for it, at Version. It
+// speaks protocol 3 alone: protocol 1 has no searches, and without them
+// errata sends no implicit import the entry does not list.
+func served() serve.Kind[spec] {
+	return serve.Kind[spec]{Name: Name, Version: Version, Speaks: []int{wire.Protocol3}, Where: wire.WhereFiles, Fields: fields,
+		Parse: parseSpec, Written: spec.written, Description: describe, Extract: extract}
 }
 
-// Respond reads one request and returns the reply to write. An error is a
-// request the plugin cannot answer, such as one that breaks the protocol;
-// a file the plugin cannot parse is a reply, which makes the rule unknown.
-func Respond(request []byte) ([]byte, error) {
-	var head struct {
-		Op string `json:"op"`
-	}
-	if err := json.Unmarshal(request, &head); err != nil {
-		return nil, fmt.Errorf("the request is no JSON object: %w", err)
-	}
-	switch head.Op {
-	case wire.OpDescribe:
-		return describe(request)
-	case wire.OpBuild:
-		return build(request)
-	case wire.OpExtract:
-		return extract(request)
-	}
-	return nil, fmt.Errorf("the request's op is %s, none of describe, build and extract", strconv.Quote(head.Op))
-}
-
-// describe replies to a describe request: protocol 3 when errata offers it,
-// else the versions the plugin speaks. Protocol 1 has no searches, and
-// without them errata sends no implicit import the entry does not list.
-func describe(request []byte) ([]byte, error) {
-	var req wire.DescribeRequest
-	if err := wire.Decode(request, &req); err != nil {
-		return nil, err
-	}
-	if !slices.Contains(req.Protocols, wire.Protocol3) {
-		return json.Marshal(wire.Version{Protocols: []int{wire.Protocol3}, Name: Name, Version: Version})
-	}
-	return json.Marshal(wire.DescribeReply{Protocol: wire.Protocol3, Name: Name, Version: Version, Operations: []string{wire.OpExtract}, Where: wire.WhereFiles, Fields: fields})
-}
-
-// checkProtocol refuses a request written in a version other than 3.
-func checkProtocol(version int) error {
-	if version != wire.Protocol3 {
-		return fmt.Errorf("the request is written in protocol %d, and errata-ext-msbuild speaks %d", version, wire.Protocol3)
-	}
-	return nil
-}
-
-// build replies to a build request with one result for each entry, in
-// order: its spec written one way and its description, or why the spec is
-// refused.
-func build(request []byte) ([]byte, error) {
-	var req wire.BuildRequest
-	if err := wire.Decode(request, &req); err != nil {
-		return nil, err
-	}
-	if err := checkProtocol(req.Protocol); err != nil {
-		return nil, err
-	}
-	out := wire.BuildReply{Built: make([]wire.Built, len(req.Entries))}
-	for i, e := range req.Entries {
-		out.Built[i] = built(e.Spec)
-	}
-	return json.Marshal(out)
-}
-
-// built is the result of one entry's spec. Every entry may return a value
-// marked not literal, so its description says so, and every entry declares
-// the searches, with one more for the files its imports name.
-func built(raw json.RawMessage) wire.Built {
-	s, err := parseSpec(raw)
-	if err != nil {
-		msg := err.Error()
-		return wire.Built{Error: &msg}
-	}
-	d := wire.Description{Label: Name, NotLiteral: true, Shape: wire.ShapeFlat, Fields: []string{}, Reads: []string{}, Searches: searches()}
+// describe is the description of an entry of spec s. Every entry may return
+// a value marked not literal, so its description says so, and every entry
+// declares the searches, with one more for the files its imports name.
+func describe(s spec) wire.Description {
+	d := wire.Description{Label: Name, NotLiteral: true, Searches: searches()}
 	if more, ok := s.search(); ok {
 		d.Searches = append(d.Searches, more)
 	}
-	return wire.Built{Spec: s.written(), Description: &d}
+	return d
 }
+
+// extract replies to an extract request with the values the spec selects
+// in its files, in the files' order and each file's order; with an error
+// when a file does not parse, when the spec selects what has no value, or
+// when the files are not read within deadline; and with no value, saying
+// so, when the spec selects nothing.
+func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
+	expired := time.NewTimer(deadline)
+	defer expired.Stop()
+	values, err := within(expired.C, req.Files, func() ([]wire.Value, error) { return s.read(req.Files, req.MaxBytes) })
+	return serve.Reply(values, err, req.Files, func() string { return s.nothing(req.Files) })
+}
+
+// within is what read returns, or an error naming the files and deadline
+// when expired fires first (serve.Within).
+func within(expired <-chan time.Time, files []wire.File, read func() ([]wire.Value, error)) ([]wire.Value, error) {
+	return serve.Within(expired, read, func() error { return serve.Late(filesText(files), deadline) })
+}
+
+// filesText names files in a message: the one file's path, or how many.
+func filesText(files []wire.File) string { return serve.FilesText(files) }
 
 // implicitNames are the files MSBuild looks for in a project's directory
 // and in each above it, the nearest taken: the three it imports
@@ -261,64 +212,3 @@ func searches() []wire.Search {
 // extract, so the plugin still answers with an error that names the file
 // before errata kills it. Tests set it shorter.
 var deadline = 20 * time.Second
-
-// extract replies to an extract request with the values the spec selects
-// in its files, in the files' order and each file's order; with an error
-// when a file does not parse, when the spec selects what has no value, or
-// when the files are not read within deadline; and with no value, saying
-// so, when the spec selects nothing.
-func extract(request []byte) ([]byte, error) {
-	var req wire.ExtractRequest
-	if err := wire.Decode(request, &req); err != nil {
-		return nil, err
-	}
-	if err := checkProtocol(req.Protocol); err != nil {
-		return nil, err
-	}
-	s, err := parseSpec(req.Spec)
-	if err != nil {
-		return nil, fmt.Errorf("the extract request's spec: %w", err)
-	}
-	expired := time.NewTimer(deadline)
-	defer expired.Stop()
-	values, err := within(expired.C, req.Files, func() ([]wire.Value, error) { return s.read(req.Files, req.MaxBytes) })
-	if err != nil {
-		msg := err.Error()
-		return json.Marshal(wire.ExtractReply{Error: &msg})
-	}
-	if len(values) == 0 && len(req.Files) > 0 {
-		msg := s.nothing(req.Files)
-		return json.Marshal(wire.ExtractReply{NoValue: &msg})
-	}
-	return json.Marshal(wire.ExtractReply{Values: values})
-}
-
-// within is what read returns, or an error naming the files and deadline
-// when expired fires first. read runs in a goroutine that hands its result
-// to a buffered channel, so it ends when read does, waited on or not, and
-// never keeps the process alive: the plugin exits once Main returns.
-func within(expired <-chan time.Time, files []wire.File, read func() ([]wire.Value, error)) ([]wire.Value, error) {
-	type result struct {
-		values []wire.Value
-		err    error
-	}
-	done := make(chan result, 1)
-	go func() {
-		vs, err := read()
-		done <- result{vs, err}
-	}()
-	select {
-	case r := <-done:
-		return r.values, r.err
-	case <-expired:
-		return nil, fmt.Errorf("%s: not read within %s, the plugin's own deadline, which it keeps below errata's 30 s so it can still answer; parsing takes longer on a slower or busier machine, so a file near this deadline can pass it on one machine and not on another", filesText(files), deadline)
-	}
-}
-
-// filesText names files in a message: the one file's path, or how many.
-func filesText(files []wire.File) string {
-	if len(files) == 1 {
-		return files[0].Path
-	}
-	return "the " + strconv.Itoa(len(files)) + " files"
-}

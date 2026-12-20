@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/cli"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
 // kernelConfig holds the two rules the acceptance names: / is mounted
@@ -55,8 +56,8 @@ func sockets(tcp, tcp6, udp, udp6 string) string {
 // user may read when mountinfo is empty, and tables as the socket tables.
 func kernelRepo(t *testing.T, mountinfo, tables string) string {
 	t.Helper()
-	root := repo(t)
-	write(t, filepath.Join(root, "errata.yaml"), kernelConfig, 0o644)
+	root := plug.Repo(t, nil)
+	plugintest.Write(t, filepath.Join(root, "errata.yaml"), kernelConfig, 0o644)
 	git := exec.CommandContext(t.Context(), "git", "add", "-A")
 	git.Dir = root
 	git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
@@ -72,9 +73,9 @@ func kernelRepo(t *testing.T, mountinfo, tables string) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		write(t, filepath.Join(fakeDir, "mountinfo"), string(data), 0o644)
+		plugintest.Write(t, filepath.Join(fakeDir, "mountinfo"), string(data), 0o644)
 	}
-	write(t, filepath.Join(fakeDir, "listening"), tables, 0o644)
+	plugintest.Write(t, filepath.Join(fakeDir, "listening"), tables, 0o644)
 	return root
 }
 
@@ -100,7 +101,7 @@ func TestTheRulesOnMountsAndListeningSocketsReadTheKernelTables(t *testing.T) {
 		{"/ private, 2222 only a connection's and UDP's", "private-root.txt", sockets(connected, "", udp, ""), []string{"root-shared", "sshd-listens"}},
 	} {
 		root := kernelRepo(t, c.mountinfo, c.tables)
-		code, out := check(t, root)
+		code, out := plug.Check(t, root)
 		want := cli.ExitOK
 		if c.falseIDs != nil {
 			want = cli.ExitErrata
@@ -124,7 +125,7 @@ func TestAnUnreadableInitMountTableSkipsTheRule(t *testing.T) {
 	listen4 := "   0: 00000000:08AE 00000000:0000 0A" + rest
 	udp6 := "  0: 00000000000000000000000000000000:14E9 00000000000000000000000000000000:0000 07" + rest
 	root := kernelRepo(t, "", sockets(listen4, "", "", udp6))
-	code, out := check(t, root)
+	code, out := plug.Check(t, root)
 	if code != cli.ExitOK || !strings.Contains(out, "skipped root-shared") || !strings.Contains(out, "the ssh user on admin@nas1 may not read /proc/1/mountinfo") || !strings.Contains(out, "ran 1, skipped 1") {
 		t.Errorf("exit %d, want 0 with root-shared skipped and named:\n%s", code, out)
 	}

@@ -31,9 +31,9 @@ func (r *reading) fromPlugin(st pluginStep, nodes []*Node, at []lineMap, names [
 		return []check.Value{}, nil
 	}
 	// path.Clean and no filepath.ToSlash: a plugin built from this repository
-	// links core, and may link no package that reaches out of its request
-	// (TestTheExecutableLinksNothingThatReachesOut). A config writes a file
-	// with /.
+	// links core, and may link no function that reaches out of its request
+	// beyond the rows its tests read (plugintest.Plugin.HoldOffline). A
+	// config writes a file with /.
 	s := stringSet{outer: path.Clean(r.File), fileOf: map[*Node]int{}, used: map[string]bool{}}
 	for i, n := range nodes {
 		line := r.line(at[i], n.Line)

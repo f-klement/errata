@@ -1,0 +1,13 @@
+# What the plugin links beyond the offline set and the baseline program
+# (internal/plugin/plugintest): "<package> <standard import>", "* <standard import>" for any
+# package, or "<package> assembly" or "<package> cgo", for an import of a linked package;
+# "links <function>" or "links <package>" for a function of a package that can reach out of a
+# request, linked beyond what the baseline links. A row joins only after a person has read why.
+# go test -run TestNoLinkedPackageReachesBeyondTheList -update rewrites the file for that
+# reading.
+#
+# net/netip parses and prints addresses and prefixes from strings, and opens no socket and
+# resolves no name: the plugin's package imports it, and reachesOut matches its functions as a
+# package below net.
+github.com/f-klement/errata/internal/ext/firewall net/netip
+links net/netip

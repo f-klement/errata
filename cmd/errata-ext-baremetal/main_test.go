@@ -1,13 +1,8 @@
 package main
 
 import (
-	"bytes"
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -15,18 +10,15 @@ import (
 
 	"github.com/f-klement/errata/internal/cli"
 	"github.com/f-klement/errata/internal/ext/baremetal"
-	"github.com/f-klement/errata/internal/plugin"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
-// version is the release the tests build the plugin as, set the way the
-// release sets it.
-const version = "0.1.0"
-
-// The plugin, built once for the tests with the release's ldflags and a
-// fake ssh in place of the system's: bin its bytes, and fakeDir the
-// directory of the fake, which serves the files there (fakeSSH).
+// The plugin under test, built once for the tests as its release builds
+// it, but with a fake ssh in place of the system's (fake): plug the plugin,
+// and fakeDir the directory of the fake, which serves the files there
+// (fakeSSH).
 var (
-	bin     []byte
+	plug    = &plugintest.Plugin{Name: baremetal.Name, Config: config, Env: baremetal.Env, Prepare: fake}
 	fakeDir string
 )
 
@@ -35,20 +27,17 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "the fake ssh is a shell script")
 		os.Exit(0)
 	}
-	dir, err := os.MkdirTemp("", "errata-ext-baremetal-")
-	code := 1
-	if err == nil {
-		fakeDir = dir
-		err = setUp(dir)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-	} else {
-		code = m.Run()
-	}
-	os.RemoveAll(dir)
-	os.Exit(code)
+	plug.Main(m)
 }
+
+// What the plugin links is held to the offline set and the rows of
+// testdata/beyond-offline.txt (plugintest.Plugin.HoldOffline). The
+// plugin's read starts ssh, so its own package imports os/exec, and it
+// cannot be held to plugin-is-offline: depguard's baremetal-reads holds
+// errata's package to an allow list, and this test holds what the plugin
+// links, so a new way to open a file, start a program or use the network
+// fails here until a person reads it and adds its row.
+func TestNoLinkedPackageReachesBeyondTheList(t *testing.T) { plug.HoldOffline(t) }
 
 // fakeSSH is the ssh the built plugin runs. Each run writes its arguments
 // to a file of its own, args.<pid>, each ended by a NUL, since errata may
@@ -100,26 +89,18 @@ case "$last" in *" sh 'nginx' '"*) echo errata-baremetal:dpkg 0; exec /bin/cat D
 echo errata-baremetal:missing
 `
 
-// setUp writes the fake ssh into dir and builds the plugin to run it.
-func setUp(dir string) error {
+// fake writes the fake ssh into dir, the directory the plugin is built in,
+// and returns the ldflags that build the plugin to run it.
+func fake(dir string) (string, error) {
+	fakeDir = dir
 	ssh := filepath.Join(dir, "ssh")
 	if err := os.WriteFile(ssh, []byte(strings.ReplaceAll(fakeSSH, "DIR", dir)), 0o755); err != nil {
-		return err
+		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "mode"), nil, 0o644); err != nil {
-		return err
+		return "", err
 	}
-	exe := filepath.Join(dir, "errata-ext-baremetal")
-	pkg := "github.com/f-klement/errata/internal/ext/baremetal"
-	ldflags := "-X " + pkg + ".Version=" + version + " -X " + pkg + ".sshProgram=" + ssh
-	build := exec.CommandContext(context.Background(), "go", "build", "-ldflags", ldflags, "-o", exe, ".")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		return fmt.Errorf("building errata-ext-baremetal: %w\n%s", err, out)
-	}
-	var err error
-	bin, err = os.ReadFile(exe)
-	return err
+	return "-X github.com/f-klement/errata/internal/ext/baremetal.sshProgram=" + ssh, nil
 }
 
 // host sets what the fake ssh serves: the host's /proc/cmdline, and
@@ -130,8 +111,8 @@ func host(t *testing.T, cmdline string, resolves bool) {
 	if !resolves {
 		mode = "unresolved"
 	}
-	write(t, filepath.Join(fakeDir, "cmdline"), cmdline, 0o644)
-	write(t, filepath.Join(fakeDir, "mode"), mode, 0o644)
+	plugintest.Write(t, filepath.Join(fakeDir, "cmdline"), cmdline, 0o644)
+	plugintest.Write(t, filepath.Join(fakeDir, "mode"), mode, 0o644)
 	old, err := filepath.Glob(filepath.Join(fakeDir, "args.*"))
 	if err != nil {
 		t.Fatal(err)
@@ -183,48 +164,6 @@ const config = `checks:
     assert: stray == ['false']
 `
 
-// repo is a git repository holding config, with the plugin vendored at its
-// sum and pinned in errata.lock with the variables its read names, as
-// errata plugin install --vendor leaves one.
-func repo(t *testing.T) string {
-	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	root := t.TempDir()
-	s := sha256.Sum256(bin)
-	sum := hex.EncodeToString(s[:])
-	write(t, plugin.BuildPath(filepath.Join(root, plugin.VendorDir), baremetal.Name, version, plugin.Platform(), sum), string(bin), 0o755)
-	write(t, filepath.Join(root, plugin.LockFile), "baremetal "+version+" "+plugin.Platform()+" sha256:"+sum+" env="+strings.Join(baremetal.Env, ",")+"\n", 0o644)
-	write(t, filepath.Join(root, "errata.yaml"), config, 0o644)
-	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
-		git := exec.CommandContext(t.Context(), "git", args...)
-		git.Dir = root
-		git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
-		if out, err := git.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	return root
-}
-
-func write(t *testing.T, path, text string, mode os.FileMode) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), mode); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// check runs errata check in root, as a user runs it, and returns its exit
-// status and what it wrote.
-func check(t *testing.T, root string) (int, string) {
-	t.Helper()
-	var out bytes.Buffer
-	code := cli.Execute(t.Context(), []string{"check", "--root", root}, &out, &out)
-	return code, out.String()
-}
-
 // The acceptance's check: errata reads /proc/cmdline through the plugin
 // over ssh, and the rule holds on a host booted with
 // acpi_enforce_resources=lax and is false on one booted without it, or
@@ -235,9 +174,9 @@ func check(t *testing.T, root string) (int, string) {
 // was refused; the plugin replying the cmdline under the path with its
 // leading /, which errata refuses; the missing mark replied as an error.
 func TestTheRuleThatTheHostBootsLaxReadsTheCmdlineOverSSH(t *testing.T) {
-	root := repo(t)
+	root := plug.Repo(t, nil)
 	host(t, "BOOT_IMAGE=/boot/vmlinuz root=ZFS=boot-pool/ROOT acpi_enforce_resources=lax quiet\n", true)
-	if code, out := check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 2, skipped 0") {
+	if code, out := plug.Check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 2, skipped 0") {
 		t.Fatalf("booted lax: exit %d, want 0 with the rule run:\n%s", code, out)
 	}
 	var cmdline []string
@@ -251,7 +190,7 @@ func TestTheRuleThatTheHostBootsLaxReadsTheCmdlineOverSSH(t *testing.T) {
 	}
 	for _, booted := range []string{"BOOT_IMAGE=/boot/vmlinuz root=ZFS=boot-pool/ROOT quiet\n", "root=ZFS=boot-pool/ROOT acpi_enforce_resources=strict\n"} {
 		host(t, booted, true)
-		if code, out := check(t, root); code != cli.ExitErrata || !strings.Contains(out, "acpi-lax") || strings.Contains(out, "no-stray-conf") || strings.Contains(out, "UNKNOWN") {
+		if code, out := plug.Check(t, root); code != cli.ExitErrata || !strings.Contains(out, "acpi-lax") || strings.Contains(out, "no-stray-conf") || strings.Contains(out, "UNKNOWN") {
 			t.Errorf("booted with %q: exit %d, want 1 with the rule false:\n%s", booted, code, out)
 		}
 	}
@@ -261,9 +200,9 @@ func TestTheRuleThatTheHostBootsLaxReadsTheCmdlineOverSSH(t *testing.T) {
 // the run lacked the host, so the rule is neither unknown nor an erratum.
 // Planted break: Could not resolve hostname left out of unreachable.
 func TestAHostThatDoesNotResolveSkipsTheRule(t *testing.T) {
-	root := repo(t)
+	root := plug.Repo(t, nil)
 	host(t, "", false)
-	code, out := check(t, root)
+	code, out := plug.Check(t, root)
 	if code != cli.ExitOK || !strings.Contains(out, "skipped acpi-lax") || !strings.Contains(out, "skipped no-stray-conf") || !strings.Contains(out, "ssh cannot reach admin@nas1: ssh: Could not resolve hostname nas1") {
 		t.Errorf("exit %d, want 0 with the rule skipped:\n%s", code, out)
 	}
@@ -277,7 +216,7 @@ func TestAHostThatDoesNotResolveSkipsTheRule(t *testing.T) {
 // breaks: the spec request left unanswered, so the load failed the entry
 // for unknown at run; readBy taking every reader.
 func TestAnObjectThePluginWouldNotReadIsRefusedAtLoad(t *testing.T) {
-	root := repo(t)
+	root := plug.Repo(t, nil)
 	host(t, "quiet\n", true)
 	for entry, want := range map[string]string{
 		"object: {host: admin@nas1, kernel: cmdline}, read: {text: {pattern: '(x)'}}":            "",
@@ -286,15 +225,15 @@ func TestAnObjectThePluginWouldNotReadIsRefusedAtLoad(t *testing.T) {
 		"object: {host: admin@nas1, sysctl: vm.swappiness}, read: {exists: {}}":                  "write stat: /proc/sys/vm/swappiness",
 		"object: {host: admin@nas1, stat: /etc/ssh/sshd_config}, read: {text: {pattern: '(x)'}}": `stat /etc/ssh/sshd_config replies a JSON document, which text would not read as its fields; read it with json`,
 	} {
-		write(t, filepath.Join(root, "errata.yaml"), "checks:\n  - id: r\n    reason: r\n    scope: live\n    provider: baremetal\n    extract:\n      x: {live: {provider: baremetal, "+entry+"}}\n    allow_empty: [x]\n    assert: size(x) == 0\n", 0o644)
-		code, out := check(t, root)
+		plugintest.Write(t, filepath.Join(root, "errata.yaml"), "checks:\n  - id: r\n    reason: r\n    scope: live\n    provider: baremetal\n    extract:\n      x: {live: {provider: baremetal, "+entry+"}}\n    allow_empty: [x]\n    assert: size(x) == 0\n", 0o644)
+		code, out := plug.Check(t, root)
 		if want == "" {
 			if code != cli.ExitOK {
 				t.Errorf("%s: exit %d, want 0:\n%s", entry, code, out)
 			}
 			continue
 		}
-		if code != cli.ExitUsage || !strings.Contains(out, "plugin errata-ext-baremetal "+version+" refuses the object") || !strings.Contains(out, want) {
+		if code != cli.ExitUsage || !strings.Contains(out, "plugin errata-ext-baremetal "+plugintest.Version+" refuses the object") || !strings.Contains(out, want) {
 			t.Errorf("%s: exit %d, want 2 naming %q:\n%s", entry, code, want, out)
 		}
 	}

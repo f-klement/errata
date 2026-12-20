@@ -4,11 +4,37 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
+
+// statModule is stat: an absolute path whose type, mode and owner the
+// read replies as a JSON document, without reading the file; type names
+// what it asks to find there.
+var statModule = module{
+	key: "stat", takes: "an absolute path asked after and not read",
+	set:       func(s Spec) bool { return s.Stat != "" },
+	modifiers: []modifier{{"type", func(s Spec) bool { return s.Type != "" }, "names what stat asks to find at its path"}},
+	parse:     checkStatType,
+	path:      func(s Spec) (string, error) { return s.Stat, checkPath("stat", s.Stat) },
+	kind:      always(kindStat),
+	tool:      noTool,
+	sudo:      sudoNever,
+	document:  func(s Spec) document { return document{"stat " + s.Stat, "mode"} },
+	exists:    thereAlways,
+}
+
+// checkStatType refuses a value of type no stat replies, so a misspelt
+// type is never read as file.
+func checkStatType(s *Spec) error {
+	if s.Type != "" && !slices.Contains(statTypes, s.Type) {
+		return fmt.Errorf("type %q is none of %s", s.Type, strings.Join(statTypes, ", "))
+	}
+	return nil
+}
 
 // statTypes are the values of a stat's type, the kinds of file stat(2)
 // tells apart, in the order the reference lists them. file is a regular

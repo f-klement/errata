@@ -30,13 +30,11 @@ package prometheus
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
+	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -99,114 +97,26 @@ func Alertmanager(version string, stdin io.Reader, stdout, stderr io.Writer) int
 	return k.main(stdin, stdout, stderr)
 }
 
-// main answers the one request in stdin on stdout.
+// main answers the one request in stdin on stdout (serve.Kind.Main).
 func (k kind) main(stdin io.Reader, stdout, stderr io.Writer) int {
-	request, err := io.ReadAll(stdin)
-	if err == nil {
-		var reply []byte
-		if reply, err = k.respond(request); err == nil {
-			_, err = stdout.Write(reply)
-		}
-	}
-	if err != nil {
-		fmt.Fprintln(stderr, "errata-ext-"+k.name+":", err)
-		return 2
-	}
-	return 0
+	return k.served().Main(stdin, stdout, stderr)
 }
 
-// respond reads one request and returns the reply to write. An error is a
-// request the plugin cannot answer, such as one that breaks the protocol;
-// a file the plugin cannot parse is a reply, which makes the rule unknown.
-func (k kind) respond(request []byte) ([]byte, error) {
-	var head struct {
-		Op string `json:"op"`
-	}
-	if err := json.Unmarshal(request, &head); err != nil {
-		return nil, fmt.Errorf("the request is no JSON object: %w", err)
-	}
-	switch head.Op {
-	case wire.OpDescribe:
-		return k.describe(request)
-	case wire.OpBuild:
-		return k.build(request)
-	case wire.OpExtract:
-		return k.extract(request)
-	}
-	return nil, fmt.Errorf("the request's op is %s, none of describe, build and extract", strconv.Quote(head.Op))
+// respond reads one request and returns the reply to write
+// (serve.Kind.Respond).
+func (k kind) respond(request []byte) ([]byte, error) { return k.served().Respond(request) }
+
+// served is k as package serve answers for it. A kind that speaks 5 reads
+// the PrometheusRule objects of a render, and says so there.
+func (k kind) served() serve.Kind[spec] {
+	return serve.Kind[spec]{Name: k.name, Version: k.version, Speaks: k.speaks, Rendered: slices.Contains(k.speaks, wire.Protocol5),
+		Where: wire.WhereFiles, Fields: k.fields, Parse: k.parse, Written: spec.written, Description: k.describe, Extract: extract}
 }
 
-// describe replies to a describe request: the newest version of the
-// kind's speaks that errata offers, else the versions it speaks. In
-// protocol 5 the reply names extract as its operation and says the plugin
-// reads rendered objects.
-func (k kind) describe(request []byte) ([]byte, error) {
-	var req wire.DescribeRequest
-	if err := wire.Decode(request, &req); err != nil {
-		return nil, err
-	}
-	chosen := 0
-	for _, v := range k.speaks {
-		if slices.Contains(req.Protocols, v) {
-			chosen = v
-		}
-	}
-	if chosen == 0 {
-		return json.Marshal(wire.Version{Protocols: k.speaks, Name: k.name, Version: k.version})
-	}
-	d := wire.DescribeReply{Protocol: chosen, Name: k.name, Version: k.version, Where: wire.WhereFiles, Fields: k.fields}
-	if chosen == wire.Protocol5 {
-		d.Operations, d.Rendered = []string{wire.OpExtract}, true
-	}
-	return json.Marshal(d)
-}
-
-// checkProtocol refuses a request written in a version the kind does not
-// speak.
-func (k kind) checkProtocol(version int) error {
-	if !slices.Contains(k.speaks, version) {
-		return fmt.Errorf("the request is written in protocol %d, and errata-ext-%s speaks %s", version, k.name, versions(k.speaks))
-	}
-	return nil
-}
-
-// versions are vs as a message names them: 1, or 1 and 5.
-func versions(vs []int) string {
-	out := make([]string, len(vs))
-	for i, v := range vs {
-		out[i] = strconv.Itoa(v)
-	}
-	return strings.Join(out, " and ")
-}
-
-// build replies to a build request with one result for each entry, in
-// order: its spec written one way and its description, or why the spec is
-// refused.
-func (k kind) build(request []byte) ([]byte, error) {
-	var req wire.BuildRequest
-	if err := wire.Decode(request, &req); err != nil {
-		return nil, err
-	}
-	if err := k.checkProtocol(req.Protocol); err != nil {
-		return nil, err
-	}
-	out := wire.BuildReply{Built: make([]wire.Built, len(req.Entries))}
-	for i, e := range req.Entries {
-		out.Built[i] = k.built(e.Spec)
-	}
-	return json.Marshal(out)
-}
-
-// built is the result of one entry's spec. Every entry may return a value
-// marked not literal, so its description says so.
-func (k kind) built(raw json.RawMessage) wire.Built {
-	s, err := k.parse(raw)
-	if err != nil {
-		msg := err.Error()
-		return wire.Built{Error: &msg}
-	}
-	d := wire.Description{Label: k.name, NotLiteral: true, Shape: wire.ShapeFlat, Fields: []string{}, Reads: []string{}}
-	return wire.Built{Spec: s.written(), Description: &d}
+// describe is the description of an entry of k. Every entry may return a
+// value marked not literal, so its description says so.
+func (k kind) describe(spec) wire.Description {
+	return wire.Description{Label: k.name, NotLiteral: true}
 }
 
 // deadline is how long the plugin reads one extract request's files
@@ -220,18 +130,7 @@ var deadline = 20 * time.Second
 // when a file does not parse, when the spec selects what holds no value,
 // or when the files are not read within deadline; and with no value,
 // saying why, when the spec selects nothing.
-func (k kind) extract(request []byte) ([]byte, error) {
-	var req wire.ExtractRequest
-	if err := wire.Decode(request, &req); err != nil {
-		return nil, err
-	}
-	if err := k.checkProtocol(req.Protocol); err != nil {
-		return nil, err
-	}
-	s, err := k.parse(req.Spec)
-	if err != nil {
-		return nil, fmt.Errorf("the extract request's spec: %w", err)
-	}
+func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
 	expired := time.NewTimer(deadline)
 	defer expired.Stop()
 	var why string
@@ -240,43 +139,14 @@ func (k kind) extract(request []byte) ([]byte, error) {
 		why = w
 		return vs, err
 	})
-	if err != nil {
-		msg := err.Error()
-		return json.Marshal(wire.ExtractReply{Error: &msg})
-	}
-	if len(values) == 0 && len(req.Files) > 0 {
-		msg := "nothing in " + filesText(req.Files) + " matches " + s.what() + why
-		return json.Marshal(wire.ExtractReply{NoValue: &msg})
-	}
-	return json.Marshal(wire.ExtractReply{Values: values})
+	return serve.Reply(values, err, req.Files, func() string { return "nothing in " + filesText(req.Files) + " matches " + s.what() + why })
 }
 
 // within is what read returns, or an error naming the files and deadline
-// when expired fires first. read runs in a goroutine that hands its result
-// to a buffered channel, so it ends when read does, waited on or not, and
-// never keeps the process alive: the plugin exits once main returns.
+// when expired fires first (serve.Within).
 func within(expired <-chan time.Time, files []wire.File, read func() ([]wire.Value, error)) ([]wire.Value, error) {
-	type result struct {
-		values []wire.Value
-		err    error
-	}
-	done := make(chan result, 1)
-	go func() {
-		vs, err := read()
-		done <- result{vs, err}
-	}()
-	select {
-	case r := <-done:
-		return r.values, r.err
-	case <-expired:
-		return nil, fmt.Errorf("%s: not read within %s, the plugin's own deadline, which it keeps below errata's 30 s so it can still answer; parsing takes longer on a slower or busier machine, so a file near this deadline can pass it on one machine and not on another", filesText(files), deadline)
-	}
+	return serve.Within(expired, read, func() error { return serve.Late(filesText(files), deadline) })
 }
 
 // filesText names files in a message: the one file's path, or how many.
-func filesText(files []wire.File) string {
-	if len(files) == 1 {
-		return files[0].Path
-	}
-	return "the " + strconv.Itoa(len(files)) + " files"
-}
+func filesText(files []wire.File) string { return serve.FilesText(files) }

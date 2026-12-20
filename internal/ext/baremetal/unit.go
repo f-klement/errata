@@ -11,6 +11,30 @@ import (
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
+// unitModule is unit: a systemd unit whose properties systemctl show
+// writes, from the system's manager, or with user from the ssh user's own
+// (checkUnitUser).
+var unitModule = module{
+	key: "unit", takes: "a systemd unit with its properties",
+	set: func(s Spec) bool { return s.Unit != "" },
+	modifiers: []modifier{
+		{"properties", func(s Spec) bool { return s.Properties != nil }, "names what to read of a unit"},
+		{"user", func(s Spec) bool { return s.User }, "reads a unit from the ssh user's own systemd"},
+	},
+	parse: func(s *Spec) error {
+		if s.User {
+			return checkUnitUser(*s)
+		}
+		return nil
+	},
+	path:     func(s Spec) (string, error) { return unitPath(s.Unit, s.Properties) },
+	kind:     always(kindUnit),
+	tool:     noTool,
+	sudo:     sudoNever,
+	document: noDocument,
+	exists:   thereAlways,
+}
+
 // unitName is a unit name systemd accepts (unit_name_is_valid, systemd
 // 252 to 257): a prefix of letters, digits and :_.@-, not starting with
 // @, then a . and one of the unit types. systemd takes a \ anywhere in the

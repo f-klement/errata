@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/cli"
+	"github.com/f-klement/errata/internal/plugin/plugintest"
 )
 
 // statConfig holds the acceptance's rules over a path's metadata: the
@@ -53,8 +54,8 @@ const statConfig = `checks:
 // nothing there.
 func statRepo(t *testing.T, config string, stats map[string]string) string {
 	t.Helper()
-	root := repo(t)
-	write(t, filepath.Join(root, "errata.yaml"), config, 0o644)
+	root := plug.Repo(t, nil)
+	plugintest.Write(t, filepath.Join(root, "errata.yaml"), config, 0o644)
 	git := exec.CommandContext(t.Context(), "git", "add", "-A")
 	git.Dir = root
 	git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
@@ -66,7 +67,7 @@ func statRepo(t *testing.T, config string, stats map[string]string) string {
 		t.Fatal(err)
 	}
 	for p, line := range stats {
-		write(t, filepath.Join(fakeDir, "stat", p), line, 0o644)
+		plugintest.Write(t, filepath.Join(fakeDir, "stat", p), line, 0o644)
 	}
 	return root
 }
@@ -88,7 +89,7 @@ func TestTheRulesOnAModeAnOwnerAndATypeReadTheStat(t *testing.T) {
 		"/etc/resolv.conf":           "a1ff:0:0:root:root\n/run/systemd/resolve/stub-resolv.conf\n",
 	}
 	root := statRepo(t, statConfig, good)
-	if code, out := check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 4, skipped 0") {
+	if code, out := plug.Check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 4, skipped 0") {
 		t.Fatalf("every path as the rules name it: exit %d, want 0 with the four rules run:\n%s", code, out)
 	}
 	for name, c := range map[string]struct {
@@ -106,7 +107,7 @@ func TestTheRulesOnAModeAnOwnerAndATypeReadTheStat(t *testing.T) {
 		}
 		stats[c.path] = c.line
 		root := statRepo(t, statConfig, stats)
-		if code, out := check(t, root); code != c.code || !strings.Contains(out, c.want) {
+		if code, out := plug.Check(t, root); code != c.code || !strings.Contains(out, c.want) {
 			t.Errorf("%s: exit %d, want %d naming %q:\n%s", name, code, c.code, c.want, out)
 		}
 	}
@@ -122,14 +123,14 @@ func TestTheRulesOnAModeAnOwnerAndATypeReadTheStat(t *testing.T) {
 // is false, not unknown.
 func TestAHostWhoseStatTakesNoCKeepsExists(t *testing.T) {
 	stray := map[string]string{"/etc/modprobe.d/stray.conf": "errata-baremetal:nostatfile\n"}
-	if code, out := check(t, statRepo(t, config, stray)); code != cli.ExitErrata || !strings.Contains(out, "FALSE no-stray-conf") {
+	if code, out := plug.Check(t, statRepo(t, config, stray)); code != cli.ExitErrata || !strings.Contains(out, "FALSE no-stray-conf") {
 		t.Errorf("a stray file on a host with no stat -c: exit %d, want no-stray-conf false:\n%s", code, out)
 	}
-	if _, out := check(t, statRepo(t, config, nil)); strings.Contains(out, "no-stray-conf") || !strings.Contains(out, "ran 2, skipped 0") {
+	if _, out := plug.Check(t, statRepo(t, config, nil)); strings.Contains(out, "no-stray-conf") || !strings.Contains(out, "ran 2, skipped 0") {
 		t.Errorf("no stray file: want no-stray-conf to hold:\n%s", out)
 	}
 	key := map[string]string{"/etc/crowdsec/bouncer.yaml": "errata-baremetal:nostatfile\n"}
-	if code, out := check(t, statRepo(t, statConfig, key)); code == cli.ExitOK || !strings.Contains(out, "UNKNOWN bouncer-key-private") || !strings.Contains(out, `extractor "mode" found no value`) {
+	if code, out := plug.Check(t, statRepo(t, statConfig, key)); code == cli.ExitOK || !strings.Contains(out, "UNKNOWN bouncer-key-private") || !strings.Contains(out, `extractor "mode" found no value`) {
 		t.Errorf("a rule over the mode on a host with no stat -c: exit %d, want it unknown for want of a mode:\n%s", code, out)
 	}
 }
@@ -189,8 +190,8 @@ func TestTheRuleOnAGlobReadsEachMatchUnderItsPath(t *testing.T) {
 		hwmonAnswer("end", "acpitz", "it8613", "nvme"):                  {cli.ExitErrata, "fan-chip"},
 		hwmonAnswer("toomany", "acpitz", "nvme", "it8613", "drivetemp"): {cli.ExitErrata, "glob /sys/class/hwmon/hwmon*/name on admin@nas1 matches more than 256 paths"},
 	} {
-		write(t, filepath.Join(fakeDir, "glob"), answer, 0o644)
-		if code, out := check(t, root); code != c.code || !strings.Contains(out, c.want) {
+		plugintest.Write(t, filepath.Join(fakeDir, "glob"), answer, 0o644)
+		if code, out := plug.Check(t, root); code != c.code || !strings.Contains(out, c.want) {
 			t.Errorf("exit %d, want %d naming %q:\n%s", code, c.code, c.want, out)
 		}
 	}

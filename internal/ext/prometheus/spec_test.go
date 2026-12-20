@@ -105,3 +105,21 @@ func strconvQuote(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
 }
+
+// A key holds the characters errata's own paths hold: a control
+// character below U+0020 is refused, and U+007F and U+0080 to U+009F stand
+// in a quoted name, as a configuration may write a key with one in an
+// escape. Planted break: the key refusing every unicode.IsControl, as it
+// did before.
+func TestAKeyHoldsWhatErratasPathsHold(t *testing.T) {
+	for r := rune(0); r < 0xA0; r++ {
+		text := "[\"a" + string(r) + "\"]"
+		steps, err := parsePath(text)
+		switch {
+		case r < 0x20 && (err == nil || !strings.HasSuffix(err.Error(), ": column 4: a key holds no control character")):
+			t.Errorf("U+%04X: got %v, %v, want it refused", r, steps, err)
+		case r >= 0x20 && r != '"' && r != '\\' && (err != nil || len(steps) != 1 || steps[0] != nameStep("a"+string(r))):
+			t.Errorf("U+%04X: got %v, %v, want the one name", r, steps, err)
+		}
+	}
+}

@@ -280,3 +280,20 @@ func (failing) Read([]byte) (int, error)  { return 0, errBroken }
 func (failing) Write([]byte) (int, error) { return 0, errBroken }
 
 var errBroken = errors.New("broken")
+
+// A path holds the characters errata's own paths hold: a control
+// character below U+0020 is refused, and U+007F and U+0080 to U+009F stand
+// in a quoted name, as an HCL file may write a key with one in an escape.
+// Planted break: the path refusing every unicode.IsControl, as it did before.
+func TestAPathHoldsWhatErratasPathsHold(t *testing.T) {
+	for r := rune(0); r < 0xA0; r++ {
+		text := "[\"a" + string(r) + "\"]"
+		steps, err := parsePath(text)
+		switch {
+		case r < 0x20 && (err == nil || !strings.HasSuffix(err.Error(), ": column 4: a path holds no control character")):
+			t.Errorf("U+%04X: got %v, %v, want it refused", r, steps, err)
+		case r >= 0x20 && r != '"' && r != '\\' && (err != nil || len(steps) != 1 || steps[0] != (step{kind: stepName, name: "a" + string(r)})):
+			t.Errorf("U+%04X: got %v, %v, want the one name", r, steps, err)
+		}
+	}
+}

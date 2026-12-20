@@ -126,16 +126,35 @@ func zfsPath(z zfsProperty) string {
 	return "/zfs/" + z.Dataset + "/" + z.Property + ".json"
 }
 
-// zfsToolPath is toolPath's for zfs and zpool: the path the reply of s
-// goes under, once a zpool's value is the one it takes.
-func zfsToolPath(s Spec) (string, error) {
-	switch {
-	case s.Zfs != nil:
-		return zfsPath(s.zfs), nil
-	case s.Zpool != zpoolStatus:
-		return "", fmt.Errorf("zpool %q is not %s, the one value zpool takes: the pools zpool status -x reports", s.Zpool, zpoolStatus)
-	}
-	return "/zpool/status.json", nil
+// zfsModule is zfs: a dataset's property, {dataset, property}, read
+// strictly (parseZfs) into zfs.
+var zfsModule = module{
+	key: "zfs", takes: "a property as {dataset: rpool/ROOT/debian, property: readonly}",
+	set:       func(s Spec) bool { return s.Zfs != nil },
+	modifiers: noModifiers,
+	parse: func(s *Spec) (err error) {
+		s.zfs, err = parseZfs(s.Zfs)
+		return err
+	},
+	path:     func(s Spec) (string, error) { return zfsPath(s.zfs), nil },
+	kind:     always(kindTool),
+	tool:     func(s Spec) tool { return zfsTool(s.zfs) },
+	sudo:     sudoOrSelf,
+	document: func(s Spec) document { return document{"zfs " + s.zfs.Dataset + " " + s.zfs.Property, "value"} },
+	exists:   thereAlways,
+}
+
+// zpoolModule is zpool: status, the pools zpool status -x reports.
+var zpoolModule = oneValueTool(oneValueRead{
+	value: zpoolStatus, field: func(s Spec) string { return s.Zpool },
+	tool: zpoolTool(), path: "/zpool/status.json", what: "the pools zpool status -x reports", sudo: sudoOrSelf,
+	document: func(s Spec) document { return document{"zpool " + s.Zpool, "'unhealthy[*].name'"} },
+	exists:   zpoolExists,
+})
+
+// zpoolExists refuses exists over zpool, which always replies a document.
+func zpoolExists(Spec) error {
+	return fmt.Errorf("zpool always replies a document of what %s writes while it runs, which exists would read as true whatever it holds; read it with json, such as json: {path: 'unhealthy[*].name'}", zpoolTool().line())
 }
 
 // zfsTool is the tool read of z. It passes no -o: errata.lock refuses a
@@ -147,13 +166,12 @@ func zfsTool(z zfsProperty) tool {
 		argv:    []string{"zfs", "get", "-H", "-p", z.Property, z.Dataset},
 		check:   alone(run.zfsReply),
 		missing: func(stderr string) bool { return zfsMissing(stderr, z.Dataset) },
-		noRoot:  true,
 	}
 }
 
 // zpoolTool is the tool read of zpool: status.
 func zpoolTool() tool {
-	return tool{key: "zpool", argv: []string{"zpool", "status", "-x"}, check: alone(run.zpoolReply), noRoot: true}
+	return tool{key: "zpool", argv: []string{"zpool", "status", "-x"}, check: alone(run.zpoolReply)}
 }
 
 // zfsMissing reports whether zfs get's stderr says the dataset is not

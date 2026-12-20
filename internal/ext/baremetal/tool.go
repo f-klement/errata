@@ -77,34 +77,121 @@ func parseTable(raw json.RawMessage) (nftTable, error) {
 	return t, nil
 }
 
+// nftablesModule is nftables: a table, {family, table}, read strictly as
+// the object is (parseTable) into nft, whose rules nft lists as JSON.
+var nftablesModule = module{
+	key: "nftables", takes: "a table as {family: inet, table: crowdsec}",
+	set:       func(s Spec) bool { return s.Nftables != nil },
+	modifiers: noModifiers,
+	parse: func(s *Spec) (err error) {
+		s.nft, err = parseTable(s.Nftables)
+		return err
+	},
+	path: func(s Spec) (string, error) { return "/nftables/" + s.nft.Family + "/" + s.nft.Table + ".json", nil },
+	kind: always(kindTool),
+	tool: func(s Spec) tool {
+		return tool{key: "nftables", argv: []string{"nft", "-j", "list", "table", s.nft.Family, s.nft.Table}, check: alone(run.nftReply), missing: nftMissing}
+	},
+	sudo: sudoTool,
+	document: func(s Spec) document {
+		return document{"nftables " + s.nft.Family + " " + s.nft.Table, "'nftables[*].chain.hook'"}
+	},
+	exists: thereAlways,
+}
+
+// sshdModule is sshd: effective, the settings sshd -T writes.
+var sshdModule = oneValueTool(oneValueRead{
+	value: sshdEffective, field: func(s Spec) string { return s.Sshd },
+	tool: tool{key: "sshd", argv: []string{"sshd", "-T"}, check: alone(run.sshdReply)},
+	path: "/sshd/effective", what: "the settings sshd -T writes", sudo: sudoTool, document: noDocument,
+	reader: "regex, such as regex: {pattern: '^permitrootlogin (.+)$'}",
+})
+
+// auditModule is audit: rules, the rules auditctl -l writes.
+var auditModule = oneValueTool(oneValueRead{
+	value: auditRules, field: func(s Spec) string { return s.Audit },
+	tool: tool{key: "audit", argv: []string{"auditctl", "-l"}, check: alone(run.auditReply)},
+	path: "/audit/rules", what: "the rules auditctl -l writes", sudo: sudoTool, document: noDocument,
+	reader: "regex, such as regex: {pattern: '^(.+)$'}",
+})
+
+// oneValueRead is a tool read whose key takes one fixed value and whose
+// command takes no word from the object: the value, the field of Spec
+// that holds it, its tool, the reply's path, what the value reads, for a
+// refusal of another value, how it runs as root, the document it replies,
+// and the reader a refusal of exists names, since the read always replies
+// what its command writes (alwaysReplies); or, where it replies a
+// document whatever the host holds, exists, that refusal itself.
+type oneValueRead struct {
+	value    string
+	field    func(Spec) string
+	tool     tool
+	path     string
+	what     string
+	sudo     sudoWay
+	document func(Spec) document
+	reader   string
+	exists   func(Spec) error
+}
+
+// oneValueTool is the module of r. It panics, at the package's init, on
+// an r that lacks a fact (lacks), since the module it builds closes over
+// r and hands TestEveryModuleStatesEveryFact whole functions whatever r
+// holds.
+func oneValueTool(r oneValueRead) module {
+	if l := r.lacks(); len(l) > 0 {
+		panic(fmt.Sprintf("the one value read of %q states no %s", r.tool.key, strings.Join(l, ", ")))
+	}
+	toolOf := func(Spec) tool { return r.tool }
+	if r.exists == nil {
+		r.exists = alwaysReplies(toolOf, r.reader)
+	}
+	return module{
+		key: r.tool.key, takes: r.value,
+		set:       func(s Spec) bool { return r.field(s) != "" },
+		modifiers: noModifiers, parse: parseNothing,
+		path:     func(s Spec) (string, error) { return oneValue(r.tool.key, r.field(s), r.value, r.what, r.path) },
+		kind:     always(kindTool),
+		tool:     toolOf,
+		sudo:     r.sudo,
+		document: r.document,
+		exists:   r.exists,
+	}
+}
+
+// lacks names each fact r leaves zero that the module oneValueTool builds
+// hides behind a function: the value, its field, the tool's key, argv and
+// check, the path, what the value reads, and the reader where r states no
+// exists of its own. sudo and document reach the module as they are.
+func (r oneValueRead) lacks() []string {
+	facts := []struct {
+		name string
+		zero bool
+	}{
+		{"value", r.value == ""},
+		{"field", r.field == nil},
+		{"key", r.tool.key == ""},
+		{"argv", len(r.tool.argv) == 0},
+		{"check", r.tool.check == nil},
+		{"path", r.path == ""},
+		{"what", r.what == ""},
+		{"reader", r.exists == nil && r.reader == ""},
+	}
+	var lacks []string
+	for _, f := range facts {
+		if f.zero {
+			lacks = append(lacks, f.name)
+		}
+	}
+	return lacks
+}
+
 // isTool reports whether s names a tool read.
 func (s Spec) isTool() bool {
-	return s.Nftables != nil || s.Sshd != "" || s.Audit != "" ||
-		s.Zfs != nil || s.Zpool != "" || s.isHostTool() || s.Fail2ban != nil || s.Ufw != ""
+	return s.kind() == kindTool
 }
 
-// toolPath checks the value of s's tool key and returns the path its reply
-// goes under, with a / before it, as Spec's path keeps it; no file on the
-// host is read.
-func toolPath(s Spec) (string, error) {
-	switch {
-	case s.isHostTool():
-		return hostToolPath(s)
-	case s.Sshd != "":
-		return oneValue("sshd", s.Sshd, sshdEffective, "the settings sshd -T writes", "/sshd/effective")
-	case s.Audit != "":
-		return oneValue("audit", s.Audit, auditRules, "the rules auditctl -l writes", "/audit/rules")
-	case s.Zfs != nil || s.Zpool != "":
-		return zfsToolPath(s)
-	case s.Fail2ban != nil:
-		return "/fail2ban/" + s.jail + ".json", nil
-	case s.Ufw != "":
-		return oneValue("ufw", s.Ufw, ufwStatus, "the rules and policies ufw status verbose writes", "/ufw/status.json")
-	}
-	return "/nftables/" + s.nft.Family + "/" + s.nft.Table + ".json", nil
-}
-
-// oneValue is toolPath's for a key that takes one value, want: path where
+// oneValue is the path of a key that takes one value, want: path where
 // got, the key's value, is want, and else an error that names what want
 // reads.
 func oneValue(key, got, want, what, path string) (string, error) {
@@ -124,11 +211,10 @@ func oneValue(key, got, want, what, path string) (string, error) {
 // failure that the thing asked after is not there, nil where the tool has
 // no such answer; absent, which tells from the status and stdout of a
 // failure that the thing is not there and returns the reply that says so,
-// a value rather than no file, nil where the tool has no such answer; and
-// noRoot, for a command any user may run, which runs as the ssh user
-// without sudo: true, whoever that user is. missing and absent read
-// argv's failure alone: a command of more that fails makes the rule
-// unknown.
+// a value rather than no file, nil where the tool has no such answer.
+// Whether the command needs root is its module's sudo (sudoWay.noRoot).
+// missing and absent read argv's failure alone: a command of more that
+// fails makes the rule unknown.
 type tool struct {
 	key     string
 	argv    []string
@@ -136,7 +222,6 @@ type tool struct {
 	check   func(r run, data []byte, more toolMore) ([]byte, error)
 	missing func(stderr string) bool
 	absent  func(r run, code int, data []byte) ([]byte, bool)
-	noRoot  bool
 }
 
 // toolMore is what a command of a tool's more wrote on a status of 0, by
@@ -171,25 +256,9 @@ func (t tool) commands() [][]string {
 	return append([][]string{t.argv}, t.more...)
 }
 
-// tool is the tool read s names.
+// tool is the tool read s names, its module's.
 func (s Spec) tool() tool {
-	switch {
-	case s.isHostTool():
-		return s.hostTool()
-	case s.Sshd != "":
-		return tool{key: "sshd", argv: []string{"sshd", "-T"}, check: alone(run.sshdReply)}
-	case s.Audit != "":
-		return tool{key: "audit", argv: []string{"auditctl", "-l"}, check: alone(run.auditReply)}
-	case s.Zfs != nil:
-		return zfsTool(s.zfs)
-	case s.Zpool != "":
-		return zpoolTool()
-	case s.Fail2ban != nil:
-		return tool{key: "fail2ban", argv: []string{"fail2ban-client", "status", s.jail}, more: f2bMore(s.jail), check: run.fail2banReply, absent: run.f2bAbsent}
-	case s.Ufw != "":
-		return tool{key: "ufw", argv: []string{"ufw", "status", "verbose"}, more: [][]string{ufwNumbered}, check: run.ufwReply}
-	}
-	return tool{key: "nftables", argv: []string{"nft", "-j", "list", "table", s.nft.Family, s.nft.Table}, check: alone(run.nftReply), missing: nftMissing}
+	return s.module().tool(s)
 }
 
 // line is t's command as one line, as errata.lock records it and messages
@@ -219,7 +288,7 @@ func (s Spec) toolMode() string {
 	switch {
 	case s.Sudo:
 		return modeSudo
-	case s.tool().noRoot:
+	case s.module().sudo.noRoot():
 		return modeSelf
 	}
 	return modeUser

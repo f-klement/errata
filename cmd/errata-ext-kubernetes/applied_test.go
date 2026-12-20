@@ -58,7 +58,7 @@ func placedRepo(t *testing.T, server, paused, where, template string) string {
 	if template != "" {
 		f["deploy/web/templates/deploy.yaml"] = template
 	}
-	return repo(t, f)
+	return plug.Repo(t, f)
 }
 
 // paused is a cluster that runs api in prod with 3 replicas, its rollout
@@ -80,11 +80,11 @@ func paused(t *testing.T) *clustertest.Server {
 // the predict's.
 func TestErrataPredictsAnApplyThroughThePlugin(t *testing.T) {
 	s := paused(t)
-	code, out := check(t, appliedRepo(t, s.URL, "true"))
+	code, out := plug.Check(t, appliedRepo(t, s.URL, "true"))
 	if code != cli.ExitOK || !strings.Contains(out, "ran 1, skipped 0") {
 		t.Fatalf("exit %d, want 0 with the rule run:\n%s", code, out)
 	}
-	code, out = check(t, appliedRepo(t, s.URL, "false"))
+	code, out = plug.Check(t, appliedRepo(t, s.URL, "false"))
 	if code != cli.ExitErrata || !strings.Contains(out, `"true" at deploy/web/templates/deploy.yaml (applied)`) {
 		t.Fatalf("exit %d, want 1 naming the template:\n%s", code, out)
 	}
@@ -108,13 +108,13 @@ func TestErrataPredictsAnApplyThroughThePlugin(t *testing.T) {
 // error, which made the rule unknown; the engine not asking an applied
 // rule's provider for predict before it runs.
 func TestNoClusterOrNoPermissionSkipsTheAppliedRule(t *testing.T) {
-	code, out := check(t, appliedRepo(t, "", "true"))
+	code, out := plug.Check(t, appliedRepo(t, "", "true"))
 	if code != cli.ExitOK || !strings.Contains(out, "skipped paused (applied): ") || !strings.Contains(out, "no cluster: no kubeconfig names one") {
 		t.Errorf("no cluster: exit %d, want 0 with the rule skipped:\n%s", code, out)
 	}
 	s := paused(t)
 	s.Fail(http.StatusForbidden)
-	code, out = check(t, appliedRepo(t, s.URL, "true"))
+	code, out = plug.Check(t, appliedRepo(t, s.URL, "true"))
 	if code != cli.ExitOK || !strings.Contains(out, "skipped paused (applied): ") {
 		t.Errorf("403: exit %d, want 0 with the rule skipped:\n%s", code, out)
 	}
@@ -124,7 +124,7 @@ func TestNoClusterOrNoPermissionSkipsTheAppliedRule(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	code, out = check(t, root)
+	code, out = plug.Check(t, root)
 	if code != cli.ExitOK || !strings.Contains(out, "skipped paused (applied): ") || !strings.Contains(out, "not installed") {
 		t.Errorf("no plugin: exit %d, want 0 with the rule skipped:\n%s", code, out)
 	}
@@ -150,7 +150,7 @@ func TestAnAppliedChartIsRenderedWhereItIsApplied(t *testing.T) {
 		{"D3, no namespace written", "settings: {release: api}, predict: {field_manager: argocd-controller, namespace: prod}", ""},
 		{"the render naming prod, no namespace written", inProd, ""},
 	} {
-		if code, out := check(t, placedRepo(t, s.URL, "true", tc.where, tc.template)); code != cli.ExitOK || !strings.Contains(out, "ran 1, skipped 0") {
+		if code, out := plug.Check(t, placedRepo(t, s.URL, "true", tc.where, tc.template)); code != cli.ExitOK || !strings.Contains(out, "ran 1, skipped 0") {
 			t.Errorf("%s: exit %d, want 0 with the rule run:\n%s", tc.name, code, out)
 		}
 	}
@@ -158,7 +158,7 @@ func TestAnAppliedChartIsRenderedWhereItIsApplied(t *testing.T) {
 		{"two", "settings: {release: api, namespace: prod}, predict: {field_manager: argocd-controller, namespace: staging}", "settings render for the namespace prod and predict applies in staging"},
 		{"none", "settings: {release: api}, predict: {field_manager: argocd-controller}", "neither settings nor predict names one"},
 	} {
-		if code, out := check(t, placedRepo(t, s.URL, "true", tc.where, releaseNamespace)); code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN paused") || !strings.Contains(out, tc.want) {
+		if code, out := plug.Check(t, placedRepo(t, s.URL, "true", tc.where, releaseNamespace)); code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN paused") || !strings.Contains(out, tc.want) {
 			t.Errorf("%s: exit %d, want 1 with the rule unknown naming %q:\n%s", tc.name, code, tc.want, out)
 		}
 	}
@@ -178,7 +178,7 @@ func TestAnAppliedChartIsRenderedWhereItIsApplied(t *testing.T) {
 func TestAnAppliedEntryNamesItsFieldManager(t *testing.T) {
 	s := paused(t)
 	for _, where := range []string{"settings: {release: api, namespace: prod}", "settings: {release: api}, predict: {namespace: prod}"} {
-		code, out := check(t, placedRepo(t, s.URL, "true", where, ""))
+		code, out := plug.Check(t, placedRepo(t, s.URL, "true", where, ""))
 		if code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN paused") || !strings.Contains(out, "names no field_manager") ||
 			!strings.Contains(out, "argocd-controller for Argo CD, kustomize-controller for a Flux Kustomization, helm-controller for a Flux HelmRelease") {
 			t.Errorf("%s: exit %d, want 1 with the rule unknown naming the managers:\n%s", where, code, out)
@@ -230,7 +230,7 @@ func TestAnApplyTheServerRefusesIsAnErratum(t *testing.T) {
 	} {
 		s := paused(t)
 		s.RefuseApplies(tc.status)
-		code, out := check(t, placedRepo(t, s.URL, "true", tc.where, ""))
+		code, out := plug.Check(t, placedRepo(t, s.URL, "true", tc.where, ""))
 		if code != cli.ExitErrata || !strings.Contains(out, tc.want) || !strings.Contains(out, "deploy/web/templates/deploy.yaml: object 1, Deployment api") || !strings.Contains(out, tc.reason) {
 			t.Errorf("%s: exit %d, want 1 with %q, the object and %q:\n%s", tc.name, code, tc.want, tc.reason, out)
 		}
