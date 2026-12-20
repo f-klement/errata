@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"pgregory.net/rapid"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // A pattern and whether it matches src/a.go on GitHub and on GitLab, each
@@ -47,7 +49,7 @@ func TestPropertyGitHubTheLastMatchingRuleWins(t *testing.T) {
 				want = ownerCells(n, owners, "", false)
 			}
 		}
-		got := cells(extractReply(t, specOf("github", "src/a.go"), file("CODEOWNERS", b.String())))
+		got := cells(ext.Extract(t, specOf("github", "src/a.go"), accepttest.File("CODEOWNERS", b.String())))
 		if len(want) == 0 {
 			want = []string{"no value: "}
 		}
@@ -110,7 +112,7 @@ func TestPropertyGitLabEachSectionsLastMatchWins(t *testing.T) {
 		if len(want) == 0 {
 			want = []string{"no value: "}
 		}
-		got := cells(extractReply(t, specOf("gitlab", "src/a.go"), file("CODEOWNERS", b.String())))
+		got := cells(ext.Extract(t, specOf("gitlab", "src/a.go"), accepttest.File("CODEOWNERS", b.String())))
 		if !sameOrPrefix(got, want) {
 			t.Fatalf("got %q\nwant %q\nfrom %q", got, want, b.String())
 		}

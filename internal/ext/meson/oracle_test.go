@@ -17,6 +17,7 @@ import (
 
 	"github.com/rogpeppe/go-internal/txtar"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -141,9 +142,9 @@ func (c oracleCase) read(t *testing.T) ([]wire.File, string) {
 		t.Fatal(err)
 	}
 	if s.call == "option" {
-		return []wire.File{file("meson_options.txt", c.options), file("meson.build", c.build)}, c.options
+		return []wire.File{accepttest.File("meson_options.txt", c.options), accepttest.File("meson.build", c.build)}, c.options
 	}
-	return []wire.File{file("meson.build", c.build)}, c.build
+	return []wire.File{accepttest.File("meson.build", c.build)}, c.build
 }
 
 // Every case's verdict is the one the corpus wants, and a literal reading
@@ -157,7 +158,7 @@ func TestOracle(t *testing.T) {
 	}
 	for _, c := range cases {
 		files, text := c.read(t)
-		reply := extractReply(t, c.spec, files...)
+		reply := ext.Extract(t, c.spec, files...)
 		got, texts := verdict(cells(reply), reply.Values)
 		if got != c.want {
 			t.Errorf("%s: the kind's verdict is %s, the corpus wants %s:\n%s\n%s", c.name, got, c.want, text, strings.Join(cells(reply), "\n"))

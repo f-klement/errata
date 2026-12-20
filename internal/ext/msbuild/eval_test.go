@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -20,19 +21,19 @@ func proj(attrs, body string) string {
 // empty is a file at path that holds an empty Project, such as an
 // implicit import an entry lists so that errata can tell it imports
 // nothing.
-func empty(path string) wire.File { return file(path, proj("", "")) }
+func empty(path string) wire.File { return accepttest.File(path, proj("", "")) }
 
 // prop extracts the property name from files.
 func prop(t tb, name string, files ...wire.File) wire.ExtractReply {
 	t.Helper()
-	return extractSpec(t, `{"property": "`+name+`"}`, files...)
+	return ext.Extract(t, `{"property": "`+name+`"}`, files...)
 }
 
 // A later definition of a property wins, and a $(Prop) reads the value set
 // before it. Planted breaks: the first definition kept; $(V) read as the
 // final value instead of the one set before it.
 func TestALaterDefinitionWinsAndAReferenceReadsTheValueBefore(t *testing.T) {
-	f := file("a.csproj", proj("", `<PropertyGroup>
+	f := accepttest.File("a.csproj", proj("", `<PropertyGroup>
 <V>1.0</V>
 <W>$(V).5</W>
 <V>2.0</V>
@@ -49,10 +50,10 @@ func TestALaterDefinitionWinsAndAReferenceReadsTheValueBefore(t *testing.T) {
 // the first file found.
 func TestTheImplicitImportsAreReadAroundTheProject(t *testing.T) {
 	files := []wire.File{
-		file("Directory.Build.props", proj("", "<PropertyGroup><V>top</V><T>top</T></PropertyGroup>")),
-		file("src/Directory.Build.props", proj("", "<PropertyGroup><V>props</V></PropertyGroup>")),
-		file("src/Directory.Build.targets", proj("", "<PropertyGroup><V>targets $(V)</V></PropertyGroup>")),
-		file("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<PropertyGroup><V>body $(V)</V></PropertyGroup>")),
+		accepttest.File("Directory.Build.props", proj("", "<PropertyGroup><V>top</V><T>top</T></PropertyGroup>")),
+		accepttest.File("src/Directory.Build.props", proj("", "<PropertyGroup><V>props</V></PropertyGroup>")),
+		accepttest.File("src/Directory.Build.targets", proj("", "<PropertyGroup><V>targets $(V)</V></PropertyGroup>")),
+		accepttest.File("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<PropertyGroup><V>body $(V)</V></PropertyGroup>")),
 		empty("Directory.Packages.props"),
 	}
 	same(t, prop(t, "V", files...), "src/Directory.Build.targets:2=targets body props key V when project src/a/a.csproj")
@@ -64,10 +65,10 @@ func TestTheImplicitImportsAreReadAroundTheProject(t *testing.T) {
 // start directory taken as the importing file's own.
 func TestAnImportOfTheParentsPropsReadsIt(t *testing.T) {
 	files := []wire.File{
-		file("Directory.Build.props", proj("", "<PropertyGroup><V>top</V><T>top</T></PropertyGroup>")),
-		file("src/Directory.Build.props", proj("", `<Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+		accepttest.File("Directory.Build.props", proj("", "<PropertyGroup><V>top</V><T>top</T></PropertyGroup>")),
+		accepttest.File("src/Directory.Build.props", proj("", `<Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 <PropertyGroup><V>src $(T)</V></PropertyGroup>`)),
-		file("src/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")),
+		accepttest.File("src/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")),
 		empty("Directory.Packages.props"), empty("Directory.Build.targets"),
 	}
 	same(t, prop(t, "V", files...), "src/Directory.Build.props:3=src top key V when project src/a.csproj")
@@ -80,30 +81,38 @@ func TestAnImportOfTheParentsPropsReadsIt(t *testing.T) {
 // opaque import leaving earlier values literal.
 func TestALocalImportIsReadInOrderAndAnUnreadableOneTaints(t *testing.T) {
 	files := []wire.File{
-		file("build/v.props", proj("", "<PropertyGroup><V>$(V)x</V></PropertyGroup>")),
-		file("a.csproj", proj("", `<PropertyGroup><V>a</V></PropertyGroup>
+		accepttest.File("build/v.props", proj("", "<PropertyGroup><V>$(V)x</V></PropertyGroup>")),
+		accepttest.File("a.csproj", proj("", `<PropertyGroup><V>a</V></PropertyGroup>
 <Import Project="build/v.props" />
 <Import Project="build\v.props" />`)),
 	}
 	same(t, prop(t, "V", files...), "build/v.props:2=ax key V when project a.csproj")
-	files[0] = file("build/v.props", proj("", "<PropertyGroup><V>v</V></PropertyGroup>"))
-	files = append(files, file("b.csproj", proj("", `<PropertyGroup><V>1</V></PropertyGroup>
+	files[0] = accepttest.File("build/v.props", proj("", "<PropertyGroup><V>v</V></PropertyGroup>"))
+	files = append(files, accepttest.File("b.csproj", proj("", `<PropertyGroup><V>1</V></PropertyGroup>
 <Import Project="missing.props" />`)))
 	same(t, prop(t, "V", files...),
 		"build/v.props:2=v key V when project a.csproj",
 		"b.csproj:2=1 (not literal) key V when project b.csproj")
-	failsWith(t, prop(t, "Other", files...), `b.csproj: the import "missing.props" at b.csproj:3, which errata cannot read: errata does not send missing.props: it sends the project, the files MSBuild imports implicitly, and the files the entry's imports name; add missing.props to imports, may set $(Other)`)
+	failsWith(t, prop(t, "Other", files...), `b.csproj: the import "missing.props" at b.csproj:3, which errata cannot read: missing.props, which the entry does not send: errata sends the project, the files MSBuild imports implicitly, and the files the entry's imports name; add missing.props to imports, may set $(Other)`)
 }
 
 // An import outside the repository is not read, and makes what came
 // before it not literal, though a file the path would name inside it
-// exists. Planted break: join letting .. climb above the top, as the top.
+// exists; a path that starts with a drive is refused as absolute, and a
+// path of one character is read as any other. Planted breaks: join
+// letting .. climb above the top, as the top; join without its drive
+// check; join reading the second character of a one character path.
 func TestAnImportOutsideTheRepositoryIsNotRead(t *testing.T) {
-	x := file("x.props", proj("", "<PropertyGroup><V>2</V></PropertyGroup>"))
+	x := accepttest.File("x.props", proj("", "<PropertyGroup><V>2</V></PropertyGroup>"))
 	for _, path := range []string{"../x.props", "/x.props", `C:\x.props`, "*.props"} {
-		f := file("a.csproj", proj("", `<PropertyGroup><V>1</V></PropertyGroup><Import Project="`+path+`" />`))
+		f := accepttest.File("a.csproj", proj("", `<PropertyGroup><V>1</V></PropertyGroup><Import Project="`+path+`" />`))
 		same(t, prop(t, "V", f, x), "a.csproj:2=1 (not literal) key V when project a.csproj")
 	}
+	drive := accepttest.File("a.csproj", proj("", `<Import Project="C:\x.props" />`))
+	failsWith(t, prop(t, "Other", drive, x), `the import "C:\\x.props" at a.csproj:2, which errata cannot read: an absolute path, outside the repository`)
+	one := accepttest.File("a.csproj", proj("", `<PropertyGroup><V>1</V></PropertyGroup><Import Project="y" />`))
+	y := accepttest.File("y", proj("", "<PropertyGroup><V>3</V></PropertyGroup>"))
+	same(t, prop(t, "V", one, y), "y:2=3 key V when project a.csproj")
 }
 
 // A condition errata decides from literal values applies or drops its
@@ -131,7 +140,7 @@ func TestAConditionIsDecidedFromLiteralValuesAlone(t *testing.T) {
 		`Exists('x') and 'a' == 'b'`:         "1",
 	}
 	for cond, want := range cases {
-		f := file("a.csproj", proj("", `<PropertyGroup><C>Release</C><V>1</V></PropertyGroup>
+		f := accepttest.File("a.csproj", proj("", `<PropertyGroup><C>Release</C><V>1</V></PropertyGroup>
 <PropertyGroup Condition="`+cond+`"><V>2</V></PropertyGroup>`))
 		got := shown(prop(t, "V", f))
 		line := "3"
@@ -149,7 +158,7 @@ func TestAConditionIsDecidedFromLiteralValuesAlone(t *testing.T) {
 // undecided When stopping the Choose.
 func TestAChooseAppliesItsFirstTrueBranch(t *testing.T) {
 	choose := func(first string) wire.File {
-		return file("a.csproj", proj("", `<Choose>
+		return accepttest.File("a.csproj", proj("", `<Choose>
 <When Condition="`+first+`"><PropertyGroup><V>a</V></PropertyGroup></When>
 <When Condition="true"><PropertyGroup><V>b</V></PropertyGroup></When>
 <Otherwise><PropertyGroup><V>c</V></PropertyGroup></Otherwise>
@@ -164,7 +173,7 @@ func TestAChooseAppliesItsFirstTrueBranch(t *testing.T) {
 // literal. Planted break: reference passing $( with a function through.
 func TestAPropertyFunctionIsNotLiteral(t *testing.T) {
 	for _, v := range []string{"$([System.IO.Path]::Combine('a', 'b'))", "$([MSBuild]::Add(1, 2))", "@(Compile)", "%(Identity)", "a%3Bb", "$(V"} {
-		f := file("a.csproj", proj("", "<PropertyGroup><V>"+v+"</V></PropertyGroup>"))
+		f := accepttest.File("a.csproj", proj("", "<PropertyGroup><V>"+v+"</V></PropertyGroup>"))
 		same(t, prop(t, "V", f), "a.csproj:2="+v+" (not literal) key V when project a.csproj")
 	}
 }
@@ -174,11 +183,11 @@ func TestAPropertyFunctionIsNotLiteral(t *testing.T) {
 // project's.
 func TestTheNamesOfTheFilesAreLiteral(t *testing.T) {
 	files := []wire.File{
-		file("b.props", proj("", "<PropertyGroup><V>$(MSBuildProjectName) $(MSBuildThisFile) $(MSBuildProjectExtension)</V></PropertyGroup>")),
-		file("src/App.fsproj", proj("", `<Import Project="../b.props" />`)),
+		accepttest.File("b.props", proj("", "<PropertyGroup><V>$(MSBuildProjectName) $(MSBuildThisFile) $(MSBuildProjectExtension)</V></PropertyGroup>")),
+		accepttest.File("src/App.fsproj", proj("", `<Import Project="../b.props" />`)),
 	}
 	same(t, prop(t, "V", files...), "b.props:2=App b.props .fsproj key V when project src/App.fsproj")
-	f := file("a.vbproj", proj("", "<PropertyGroup><V>$(MSBuildProjectDirectory)</V></PropertyGroup>"))
+	f := accepttest.File("a.vbproj", proj("", "<PropertyGroup><V>$(MSBuildProjectDirectory)</V></PropertyGroup>"))
 	same(t, prop(t, "V", f), "a.vbproj:2=$(MSBuildProjectDirectory) (not literal) key V when project a.vbproj")
 }
 
@@ -187,13 +196,13 @@ func TestTheNamesOfTheFilesAreLiteral(t *testing.T) {
 // ignored.
 func TestASwitchTurnsAnImplicitImportOff(t *testing.T) {
 	files := []wire.File{
-		file("Directory.Build.props", proj("", "<PropertyGroup><V>props</V></PropertyGroup>")),
-		file("Directory.Build.targets", proj("", "<PropertyGroup><V>targets</V></PropertyGroup>")),
-		file("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<PropertyGroup><ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets><W>1</W></PropertyGroup>")),
+		accepttest.File("Directory.Build.props", proj("", "<PropertyGroup><V>props</V></PropertyGroup>")),
+		accepttest.File("Directory.Build.targets", proj("", "<PropertyGroup><V>targets</V></PropertyGroup>")),
+		accepttest.File("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<PropertyGroup><ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets><W>1</W></PropertyGroup>")),
 		empty("Directory.Packages.props"),
 	}
 	same(t, prop(t, "V", files...), "Directory.Build.props:2=props key V when project a.csproj")
-	files[2] = file("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<PropertyGroup><DirectoryBuildTargetsPath>x.targets</DirectoryBuildTargetsPath><W>1</W></PropertyGroup>"))
+	files[2] = accepttest.File("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<PropertyGroup><DirectoryBuildTargetsPath>x.targets</DirectoryBuildTargetsPath><W>1</W></PropertyGroup>"))
 	same(t, prop(t, "W", files...), "a.csproj:2=1 (not literal) key W when project a.csproj")
 }
 
@@ -201,8 +210,8 @@ func TestASwitchTurnsAnImplicitImportOff(t *testing.T) {
 // set the property and names no SDK has no value. Planted break: read
 // returning no values for an entry without a project.
 func TestAnEntryWithoutAProjectIsRefused(t *testing.T) {
-	failsWith(t, prop(t, "V", file("Directory.Build.props", proj("", ""))), "Directory.Build.props holds no project")
-	same(t, prop(t, "V", file("a.csproj", proj("", ""))), "no value: no project of a.csproj sets the property V")
+	failsWith(t, prop(t, "V", accepttest.File("Directory.Build.props", proj("", ""))), "Directory.Build.props holds no project")
+	same(t, prop(t, "V", accepttest.File("a.csproj", proj("", ""))), "no value: no project of a.csproj sets the property V")
 }
 
 // Each value names its project, in the files' order, so two projects
@@ -210,9 +219,9 @@ func TestAnEntryWithoutAProjectIsRefused(t *testing.T) {
 // naming the file that set the value.
 func TestEachProjectGivesItsOwnValue(t *testing.T) {
 	files := []wire.File{
-		file("Directory.Build.props", proj("", "<PropertyGroup><V>shared</V></PropertyGroup>")),
-		file("b/b.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")),
-		file("a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<PropertyGroup><V>own</V></PropertyGroup>")),
+		accepttest.File("Directory.Build.props", proj("", "<PropertyGroup><V>shared</V></PropertyGroup>")),
+		accepttest.File("b/b.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")),
+		accepttest.File("a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<PropertyGroup><V>own</V></PropertyGroup>")),
 		empty("Directory.Packages.props"), empty("Directory.Build.targets"),
 	}
 	same(t, prop(t, "V", files...),
@@ -226,8 +235,8 @@ func TestEachProjectGivesItsOwnValue(t *testing.T) {
 // props over.
 func TestALegacyProjectReadsTheImplicitImportsWhereTheToolsetDoes(t *testing.T) {
 	files := []wire.File{
-		file("Directory.Build.props", proj("", "<PropertyGroup><V>props $(V)</V></PropertyGroup>")),
-		file("a.csproj", proj("", `<PropertyGroup><V>first</V></PropertyGroup>
+		accepttest.File("Directory.Build.props", proj("", "<PropertyGroup><V>props $(V)</V></PropertyGroup>")),
+		accepttest.File("a.csproj", proj("", `<PropertyGroup><V>first</V></PropertyGroup>
 <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" />
 <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />`)),
 		empty("Directory.Packages.props"), empty("Directory.Build.targets"),
@@ -240,13 +249,13 @@ func TestALegacyProjectReadsTheImplicitImportsWhereTheToolsetDoes(t *testing.T) 
 // a<?foo ?>b, or a tab. Planted break: xml.go marking two runs of text plain.
 func TestAValueOfMoreThanTextIsNotLiteral(t *testing.T) {
 	for _, v := range []string{"a<!-- c -->b", "a<![CDATA[b]]>", "<x/>", "a<?foo?>b"} {
-		f := file("a.csproj", proj("", "<PropertyGroup><V>"+v+"</V></PropertyGroup>"))
+		f := accepttest.File("a.csproj", proj("", "<PropertyGroup><V>"+v+"</V></PropertyGroup>"))
 		if got := shown(prop(t, "V", f)); len(got) != 1 || !strings.Contains(got[0], "(not literal)") {
 			t.Errorf("%s: got %q", v, got)
 		}
 	}
-	same(t, prop(t, "V", file("a.csproj", proj("", "<PropertyGroup><V><![CDATA[a<b]]></V></PropertyGroup>"))), "a.csproj:2=a<b key V when project a.csproj")
-	same(t, prop(t, "V", file("a.csproj", proj("", "<PropertyGroup><V>  </V></PropertyGroup>"))), "a.csproj:2= key V when project a.csproj")
+	same(t, prop(t, "V", accepttest.File("a.csproj", proj("", "<PropertyGroup><V><![CDATA[a<b]]></V></PropertyGroup>"))), "a.csproj:2=a<b key V when project a.csproj")
+	same(t, prop(t, "V", accepttest.File("a.csproj", proj("", "<PropertyGroup><V>  </V></PropertyGroup>"))), "a.csproj:2= key V when project a.csproj")
 }
 
 // An explicit SDK import of Sdk.props reads Directory.Build.props there,
@@ -254,9 +263,9 @@ func TestAValueOfMoreThanTextIsNotLiteral(t *testing.T) {
 // sdkImport reading the targets for Sdk.props.
 func TestAnExplicitSDKImportReadsTheImplicitImports(t *testing.T) {
 	files := []wire.File{
-		file("Directory.Build.props", proj("", "<PropertyGroup><V>props $(V)</V></PropertyGroup>")),
-		file("Directory.Build.targets", proj("", "<PropertyGroup><V>targets $(V)</V></PropertyGroup>")),
-		file("a.csproj", proj("", `<PropertyGroup><V>first</V></PropertyGroup>
+		accepttest.File("Directory.Build.props", proj("", "<PropertyGroup><V>props $(V)</V></PropertyGroup>")),
+		accepttest.File("Directory.Build.targets", proj("", "<PropertyGroup><V>targets $(V)</V></PropertyGroup>")),
+		accepttest.File("a.csproj", proj("", `<PropertyGroup><V>first</V></PropertyGroup>
 <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
 <PropertyGroup><V>body $(V)</V></PropertyGroup>
 <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />`)),
@@ -271,9 +280,9 @@ func TestAnExplicitSDKImportReadsTheImplicitImports(t *testing.T) {
 // MSBuild may import implicitly.
 func implicitFiles(body, targets string) []wire.File {
 	return []wire.File{
-		file("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, body)),
+		accepttest.File("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, body)),
 		empty("Directory.Build.props"), empty("Directory.Packages.props"),
-		file("Directory.Build.targets", proj("", targets)),
+		accepttest.File("Directory.Build.targets", proj("", targets)),
 	}
 }
 
@@ -285,7 +294,7 @@ func implicitFiles(body, targets string) []wire.File {
 // SDK. Planted break: implicit making a file the request lacks an import
 // it cannot read, as protocol 1's interim did.
 func TestAnImplicitImportTheRequestLacksIsAbsent(t *testing.T) {
-	entry := file("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, `<PropertyGroup><V>10</V></PropertyGroup>
+	entry := accepttest.File("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, `<PropertyGroup><V>10</V></PropertyGroup>
 <ItemGroup><PackageReference Include="X" Version="1.0" /></ItemGroup>`))
 	same(t, prop(t, "V", entry), "src/a/a.csproj:2=10 key V when project src/a/a.csproj")
 	same(t, pkg(t, "X", entry), "src/a/a.csproj:3=1.0 key X when project src/a/a.csproj")
@@ -300,8 +309,8 @@ func TestAnImplicitImportTheRequestLacksIsAbsent(t *testing.T) {
 func TestGetPathOfFileAboveOffTheSearchedDirectoriesIsUnread(t *testing.T) {
 	above := func(start string) []wire.File {
 		return []wire.File{
-			file("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")),
-			file("src/a/Directory.Build.props", proj("", `<PropertyGroup><W>a</W></PropertyGroup>
+			accepttest.File("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")),
+			accepttest.File("src/a/Directory.Build.props", proj("", `<PropertyGroup><W>a</W></PropertyGroup>
 <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)`+start+`'))" />`)),
 			pg("Directory.Build.props", "<V>top</V>"),
 		}
@@ -329,7 +338,7 @@ func TestGetPathOfFileAboveOffTheSearchedDirectoriesIsUnread(t *testing.T) {
 // file, or no file in obj; asciiWhereFolded reading the whole path, or the
 // last name alone; wideAny reading the project's whole path.
 func TestAFileTheKindCannotPlaceLeavesNoValueLiteral(t *testing.T) {
-	entry := file("src/Caf\u00e9.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, `<PropertyGroup><V>1</V></PropertyGroup>
+	entry := accepttest.File("src/Caf\u00e9.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, `<PropertyGroup><V>1</V></PropertyGroup>
 <Import Project="i.props" />
 <ItemGroup><PackageReference Include="X" Version="1.0" /></ItemGroup>`))
 	placed := []wire.File{entry, empty("src/i.props"), empty("src/Caf\u00e9.csproj.user"), empty("src/Directory.Build.props"), empty("DIRECTORY.build.props"), empty("x/msbuild.RSP")}
@@ -343,17 +352,17 @@ func TestAFileTheKindCannotPlaceLeavesNoValueLiteral(t *testing.T) {
 		failsWith(t, pkg(t, "Y", files...), want+", and one may make the project reference Y")
 	}
 	for _, stray := range []string{"src/STRASSE.csproj.user", "src/OBJ/STRASSE.csproj.x.props"} {
-		strasse := []wire.File{file("src/Stra\u00dfe.csproj", proj("", "<PropertyGroup><V>1</V></PropertyGroup>")), empty(stray)}
+		strasse := []wire.File{accepttest.File("src/Stra\u00dfe.csproj", proj("", "<PropertyGroup><V>1</V></PropertyGroup>")), empty(stray)}
 		same(t, prop(t, "V", strasse...), "src/Stra\u00dfe.csproj:2=1 (not literal) key V when project src/Stra\u00dfe.csproj")
 	}
-	same(t, prop(t, "V", file("src/a.csproj", proj("", "<PropertyGroup><V>1</V></PropertyGroup>")), empty("src/x.props")), "src/a.csproj:2=1 key V when project src/a.csproj")
-	same(t, prop(t, "V", file("src/a.csproj", proj("", "<PropertyGroup><V>1</V></PropertyGroup>")), empty("src/ob\u200cj/a.csproj.x.props")), "src/a.csproj:2=1 (not literal) key V when project src/a.csproj")
+	same(t, prop(t, "V", accepttest.File("src/a.csproj", proj("", "<PropertyGroup><V>1</V></PropertyGroup>")), empty("src/x.props")), "src/a.csproj:2=1 key V when project src/a.csproj")
+	same(t, prop(t, "V", accepttest.File("src/a.csproj", proj("", "<PropertyGroup><V>1</V></PropertyGroup>")), empty("src/ob\u200cj/a.csproj.x.props")), "src/a.csproj:2=1 (not literal) key V when project src/a.csproj")
 	for _, c := range []struct{ project, imports, file string }{
 		{"src/Caf\u00e9/Caf\u00e9.csproj", "i.props", "src/Caf\u00e9/i.props"},
 		{"src/Caf\u00e9/sub/s.csproj", "../common.props", "src/Caf\u00e9/common.props"},
 		{"src/Caf\u00e9/a.csproj", "x.user", "src/Caf\u00e9/x.user"},
 	} {
-		files := []wire.File{file(c.project, proj("", `<Import Project="`+c.imports+`" />`)), pg(c.file, "<V>x</V>")}
+		files := []wire.File{accepttest.File(c.project, proj("", `<Import Project="`+c.imports+`" />`)), pg(c.file, "<V>x</V>")}
 		same(t, prop(t, "V", files...), c.file+":2=x key V when project "+c.project)
 	}
 }
@@ -365,7 +374,7 @@ func sdkFiles(body string, more ...wire.File) []wire.File {
 
 // pg is a file at path holding a PropertyGroup of body.
 func pg(path, body string) wire.File {
-	return file(path, proj("", "<PropertyGroup>"+body+"</PropertyGroup>"))
+	return accepttest.File(path, proj("", "<PropertyGroup>"+body+"</PropertyGroup>"))
 }
 
 // A project's own implicit imports are read where MSBuild reads them:
@@ -390,7 +399,7 @@ func TestAProjectsOwnImportsAreReadInMSBuildsOrder(t *testing.T) {
 	same(t, prop(t, "V", files...), "Directory.Build.targets:2=dbt key V when project a.csproj")
 
 	props := []wire.File{
-		file("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")), empty("Directory.Build.targets"),
+		accepttest.File("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")), empty("Directory.Build.targets"),
 		pg("Directory.Build.props", "<V>dbp</V><W>dbp</W>"), pg("obj/a.csproj.x.props", "<V>objp</V><W>objp</W>"),
 		pg("Directory.Packages.props", "<W>dpp</W>"),
 	}
@@ -408,7 +417,7 @@ func TestAProjectsOwnImportsAreReadInMSBuildsOrder(t *testing.T) {
 		same(t, prop(t, "V", sdkFiles(body, pg(f, "<V>no</V>"))...), "a.csproj:2=body key V when project a.csproj")
 	}
 	nested := []wire.File{
-		file("src/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, body)), empty("Directory.Build.props"), empty("Directory.Packages.props"), empty("Directory.Build.targets"),
+		accepttest.File("src/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, body)), empty("Directory.Build.props"), empty("Directory.Packages.props"), empty("Directory.Build.targets"),
 		pg("src/obj/a.csproj.x.targets", "<V>nested</V>"), pg("obj/a.csproj.y.targets", "<V>top</V>"),
 	}
 	same(t, prop(t, "V", nested...), "src/obj/a.csproj.x.targets:2=nested key V when project src/a.csproj")
@@ -439,13 +448,13 @@ func TestAProjectsOwnImportErrataCannotPlaceIsUnread(t *testing.T) {
 	}
 	for _, name := range []string{"BaseIntermediateOutputPath", "MSBuildProjectExtensionsPath", "UseArtifactsOutput", "ArtifactsPath", "ProjectToOverrideProjectExtensionsPath"} {
 		files := []wire.File{
-			file("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")), empty("Directory.Build.targets"), empty("Directory.Packages.props"),
+			accepttest.File("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")), empty("Directory.Build.targets"), empty("Directory.Packages.props"),
 			pg("Directory.Build.props", "<"+name+">x</"+name+">"),
 		}
 		failsWith(t, prop(t, "Other", files...), "the import of obj/a.csproj.*.props, which "+name+" at Directory.Build.props:2 moves where errata does not follow")
 	}
 	off := []wire.File{
-		file("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<PropertyGroup><ImportProjectExtensionTargets>False</ImportProjectExtensionTargets>"+body[len("<PropertyGroup>"):])),
+		accepttest.File("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<PropertyGroup><ImportProjectExtensionTargets>False</ImportProjectExtensionTargets>"+body[len("<PropertyGroup>"):])),
 		empty("Directory.Build.targets"), empty("Directory.Packages.props"),
 		pg("Directory.Build.props", "<ImportProjectExtensionProps>false</ImportProjectExtensionProps>"),
 		pg("obj/a.csproj.x.props", "<W>objp</W>"), pg("obj/a.csproj.x.targets", "<V>objt</V>"),
@@ -510,7 +519,7 @@ func TestThePropertiesTheToolsetRewritesAreNotLiteral(t *testing.T) {
 			same(t, prop(t, "Read", files...), "Directory.Build.targets:2=$("+r+") (not literal) key Read when project a.csproj")
 			files = implicitFiles("", set)
 			same(t, prop(t, r, files...), "Directory.Build.targets:2=x (not literal) key "+r+" when project a.csproj")
-			same(t, prop(t, r, file("a.csproj", proj("", set))), "a.csproj:2=x key "+r+" when project a.csproj")
+			same(t, prop(t, r, accepttest.File("a.csproj", proj("", set))), "a.csproj:2=x key "+r+" when project a.csproj")
 		})
 	}
 	for _, kept := range []string{"AssemblyName", "RootNamespace", "Version", "PackageId", "Nullable", "TreatWarningsAsErrors", "NoWarn", "ImplicitUsings", "Mine_", "DependsOnMe"} {
@@ -561,7 +570,7 @@ func TestAnAbsoluteRequestPathIsRefused(t *testing.T) {
 	was := deadline
 	deadline = 5 * time.Second
 	t.Cleanup(func() { deadline = was })
-	failsWith(t, prop(t, "V", file("/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, ""))), "/a.csproj: an absolute path, and errata sends each file's path from the top of the repository")
+	failsWith(t, prop(t, "V", accepttest.File("/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, ""))), "/a.csproj: an absolute path, and errata sends each file's path from the top of the repository")
 }
 
 // A property that selects the path of one of the toolset's imports, set by
@@ -588,7 +597,7 @@ func TestAPropertyThatMovesAToolsetImportIsUnread(t *testing.T) {
 		failsWith(t, prop(t, "Other", files...), "the toolset's import of $("+name+"), which "+name+" at a.csproj:2 sets, and errata does not follow")
 	}
 	props := []wire.File{
-		file("a.csproj", proj("", `<Import Project="$(MSBuildToolsPath)\Microsoft.Common.props" /><PropertyGroup><V>1</V></PropertyGroup>`)),
+		accepttest.File("a.csproj", proj("", `<Import Project="$(MSBuildToolsPath)\Microsoft.Common.props" /><PropertyGroup><V>1</V></PropertyGroup>`)),
 		empty("Directory.Packages.props"), pg("Directory.Build.props", "<CustomBeforeMicrosoftCommonProps>s.props</CustomBeforeMicrosoftCommonProps>"),
 	}
 	failsWith(t, prop(t, "Other", props...), "the toolset's import of $(CustomBeforeMicrosoftCommonProps), which CustomBeforeMicrosoftCommonProps at Directory.Build.props:2 sets")
@@ -624,7 +633,7 @@ func TestAnEmptyPropertyTheToolsetFillsIsNotLiteral(t *testing.T) {
 			t.Errorf("%s set empty: got %s, want the empty value not literal", name, shown(got))
 		}
 	}
-	same(t, prop(t, "AssemblyName", file("a.csproj", proj("", "<PropertyGroup><AssemblyName></AssemblyName></PropertyGroup>"))), "a.csproj:2= key AssemblyName when project a.csproj")
+	same(t, prop(t, "AssemblyName", accepttest.File("a.csproj", proj("", "<PropertyGroup><AssemblyName></AssemblyName></PropertyGroup>"))), "a.csproj:2= key AssemblyName when project a.csproj")
 	same(t, prop(t, "AssemblyName", implicitFiles("<PropertyGroup><AssemblyName>x</AssemblyName></PropertyGroup>", "")...), "a.csproj:2=x key AssemblyName when project a.csproj")
 	same(t, prop(t, "assemblyname", implicitFiles("<PropertyGroup><assemblyname></assemblyname></PropertyGroup>", "")...), "a.csproj:2= (not literal) key assemblyname when project a.csproj")
 	same(t, prop(t, "Nullable", implicitFiles("<PropertyGroup><Nullable></Nullable></PropertyGroup>", "")...), "a.csproj:2= key Nullable when project a.csproj")
@@ -640,7 +649,7 @@ func TestAnEmptyPropertyTheToolsetFillsIsNotLiteral(t *testing.T) {
 // empty.
 func TestAFileImportedAfterAnImplicitOneIsUnread(t *testing.T) {
 	props := []wire.File{
-		file("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")), empty("Directory.Packages.props"), empty("Directory.Build.targets"),
+		accepttest.File("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")), empty("Directory.Packages.props"), empty("Directory.Build.targets"),
 		pg("Directory.Build.props", "<V>dbp</V><CustomAfterDirectoryBuildProps>$(MSBuildThisFileDirectory)cadbp.props</CustomAfterDirectoryBuildProps>"),
 		pg("cadbp.props", "<V>cadbp</V>"),
 	}
@@ -682,19 +691,19 @@ func TestAResponseFileLeavesNoValueLiteral(t *testing.T) {
 		{"a.proj", []string{"directory.build.rsp"}, "MSBuild reads directory.build.rsp as a response file where the file system ignores case"}, // file on Linux
 		{"a.proj", []string{"msbuild.rsp"}, "MSBuild reads msbuild.rsp as a response file where the file system ignores case"},                 // file on Linux
 	} {
-		files := []wire.File{file(c.project, proj("", v))}
+		files := []wire.File{accepttest.File(c.project, proj("", v))}
 		for _, r := range c.rsp {
-			files = append(files, file(r, "-p:V=rsp\n"))
+			files = append(files, accepttest.File(r, "-p:V=rsp\n"))
 		}
 		same(t, prop(t, "V", files...), c.project+":2=file (not literal) key V when project "+c.project)
 		same(t, pkg(t, "X", files...), c.project+":3=1.0 (not literal) key X when project "+c.project)
 		failsWith(t, prop(t, "Other", files...), c.why)
 		failsWith(t, prop(t, "Other", files...), "its -p: switches set global properties, which override every file's value, and one may set $(Other)")
 	}
-	above := []wire.File{file("sub/a.proj", proj("", v)), file("MSBuild.rsp", "-p:V=rsp\n")}
+	above := []wire.File{accepttest.File("sub/a.proj", proj("", v)), accepttest.File("MSBuild.rsp", "-p:V=rsp\n")}
 	same(t, prop(t, "V", above...), "sub/a.proj:2=file key V when project sub/a.proj")
 	// MSBuild gives LangVersion 12 for -property:LangVersion=12.
-	sdk := append(implicitFiles("<PropertyGroup><V>file</V></PropertyGroup>", ""), file("Directory.Build.rsp", "-property:LangVersion=12\n"))
+	sdk := append(implicitFiles("<PropertyGroup><V>file</V></PropertyGroup>", ""), accepttest.File("Directory.Build.rsp", "-property:LangVersion=12\n"))
 	same(t, prop(t, "V", sdk...), "a.csproj:2=file (not literal) key V when project a.csproj")
 }
 
@@ -705,15 +714,15 @@ func TestAResponseFileLeavesNoValueLiteral(t *testing.T) {
 // over global.
 func TestUnderAResponseFileAnAbsentPackageIsUnknown(t *testing.T) {
 	const why = "its -p: switches set global properties, which override every file's value, and one may make the project reference X"
-	useX := []wire.File{file("a.proj", proj("", `<PropertyGroup><UseX>false</UseX></PropertyGroup>
-<ItemGroup Condition="'$(UseX)'=='true'"><PackageReference Include="X" Version="1.0" /></ItemGroup>`)), file("Directory.Build.rsp", "-p:UseX=true\n")}
+	useX := []wire.File{accepttest.File("a.proj", proj("", `<PropertyGroup><UseX>false</UseX></PropertyGroup>
+<ItemGroup Condition="'$(UseX)'=='true'"><PackageReference Include="X" Version="1.0" /></ItemGroup>`)), accepttest.File("Directory.Build.rsp", "-p:UseX=true\n")}
 	failsWith(t, pkg(t, "X", useX...), why) // X 1.0
-	drop := []wire.File{file("a.proj", proj("", `<PropertyGroup><Drop>true</Drop></PropertyGroup>
+	drop := []wire.File{accepttest.File("a.proj", proj("", `<PropertyGroup><Drop>true</Drop></PropertyGroup>
 <ItemGroup><PackageReference Include="X" Version="1.0" /></ItemGroup>
-<ItemGroup Condition="'$(Drop)'=='true'"><PackageReference Remove="X" /></ItemGroup>`)), file("Directory.Build.rsp", "-p:Drop=false\n")}
+<ItemGroup Condition="'$(Drop)'=='true'"><PackageReference Remove="X" /></ItemGroup>`)), accepttest.File("Directory.Build.rsp", "-p:Drop=false\n")}
 	failsWith(t, pkg(t, "X", drop...), why) // X 1.0
-	central := append(implicitFiles(`<PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>`, ""), file("Directory.Build.rsp", "-p:ManagePackageVersionsCentrally=true\n"))
-	central[2] = file("Directory.Packages.props", proj("", `<ItemGroup><GlobalPackageReference Include="X" Version="1.0" /></ItemGroup>`))
+	central := append(implicitFiles(`<PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>`, ""), accepttest.File("Directory.Build.rsp", "-p:ManagePackageVersionsCentrally=true\n"))
+	central[2] = accepttest.File("Directory.Packages.props", proj("", `<ItemGroup><GlobalPackageReference Include="X" Version="1.0" /></ItemGroup>`))
 	failsWith(t, pkg(t, "X", central...), why) // X, from NuGet.targets
 	same(t, pkg(t, "X", useX[0]), "no value: no project of a.proj references the package X")
 }
@@ -723,8 +732,8 @@ func TestUnderAResponseFileAnAbsentPackageIsUnknown(t *testing.T) {
 // more files beside them.
 func importsFiles(more ...wire.File) []wire.File {
 	return append([]wire.File{
-		file("src/App/App.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")),
-		file("Directory.Build.props", proj("", `<Import Project="eng/Versions.props" />`)),
+		accepttest.File("src/App/App.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")),
+		accepttest.File("Directory.Build.props", proj("", `<Import Project="eng/Versions.props" />`)),
 		empty("Directory.Packages.props"), empty("Directory.Build.targets"),
 	}, more...)
 }
@@ -738,11 +747,11 @@ func importsFiles(more ...wire.File) []wire.File {
 func TestAnImportTheImportsFieldNamesIsRead(t *testing.T) {
 	versions := pg("eng/Versions.props", "<V>1.0</V>")
 	for _, imports := range []string{`["eng/Versions.props"]`, `["eng/*.props"]`, `["build/x.props", "eng/*.props"]`} {
-		got := extractSpec(t, `{"property": "V", "imports": `+imports+`}`, importsFiles(versions)...)
+		got := ext.Extract(t, `{"property": "V", "imports": `+imports+`}`, importsFiles(versions)...)
 		same(t, got, "eng/Versions.props:2=1.0 key V when project src/App/App.csproj")
 	}
 	for _, spec := range []string{`{"property": "V"}`, `{"property": "V", "imports": ["eng/Other.props"]}`} {
-		failsWith(t, extractSpec(t, spec, importsFiles()...), `the import "eng/Versions.props" at Directory.Build.props:2, which errata cannot read: errata does not send eng/Versions.props: it sends the project, the files MSBuild imports implicitly, and the files the entry's imports name; add eng/Versions.props to imports`)
+		failsWith(t, ext.Extract(t, spec, importsFiles()...), `the import "eng/Versions.props" at Directory.Build.props:2, which errata cannot read: eng/Versions.props, which the entry does not send: errata sends the project, the files MSBuild imports implicitly, and the files the entry's imports name; add eng/Versions.props to imports`)
 	}
 }
 
@@ -752,10 +761,10 @@ func TestAnImportTheImportsFieldNamesIsRead(t *testing.T) {
 // the entry's, is a file to import and gives no value of its own. Planted
 // breaks: placed passing over listed; evaluate running every project.
 func TestAFileTheImportsNameIsPlaced(t *testing.T) {
-	more := []wire.File{pg("eng/Versions.props", "<V>1.0</V>"), empty("eng/Caf\u00e9.props"), file("eng/b.csproj", proj("", "<PropertyGroup><V>b</V></PropertyGroup>"))}
-	got := extractSpec(t, `{"property": "V", "imports": ["eng/*"]}`, importsFiles(more...)...)
+	more := []wire.File{pg("eng/Versions.props", "<V>1.0</V>"), empty("eng/Caf\u00e9.props"), accepttest.File("eng/b.csproj", proj("", "<PropertyGroup><V>b</V></PropertyGroup>"))}
+	got := ext.Extract(t, `{"property": "V", "imports": ["eng/*"]}`, importsFiles(more...)...)
 	same(t, got, "eng/Versions.props:2=1.0 key V when project src/App/App.csproj")
-	got = extractSpec(t, `{"property": "V", "imports": ["src/App/*"]}`, importsFiles(more[0])...)
+	got = ext.Extract(t, `{"property": "V", "imports": ["src/App/*"]}`, importsFiles(more[0])...)
 	same(t, got, "eng/Versions.props:2=1.0 key V when project src/App/App.csproj")
 }
 
@@ -771,7 +780,7 @@ func TestAFileTheImportsNameIsPlaced(t *testing.T) {
 // project.
 func TestAListedFileWhereAFoldedSearchLooksMayBeAStray(t *testing.T) {
 	near := []wire.File{
-		file("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")),
+		accepttest.File("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "")),
 		pg("Directory.Build.props", "<V>top</V>"),
 	}
 	const notLiteral = "Directory.Build.props:2=top (not literal) key V when project src/a/a.csproj"
@@ -782,13 +791,13 @@ func TestAListedFileWhereAFoldedSearchLooksMayBeAStray(t *testing.T) {
 		{"src/a/obj/a.csproj.x.prop\u017f", `["src/a/obj/*"]`},
 		{"src/a/O\u200cBJ/a.csproj.x.prop\u017f", `["src/a/O\u200cBJ/*"]`},
 	} {
-		got := extractSpec(t, `{"property": "V", "imports": `+c.imports+`}`, append(slices.Clone(near), pg(c.stray, "<V>near</V>"))...)
+		got := ext.Extract(t, `{"property": "V", "imports": `+c.imports+`}`, append(slices.Clone(near), pg(c.stray, "<V>near</V>"))...)
 		same(t, got, notLiteral)
 	}
-	got := extractSpec(t, `{"property": "V", "imports": ["src/a/sub/*"]}`, append(slices.Clone(near), pg("src/a/sub/Caf\u00e9.props", "<V>near</V>"))...)
+	got := ext.Extract(t, `{"property": "V", "imports": ["src/a/sub/*"]}`, append(slices.Clone(near), pg("src/a/sub/Caf\u00e9.props", "<V>near</V>"))...)
 	same(t, got, "Directory.Build.props:2=top key V when project src/a/a.csproj")
-	strasse := []wire.File{file("src/Stra\u00dfe/Stra\u00dfe.csproj", proj("", "<PropertyGroup><V>body</V></PropertyGroup>")), pg("src/Stra\u00dfe/STRASSE.csproj.user", "<V>user</V>")}
-	got = extractSpec(t, `{"property": "V", "imports": ["src/Stra\u00dfe/*"]}`, strasse...)
+	strasse := []wire.File{accepttest.File("src/Stra\u00dfe/Stra\u00dfe.csproj", proj("", "<PropertyGroup><V>body</V></PropertyGroup>")), pg("src/Stra\u00dfe/STRASSE.csproj.user", "<V>user</V>")}
+	got = ext.Extract(t, `{"property": "V", "imports": ["src/Stra\u00dfe/*"]}`, strasse...)
 	same(t, got, "src/Stra\u00dfe/Stra\u00dfe.csproj:2=body (not literal) key V when project src/Stra\u00dfe/Stra\u00dfe.csproj")
 }
 
@@ -801,29 +810,29 @@ func TestAListedFileWhereAFoldedSearchLooksMayBeAStray(t *testing.T) {
 func TestAFoldSpellingAProjectImportsIsAStray(t *testing.T) {
 	for _, imports := range []string{"", `, "imports": ["src/a/*"]`} {
 		files := []wire.File{
-			file("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<Import Project=\"Directory.Build.prop\u017f\" />")),
+			accepttest.File("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<Import Project=\"Directory.Build.prop\u017f\" />")),
 			pg("Directory.Build.props", "<V>top</V>"),
 			pg("src/a/Directory.Build.prop\u017f", `<V Condition="'$(V)' == ''">near</V>`),
 		}
-		same(t, extractSpec(t, `{"property": "V"`+imports+`}`, files...), "Directory.Build.props:2=top (not literal) key V when project src/a/a.csproj")
+		same(t, ext.Extract(t, `{"property": "V"`+imports+`}`, files...), "Directory.Build.props:2=top (not literal) key V when project src/a/a.csproj")
 	}
 	files := []wire.File{
-		file("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, `<Import Project="../../eng/x.props" />`)),
+		accepttest.File("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, `<Import Project="../../eng/x.props" />`)),
 		pg("Directory.Build.props", "<V>top</V>"),
-		file("eng/x.props", proj("", "<Import Project=\"$(MSBuildProjectDirectory)/Directory.Build.prop\u017f\" />")),
+		accepttest.File("eng/x.props", proj("", "<Import Project=\"$(MSBuildProjectDirectory)/Directory.Build.prop\u017f\" />")),
 		pg("src/a/Directory.Build.prop\u017f", `<V Condition="'$(V)' == ''">near</V>`),
 	}
-	same(t, extractSpec(t, `{"property": "V", "imports": ["eng/*", "src/a/*"]}`, files...), "Directory.Build.props:2=top (not literal) key V when project src/a/a.csproj")
+	same(t, ext.Extract(t, `{"property": "V", "imports": ["eng/*", "src/a/*"]}`, files...), "Directory.Build.props:2=top (not literal) key V when project src/a/a.csproj")
 	cafe := []wire.File{
-		file("src/Caf\u00e9/Caf\u00e9.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<PropertyGroup><V>body</V></PropertyGroup><Import Project=\"Cafe\u0301.csproj.user\" />")),
+		accepttest.File("src/Caf\u00e9/Caf\u00e9.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, "<PropertyGroup><V>body</V></PropertyGroup><Import Project=\"Cafe\u0301.csproj.user\" />")),
 		pg("src/Caf\u00e9/Cafe\u0301.csproj.user", "<V>$(V)x</V>"),
 	}
-	same(t, extractSpec(t, `{"property": "V", "imports": ["src/Caf\u00e9/*"]}`, cafe...), "src/Caf\u00e9/Cafe\u0301.csproj.user:2=bodyx (not literal) key V when project src/Caf\u00e9/Caf\u00e9.csproj")
+	same(t, ext.Extract(t, `{"property": "V", "imports": ["src/Caf\u00e9/*"]}`, cafe...), "src/Caf\u00e9/Cafe\u0301.csproj.user:2=bodyx (not literal) key V when project src/Caf\u00e9/Caf\u00e9.csproj")
 	strasse := []wire.File{
-		file("src/Stra\u00dfe/Stra\u00dfe.csproj", proj("", "<PropertyGroup><V>body</V></PropertyGroup><Import Project=\"STRASSE.csproj.user\" />")),
+		accepttest.File("src/Stra\u00dfe/Stra\u00dfe.csproj", proj("", "<PropertyGroup><V>body</V></PropertyGroup><Import Project=\"STRASSE.csproj.user\" />")),
 		pg("src/Stra\u00dfe/STRASSE.csproj.user", "<V>$(V)x</V>"),
 	}
-	same(t, extractSpec(t, `{"property": "V", "imports": ["src/Stra\u00dfe/*"]}`, strasse...), "src/Stra\u00dfe/STRASSE.csproj.user:2=bodyx (not literal) key V when project src/Stra\u00dfe/Stra\u00dfe.csproj")
+	same(t, ext.Extract(t, `{"property": "V", "imports": ["src/Stra\u00dfe/*"]}`, strasse...), "src/Stra\u00dfe/STRASSE.csproj.user:2=bodyx (not literal) key V when project src/Stra\u00dfe/Stra\u00dfe.csproj")
 }
 
 // An Import whose path ends in a separator names a directory, and MSBuild
@@ -833,11 +842,11 @@ func TestAFoldSpellingAProjectImportsIsAStray(t *testing.T) {
 func TestAnImportOfAPathEndingInASeparatorIsUnread(t *testing.T) {
 	for _, imp := range []string{"eng/v.props/", `eng\v.props\`, "$(MSBuildThisFileDirectory)"} {
 		files := []wire.File{
-			file("a.proj", proj("", `<PropertyGroup><V>0</V></PropertyGroup><Import Project="`+imp+`" />`)),
+			accepttest.File("a.proj", proj("", `<PropertyGroup><V>0</V></PropertyGroup><Import Project="`+imp+`" />`)),
 			pg("eng/v.props", "<V>1</V><W>1</W>"),
 		}
-		same(t, extractSpec(t, `{"property": "V", "imports": ["eng/*"]}`, files...), "a.proj:2=0 (not literal) key V when project a.proj")
-		failsWith(t, extractSpec(t, `{"property": "W", "imports": ["eng/*"]}`, files...), "a path that ends in a separator, which names a directory, and MSBuild does not load the project (MSB4019)")
+		same(t, ext.Extract(t, `{"property": "V", "imports": ["eng/*"]}`, files...), "a.proj:2=0 (not literal) key V when project a.proj")
+		failsWith(t, ext.Extract(t, `{"property": "W", "imports": ["eng/*"]}`, files...), "a path that ends in a separator, which names a directory, and MSBuild does not load the project (MSB4019)")
 	}
 }
 
@@ -846,8 +855,8 @@ func TestAnImportOfAPathEndingInASeparatorIsUnread(t *testing.T) {
 // imports cannot list it. Planted break: addTo always advising the add.
 func TestAnImportImportsCannotListSaysSo(t *testing.T) {
 	for _, name := range []string{"a,b.props", "a{b}.props", "a[b].props"} {
-		files := []wire.File{file("a.proj", proj("", `<Import Project="eng/`+name+`" />`))}
-		failsWith(t, prop(t, "V", files...), "errata does not send eng/"+name+": it sends the project, the files MSBuild imports implicitly, and the files the entry's imports name; imports cannot list it, since eng/"+name+" holds ")
+		files := []wire.File{accepttest.File("a.proj", proj("", `<Import Project="eng/`+name+`" />`))}
+		failsWith(t, prop(t, "V", files...), "eng/"+name+", which the entry does not send: errata sends the project, the files MSBuild imports implicitly, and the files the entry's imports name; imports cannot list it, since eng/"+name+" holds ")
 	}
 }
 
@@ -857,11 +866,11 @@ func TestAnImportImportsCannotListSaysSo(t *testing.T) {
 // name.
 func TestGetPathOfFileAboveOfANameErrataDoesNotSearchUpIsUnread(t *testing.T) {
 	files := []wire.File{
-		file("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, `<Import Project="$([MSBuild]::GetPathOfFileAbove('common.props'))" />`)),
+		accepttest.File("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, `<Import Project="$([MSBuild]::GetPathOfFileAbove('common.props'))" />`)),
 		pg("common.props", "<V>top</V>"),
 		empty("Directory.Packages.props"), empty("Directory.Build.targets"), empty("Directory.Build.props"),
 	}
-	failsWith(t, extractSpec(t, `{"property": "V", "imports": ["common.props"]}`, files...), "GetPathOfFileAbove of common.props, which errata does not search for in each directory above the project, so it cannot tell which is the nearest; it searches there for Directory.Build.props, Directory.Packages.props, Directory.Build.targets, Directory.Build.rsp alone")
-	files[0] = file("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, `<Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.rsp'))" />`))
+	failsWith(t, ext.Extract(t, `{"property": "V", "imports": ["common.props"]}`, files...), "GetPathOfFileAbove of common.props, which errata does not search for in each directory above the project, so it cannot tell which is the nearest; it searches there for Directory.Build.props, Directory.Packages.props, Directory.Build.targets, Directory.Build.rsp alone")
+	files[0] = accepttest.File("src/a/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, `<Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.rsp'))" />`))
 	failsWith(t, prop(t, "V", files...), "GetPathOfFileAbove finds no Directory.Build.rsp at or above src/a, where errata searched for it")
 }

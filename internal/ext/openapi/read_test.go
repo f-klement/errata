@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -86,8 +87,8 @@ const petSchema = `{
 // petstoreFiles are the files of the petstore.
 func petstoreFiles() []wire.File {
 	return []wire.File{
-		file("api/openapi.yaml", petstore), file("api/responses.yaml", responsesYAML),
-		file("api/paths/pet.yaml", petItem), file("api/schemas/pet.json", petSchema),
+		accepttest.File("api/openapi.yaml", petstore), accepttest.File("api/responses.yaml", responsesYAML),
+		accepttest.File("api/paths/pet.yaml", petItem), accepttest.File("api/schemas/pet.json", petSchema),
 	}
 }
 
@@ -98,26 +99,26 @@ func petstoreFiles() []wire.File {
 // directory instead of the referring file's.
 func TestThePetstoreReadsAsItsToolsReadIt(t *testing.T) {
 	files := petstoreFiles()
-	same(t, extractSpec(t, `{"path": "servers[*].url"}`, files...),
+	same(t, ext.Extract(t, `{"path": "servers[*].url"}`, files...),
 		"api/openapi.yaml:6=https://{env}.example.com:{port}/v1 (not literal) key url when servers[0].url",
 		"api/openapi.yaml:13=/relative key url when servers[1].url")
-	same(t, extractSpec(t, `{"select": "server_urls"}`, files...),
+	same(t, ext.Extract(t, `{"select": "server_urls"}`, files...),
 		"api/openapi.yaml:6=https://api.example.com:8443/v1 key servers[0]",
 		"api/openapi.yaml:13=/relative key servers[1]",
 		"api/paths/pet.yaml:2=https://pets.example.com key paths[\"/pets/{id}\"].servers[0]",
 		"api/paths/pet.yaml:11=http://admin.example.com:8080 key paths[\"/pets/{id}\"].delete.servers[0]")
-	same(t, extractSpec(t, `{"select": "paths"}`, files...),
+	same(t, ext.Extract(t, `{"select": "paths"}`, files...),
 		"api/openapi.yaml:15=/pets key paths[\"/pets\"]",
 		"api/openapi.yaml:23=/pets/{id} key paths[\"/pets/{id}\"]")
-	same(t, extractSpec(t, `{"select": "operation_ids"}`, files...),
+	same(t, ext.Extract(t, `{"select": "operation_ids"}`, files...),
 		"api/openapi.yaml:17=listPets key paths[\"/pets\"].get",
 		"api/paths/pet.yaml:4=showPet key paths[\"/pets/{id}\"].get",
 		"api/paths/pet.yaml:9=deletePet key paths[\"/pets/{id}\"].delete")
-	same(t, extractSpec(t, `{"path": "paths['/pets'].get.parameters[0].name"}`, files...),
+	same(t, ext.Extract(t, `{"path": "paths['/pets'].get.parameters[0].name"}`, files...),
 		"api/openapi.yaml:31=limit key name")
-	same(t, extractSpec(t, `{"path": "paths['/pets/{id}'].get.responses['200'].content['application/json'].schema.properties.tag.type"}`, files...),
+	same(t, ext.Extract(t, `{"path": "paths['/pets/{id}'].get.responses['200'].content['application/json'].schema.properties.tag.type"}`, files...),
 		"api/schemas/pet.json:10=string key type")
-	same(t, extractSpec(t, `{"path": "paths[*].get.operationId"}`, files...),
+	same(t, ext.Extract(t, `{"path": "paths[*].get.operationId"}`, files...),
 		"api/openapi.yaml:17=listPets key operationId when paths[\"/pets\"].get.operationId",
 		"api/paths/pet.yaml:4=showPet key operationId when paths[\"/pets/{id}\"].get.operationId",
 		"api/openapi.yaml:27=hidden key operationId when paths.x-internal.get.operationId")
@@ -128,12 +129,12 @@ func TestThePetstoreReadsAsItsToolsReadIt(t *testing.T) {
 // Planted break: add taking a mapping's line as a value.
 func TestAPathThatSelectsNoValue(t *testing.T) {
 	files := petstoreFiles()
-	same(t, extractSpec(t, `{"path": "info.contact.email"}`, files...), "no value: nothing in the 4 files matches the path info.contact.email")
-	same(t, extractSpec(t, `{"path": "servers.url"}`, files...), "no value: nothing in the 4 files matches the path servers.url")
-	same(t, extractSpec(t, `{"path": "info[0]"}`, files...), "no value: nothing in the 4 files matches the path info[0]")
-	same(t, extractSpec(t, `{"path": "info.title[*]"}`, files...), "no value: nothing in the 4 files matches the path info.title[*]")
-	failsWith(t, extractSpec(t, `{"path": "info"}`, files...), "api/openapi.yaml:3: the path ends at a mapping, which holds no value to compare")
-	failsWith(t, extractSpec(t, `{"path": "servers"}`, files...), "api/openapi.yaml:6: the path ends at a list")
+	same(t, ext.Extract(t, `{"path": "info.contact.email"}`, files...), "no value: nothing in the 4 files matches the path info.contact.email")
+	same(t, ext.Extract(t, `{"path": "servers.url"}`, files...), "no value: nothing in the 4 files matches the path servers.url")
+	same(t, ext.Extract(t, `{"path": "info[0]"}`, files...), "no value: nothing in the 4 files matches the path info[0]")
+	same(t, ext.Extract(t, `{"path": "info.title[*]"}`, files...), "no value: nothing in the 4 files matches the path info.title[*]")
+	failsWith(t, ext.Extract(t, `{"path": "info"}`, files...), "api/openapi.yaml:3: the path ends at a mapping, which holds no value to compare")
+	failsWith(t, ext.Extract(t, `{"path": "servers"}`, files...), "api/openapi.yaml:6: the path ends at a list")
 }
 
 // doc is an OpenAPI 3.1 document with body below its info.
@@ -174,14 +175,14 @@ func TestARefThePluginCannotFollowIsUnknown(t *testing.T) {
 		"sub/..":                         "names a directory",
 	} {
 		d := doc("paths:\n  /a:\n    $ref: '" + strings.ReplaceAll(ref, "'", "''") + "'\ncomponents:\n  pathItems:\n    A:\n      get:\n        operationId: a\n    Loop:\n      $ref: '#/components/pathItems/Loop'\n    Via:\n      $ref: '#/components/pathItems/A'\n")
-		got := extractSpec(t, path, file("openapi.yaml", d))
+		got := ext.Extract(t, path, accepttest.File("openapi.yaml", d))
 		if got.Error == nil || !strings.Contains(*got.Error, want) {
 			t.Errorf("%s: got %q, want an error with %q", ref, shown(got), want)
 		}
 	}
 	d := doc("paths:\n  /a:\n    summary: s\n    $ref: '#/components/pathItems/A'\ncomponents:\n  pathItems:\n    A:\n      get:\n        operationId: a\n")
-	failsWith(t, extractSpec(t, path, file("openapi.yaml", d)), `openapi.yaml:6: the $ref "#/components/pathItems/A" stands beside the key "summary"`)
-	failsWith(t, extractSpec(t, path, file("openapi.yaml", doc("paths:\n  /a:\n    $ref: 7\n"))), "openapi.yaml:5: a $ref is no string")
+	failsWith(t, ext.Extract(t, path, accepttest.File("openapi.yaml", d)), `openapi.yaml:6: the $ref "#/components/pathItems/A" stands beside the key "summary"`)
+	failsWith(t, ext.Extract(t, path, accepttest.File("openapi.yaml", doc("paths:\n  /a:\n    $ref: 7\n"))), "openapi.yaml:5: a $ref is no string")
 }
 
 // A $ref resolves as a URI reference against the file it stands in, its
@@ -199,12 +200,12 @@ func TestARefResolvesAsAURIAndAJSONPointer(t *testing.T) {
 		"open%61pi.yaml#/paths/~1a/get/operationId":      "openapi.yaml:6=a key x-v",
 		"#/info/title": "openapi.yaml:2=t key x-v",
 	} {
-		got := extractSpec(t, `{"path": "info.x-v"}`, file("openapi.yaml", strings.Replace(base, "info: {title: t, version: v}", "info: {title: t, version: v, x-v: {$ref: '"+ref+"'}}", 1)))
+		got := ext.Extract(t, `{"path": "info.x-v"}`, accepttest.File("openapi.yaml", strings.Replace(base, "info: {title: t, version: v}", "info: {title: t, version: v, x-v: {$ref: '"+ref+"'}}", 1)))
 		// x-v is an extension, so its $ref is data: the read refuses.
 		if got.Error == nil || !strings.Contains(*got.Error, "stands in data") {
 			t.Errorf("%s under an extension: got %q", ref, shown(got))
 		}
-		got = extractSpec(t, `{"path": "components.schemas.S.properties.p.allOf[0]"}`, file("openapi.yaml", base+"components:\n  schemas:\n    S:\n      properties:\n        p:\n          allOf:\n            - $ref: '"+ref+"'\n"))
+		got = ext.Extract(t, `{"path": "components.schemas.S.properties.p.allOf[0]"}`, accepttest.File("openapi.yaml", base+"components:\n  schemas:\n    S:\n      properties:\n        p:\n          allOf:\n            - $ref: '"+ref+"'\n"))
 		if g := shown(got); len(g) != 1 || g[0] != strings.Replace(want, " key x-v", "", 1) {
 			t.Errorf("%s: got %q, want %q", ref, g, strings.Replace(want, " key x-v", "", 1))
 		}
@@ -255,11 +256,11 @@ func TestARefIsFollowedWhereTheTypesAllowOne(t *testing.T) {
         $ref: '#/components/schemas/T'
       summary: f
 `)
-	f := file("openapi.yaml", d)
-	same(t, extractSpec(t, `{"path": "components.schemas.S.properties.default.type"}`, f), "openapi.yaml:16=string key type")
-	same(t, extractSpec(t, `{"path": "components.schemas.S.properties.example.type"}`, f), "openapi.yaml:16=string key type")
-	same(t, extractSpec(t, `{"path": "components.responses.default.description"}`, f), "openapi.yaml:29=r key description")
-	same(t, extractSpec(t, `{"path": "components.examples.E.summary"}`, f), "openapi.yaml:36=f key summary")
+	f := accepttest.File("openapi.yaml", d)
+	same(t, ext.Extract(t, `{"path": "components.schemas.S.properties.default.type"}`, f), "openapi.yaml:16=string key type")
+	same(t, ext.Extract(t, `{"path": "components.schemas.S.properties.example.type"}`, f), "openapi.yaml:16=string key type")
+	same(t, ext.Extract(t, `{"path": "components.responses.default.description"}`, f), "openapi.yaml:29=r key description")
+	same(t, ext.Extract(t, `{"path": "components.examples.E.summary"}`, f), "openapi.yaml:36=f key summary")
 	for path, want := range map[string]string{
 		"components.schemas.S.example.type":      "openapi.yaml:12: the $ref \"#/components/schemas/T\" stands in data",
 		"components.schemas.S.enum[0].type":      "openapi.yaml:14: the $ref \"#/components/schemas/T\" stands in data",
@@ -267,7 +268,7 @@ func TestARefIsFollowedWhereTheTypesAllowOne(t *testing.T) {
 		"components.schemas.I.properties.p.type": "openapi.yaml:21: the $ref \"#/components/schemas/T\" stands below a schema's $id",
 		"components.schemas.N.properties.type":   "openapi.yaml:24: the $ref \"#/components/schemas/T\" stands among names",
 	} {
-		failsWith(t, extractSpec(t, `{"path": "`+path+`"}`, f), want)
+		failsWith(t, ext.Extract(t, `{"path": "`+path+`"}`, f), want)
 	}
 }
 
@@ -278,12 +279,12 @@ func TestARefIsFollowedWhereTheTypesAllowOne(t *testing.T) {
 // Planted breaks: dataKey leaving a Link's requestBody typed; dataKey
 // leaving dataValue typed.
 func TestALinksAndAnExamplesAnyIsData(t *testing.T) {
-	x := file("x.yaml", "title: t\n")
+	x := accepttest.File("x.yaml", "title: t\n")
 	d := "openapi: 3.2.0\ninfo: {title: t, version: v}\ncomponents:\n  links:\n    L:\n      operationId: a\n      requestBody:\n        $ref: 'x.yaml'\n      parameters:\n        p:\n          $ref: 'x.yaml'\n    M:\n      $ref: '#/components/links/L'\n  examples:\n    E:\n      dataValue:\n        $ref: 'x.yaml'\n"
 	for _, path := range []string{"components.links.L.requestBody.title", "components.links.L.parameters.p.title", "components.links.M.requestBody.title", "components.examples.E.dataValue.title"} {
-		failsWith(t, extractSpec(t, `{"path": "`+path+`"}`, file("o.yaml", d), x), "stands in data")
+		failsWith(t, ext.Extract(t, `{"path": "`+path+`"}`, accepttest.File("o.yaml", d), x), "stands in data")
 	}
-	same(t, extractSpec(t, `{"path": "components.links.L.operationId"}`, file("o.yaml", d), x), "o.yaml:6=a key operationId")
+	same(t, ext.Extract(t, `{"path": "components.links.L.operationId"}`, accepttest.File("o.yaml", d), x), "o.yaml:6=a key operationId")
 }
 
 // The path walk refuses a $ref where OpenAPI's types allow none, as the
@@ -295,7 +296,7 @@ func TestALinksAndAnExamplesAnyIsData(t *testing.T) {
 // noRef passing a media type in 3.1; childKind leaving a Path Item's
 // methods unknown.
 func TestThePathRefusesARefWhereTheSelectorsDo(t *testing.T) {
-	x := file("x.yaml", "url: https://a.example\ntitle: t\noperationId: a\n")
+	x := accepttest.File("x.yaml", "url: https://a.example\ntitle: t\noperationId: a\n")
 	content := "paths:\n  /a:\n    get:\n      responses:\n        '200':\n          content:\n            application/json:\n              $ref: 'x.yaml'\n"
 	for body, path := range map[string]string{
 		"servers:\n  - $ref: 'x.yaml'\n":                  "servers[0].url",
@@ -305,17 +306,17 @@ func TestThePathRefusesARefWhereTheSelectorsDo(t *testing.T) {
 		"components:\n  links:\n    L:\n      server:\n        $ref: 'x.yaml'\n":               "components.links.L.server.url",
 		content: "paths['/a'].get.responses['200'].content['application/json'].title",
 	} {
-		failsWith(t, extractSpec(t, `{"path": "`+path+`"}`, file("o.yaml", "openapi: 3.1.0\n"+body), x), "stands where OpenAPI allows no $ref")
+		failsWith(t, ext.Extract(t, `{"path": "`+path+`"}`, accepttest.File("o.yaml", "openapi: 3.1.0\n"+body), x), "stands where OpenAPI allows no $ref")
 	}
-	failsWith(t, extractSpec(t, `{"select": "server_urls"}`, file("o.yaml", "openapi: 3.1.0\nservers:\n  - $ref: 'x.yaml'\n"), x), "stands where OpenAPI allows no $ref")
-	same(t, extractSpec(t, `{"path": "paths['/a'].get.responses['200'].content['application/json'].title"}`, file("o.yaml", "openapi: 3.2.0\n"+content), x), "x.yaml:2=t key title")
+	failsWith(t, ext.Extract(t, `{"select": "server_urls"}`, accepttest.File("o.yaml", "openapi: 3.1.0\nservers:\n  - $ref: 'x.yaml'\n"), x), "stands where OpenAPI allows no $ref")
+	same(t, ext.Extract(t, `{"path": "paths['/a'].get.responses['200'].content['application/json'].title"}`, accepttest.File("o.yaml", "openapi: 3.2.0\n"+content), x), "x.yaml:2=t key title")
 	follows := "openapi: 3.1.0\npaths:\n  /a:\n    get:\n      parameters:\n        - $ref: 'x.yaml'\n      requestBody:\n        $ref: 'x.yaml'\n      responses:\n        '200':\n          $ref: 'x.yaml'\ncomponents:\n  links:\n    L:\n      $ref: 'x.yaml'\n"
 	for _, path := range []string{"paths['/a'].get.parameters[0].title", "paths['/a'].get.requestBody.title", "paths['/a'].get.responses['200'].title", "components.links.L.title"} {
-		same(t, extractSpec(t, `{"path": "`+path+`"}`, file("o.yaml", follows), x), "x.yaml:2=t key title")
+		same(t, ext.Extract(t, `{"path": "`+path+`"}`, accepttest.File("o.yaml", follows), x), "x.yaml:2=t key title")
 	}
 	sw := "swagger: '2.0'\npaths:\n  /a:\n    get:\n      parameters:\n        - $ref: 'x.yaml'\n    put:\n      $ref: 'x.yaml'\n"
-	same(t, extractSpec(t, `{"path": "paths['/a'].get.parameters[0].title"}`, file("s.yaml", sw), x), "x.yaml:2=t key title")
-	failsWith(t, extractSpec(t, `{"path": "paths['/a'].put.operationId"}`, file("s.yaml", sw), x), "stands where OpenAPI allows no $ref")
+	same(t, ext.Extract(t, `{"path": "paths['/a'].get.parameters[0].title"}`, accepttest.File("s.yaml", sw), x), "x.yaml:2=t key title")
+	failsWith(t, ext.Extract(t, `{"path": "paths['/a'].put.operationId"}`, accepttest.File("s.yaml", sw), x), "stands where OpenAPI allows no $ref")
 }
 
 // A Server Object's url that holds a {variable} is not literal wherever
@@ -324,9 +325,9 @@ func TestThePathRefusesARefWhereTheSelectorsDo(t *testing.T) {
 // marking only the url of an element of servers.
 func TestAServerURLIsKnownByItsPosition(t *testing.T) {
 	d := "openapi: 3.1.0\ncomponents:\n  links:\n    L:\n      server:\n        url: 'https://{env}.example'\n        variables: {env: {default: a}}\npaths:\n  /a:\n    get:\n      servers:\n        - url: 'https://{env}.example'\nexternalDocs:\n  url: 'https://{x}.example'\n"
-	same(t, extractSpec(t, `{"path": "components.links.L.server.url"}`, file("o.yaml", d)), "o.yaml:6=https://{env}.example (not literal) key url")
-	same(t, extractSpec(t, `{"path": "paths['/a'].get.servers[0].url"}`, file("o.yaml", d)), "o.yaml:12=https://{env}.example (not literal) key url")
-	same(t, extractSpec(t, `{"path": "externalDocs.url"}`, file("o.yaml", d)), "o.yaml:14=https://{x}.example key url")
+	same(t, ext.Extract(t, `{"path": "components.links.L.server.url"}`, accepttest.File("o.yaml", d)), "o.yaml:6=https://{env}.example (not literal) key url")
+	same(t, ext.Extract(t, `{"path": "paths['/a'].get.servers[0].url"}`, accepttest.File("o.yaml", d)), "o.yaml:12=https://{env}.example (not literal) key url")
+	same(t, ext.Extract(t, `{"path": "externalDocs.url"}`, accepttest.File("o.yaml", d)), "o.yaml:14=https://{x}.example key url")
 }
 
 // In OpenAPI 3.0 a $id is a key like any, which 3.0's tools do not read,
@@ -334,9 +335,9 @@ func TestAServerURLIsKnownByItsPosition(t *testing.T) {
 // break: arrive taking $id in every version.
 func TestTheRulesOfARefFollowTheVersion(t *testing.T) {
 	d := "openapi: 3.0.0\ninfo: {title: t, version: v}\ncomponents:\n  schemas:\n    I:\n      $id: x\n      properties:\n        p:\n          $ref: '#/components/schemas/T'\n    T:\n      type: string\n"
-	same(t, extractSpec(t, `{"path": "components.schemas.I.properties.p.type"}`, file("o.yaml", d)), "o.yaml:11=string key type")
+	same(t, ext.Extract(t, `{"path": "components.schemas.I.properties.p.type"}`, accepttest.File("o.yaml", d)), "o.yaml:11=string key type")
 	sw := "swagger: '2.0'\ninfo: {title: t, version: v}\nresponses:\n  R:\n    description: r\n    examples:\n      application/json:\n        $ref: '#/x'\n"
-	failsWith(t, extractSpec(t, `{"path": "responses.R.examples['application/json'].a"}`, file("s.yaml", sw)), "stands in data")
+	failsWith(t, ext.Extract(t, `{"path": "responses.R.examples['application/json'].a"}`, accepttest.File("s.yaml", sw)), "stands in data")
 }
 
 // A file is read as OpenAPI's loaders read it, and a file they read apart
@@ -366,12 +367,12 @@ func TestAFileTheLoadersReadApartIsRefused(t *testing.T) {
 		"openapi: 3.0.0\na: \xff\n":                    "o.yaml: is not UTF-8",
 		"a: 1\n":                                       "none of the files is an OpenAPI or Swagger document",
 	} {
-		failsWith(t, extractSpec(t, `{"path": "a"}`, file("o.yaml", data)), want)
+		failsWith(t, ext.Extract(t, `{"path": "a"}`, accepttest.File("o.yaml", data)), want)
 	}
-	same(t, extractSpec(t, `{"path": "a"}`, file("o.yaml", "openapi: 3.0.0\na: !!int 017\n")), "o.yaml:2=017 (not literal) key a")
-	same(t, extractSpec(t, `{"path": "a"}`, file("o.yaml", "openapi: 3.0.0\na: !!str 017\n")), "o.yaml:2=017 key a")
-	same(t, extractSpec(t, `{"path": "responses['200']"}`, file("o.yaml", "openapi: 3.0.0\nresponses:\n  200: ok\n")), "o.yaml:3=ok key 200")
-	same(t, extractSpec(t, `{"path": "b.c"}`, file("o.yaml", "openapi: 3.0.0\na: &x {c: 1}\nb: *x\n")), "o.yaml:2=1 key c")
+	same(t, ext.Extract(t, `{"path": "a"}`, accepttest.File("o.yaml", "openapi: 3.0.0\na: !!int 017\n")), "o.yaml:2=017 (not literal) key a")
+	same(t, ext.Extract(t, `{"path": "a"}`, accepttest.File("o.yaml", "openapi: 3.0.0\na: !!str 017\n")), "o.yaml:2=017 key a")
+	same(t, ext.Extract(t, `{"path": "responses['200']"}`, accepttest.File("o.yaml", "openapi: 3.0.0\nresponses:\n  200: ok\n")), "o.yaml:3=ok key 200")
+	same(t, ext.Extract(t, `{"path": "b.c"}`, accepttest.File("o.yaml", "openapi: 3.0.0\na: &x {c: 1}\nb: *x\n")), "o.yaml:2=1 key c")
 }
 
 // A selector reads each value as the specification types it, and refuses
@@ -397,7 +398,7 @@ func TestASelectorRefusesWhatTheLoadersReadApart(t *testing.T) {
 		"servers:\n  - description: d\n": "o.yaml:4: a server has no url",
 		"servers:\n  - url: 8080\n":      "o.yaml:4: a server's url is no string",
 	} {
-		failsWith(t, extractSpec(t, `{"select": "server_urls"}`, file("o.yaml", "openapi: 3.1.0\ninfo: {title: t, version: v}\n"+body)), want)
+		failsWith(t, ext.Extract(t, `{"select": "server_urls"}`, accepttest.File("o.yaml", "openapi: 3.1.0\ninfo: {title: t, version: v}\n"+body)), want)
 	}
 	for body, want := range map[string]string{
 		"paths:\n  pets: {}\n": `o.yaml:4: the path "pets" starts with no /`,
@@ -406,13 +407,13 @@ func TestASelectorRefusesWhatTheLoadersReadApart(t *testing.T) {
 		"paths: []\n":                                                       "o.yaml:3: paths is no mapping",
 		"paths:\n  /a:\n    get:\n      operationId: 017\n":                 "o.yaml:6: operationId is no string; quote it",
 	} {
-		failsWith(t, extractSpec(t, `{"select": "operation_ids"}`, file("o.yaml", "openapi: 3.1.0\ninfo: {title: t, version: v}\n"+body)), want)
+		failsWith(t, ext.Extract(t, `{"select": "operation_ids"}`, accepttest.File("o.yaml", "openapi: 3.1.0\ninfo: {title: t, version: v}\n"+body)), want)
 	}
-	same(t, extractSpec(t, `{"select": "server_urls"}`, file("o.yaml", "openapi: 3.1.0\ninfo: {title: t, version: v}\nservers:\n  - url: http://{h}/\n    variables: {h: {default: a, enum: [b, a]}}\n")),
+	same(t, ext.Extract(t, `{"select": "server_urls"}`, accepttest.File("o.yaml", "openapi: 3.1.0\ninfo: {title: t, version: v}\nservers:\n  - url: http://{h}/\n    variables: {h: {default: a, enum: [b, a]}}\n")),
 		"o.yaml:4=http://a/ key servers[0]")
-	same(t, extractSpec(t, `{"select": "operation_ids"}`, file("o.yaml", "openapi: 3.1.0\ninfo: {title: t, version: v}\npaths:\n  /a:\n    get: {}\n")),
+	same(t, ext.Extract(t, `{"select": "operation_ids"}`, accepttest.File("o.yaml", "openapi: 3.1.0\ninfo: {title: t, version: v}\npaths:\n  /a:\n    get: {}\n")),
 		"no value: no operation of the documents in o.yaml has an operationId")
-	same(t, extractSpec(t, `{"select": "paths"}`, file("o.yaml", "openapi: 3.1.0\ninfo: {title: t, version: v}\n")),
+	same(t, ext.Extract(t, `{"select": "paths"}`, accepttest.File("o.yaml", "openapi: 3.1.0\ninfo: {title: t, version: v}\n")),
 		"no value: the documents in o.yaml name no path")
 }
 
@@ -445,7 +446,7 @@ components:
         post: {operationId: cb}
       x-note: {post: {operationId: no}}
 `
-	same(t, extractSpec(t, `{"select": "operation_ids"}`, file("o.yaml", v32)),
+	same(t, ext.Extract(t, `{"select": "operation_ids"}`, accepttest.File("o.yaml", v32)),
 		`o.yaml:5=tr key paths["/a"].trace`,
 		`o.yaml:6=q key paths["/a"].query`,
 		`o.yaml:8=link key paths["/a"].additionalOperations.LINK`,
@@ -453,14 +454,14 @@ components:
 		`o.yaml:21=cb key paths["/a"].post.callbacks.onEvent["{$request.body#/url}"].post`,
 		`o.yaml:16=hook key webhooks.newPet.post`)
 	v30 := strings.Replace(strings.Replace(v32, "3.2.0", "3.0.3", 1), "webhooks:", "x-webhooks:", 1)
-	same(t, extractSpec(t, `{"select": "operation_ids"}`, file("o.yaml", v30)),
+	same(t, ext.Extract(t, `{"select": "operation_ids"}`, accepttest.File("o.yaml", v30)),
 		`o.yaml:5=tr key paths["/a"].trace`,
 		`o.yaml:10=p key paths["/a"].post`,
 		`o.yaml:21=cb key paths["/a"].post.callbacks.onEvent["{$request.body#/url}"].post`)
 	sw := "swagger: '2.0'\ninfo: {title: t, version: v}\npaths:\n  /a:\n    trace: {operationId: tr}\n    get: {operationId: g}\n"
-	same(t, extractSpec(t, `{"select": "operation_ids"}`, file("o.yaml", sw)), `o.yaml:6=g key paths["/a"].get`)
+	same(t, ext.Extract(t, `{"select": "operation_ids"}`, accepttest.File("o.yaml", sw)), `o.yaml:6=g key paths["/a"].get`)
 	loop := "openapi: 3.1.0\ninfo: {title: t, version: v}\npaths:\n  /a:\n    $ref: '#/components/pathItems/A'\ncomponents:\n  pathItems:\n    A:\n      post:\n        callbacks:\n          c:\n            '{$url}':\n              $ref: '#/components/pathItems/A'\n"
-	failsWith(t, extractSpec(t, `{"select": "operation_ids"}`, file("o.yaml", loop)), "o.yaml:9: a callback leads back to the Path Item it stands in")
+	failsWith(t, ext.Extract(t, `{"select": "operation_ids"}`, accepttest.File("o.yaml", loop)), "o.yaml:9: a callback leads back to the Path Item it stands in")
 }
 
 // In Swagger 2.0 a server's URL is each scheme with the host and the
@@ -471,16 +472,16 @@ components:
 // with no schemes.
 func TestSwaggerServerURLsAreSchemeHostAndBasePath(t *testing.T) {
 	sw := "swagger: '2.0'\ninfo: {title: t, version: v}\nhost: api.example.com:8443\nbasePath: /v1\nschemes: [https, http]\npaths:\n  /a:\n    get:\n      schemes: [wss]\n"
-	same(t, extractSpec(t, `{"select": "server_urls"}`, file("s.yaml", sw)),
+	same(t, ext.Extract(t, `{"select": "server_urls"}`, accepttest.File("s.yaml", sw)),
 		"s.yaml:3=https://api.example.com:8443/v1 key schemes[0]",
 		"s.yaml:3=http://api.example.com:8443/v1 key schemes[1]",
 		`s.yaml:3=wss://api.example.com:8443/v1 key paths["/a"].get.schemes[0]`)
-	failsWith(t, extractSpec(t, `{"select": "server_urls"}`, file("s.yaml", strings.Replace(sw, "host: api.example.com:8443\n", "", 1))), "s.yaml:1: the document names no host")
-	failsWith(t, extractSpec(t, `{"select": "server_urls"}`, file("s.yaml", strings.Replace(sw, "schemes: [https, http]\n", "", 1))), "s.yaml:1: the document names no schemes")
-	failsWith(t, extractSpec(t, `{"select": "server_urls"}`, file("s.yaml", strings.Replace(sw, "basePath: /v1", "basePath: v1", 1))), `s.yaml:4: the basePath "v1" starts with no /`)
-	failsWith(t, extractSpec(t, `{"select": "server_urls"}`, file("s.yaml", strings.Replace(sw, "[https, http]", "[https, ftp]", 1))), `the scheme "ftp" is none of http, https, ws and wss`)
-	failsWith(t, extractSpec(t, `{"select": "server_urls"}`, file("s.yaml", strings.Replace(sw, "api.example.com:8443", "https://api.example.com", 1))), "is no host and port")
-	same(t, extractSpec(t, `{"select": "server_urls"}`, file("s.yaml", strings.Replace(sw, "basePath: /v1\n", "", 1))),
+	failsWith(t, ext.Extract(t, `{"select": "server_urls"}`, accepttest.File("s.yaml", strings.Replace(sw, "host: api.example.com:8443\n", "", 1))), "s.yaml:1: the document names no host")
+	failsWith(t, ext.Extract(t, `{"select": "server_urls"}`, accepttest.File("s.yaml", strings.Replace(sw, "schemes: [https, http]\n", "", 1))), "s.yaml:1: the document names no schemes")
+	failsWith(t, ext.Extract(t, `{"select": "server_urls"}`, accepttest.File("s.yaml", strings.Replace(sw, "basePath: /v1", "basePath: v1", 1))), `s.yaml:4: the basePath "v1" starts with no /`)
+	failsWith(t, ext.Extract(t, `{"select": "server_urls"}`, accepttest.File("s.yaml", strings.Replace(sw, "[https, http]", "[https, ftp]", 1))), `the scheme "ftp" is none of http, https, ws and wss`)
+	failsWith(t, ext.Extract(t, `{"select": "server_urls"}`, accepttest.File("s.yaml", strings.Replace(sw, "api.example.com:8443", "https://api.example.com", 1))), "is no host and port")
+	same(t, ext.Extract(t, `{"select": "server_urls"}`, accepttest.File("s.yaml", strings.Replace(sw, "basePath: /v1\n", "", 1))),
 		"s.yaml:3=https://api.example.com:8443 key schemes[0]",
 		"s.yaml:3=http://api.example.com:8443 key schemes[1]",
 		`s.yaml:3=wss://api.example.com:8443 key paths["/a"].get.schemes[0]`)
@@ -491,9 +492,9 @@ func TestSwaggerServerURLsAreSchemeHostAndBasePath(t *testing.T) {
 // document gives its values, in the request's order. Planted break: read
 // parsing only the files a $ref names.
 func TestEveryFileIsParsedAndEveryDocumentRead(t *testing.T) {
-	a := file("a.yaml", "openapi: 3.1.0\npaths:\n  /a: {}\n")
-	b := file("b.json", `{"swagger": "2.0", "paths": {"/b": {}}}`)
-	same(t, extractSpec(t, `{"select": "paths"}`, a, file("frag.yaml", "x: 1\n"), b),
+	a := accepttest.File("a.yaml", "openapi: 3.1.0\npaths:\n  /a: {}\n")
+	b := accepttest.File("b.json", `{"swagger": "2.0", "paths": {"/b": {}}}`)
+	same(t, ext.Extract(t, `{"select": "paths"}`, a, accepttest.File("frag.yaml", "x: 1\n"), b),
 		`a.yaml:3=/a key paths["/a"]`, `b.json:1=/b key paths["/b"]`)
-	failsWith(t, extractSpec(t, `{"select": "paths"}`, a, file("frag.yaml", "x: [\n")), "frag.yaml: ")
+	failsWith(t, ext.Extract(t, `{"select": "paths"}`, a, accepttest.File("frag.yaml", "x: [\n")), "frag.yaml: ")
 }

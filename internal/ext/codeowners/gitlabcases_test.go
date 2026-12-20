@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -54,7 +55,7 @@ func TestGitLabReadsAsGitLabsParser(t *testing.T) {
 			continue
 		}
 		s := spec{path: c.path, forge: gitlab, required: c.required}
-		got, ok := ownersAndSections(s.resolve([]wire.File{file("CODEOWNERS", c.text)}, 1<<20))
+		got, ok := ownersAndSections(s.resolve([]wire.File{accepttest.File("CODEOWNERS", c.text)}, 1<<20))
 		if !ok || strings.Join(got, ",") != strings.Join(c.want, ",") {
 			wrong = append(wrong, c.path+" in "+c.text+": got "+strings.Join(got, ",")+", want "+strings.Join(c.want, ","))
 		}

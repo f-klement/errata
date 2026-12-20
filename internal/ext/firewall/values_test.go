@@ -3,6 +3,8 @@ package firewall
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // literal fails the test unless the read loads with every record literal.
@@ -17,7 +19,7 @@ func literal(t *testing.T, name, got string) {
 // not literal, with a condition that holds cond.
 func notLiteralThroughout(t *testing.T, name string, spec string, path, text, cond string) {
 	t.Helper()
-	r := extractReply(t, spec, file(path, text))
+	r := ext.Extract(t, spec, accepttest.File(path, text))
 	if r.Error != nil || len(r.Values) == 0 {
 		t.Fatalf("%s: read as %s, want records", name, rows(r))
 	}
@@ -220,14 +222,14 @@ func TestNftChainsAndSetsAreCheckedAsNftChecksThem(t *testing.T) {
 // reporting false.
 func TestAFileBesideAnIncludeIsNotLiteral(t *testing.T) {
 	rule := "table inet t {\n\tchain c {\n\t\taccept\n\t}\n}\n"
-	got := rows(extractReply(t, nftSpec, file("etc/nftables.conf", "flush ruleset\ninclude \"/etc/d/*.nft\"\n"), file("etc/d/a.nft", rule), file("etc/d/old.nft.bak", rule)))
+	got := rows(ext.Extract(t, nftSpec, accepttest.File("etc/nftables.conf", "flush ruleset\ninclude \"/etc/d/*.nft\"\n"), accepttest.File("etc/d/a.nft", rule), accepttest.File("etc/d/old.nft.bak", rule)))
 	want(t, "a .bak beside the glob", got, `
 etc/d/a.nft:2 kind=chain family=inet table=t chain=c verdict=return
 etc/d/a.nft:3 kind=rule family=inet table=t chain=c verdict=accept
 etc/d/old.nft.bak:2 kind=chain family=inet table=t chain=c verdict=return not literal
 etc/d/old.nft.bak:3 kind=rule family=inet table=t chain=c verdict=accept not literal
 `)
-	got = rows(extractReply(t, nftSpec, file("etc/nftables.conf", "flush ruleset\ninclude \"/etc/d/\"\n"), file("etc/d/a.nft", rule)))
+	got = rows(ext.Extract(t, nftSpec, accepttest.File("etc/nftables.conf", "flush ruleset\ninclude \"/etc/d/\"\n"), accepttest.File("etc/d/a.nft", rule)))
 	want(t, "a directory include", got, `
 etc/nftables.conf:2 kind=include other=[/etc/d/] not literal
 etc/d/a.nft:2 kind=chain family=inet table=t chain=c verdict=return not literal

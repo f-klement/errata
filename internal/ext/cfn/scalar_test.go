@@ -3,6 +3,8 @@ package cfn
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // value is the one value of the property P of the resource R in a
@@ -10,7 +12,7 @@ import (
 func value(t *testing.T, yaml string) string {
 	t.Helper()
 	data := "Resources:\n  R:\n    Type: AWS::S3::Bucket\n    Properties:\n      P: " + yaml + "\n"
-	return strings.Join(shown(extractSpec(t, `{"resource": "R", "key": "Properties.P"}`, file("t.yaml", data))), "\n")
+	return strings.Join(shown(ext.Extract(t, `{"resource": "R", "key": "Properties.P"}`, accepttest.File("t.yaml", data))), "\n")
 }
 
 // A plain scalar is literal only when every loader of YAML 1.1 writes the
@@ -68,7 +70,7 @@ func TestAnUnknownTagIsNotLiteral(t *testing.T) {
 		}
 	}
 	data := "Resources:\n  R:\n    Properties:\n      P: !Foo\n        - a\n"
-	same(t, extractSpec(t, `{"resource": "R", "key": "Properties.P[0]"}`, file("t.yaml", data)), `t.yaml:4=!Foo ["a"] (not literal) key P`)
+	same(t, ext.Extract(t, `{"resource": "R", "key": "Properties.P[0]"}`, accepttest.File("t.yaml", data)), `t.yaml:4=!Foo ["a"] (not literal) key P`)
 	if got := prop(t, "{Ref: !Foo Stage}"); got != `t.yaml:33={"Ref": !Foo "Stage"} (not literal) key P` {
 		t.Errorf("a Ref of a tagged name: got %s", got)
 	}
@@ -90,7 +92,7 @@ func TestJSONScalarsAreReadAsCloudFormationReadsThem(t *testing.T) {
 		`"a\u00e9b"`: "t.json:1=aéb key P",
 	} {
 		data := `{"Resources": {"R": {"Properties": {"P": ` + jsn + `}}}}`
-		if got := strings.Join(shown(extractSpec(t, `{"resource": "R", "key": "Properties.P"}`, file("t.json", data))), "\n"); got != want {
+		if got := strings.Join(shown(ext.Extract(t, `{"resource": "R", "key": "Properties.P"}`, accepttest.File("t.json", data))), "\n"); got != want {
 			t.Errorf("%s: got %s, want %s", jsn, got, want)
 		}
 	}

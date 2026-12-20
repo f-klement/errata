@@ -28,16 +28,12 @@ func FuzzMake(f *testing.F) {
 			spec["dialect"] = "bsd"
 		}
 		raw, _ := json.Marshal(spec)
-		b := buildOne(t, string(raw))
+		b := ext.Build(t, string(raw))
 		if b.Error != nil {
 			return
 		}
 		files := []wire.File{{Path: "Makefile", Data: mk}, {Path: "inc.mk", Data: inc}}
-		out := respond(t, wire.ExtractRequest{Protocol: 3, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 1 << 16})
-		var reply wire.ExtractReply
-		if err := wire.Decode(out, &reply); err != nil {
-			t.Fatalf("errata refuses the reply %s: %v", out, err)
-		}
-		checkInside(t, reply, files)
+		reply := ext.Within(1<<16).ExtractBuilt(t, b, files...)
+		checkOnALine(t, reply)
 	})
 }

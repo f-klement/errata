@@ -8,6 +8,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every value lies inside its file, on the line errata counts for the
@@ -39,16 +40,15 @@ func TestPropertyEveryINIValueLiesOnItsNamesLine(t *testing.T) {
 			}
 		}
 		data := g.b.String()
-		last := len(lineend.Starts([]byte(data)))
 		for _, key := range asked {
-			r := extractReply(t, `{"tool": "flake8", "key": "`+key+`"}`, file("setup.cfg", data))
+			r := ext.Extract(t, `{"tool": "flake8", "key": "`+key+`"}`, accepttest.File("setup.cfg", data))
 			got := strings.Join(shown(r), "\n")
 			if w, ok := want[key]; ok && got != w || !ok && !strings.HasPrefix(got, "no value: ") {
 				t.Fatalf("%s: got %q, want %q\nfrom %q", key, got, want[key], data)
 			}
 			for _, v := range r.Values {
-				if v.File != "setup.cfg" || v.Line < 1 || v.Line > last {
-					t.Fatalf("the value %q is at %s:%d, outside the file of %d lines\n%q", *v.Text, v.File, v.Line, last, data)
+				if v.Line < 1 {
+					t.Fatalf("the value %q is at %s:%d, the file as a whole\n%q", *v.Text, v.File, v.Line, data)
 				}
 			}
 		}
@@ -76,15 +76,14 @@ func TestPropertyEveryTOMLValueLiesOnItsScalarsLine(t *testing.T) {
 		want["lint.select"] = g.tomlValue()
 		g.write(g.tomlEnd())
 		data := g.b.String()
-		last := len(lineend.Starts([]byte(data)))
 		for _, key := range keys {
-			r := extractReply(t, `{"tool": "ruff", "key": "`+key+`"}`, file("ruff.toml", data))
+			r := ext.Extract(t, `{"tool": "ruff", "key": "`+key+`"}`, accepttest.File("ruff.toml", data))
 			if got := shown(r); strings.Join(got, "\n") != strings.Join(want[key], "\n") {
 				t.Fatalf("%s: got %q, want %q\nfrom %q", key, got, want[key], data)
 			}
 			for _, v := range r.Values {
-				if v.Line < 1 || v.Line > last {
-					t.Fatalf("the value %q is at line %d, outside the file of %d lines\n%q", *v.Text, v.Line, last, data)
+				if v.Line < 1 {
+					t.Fatalf("the value %q is at line %d, the file as a whole\n%q", *v.Text, v.Line, data)
 				}
 			}
 		}

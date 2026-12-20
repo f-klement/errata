@@ -20,7 +20,7 @@ func (s spec) read(files []wire.File, maxBytes int64) ([]wire.Value, error) {
 		return nil, err
 	}
 	fs.listed = s.listed
-	projects, err := evaluate(fs, files)
+	projects, err := evaluate(fs)
 	if err != nil {
 		return nil, err
 	}
@@ -40,16 +40,16 @@ func (s spec) read(files []wire.File, maxBytes int64) ([]wire.Value, error) {
 	return out, nil
 }
 
-// evaluate runs each project among files, in the files' order. A project
-// after the first file that the entry's imports name is a file to import,
-// which errata sent for that search alone, and not run.
-func evaluate(fs *fileSet, files []wire.File) ([]*project, error) {
+// evaluate runs each project among the set's files, in the request's
+// order. A project after the first file that the entry's imports name is a
+// file to import, which errata sent for that search alone, and not run.
+func evaluate(fs *fileSet) ([]*project, error) {
 	var projects []*project
-	for i, wf := range files {
-		if !fs.runs(i, wf.Path) {
+	for i, name := range fs.files.Names() {
+		if !fs.runs(i, name) {
 			continue
 		}
-		p := newProject(fs, wf.Path)
+		p := newProject(fs, name)
 		if err := p.run(); err != nil {
 			return nil, err
 		}
@@ -144,7 +144,7 @@ func (p *project) value(v *pval) wire.Value {
 // folds to Straße.csproj's .user file, and an i.props that Café/Café.csproj
 // imports folds to no name the searches hold.
 func (p *project) strays(wide bool) {
-	for _, f := range p.fs.paths {
+	for _, f := range p.fs.files.Names() {
 		if !p.fs.placed(f) && (!asciiWhereFolded(f) || wide && fileShaped(f)) {
 			p.global = first(p.global, "errata sent "+f+", which the plugin's search matched as another spelling of a file MSBuild reads where the file system ignores case or normalisation, and the kind cannot tell which")
 			return
@@ -188,7 +188,7 @@ func (fs *fileSet) placed(f string) bool {
 // obj, as errata's fold drops the code points HFS+ ignores.
 func (fs *fileSet) searched(f string) bool {
 	dir := lower(path.Dir(f))
-	for i, q := range fs.paths {
+	for i, q := range fs.files.Names() {
 		at := lower(path.Dir(q))
 		if fs.runs(i, q) && (onChain(dir, at) || path.Dir(dir) == at && asciiOnly(path.Base(dir)) == "obj") {
 			return true
@@ -247,6 +247,6 @@ func (fs *fileSet) extensionFile(f string) bool {
 // project reports whether the set holds a project whose path is l in
 // lower case.
 func (fs *fileSet) project(l string) bool {
-	f, ok := fs.folded[l]
-	return ok && isProject(f)
+	f, ok := fs.files.Fold(l)
+	return ok && isProject(f.Path)
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/yaml"
+	"github.com/f-klement/errata/internal/plugin/sent"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -371,19 +372,19 @@ func (tf *taskfile) includedFile(from string, line int, node *core.Node) (wire.F
 	if err != nil {
 		return wire.File{}, err
 	}
-	if f, ok := tf.t[name]; ok {
+	if f, ok := tf.t.File(name); ok {
 		return f, nil
 	}
 	first := path.Join(name, taskfileNames[0])
-	if f, ok := tf.t[first]; ok {
+	if f, ok := tf.t.File(first); ok {
 		return f, nil
 	}
 	for _, other := range taskfileNames[1:] {
-		if _, ok := tf.t[path.Join(name, other)]; ok {
-			return wire.File{}, fmt.Errorf("%s:%d: it reads %s, %w", from, node.Line, first, errNotSent)
+		if _, ok := tf.t.File(path.Join(name, other)); ok {
+			return wire.File{}, notSent(from, node.Line, &sent.NotSent{Name: first})
 		}
 	}
-	return wire.File{}, fmt.Errorf("%s:%d: it reads %s, %w", from, node.Line, name, errNotSent)
+	return wire.File{}, notSent(from, node.Line, &sent.NotSent{Name: name})
 }
 
 // includePath is the path in the repository an include's node names,

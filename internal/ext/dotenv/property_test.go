@@ -8,6 +8,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every value lies inside its file, at the line errata counts for its key,
@@ -44,15 +45,14 @@ func TestPropertyEveryValueLiesOnItsKeysLine(t *testing.T) {
 			want[key] = strconv.Itoa(line) + ":" + text
 		}
 		data := b.String()
-		got := extractReply(t, `{"dialect": "`+dialect+`"}`, file("t.env", data))
+		got := ext.Extract(t, `{"dialect": "`+dialect+`"}`, accepttest.File("t.env", data))
 		if got.Error != nil {
 			t.Fatalf("%s refuses %q: %s", dialect, data, *got.Error)
 		}
-		last := len(lineend.Starts([]byte(data)))
 		seen := map[string]string{}
 		for _, v := range got.Values {
-			if v.File != "t.env" || v.Line < 1 || v.Line > last {
-				t.Fatalf("the value %q is at %s:%d, outside the file of %d lines\n%q", *v.Text, v.File, v.Line, last, data)
+			if v.Line < 1 {
+				t.Fatalf("the value %q is at %s:%d, the file as a whole\n%q", *v.Text, v.File, v.Line, data)
 			}
 			if v.NotLiteral {
 				t.Fatalf("%s: the value of %s is not literal\n%q", dialect, *v.Key, data)

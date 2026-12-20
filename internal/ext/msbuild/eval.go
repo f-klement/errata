@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/f-klement/errata/internal/plugin/sent"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -263,9 +264,7 @@ func (p *project) makeOpaque(why string) {
 // fileSet is the files of one request, each parsed once, and what the
 // evaluations of its projects may still spend.
 type fileSet struct {
-	data     map[string][]byte
-	paths    []string          // the paths in the request's order
-	folded   map[string]string // each path in lower case, to the path
+	files    *sent.Files
 	docs     map[string]*node
 	listed   func(string) bool // whether the entry's imports name a path (spec.listed)
 	maxBytes int64
@@ -273,21 +272,16 @@ type fileSet struct {
 	bytes    int64 // the bytes their values may still hold
 }
 
-// newFileSet is the set of files, bounded by maxBytes, or an error for a
-// path that starts at /: errata sends each path from the top of the
-// repository, and the search upward for an implicit import ends at its
-// top, ".", which such a path never reaches.
+// newFileSet is the set of files, bounded by maxBytes, or the error
+// sent.Index refuses them with, such as for a path that starts at /,
+// where the search upward for an implicit import would never reach the
+// top.
 func newFileSet(files []wire.File, maxBytes int64) (*fileSet, error) {
-	fs := &fileSet{data: map[string][]byte{}, folded: map[string]string{}, docs: map[string]*node{}, listed: func(string) bool { return false }, maxBytes: maxBytes, visits: maxBytes, bytes: maxBytes}
-	for _, f := range files {
-		if strings.HasPrefix(f.Path, "/") {
-			return nil, fmt.Errorf("%s: an absolute path, and errata sends each file's path from the top of the repository", f.Path)
-		}
-		fs.data[f.Path] = f.Data
-		fs.paths = append(fs.paths, f.Path)
-		fs.folded[strings.ToLower(f.Path)] = f.Path
+	x, err := sent.Index(files)
+	if err != nil {
+		return nil, err
 	}
-	return fs, nil
+	return &fileSet{files: x, docs: map[string]*node{}, listed: func(string) bool { return false }, maxBytes: maxBytes, visits: maxBytes, bytes: maxBytes}, nil
 }
 
 // doc is the root of the file at path, parsed once.
@@ -295,7 +289,8 @@ func (fs *fileSet) doc(path string) (*node, error) {
 	if d, ok := fs.docs[path]; ok {
 		return d, nil
 	}
-	d, err := parseFile(path, fs.data[path], fs.maxBytes)
+	f, _ := fs.files.File(path)
+	d, err := parseFile(path, f.Data, fs.maxBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -309,24 +304,24 @@ func (fs *fileSet) doc(path string) (*node, error) {
 // file system that ignores case and not on one that keeps it, so it is
 // returned as other.
 func (fs *fileSet) above(dir, name string) (string, string) {
-	for {
-		if f, other := fs.at(path.Join(dir, name)); f != "" || other != "" {
+	for _, d := range sent.Up(dir) {
+		if f, other := fs.at(path.Join(d, name)); f != "" || other != "" {
 			return f, other
 		}
-		if dir == "." {
-			return "", ""
-		}
-		dir = path.Dir(dir)
 	}
+	return "", ""
 }
 
 // at is f when the set holds it, or else the file of the set whose path
 // differs from f's in case alone, as other; "" for each it does not hold.
 func (fs *fileSet) at(f string) (string, string) {
-	if _, ok := fs.data[f]; ok {
+	if fs.files.Has(f) {
 		return f, ""
 	}
-	return "", fs.folded[strings.ToLower(f)]
+	if other, ok := fs.files.Fold(f); ok {
+		return "", other.Path
+	}
+	return "", ""
 }
 
 // extensionFiles are the files of the set that MSBuild's import of
@@ -339,7 +334,7 @@ func (fs *fileSet) at(f string) (string, string) {
 func (fs *fileSet) extensionFiles(project, ext string) ([]string, string) {
 	dir := path.Join(path.Dir(project), "obj")
 	var out []string
-	for _, f := range fs.paths {
+	for _, f := range fs.files.Names() {
 		d, name := path.Split(f)
 		if !asciiFold(d, dir+"/") || !extensionName(name, path.Base(project), ext) {
 			continue

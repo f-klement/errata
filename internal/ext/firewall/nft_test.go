@@ -3,6 +3,8 @@ package firewall
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // A define gives its value where a rule names it, in the scope nft gives
@@ -97,14 +99,14 @@ nftables.conf:8 kind=rule family=inet table=f chain=ssh saddr=[10.0.0.0/8] verdi
 // each file twice (measured with nft 1.1.3 over a bind mount of /etc).
 // Planted break: resolve stopping at the first directory for a wildcard.
 func TestAnIncludeResolvesAsNftDoes(t *testing.T) {
-	part := file("etc/nftables.d/a.nft", "add rule inet f i tcp dport 22 accept\n")
-	got := rows(extractReply(t, nftSpec, file("etc/nftables.conf", "flush ruleset\ntable inet f {\n\tchain i {\n\t\ttype filter hook input priority 0;\n\t}\n}\ninclude \"nftables.d/*.nft\"\n"), part))
+	part := accepttest.File("etc/nftables.d/a.nft", "add rule inet f i tcp dport 22 accept\n")
+	got := rows(ext.Extract(t, nftSpec, accepttest.File("etc/nftables.conf", "flush ruleset\ntable inet f {\n\tchain i {\n\t\ttype filter hook input priority 0;\n\t}\n}\ninclude \"nftables.d/*.nft\"\n"), part))
 	want(t, "twice from /etc", got, `
 etc/nftables.conf:3 kind=chain family=inet table=f chain=i hook=input policy=accept verdict=accept
 etc/nftables.d/a.nft:1 kind=rule family=inet table=f chain=i hook=input policy=accept protocol=[tcp] dport=[22] verdict=accept
 etc/nftables.d/a.nft:1 kind=rule family=inet table=f chain=i hook=input policy=accept protocol=[tcp] dport=[22] verdict=accept
 `)
-	got = rows(extractReply(t, `{"format": "nftables", "etc": "etc"}`, file("srv/fw/main.nft", "flush ruleset\ntable inet f {\n\tchain i {\n\t\ttype filter hook input priority 0;\n\t}\n}\ninclude \"nftables.d/*.nft\"\n"), part))
+	got = rows(ext.Extract(t, `{"format": "nftables", "etc": "etc"}`, accepttest.File("srv/fw/main.nft", "flush ruleset\ntable inet f {\n\tchain i {\n\t\ttype filter hook input priority 0;\n\t}\n}\ninclude \"nftables.d/*.nft\"\n"), part))
 	want(t, "once from elsewhere", got, `
 srv/fw/main.nft:3 kind=chain family=inet table=f chain=i hook=input policy=accept verdict=accept
 etc/nftables.d/a.nft:1 kind=rule family=inet table=f chain=i hook=input policy=accept protocol=[tcp] dport=[22] verdict=accept
@@ -153,7 +155,7 @@ nftables.conf:14 kind=rule family=inet table=f chain=i hook=input policy=drop sa
 nftables.conf:15 kind=rule family=inet table=f chain=i hook=input policy=drop protocol=[tcp] dport=[ssh] verdict=accept not literal
 nftables.conf:32 kind=chain family=ip table=kept chain=c verdict=return not literal
 `)
-	if r := extractReply(t, nftSpec, file("nftables.conf", nftTable("accept")+"table ip c {\n\tcounter a { }\n\tcounter b { packets 0 bytes 0 }\n}\n")); r.Error != nil || r.Values[0].NotLiteral {
+	if r := ext.Extract(t, nftSpec, accepttest.File("nftables.conf", nftTable("accept")+"table ip c {\n\tcounter a { }\n\tcounter b { packets 0 bytes 0 }\n}\n")); r.Error != nil || r.Values[0].NotLiteral {
 		t.Errorf("counters: read as %s, want literal", rows(r))
 	}
 	refused(t, "flush set after its elements", read(t, nftSpec, "nftables.conf", "table ip t {\n\tset k {\n\t\ttype ipv4_addr\n\t\telements = { 10.0.0.1 }\n\t}\n}\nflush set ip t k\n"), "nftables.conf:7", "crashes")
@@ -395,10 +397,10 @@ nftables.conf:7 kind=chain family=ip table=t chain=d verdict=return
 nftables.conf:2 kind=chain family=ip table=t chain=c verdict=return not literal
 nftables.conf:3 kind=rule family=ip table=t chain=c verdict=jump nowhere not literal
 `)
-	services := file("etc/nftables.d/s.nft", "table inet f {\n\tchain services {\n\t\ttcp dport 22 accept\n\t}\n}\n")
+	services := accepttest.File("etc/nftables.d/s.nft", "table inet f {\n\tchain services {\n\t\ttcp dport 22 accept\n\t}\n}\n")
 	main := "table inet f {\n\tchain i {\n\t\ttype filter hook input priority 0;\n\t\tjump services\n\t}\n}\ninclude \"nftables.d/*.nft\"\n"
-	refused(t, "a chain an include declares later", rows(extractReply(t, nftSpec, file("etc/nftables.conf", "flush ruleset\n"+main), services)), "etc/nftables.conf:5", "later command")
-	got = rows(extractReply(t, nftSpec, file("etc/nftables.conf", main), services))
+	refused(t, "a chain an include declares later", rows(ext.Extract(t, nftSpec, accepttest.File("etc/nftables.conf", "flush ruleset\n"+main), services)), "etc/nftables.conf:5", "later command")
+	got = rows(ext.Extract(t, nftSpec, accepttest.File("etc/nftables.conf", main), services))
 	want(t, "a chain an include declares later, no flush", got, `
 etc/nftables.conf:2 kind=chain family=inet table=f chain=i hook=input policy=accept verdict=accept not literal
 etc/nftables.conf:4 kind=rule family=inet table=f chain=i hook=input policy=accept verdict=jump services not literal
@@ -434,7 +436,7 @@ nftables.conf:4 kind=rule family=ip table=t chain=c verdict=accept other=[meta m
 // it is read as a main, with every record not literal. Planted break:
 // namedByUnresolved naming nothing.
 func TestAFileAnUnresolvedIncludeMayNameIsNotLiteral(t *testing.T) {
-	got := rows(extractReply(t, nftSpec, file("nftables.conf", "flush ruleset\ninclude \"./rules.nft\"\n"), file("fw/rules.nft", "table ip t {\n\tchain c {\n\t\taccept\n\t}\n}\n")))
+	got := rows(ext.Extract(t, nftSpec, accepttest.File("nftables.conf", "flush ruleset\ninclude \"./rules.nft\"\n"), accepttest.File("fw/rules.nft", "table ip t {\n\tchain c {\n\t\taccept\n\t}\n}\n")))
 	want(t, "named by base name", got, `
 nftables.conf:2 kind=include other=[./rules.nft] not literal
 fw/rules.nft:2 kind=chain family=ip table=t chain=c verdict=return not literal

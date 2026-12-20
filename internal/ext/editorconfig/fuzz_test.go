@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -23,16 +24,12 @@ func FuzzEditorconfig(f *testing.F) {
 	f.Add([]byte("ROOT=TRUE\r\n[src/[!x]*]\r\nk=unset\r\n"), []byte("[a.go]\nk = 1\n"), "src/a.go", "K")
 	f.Fuzz(func(t *testing.T, root, sub []byte, path, key string) {
 		dir := "src"
-		b := buildOne(t, specOf(path, key))
+		b := ext.Build(t, specOf(path, key))
 		if b.Error != nil {
 			return
 		}
 		files := []wire.File{{Path: ".editorconfig", Data: root}, {Path: dir + "/.editorconfig", Data: sub}}
-		out := respond(t, wire.ExtractRequest{Protocol: 3, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
-		var reply wire.ExtractReply
-		if err := wire.Decode(out, &reply); err != nil {
-			t.Fatalf("errata refuses the reply %s: %v", out, err)
-		}
+		reply := ext.ExtractBuilt(t, b, files...)
 		var s spec
 		if err := json.Unmarshal(b.Spec, &struct {
 			Path *string `json:"path"`
@@ -50,17 +47,11 @@ func FuzzEditorconfig(f *testing.F) {
 // key of indentation the cores derive key from, on a line of one of files.
 func checkValueOnItsLine(t *testing.T, v wire.Value, files []wire.File, key string) {
 	t.Helper()
-	var data []byte
-	found := false
-	for _, f := range files {
-		if f.Path == v.File {
-			data, found = f.Data, true
-		}
+	data := accepttest.Data(files, v)
+	if v.Line < 1 || v.Key == nil || *v.Key != key {
+		t.Fatalf("the value %+v lies on line 0, or lacks its key", v)
 	}
 	starts := lineend.Starts(data)
-	if !found || v.Line < 1 || v.Line > len(starts) || v.Text == nil || v.Key == nil || *v.Key != key {
-		t.Fatalf("the value %+v lies outside the files, or lacks its text or key", v)
-	}
 	line := string(data[starts[v.Line-1]:lineend.Next(data, starts[v.Line-1])])
 	k, val, _ := strings.Cut(line, "=")
 	k, val = strings.ToLower(strings.Trim(k, " \t\ufeff")), strings.Trim(strings.TrimSuffix(strings.TrimSuffix(val, "\n"), "\r"), " \t")

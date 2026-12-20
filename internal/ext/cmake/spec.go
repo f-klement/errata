@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -96,9 +97,20 @@ func (s spec) withName(c command, name *string) (spec, error) {
 		return spec{}, fmt.Errorf("name is for a command whose calls a name chooses, and %s takes none", s.command)
 	case *name == "":
 		return spec{}, errors.New(`name is ""; write the first argument of the calls to read`)
+	case strings.ContainsFunc(*name, actedOn):
+		return spec{}, fmt.Errorf("name %s holds a control character, a direction control or a line or paragraph separator", strconv.Quote(*name))
 	}
 	s.name = *name
 	return s, nil
+}
+
+// actedOn reports whether r is a rune errata refuses in a build reply's
+// label (check.ActedOn there): a control character, a direction control,
+// or a line or paragraph separator. The label names the name, so a spec whose
+// name holds one is refused here; otherwise errata refuses the whole build
+// reply, and every entry of the plugin's kind is unknown.
+func actedOn(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || unicode.In(r, unicode.Zl, unicode.Zp)
 }
 
 // commandNames are the commands the kind reads, sorted.

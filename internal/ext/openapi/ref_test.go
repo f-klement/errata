@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"pgregory.net/rapid"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // rfc6901 is the document of RFC 6901's section 5, whose examples the
@@ -36,7 +38,7 @@ func TestTheRFCsPointersNameTheRFCsValues(t *testing.T) {
 		"#/k%22l": "rfc.json:9=6", "#/%20": "rfc.json:10=7", "#/m~0n": "rfc.json:11=8",
 	} {
 		d := "openapi: 3.1.0\ncomponents:\n  schemas:\n    S:\n      $ref: 'rfc.json" + fragment + "'\n"
-		got := shown(extractSpec(t, `{"path": "components.schemas.S"}`, file("o.yaml", d), file("rfc.json", rfc6901)))
+		got := shown(ext.Extract(t, `{"path": "components.schemas.S"}`, accepttest.File("o.yaml", d), accepttest.File("rfc.json", rfc6901)))
 		if len(got) != 1 || got[0] != want+" key S" {
 			t.Errorf("%s: got %q, want %q", fragment, got, want+" key S")
 		}
@@ -135,10 +137,10 @@ func TestARelativeRefResolvesAsRFC3986Does(t *testing.T) {
 // document.
 func TestADocumentsSelfStopsARefToAnotherFile(t *testing.T) {
 	d := "openapi: 3.2.0\n$self: https://example.com/api/openapi.yaml\npaths:\n  /a:\n    $ref: 'a.yaml'\n  /b:\n    $ref: '#/components/pathItems/B'\ncomponents:\n  pathItems:\n    B:\n      get: {operationId: b}\n"
-	failsWith(t, extractSpec(t, `{"select": "operation_ids"}`, file("o.yaml", d), file("a.yaml", "get: {operationId: a}\n")), "resolves against the document's $self")
-	same(t, extractSpec(t, `{"path": "paths['/b'].get.operationId"}`, file("o.yaml", d), file("a.yaml", "get: {operationId: a}\n")), "o.yaml:11=b key operationId")
-	same(t, extractSpec(t, `{"path": "paths['/a'].get.operationId"}`, file("o.yaml", strings.Replace(d, "3.2.0", "3.1.0", 1)), file("a.yaml", "get: {operationId: a}\n")), "a.yaml:1=a key operationId")
+	failsWith(t, ext.Extract(t, `{"select": "operation_ids"}`, accepttest.File("o.yaml", d), accepttest.File("a.yaml", "get: {operationId: a}\n")), "resolves against the document's $self")
+	same(t, ext.Extract(t, `{"path": "paths['/b'].get.operationId"}`, accepttest.File("o.yaml", d), accepttest.File("a.yaml", "get: {operationId: a}\n")), "o.yaml:11=b key operationId")
+	same(t, ext.Extract(t, `{"path": "paths['/a'].get.operationId"}`, accepttest.File("o.yaml", strings.Replace(d, "3.2.0", "3.1.0", 1)), accepttest.File("a.yaml", "get: {operationId: a}\n")), "a.yaml:1=a key operationId")
 	o := "openapi: 3.2.0\ninfo: {title: t, version: v}\nx:\n  $ref: 'b.yaml#/components/pathItems/P'\n"
 	b := "openapi: 3.2.0\n$self: https://other.example/x/b.yaml\ncomponents:\n  pathItems:\n    P:\n      $ref: 'c.yaml'\n"
-	failsWith(t, extractSpec(t, `{"path": "x.get.operationId"}`, file("o.yaml", o), file("b.yaml", b), file("c.yaml", "get: {operationId: c}\n")), "resolves against the document's $self, set in b.yaml")
+	failsWith(t, ext.Extract(t, `{"path": "x.get.operationId"}`, accepttest.File("o.yaml", o), accepttest.File("b.yaml", b), accepttest.File("c.yaml", "get: {operationId: c}\n")), "resolves against the document's $self, set in b.yaml")
 }

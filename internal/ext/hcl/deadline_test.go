@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -31,8 +32,8 @@ func TestAnExtractPastTheDeadlineIsAnErrorReply(t *testing.T) {
 			}
 		}
 	})
-	spec := buildOne(t, `{"path": "a"}`).Spec
-	req, err := json.Marshal(wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: spec, Files: []wire.File{file("f.tf", strings.Repeat("a = 1\n", 20000))}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
+	spec := ext.Build(t, `{"path": "a"}`).Spec
+	req, err := json.Marshal(wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: spec, Files: []wire.File{accepttest.File("f.tf", strings.Repeat("a = 1\n", 20000))}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}

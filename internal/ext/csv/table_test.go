@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -16,21 +17,21 @@ const hosts = "name,ip,port\nbuilder,10.0.0.5,22\nweb,10.0.0.6,22\nbuilder,10.0.
 // table.line returning the line of field 0, which a cell after a
 // multi-line cell then misplaced.
 func TestTheValueIsTheCellOfTheRowWhereMatches(t *testing.T) {
-	r := extractReply(t, `{"column": "ip", "where": [{"key": "name", "value": "builder"}]}`, file("data/hosts.csv", hosts))
+	r := ext.Extract(t, `{"column": "ip", "where": [{"key": "name", "value": "builder"}]}`, accepttest.File("data/hosts.csv", hosts))
 	sameCells(t, r, "data/hosts.csv:2=10.0.0.5", "data/hosts.csv:4=10.0.0.7")
 	if *r.Values[0].Key != "ip" || *r.Values[0].Condition != "name=builder" {
 		t.Fatalf("got key %q and condition %q", *r.Values[0].Key, *r.Values[0].Condition)
 	}
-	sameCells(t, extractReply(t, `{"column": "port", "where": [{"key": "name", "value": "builder"}, {"key": "ip", "value": "10.0.0.7"}]}`, file("h.csv", hosts)), "h.csv:4=2222")
-	sameCells(t, extractReply(t, `{"column": "ip", "where": [{"key": "name", "value": "a"}]}`, file("h.csv", "name,note,ip\na,\"two\nlines\",1.2.3.4\n")), "h.csv:3=1.2.3.4")
+	sameCells(t, ext.Extract(t, `{"column": "port", "where": [{"key": "name", "value": "builder"}, {"key": "ip", "value": "10.0.0.7"}]}`, accepttest.File("h.csv", hosts)), "h.csv:4=2222")
+	sameCells(t, ext.Extract(t, `{"column": "ip", "where": [{"key": "name", "value": "a"}]}`, accepttest.File("h.csv", "name,note,ip\na,\"two\nlines\",1.2.3.4\n")), "h.csv:3=1.2.3.4")
 }
 
 // With no where, every row's cell is a value; a row that is only a header
 // gives none, and the reply is an empty list, which the rule's allow_empty
 // decides. Planted break: next returning the header row as data.
 func TestWithNoWhereEveryRowIsAValue(t *testing.T) {
-	sameCells(t, extractReply(t, `{"column": "name"}`, file("h.csv", hosts)), "h.csv:2=builder", "h.csv:3=web", "h.csv:4=builder")
-	r := extractReply(t, `{"column": "name"}`, file("h.csv", "name,ip\n"))
+	sameCells(t, ext.Extract(t, `{"column": "name"}`, accepttest.File("h.csv", hosts)), "h.csv:2=builder", "h.csv:3=web", "h.csv:4=builder")
+	r := ext.Extract(t, `{"column": "name"}`, accepttest.File("h.csv", "name,ip\n"))
 	if r.Values == nil || len(r.Values) != 0 {
 		t.Fatalf("got %+v, want an empty list of values", r)
 	}
@@ -40,15 +41,15 @@ func TestWithNoWhereEveryRowIsAValue(t *testing.T) {
 // allow_empty decides and the message says why. Planted break: extract
 // replying with an empty list.
 func TestAWhereNoRowMatchesIsNoValue(t *testing.T) {
-	sameCells(t, extractReply(t, `{"column": "ip", "where": [{"key": "name", "value": "cache"}]}`, file("h.csv", hosts)), "no value: no row of h.csv has name=cache")
-	sameCells(t, extractReply(t, `{"column": "ip", "where": [{"key": "name", "value": "x"}, {"key": "port", "value": "1"}]}`, file("a.csv", hosts), file("b.csv", hosts)), "no value: no row of the 2 files has name=x, port=1")
+	sameCells(t, ext.Extract(t, `{"column": "ip", "where": [{"key": "name", "value": "cache"}]}`, accepttest.File("h.csv", hosts)), "no value: no row of h.csv has name=cache")
+	sameCells(t, ext.Extract(t, `{"column": "ip", "where": [{"key": "name", "value": "x"}, {"key": "port", "value": "1"}]}`, accepttest.File("a.csv", hosts), accepttest.File("b.csv", hosts)), "no value: no row of the 2 files has name=x, port=1")
 }
 
 // Each file of a files entry is read with its own header, in the request's
 // order. Planted break: read keeping the first file's columns for the
 // next.
 func TestEachFileHasItsOwnHeader(t *testing.T) {
-	sameCells(t, extractReply(t, `{"column": "ip", "where": [{"key": "name", "value": "b"}]}`, file("a.csv", "name,ip\nb,1\n"), file("b.csv", "ip,name\n2,b\n")), "a.csv:2=1", "b.csv:2=2")
+	sameCells(t, ext.Extract(t, `{"column": "ip", "where": [{"key": "name", "value": "b"}]}`, accepttest.File("a.csv", "name,ip\nb,1\n"), accepttest.File("b.csv", "ip,name\n2,b\n")), "a.csv:2=1", "b.csv:2=2")
 }
 
 // A header row is required: a file with none, and a column or a where key
@@ -64,7 +65,7 @@ func TestAHeaderRowIsRequired(t *testing.T) {
 		{`{"column": "ip"}`, "\nname,ip,ip\n", `error: h.csv:2: the header row names "ip" twice, in columns 2 and 3`},
 		{`{"column": "ip"}`, "name,ip,x,y,ip\n", `error: h.csv:1: the header row names "ip" twice, in columns 2 and 5`},
 	} {
-		sameCells(t, extractReply(t, c.spec, file("h.csv", c.data)), c.want)
+		sameCells(t, ext.Extract(t, c.spec, accepttest.File("h.csv", c.data)), c.want)
 	}
 }
 
@@ -73,10 +74,10 @@ func TestAHeaderRowIsRequired(t *testing.T) {
 // cells makes the rule unknown. Planted breaks: next passing over the
 // first row with header: false; index taking n, not n-1.
 func TestColumnsByNumberNeedNoHeader(t *testing.T) {
-	sameCells(t, extractReply(t, `{"column": "2", "header": false, "where": [{"key": "1", "value": "builder"}]}`, file("h.csv", "builder,10.0.0.5\nweb,10.0.0.6\n")), "h.csv:1=10.0.0.5")
-	sameCells(t, extractReply(t, `{"column": "3", "header": false}`, file("h.csv", "a,b,c\n")), "h.csv:1=c")
-	sameCells(t, extractReply(t, `{"column": "3", "header": false}`, file("h.csv", "\na,b\n")), "error: h.csv:2: column 3 is past the 2 columns of the first row")
-	sameCells(t, extractReply(t, `{"column": "1", "header": false}`, file("h.csv", "")))
+	sameCells(t, ext.Extract(t, `{"column": "2", "header": false, "where": [{"key": "1", "value": "builder"}]}`, accepttest.File("h.csv", "builder,10.0.0.5\nweb,10.0.0.6\n")), "h.csv:1=10.0.0.5")
+	sameCells(t, ext.Extract(t, `{"column": "3", "header": false}`, accepttest.File("h.csv", "a,b,c\n")), "h.csv:1=c")
+	sameCells(t, ext.Extract(t, `{"column": "3", "header": false}`, accepttest.File("h.csv", "\na,b\n")), "error: h.csv:2: column 3 is past the 2 columns of the first row")
+	sameCells(t, ext.Extract(t, `{"column": "1", "header": false}`, accepttest.File("h.csv", "")))
 }
 
 // A file that does not parse makes the rule unknown, with the file, the
@@ -97,7 +98,7 @@ func TestAFileThatDoesNotParseIsAnError(t *testing.T) {
 		"name,ip\nb,1\nc,\"2\nx\"y,\n": `error: h.csv:4: extraneous or missing " in quoted-field`,
 		"na\"me,ip\na,1\n":             `error: h.csv:1: bare " in non-quoted-field`,
 	} {
-		sameCells(t, extractReply(t, `{"column": "ip"}`, file("h.csv", data)), want)
+		sameCells(t, ext.Extract(t, `{"column": "ip"}`, accepttest.File("h.csv", data)), want)
 	}
 }
 
@@ -105,8 +106,8 @@ func TestAFileThatDoesNotParseIsAnError(t *testing.T) {
 // JSON would carry it with each bad byte replaced. Planted break: value
 // skipping the check, which errata then read as U+FFFD.
 func TestACellThatIsNotUTF8IsAnError(t *testing.T) {
-	sameCells(t, extractReply(t, `{"column": "ip"}`, file("h.csv", "name,ip\na,\xff\n")), `error: h.csv:2: the cell of column "ip" is not UTF-8, and a value is text`)
-	sameCells(t, extractReply(t, `{"column": "ip", "where": [{"key": "name", "value": "b"}]}`, file("h.csv", "name,ip\n\xff,\xff\nb,1\n")), "h.csv:3=1")
+	sameCells(t, ext.Extract(t, `{"column": "ip"}`, accepttest.File("h.csv", "name,ip\na,\xff\n")), `error: h.csv:2: the cell of column "ip" is not UTF-8, and a value is text`)
+	sameCells(t, ext.Extract(t, `{"column": "ip", "where": [{"key": "name", "value": "b"}]}`, accepttest.File("h.csv", "name,ip\n\xff,\xff\nb,1\n")), "h.csv:3=1")
 }
 
 // The dialects: tsv reads a tab and delimiter any other character; a UTF-8
@@ -114,13 +115,13 @@ func TestACellThatIsNotUTF8IsAnError(t *testing.T) {
 // newTable leaving Comma a comma; newTable keeping the mark, which a quoted
 // header after it, as PowerShell's Export-Csv writes, then failed to parse.
 func TestTheDialectsAndTheByteOrderMark(t *testing.T) {
-	sameCells(t, extractReply(t, `{"column": "ip", "dialect": "tsv"}`, file("h.tsv", "name\tip\na,b\t1,2\n")), "h.tsv:2=1,2")
-	sameCells(t, extractReply(t, `{"column": "ip", "delimiter": ";"}`, file("h.csv", "name;ip\na,b;1,2\n")), "h.csv:2=1,2")
-	sameCells(t, extractReply(t, `{"column": "ip", "delimiter": "\u00a6"}`, file("h.csv", "name\u00a6ip\na\u00a61\n")), "h.csv:2=1")
-	sameCells(t, extractReply(t, `{"column": "ip", "where": [{"key": "name", "value": "a"}]}`, file("h.csv", "\ufeffname,ip\na,1\n")), "h.csv:2=1")
-	sameCells(t, extractReply(t, `{"column": "1", "header": false}`, file("h.csv", "\ufeffa,1\n")), "h.csv:1=a")
+	sameCells(t, ext.Extract(t, `{"column": "ip", "dialect": "tsv"}`, accepttest.File("h.tsv", "name\tip\na,b\t1,2\n")), "h.tsv:2=1,2")
+	sameCells(t, ext.Extract(t, `{"column": "ip", "delimiter": ";"}`, accepttest.File("h.csv", "name;ip\na,b;1,2\n")), "h.csv:2=1,2")
+	sameCells(t, ext.Extract(t, `{"column": "ip", "delimiter": "\u00a6"}`, accepttest.File("h.csv", "name\u00a6ip\na\u00a61\n")), "h.csv:2=1")
+	sameCells(t, ext.Extract(t, `{"column": "ip", "where": [{"key": "name", "value": "a"}]}`, accepttest.File("h.csv", "\ufeffname,ip\na,1\n")), "h.csv:2=1")
+	sameCells(t, ext.Extract(t, `{"column": "1", "header": false}`, accepttest.File("h.csv", "\ufeffa,1\n")), "h.csv:1=a")
 	powershell := "\ufeff\"name\",\"ip\"\r\n\"a\",\"1\"\r\n\"b\",\"2\"\r\n" // Export-Csv -Encoding UTF8
-	sameCells(t, extractReply(t, `{"column": "ip", "where": [{"key": "name", "value": "b"}]}`, file("h.csv", powershell)), "h.csv:3=2")
+	sameCells(t, ext.Extract(t, `{"column": "ip", "where": [{"key": "name", "value": "b"}]}`, accepttest.File("h.csv", powershell)), "h.csv:3=2")
 }
 
 // The values stop at wire.MaxValues, counted across the request's files:
@@ -129,12 +130,12 @@ func TestTheDialectsAndTheByteOrderMark(t *testing.T) {
 // check; extract handing each file the whole limit.
 func TestTheValuesStopAtTheLimit(t *testing.T) {
 	rows := func(n int) string { return "ip\n" + strings.Repeat("1\n", n) }
-	if got := extractReply(t, `{"column": "ip"}`, file("h.csv", rows(wire.MaxValues))); len(got.Values) != wire.MaxValues || got.Error != nil {
+	if got := ext.Extract(t, `{"column": "ip"}`, accepttest.File("h.csv", rows(wire.MaxValues))); len(got.Values) != wire.MaxValues || got.Error != nil {
 		t.Fatalf("%d rows: got %d values and %v, want every row", wire.MaxValues, len(got.Values), got.Error)
 	}
 	over := fmt.Sprintf("error: h.csv:%d: the files hold more than %d values, the limit; narrow where or the files", wire.MaxValues+2, wire.MaxValues)
-	sameCells(t, extractReply(t, `{"column": "ip"}`, file("h.csv", rows(wire.MaxValues+1))), over)
-	sameCells(t, extractReply(t, `{"column": "ip"}`, file("a.csv", rows(wire.MaxValues)), file("b.csv", rows(1))),
+	sameCells(t, ext.Extract(t, `{"column": "ip"}`, accepttest.File("h.csv", rows(wire.MaxValues+1))), over)
+	sameCells(t, ext.Extract(t, `{"column": "ip"}`, accepttest.File("a.csv", rows(wire.MaxValues)), accepttest.File("b.csv", rows(1))),
 		fmt.Sprintf("error: b.csv:2: the files hold more than %d values, the limit; narrow where or the files", wire.MaxValues))
 }
 
@@ -155,7 +156,7 @@ func TestPositionsKeepOneSliceWithoutALoneCR(t *testing.T) {
 // returning encoding/csv's line.
 func TestLinesAreErrataLines(t *testing.T) {
 	data := "name,ip\r\nother,\"a\rb\"\r\nbuilder,\"10.0.0.\n1\"\r\nbuilder,3"
-	sameCells(t, extractReply(t, `{"column": "ip", "where": [{"key": "name", "value": "builder"}]}`, file("h.csv", data)), "h.csv:4=10.0.0.\n1", "h.csv:6=3")
+	sameCells(t, ext.Extract(t, `{"column": "ip", "where": [{"key": "name", "value": "builder"}]}`, accepttest.File("h.csv", data)), "h.csv:4=10.0.0.\n1", "h.csv:6=3")
 }
 
 // positions.line places a byte past the data, which a parse error at the

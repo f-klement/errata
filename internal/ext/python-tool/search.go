@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/f-klement/errata/internal/plugin/sent"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -155,9 +156,8 @@ func variants(key []string, lower bool) [][]string {
 // lookup is one search for a spec's setting among a request's files.
 type lookup struct {
 	s     spec
-	files map[string][]byte
-	order []string // the request's paths, in its order
-	left  int      // the tokens the files may still count (bound.go)
+	files *sent.Files
+	left  int // the tokens the files may still count (bound.go)
 	limit int
 	chain []*doc // the file the tool reads, then each file it extends
 }
@@ -165,12 +165,13 @@ type lookup struct {
 // find is the setting s names among files, as the tool would find it: its
 // values, why there is none, or an error.
 func (s spec) find(files []wire.File, maxBytes int64) ([]wire.Value, string, error) {
-	l := &lookup{s: s, files: map[string][]byte{}}
+	x, err := sent.Index(files)
+	if err != nil {
+		return nil, "", err
+	}
+	l := &lookup{s: s, files: x}
 	l.limit = tokenLimit(maxBytes)
 	l.left = l.limit
-	for _, f := range files {
-		l.files[f.Path], l.order = f.Data, append(l.order, f.Path)
-	}
 	chosen, err := l.choose()
 	if err != nil || chosen == nil {
 		return nil, l.noFile(), err
@@ -189,9 +190,12 @@ func (s spec) find(files []wire.File, maxBytes int64) ([]wire.Value, string, err
 // dirs are the directories the tool looks in, in order: dir, then for a
 // tool that walks, each directory above it up to the root, "".
 func (s spec) dirs() []string {
-	dirs := []string{s.dir}
-	for d := s.dir; s.tool.walk && d != ""; {
-		if d = path.Dir(d); d == "." {
+	if !s.tool.walk {
+		return []string{s.dir}
+	}
+	var dirs []string
+	for _, d := range sent.Up(s.dir) {
+		if d == "." {
 			d = ""
 		}
 		dirs = append(dirs, d)
@@ -247,7 +251,8 @@ func (l *lookup) rest(dir string, i int) error {
 // read parses the file at p as src, nil when the request does not hold it
 // or the source is one the plugin only probes.
 func (l *lookup) read(p string, src *source) (*doc, error) {
-	data, ok := l.files[p]
+	f, ok := l.files.File(p)
+	data := f.Data
 	switch {
 	case !ok:
 		return nil, nil
@@ -345,31 +350,30 @@ func (l *lookup) baseAt(d *doc, h hit) (*doc, error) {
 	if err := l.baseName(name); err != nil {
 		return nil, err
 	}
-	p := path.Clean(path.Join(path.Dir(d.path), name))
+	p, err := sent.Name(path.Dir(d.path), name)
 	switch {
-	case p == ".." || strings.HasPrefix(p, "../"):
-		return nil, baseError{fmt.Errorf("%s is %s, a path outside the repository", l.s.tool.extend, strconv.Quote(name))}
+	case err != nil:
+		return nil, baseError{fmt.Errorf("%s: %w", l.s.tool.extend, err)}
 	case slices.ContainsFunc(l.chain, func(c *doc) bool { return c.path == p }):
 		return nil, baseError{fmt.Errorf("%s names %s, which the chain of files extends already: a cycle, which %s refuses", l.s.tool.extend, p, l.s.tool.name)}
 	}
 	src := l.s.tool.base(path.Base(p))
 	next, err := l.read(p, &src)
 	if err == nil && next == nil {
-		err = baseError{fmt.Errorf("%s names %s, which the entry's files do not hold; add it to files", l.s.tool.extend, p)}
+		err = baseError{fmt.Errorf("%s names %w; add it to files", l.s.tool.extend, &sent.NotSent{Name: p})}
 	}
 	return next, err
 }
 
 // baseName refuses a base's name that errata cannot follow as the tool
-// would: one with a backslash, one the tool expands, and an absolute path.
+// would: one with a backslash, and one the tool expands. sent.Name
+// refuses an absolute path.
 func (l *lookup) baseName(name string) error {
 	switch {
 	case strings.Contains(name, `\`):
 		return baseError{fmt.Errorf("%s is %s, which holds a backslash; write the path with /", l.s.tool.extend, strconv.Quote(name))}
 	case strings.ContainsAny(name, "$~"):
 		return baseError{fmt.Errorf("%s is %s, which %s expands from the environment or the home directory, which errata does not see", l.s.tool.extend, strconv.Quote(name), l.s.tool.name)}
-	case path.IsAbs(name):
-		return baseError{fmt.Errorf("%s is %s, a path outside the repository", l.s.tool.extend, strconv.Quote(name))}
 	default:
 		return nil
 	}

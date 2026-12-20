@@ -2,6 +2,8 @@ package prometheus
 
 import (
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // amYML is an Alertmanager configuration whose route tree uses each way
@@ -56,7 +58,7 @@ templates: ['/etc/alertmanager/*.tmpl']
 // match taking the parent beside a child that matched; routeMatchers
 // leaving out match_re.
 func TestARouteGivesTheReceiverAlertmanagerPicks(t *testing.T) {
-	f := file("alertmanager.yml", amYML)
+	f := accepttest.File("alertmanager.yml", amYML)
 	for labels, want := range map[string][]string{
 		`[{"key": "severity", "value": "critical"}, {"key": "team", "value": "db"}]`: {
 			"alertmanager.yml:13=dba key receiver when route route.routes[0].routes[0], receiver",
@@ -74,7 +76,7 @@ func TestARouteGivesTheReceiverAlertmanagerPicks(t *testing.T) {
 		`[{"key": "severity", "value": "warning"}]`:                                {"alertmanager.yml:4=default key receiver"},
 		`[]`: {"alertmanager.yml:4=default key receiver"},
 	} {
-		same(t, extractSpec(t, am, `{"route": `+labels+`, "key": "receiver"}`, f), want...)
+		same(t, am.ext().Extract(t, `{"route": `+labels+`, "key": "receiver"}`, f), want...)
 	}
 }
 
@@ -84,24 +86,24 @@ func TestARouteGivesTheReceiverAlertmanagerPicks(t *testing.T) {
 // Planted breaks: owner stopping at the route for an inherited key; owner
 // climbing for a key that is not inherited.
 func TestARouteInheritsFromTheRouteAboveIt(t *testing.T) {
-	f := file("alertmanager.yml", amYML)
+	f := accepttest.File("alertmanager.yml", amYML)
 	db := `[{"key": "team", "value": "db"}, {"key": "severity", "value": "critical"}]`
-	same(t, extractSpec(t, am, `{"route": [{"key": "team", "value": "db"}, {"key": "severity", "value": "critical"}], "key": "group_wait"}`, f),
+	same(t, am.ext().Extract(t, `{"route": [{"key": "team", "value": "db"}, {"key": "severity", "value": "critical"}], "key": "group_wait"}`, f),
 		"alertmanager.yml:14=1m key group_wait when route route.routes[0].routes[0], group_wait",
 		"alertmanager.yml:6=10s key group_wait when route route.routes[1], group_wait")
-	same(t, extractSpec(t, am, `{"route": `+db+`, "key": "group_by[*]"}`, f),
+	same(t, am.ext().Extract(t, `{"route": `+db+`, "key": "group_by[*]"}`, f),
 		"alertmanager.yml:5=alertname key group_by when route route.routes[0].routes[0], group_by[0]",
 		"alertmanager.yml:18=alertname key group_by when route route.routes[1], group_by[0]",
 		"alertmanager.yml:18=team key group_by when route route.routes[1], group_by[1]")
-	same(t, extractSpec(t, am, `{"route": [{"key": "team", "value": "web"}], "key": "repeat_interval"}`, f),
+	same(t, am.ext().Extract(t, `{"route": [{"key": "team", "value": "web"}], "key": "repeat_interval"}`, f),
 		`no value: nothing in alertmanager.yml matches route {team="web"}, key repeat_interval; route.routes[2] and the routes above it set no repeat_interval, so it is Alertmanager's default, 4h, which no line holds`)
-	same(t, extractSpec(t, am, `{"route": [{"key": "team", "value": "web"}], "key": "continue"}`, f),
+	same(t, am.ext().Extract(t, `{"route": [{"key": "team", "value": "web"}], "key": "continue"}`, f),
 		`no value: nothing in alertmanager.yml matches route {team="web"}, key continue`)
-	same(t, extractSpec(t, am, `{"route": `+db+`, "key": "continue"}`, f),
+	same(t, am.ext().Extract(t, `{"route": `+db+`, "key": "continue"}`, f),
 		`no value: nothing in alertmanager.yml matches route {severity="critical", team="db"}, key continue`)
-	same(t, extractSpec(t, am, `{"route": [{"key": "severity", "value": "critical"}], "key": "continue"}`, f),
+	same(t, am.ext().Extract(t, `{"route": [{"key": "severity", "value": "critical"}], "key": "continue"}`, f),
 		"alertmanager.yml:10=true key continue when route route.routes[0], continue")
-	same(t, extractSpec(t, am, `{"route": [], "key": "[*]"}`, file("a.yml", "route: {receiver: x}\nreceivers: [{name: x}]\n")), "a.yml:1=x key receiver when route route, receiver")
+	same(t, am.ext().Extract(t, `{"route": [], "key": "[*]"}`, accepttest.File("a.yml", "route: {receiver: x}\nreceivers: [{name: x}]\n")), "a.yml:1=x key receiver when route route, receiver")
 }
 
 // A receiver's values come at their lines, a setting with {{ marked not
@@ -110,20 +112,20 @@ func TestARouteInheritsFromTheRouteAboveIt(t *testing.T) {
 // Planted breaks: scalar marking no {{; routeReceivers leaving
 // out the root.
 func TestReceiversAndTheirNames(t *testing.T) {
-	f := file("alertmanager.yml", amYML)
-	same(t, extractSpec(t, am, `{"receiver": "oncall", "key": "slack_configs[0].channel"}`, f), "alertmanager.yml:29=#oncall key channel")
-	same(t, extractSpec(t, am, `{"receiver": "oncall", "key": "slack_configs[0].title"}`, f), `alertmanager.yml:30={{ template "slack.title" . }} (not literal) key title`)
-	same(t, extractSpec(t, am, `{"receiver": "*", "key": "slack_configs[0].api_url_file"}`, f), `alertmanager.yml:31=/etc/alertmanager/slack-url key api_url_file when receiver "oncall", slack_configs[0].api_url_file`)
-	same(t, extractSpec(t, am, `{"names": "receivers"}`, f),
+	f := accepttest.File("alertmanager.yml", amYML)
+	same(t, am.ext().Extract(t, `{"receiver": "oncall", "key": "slack_configs[0].channel"}`, f), "alertmanager.yml:29=#oncall key channel")
+	same(t, am.ext().Extract(t, `{"receiver": "oncall", "key": "slack_configs[0].title"}`, f), `alertmanager.yml:30={{ template "slack.title" . }} (not literal) key title`)
+	same(t, am.ext().Extract(t, `{"receiver": "*", "key": "slack_configs[0].api_url_file"}`, f), `alertmanager.yml:31=/etc/alertmanager/slack-url key api_url_file when receiver "oncall", slack_configs[0].api_url_file`)
+	same(t, am.ext().Extract(t, `{"names": "receivers"}`, f),
 		"alertmanager.yml:26=default key name", "alertmanager.yml:27=oncall key name", "alertmanager.yml:32=dba key name",
 		"alertmanager.yml:33=audit key name", "alertmanager.yml:34=web key name", "alertmanager.yml:35=quiet key name")
-	same(t, extractSpec(t, am, `{"names": "route_receivers"}`, f),
+	same(t, am.ext().Extract(t, `{"names": "route_receivers"}`, f),
 		"alertmanager.yml:4=default key receiver when route", "alertmanager.yml:9=oncall key receiver when route.routes[0]",
 		"alertmanager.yml:13=dba key receiver when route.routes[0].routes[0]", "alertmanager.yml:17=audit key receiver when route.routes[1]",
 		"alertmanager.yml:21=web key receiver when route.routes[2]", "alertmanager.yml:24=quiet key receiver when route.routes[3]")
-	same(t, extractSpec(t, am, `{"key": "receivers[1].slack_configs[0].title"}`, f), `alertmanager.yml:30={{ template "slack.title" . }} (not literal) key title`)
-	same(t, extractSpec(t, am, `{"key": "inhibit_rules[0].equal[*]"}`, f), "alertmanager.yml:39=alertname key equal when inhibit_rules[0].equal[0]")
-	same(t, extractSpec(t, am, `{"key": "templates[0]"}`, f), "alertmanager.yml:40=/etc/alertmanager/*.tmpl key templates")
+	same(t, am.ext().Extract(t, `{"key": "receivers[1].slack_configs[0].title"}`, f), `alertmanager.yml:30={{ template "slack.title" . }} (not literal) key title`)
+	same(t, am.ext().Extract(t, `{"key": "inhibit_rules[0].equal[*]"}`, f), "alertmanager.yml:39=alertname key equal when inhibit_rules[0].equal[0]")
+	same(t, am.ext().Extract(t, `{"key": "templates[0]"}`, f), "alertmanager.yml:40=/etc/alertmanager/*.tmpl key templates")
 }
 
 // A configuration Alertmanager refuses is an error naming the line: a
@@ -146,11 +148,11 @@ func TestARouteTreeAlertmanagerRefusesIsAnError(t *testing.T) {
 		"route: {receiver: x, routes: [{matchers: [[a]]}]}\n":        "a.yml:1: an item of matchers is no matcher",
 		"route: {receiver: x, routes: [a]}\n":                        "a.yml:1: an item of routes is no route",
 	} {
-		failsWith(t, extractSpec(t, am, route, file("a.yml", data)), want)
+		failsWith(t, am.ext().Extract(t, route, accepttest.File("a.yml", data)), want)
 	}
-	failsWith(t, extractSpec(t, am, `{"names": "receivers"}`, file("a.yml", "receivers: [{name: a}, {name: a}]\n")), `a.yml:1: two receivers are named "a"`)
-	failsWith(t, extractSpec(t, am, `{"names": "receivers"}`, file("a.yml", "receivers: [{email_configs: []}]\n")), "a.yml:1: a receiver has no name")
-	failsWith(t, extractSpec(t, am, `{"names": "route_receivers"}`, file("a.yml", "route:\n  receiver: x\n  routes:\n    - receiver: [y]\n")), "a.yml:4: the receiver of route.routes[0] is no name")
+	failsWith(t, am.ext().Extract(t, `{"names": "receivers"}`, accepttest.File("a.yml", "receivers: [{name: a}, {name: a}]\n")), `a.yml:1: two receivers are named "a"`)
+	failsWith(t, am.ext().Extract(t, `{"names": "receivers"}`, accepttest.File("a.yml", "receivers: [{email_configs: []}]\n")), "a.yml:1: a receiver has no name")
+	failsWith(t, am.ext().Extract(t, `{"names": "route_receivers"}`, accepttest.File("a.yml", "route:\n  receiver: x\n  routes:\n    - receiver: [y]\n")), "a.yml:4: the receiver of route.routes[0] is no name")
 }
 
 // continue is read as Alertmanager's yaml.v2 reads a bool: a plain true,
@@ -167,17 +169,17 @@ func TestContinueIsReadAsAlertmanagerReadsABool(t *testing.T) {
 	first := []string{"a.yml:5=first key receiver"}
 	spec := `{"route": [{"key": "a", "value": "b"}], "key": "receiver"}`
 	for cont, want := range map[string][]string{"true": both, "yes": both, "True": both, "ON": both, "false": first, "no": first, "Off": first, "~": first} {
-		same(t, extractSpec(t, am, spec, file("a.yml", config(cont))), want...)
+		same(t, am.ext().Extract(t, spec, accepttest.File("a.yml", config(cont))), want...)
 	}
 	for cont, want := range map[string]string{
 		`"true"`:      `a.yml:6: continue is "true", which the tool does not read as a boolean; write true or false without quotes or a tag`,
 		`maybe`:       `a.yml:6: continue is "maybe", which the tool does not read as a boolean`,
 		`!!bool true`: `a.yml:6: continue is "true", which the tool does not read as a boolean`,
 	} {
-		failsWith(t, extractSpec(t, am, spec, file("a.yml", config(cont))), want)
+		failsWith(t, am.ext().Extract(t, spec, accepttest.File("a.yml", config(cont))), want)
 	}
-	failsWith(t, extractSpec(t, am, spec, file("a.yml", "route: {receiver: x, continue: yes}\n")), "a.yml:1: the root route sets continue")
-	same(t, extractSpec(t, am, spec, file("a.yml", "route: {receiver: x, continue: no}\n")), "a.yml:1=x key receiver")
+	failsWith(t, am.ext().Extract(t, spec, accepttest.File("a.yml", "route: {receiver: x, continue: yes}\n")), "a.yml:1: the root route sets continue")
+	same(t, am.ext().Extract(t, spec, accepttest.File("a.yml", "route: {receiver: x, continue: no}\n")), "a.yml:1=x key receiver")
 }
 
 // A route whose receiver is "" names none, so it takes its parent's, as
@@ -187,7 +189,7 @@ func TestContinueIsReadAsAlertmanagerReadsABool(t *testing.T) {
 // of "".
 func TestAnEmptyReceiverIsTheParents(t *testing.T) {
 	data := "route:\n  receiver: default\n  routes:\n    - matchers: [a=b]\n      receiver: \"\"\n"
-	same(t, extractSpec(t, am, `{"route": [{"key": "a", "value": "b"}], "key": "receiver"}`, file("a.yml", data)), "a.yml:2=default key receiver")
-	same(t, extractSpec(t, am, `{"names": "route_receivers"}`, file("a.yml", data)), "a.yml:2=default key receiver when route")
-	failsWith(t, extractSpec(t, am, `{"names": "route_receivers"}`, file("a.yml", "route: {receiver: ''}\n")), "a.yml:1: the root route names no receiver")
+	same(t, am.ext().Extract(t, `{"route": [{"key": "a", "value": "b"}], "key": "receiver"}`, accepttest.File("a.yml", data)), "a.yml:2=default key receiver")
+	same(t, am.ext().Extract(t, `{"names": "route_receivers"}`, accepttest.File("a.yml", data)), "a.yml:2=default key receiver when route")
+	failsWith(t, am.ext().Extract(t, `{"names": "route_receivers"}`, accepttest.File("a.yml", "route: {receiver: ''}\n")), "a.yml:1: the root route names no receiver")
 }

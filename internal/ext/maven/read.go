@@ -2,10 +2,10 @@ package maven
 
 import (
 	"fmt"
-	"path"
 	"slices"
 	"strconv"
 
+	"github.com/f-klement/errata/internal/plugin/sent"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -37,17 +37,23 @@ func (s spec) read(files []wire.File, maxBytes int64) ([]wire.Value, error) {
 
 // load parses files: the maven.config files, and the POMs, each either one
 // to read values from or, when context names it, one read only as another's
-// parent or BOM.
+// parent or BOM. Each POM is known by its clean name (sent.Index), which a
+// parent's relativePath is looked up by.
 func (s spec) load(files []wire.File, maxBytes int64) (*project, []*pom, error) {
+	x, err := sent.Index(files)
+	if err != nil {
+		return nil, nil, err
+	}
 	pr := &project{poms: map[string]*pom{}, models: map[*pom]*model{}, budget: maxBytes}
 	for _, c := range s.context {
-		if !slices.ContainsFunc(files, func(f wire.File) bool { return path.Clean(f.Path) == c }) {
+		if _, ok := x.File(c); !ok {
 			return nil, nil, fmt.Errorf("context names %s, which is none of the entry's files; list it under file or files too", strconv.Quote(c))
 		}
 	}
 	var targets []*pom
-	for _, f := range files {
-		name := path.Clean(f.Path)
+	names := x.Names()
+	for i, f := range files {
+		name := names[i]
 		if isConfig(name) {
 			c, err := parseConfig(f.Path, f.Data)
 			if err != nil {

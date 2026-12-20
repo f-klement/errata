@@ -86,7 +86,10 @@ func readJust(s spec, t tree, root wire.File) ([]found, error) {
 }
 
 // src is the text of the loaded file name.
-func (j *justfile) src(name string) string { return string(j.t[name].Data) }
+func (j *justfile) src(name string) string {
+	f, _ := j.t.File(name)
+	return string(f.Data)
+}
 
 // exprFound is the value an expression at name gives: its string when it
 // is a plain string literal, and else the text the file wrote, not
@@ -156,7 +159,7 @@ func (j *justfile) analyze() error {
 
 // fail is an error of just's at tok in file.
 func (j *justfile) fail(file string, tok jToken, format string, args ...any) error {
-	return justError{file, lineAt(j.t[file].Data, tok.off), fmt.Sprintf(format, args...)}
+	return justError{file, lineAt([]byte(j.src(file)), tok.off), fmt.Sprintf(format, args...)}
 }
 
 // flag reports whether the bool setting name is set true.

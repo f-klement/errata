@@ -8,16 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
-
-// tb is what the helpers need of a test, so a property test's *rapid.T
-// can call them too.
-type tb interface {
-	Helper()
-	Fatalf(format string, args ...any)
-	Fatal(args ...any)
-}
 
 // prom and am are the two kinds at the version their mains give them.
 var (
@@ -25,68 +18,8 @@ var (
 	am   = kind{name: alertmanagerKind.name, version: "9.9.9", fields: alertmanagerKind.fields, parse: alertmanagerKind.parse, speaks: alertmanagerKind.speaks}
 )
 
-// respond sends req, marshalled, to k and returns the reply, failing the
-// test on an error.
-func respond(t tb, k kind, req any) []byte {
-	t.Helper()
-	in, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := k.respond(in)
-	if err != nil {
-		t.Fatalf("%s: %v", in, err)
-	}
-	return out
-}
-
-// buildOne sends spec, a JSON object, to k in a build request of one
-// entry and returns its result, read as errata reads it.
-func buildOne(t tb, k kind, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, k, wire.BuildRequest{Protocol: 1, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
-// refusal is the error k's build of spec replies with, or "" when it
-// builds.
-func refusal(t *testing.T, k kind, spec string) string {
-	t.Helper()
-	b := buildOne(t, k, spec)
-	if b.Error == nil {
-		return ""
-	}
-	return *b.Error
-}
-
-// file is a file of an extract request.
-func file(path, data string) wire.File { return wire.File{Path: path, Data: []byte(data)} }
-
-// extractSpec builds spec with k and sends it with files in an extract
-// request, and returns the reply, read as errata reads it.
-func extractSpec(t tb, k kind, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	return extractBounded(t, k, spec, 32<<20, files...)
-}
-
-// extractBounded is extractSpec with a request of max_bytes maxBytes.
-func extractBounded(t tb, k kind, spec string, maxBytes int64, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, k, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	out := respond(t, k, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: append([]wire.File{}, files...), Values: map[string][]wire.Value{}, MaxBytes: maxBytes})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
-}
+// ext is k under test, each reply read as errata reads it.
+func (k kind) ext() accepttest.Plugin { return accepttest.Plugin{Respond: k.respond} }
 
 // shown is each value of an extract reply as file:line=text, with
 // " (not literal)" when it is marked so, the key as " key k" and the
@@ -146,7 +79,7 @@ func TestEachPluginDescribesItself(t *testing.T) {
 		speaks  []int
 	}{{prom, Version, "job group alert record key names annotation", []int{1, 5}}, {am, "9.9.9", "receiver route key names", []int{1}}} {
 		var d wire.DescribeReply
-		if err := wire.Decode(respond(t, c.k, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3}}), &d); err != nil {
+		if err := wire.Decode(c.k.ext().Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3}}), &d); err != nil {
 			t.Fatal(err)
 		}
 		var names []string
@@ -156,7 +89,7 @@ func TestEachPluginDescribesItself(t *testing.T) {
 		if d.Protocol != 1 || d.Name != c.k.name || d.Version != c.version || d.Where != wire.WhereFiles || strings.Join(names, " ") != c.fields {
 			t.Errorf("%s describes itself as %+v", c.k.name, d)
 		}
-		v, err := wire.ReadVersion(respond(t, c.k, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2}}))
+		v, err := wire.ReadVersion(c.k.ext().Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2}}))
 		if err != nil || v.Chose() || !slices.Equal(v.Protocols, c.speaks) || v.Name != c.k.name {
 			t.Errorf("%s offered 2 alone: %+v, %v", c.k.name, v, err)
 		}
@@ -173,19 +106,19 @@ func TestEachPluginDescribesItself(t *testing.T) {
 func TestPrometheusSpeaksProtocol5(t *testing.T) {
 	offered := wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3, 4, 5}}
 	var d wire.DescribeReply
-	if err := wire.Decode(respond(t, prom, offered), &d); err != nil || d.Check() != nil || d.Protocol != 5 || !d.Rendered || !slices.Equal(d.Operations, []string{"extract"}) {
+	if err := wire.Decode(prom.ext().Send(t, offered), &d); err != nil || d.Check() != nil || d.Protocol != 5 || !d.Rendered || !slices.Equal(d.Operations, []string{"extract"}) {
 		t.Fatalf("prometheus describes itself as %+v, %v", d, err)
 	}
 	d = wire.DescribeReply{}
-	if err := wire.Decode(respond(t, am, offered), &d); err != nil || d.Protocol != 1 || d.Rendered {
+	if err := wire.Decode(am.ext().Send(t, offered), &d); err != nil || d.Protocol != 1 || d.Rendered {
 		t.Fatalf("alertmanager describes itself as %+v, %v", d, err)
 	}
 	var b wire.BuildReply
-	if err := wire.Decode(respond(t, prom, wire.BuildRequest{Protocol: 5, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(`{"alert": "Down", "key": "for"}`)}}}), &b); err != nil || len(b.Built) != 1 || b.Built[0].Error != nil {
+	if err := wire.Decode(prom.ext().Send(t, wire.BuildRequest{Protocol: 5, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(`{"alert": "Down", "key": "for"}`)}}}), &b); err != nil || len(b.Built) != 1 || b.Built[0].Error != nil {
 		t.Fatalf("build in protocol 5: %+v, %v", b, err)
 	}
 	doc := "---\n" + `{"apiVersion":"monitoring.coreos.com/v1","kind":"PrometheusRule","metadata":{"name":"r"},"spec":{"groups":[{"name":"g","rules":[{"alert":"Down","expr":"up == 0","for":"5m"}]}]}}` + "\n"
-	got := respond(t, prom, wire.ExtractRequest{Protocol: 5, Op: wire.OpExtract, Spec: b.Built[0].Spec, Files: []wire.File{file("k/rules.yaml", doc)}, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
+	got := prom.ext().Send(t, wire.ExtractRequest{Protocol: 5, Op: wire.OpExtract, Spec: b.Built[0].Spec, Files: []wire.File{accepttest.File("k/rules.yaml", doc)}, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
 	if !strings.Contains(string(got), `"text":"5m"`) {
 		t.Errorf("extract in protocol 5: %s", got)
 	}
@@ -222,7 +155,7 @@ func TestARequestItCannotAnswerExits2(t *testing.T) {
 // not literal, or the reason it refuses one. Planted break: built
 // describing the values as literal.
 func TestABuildRepliesForEachEntry(t *testing.T) {
-	out := respond(t, prom, wire.BuildRequest{Protocol: 1, Op: wire.OpBuild, Entries: []wire.Entry{
+	out := prom.ext().Send(t, wire.BuildRequest{Protocol: 1, Op: wire.OpBuild, Entries: []wire.Entry{
 		{Rule: "a", Spec: json.RawMessage(`{"job": "node", "key": "labels['env']"}`)},
 		{Rule: "b", Spec: json.RawMessage(`{"job": "node"}`)},
 	}})
@@ -242,10 +175,10 @@ func TestABuildRepliesForEachEntry(t *testing.T) {
 // A message names one file by its path and several by how many. Planted
 // break: filesText naming the first of many.
 func TestFilesTextNamesTheFiles(t *testing.T) {
-	if got := filesText([]wire.File{file("a.yml", ""), file("b.yml", "")}); got != "the 2 files" {
+	if got := filesText([]wire.File{accepttest.File("a.yml", ""), accepttest.File("b.yml", "")}); got != "the 2 files" {
 		t.Errorf("got %q", got)
 	}
-	if got := filesText([]wire.File{file("a.yml", "")}); got != "a.yml" {
+	if got := filesText([]wire.File{accepttest.File("a.yml", "")}); got != "a.yml" {
 		t.Errorf("got %q", got)
 	}
 }

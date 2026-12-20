@@ -3,6 +3,8 @@ package prometheus
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // promYML is a configuration of three jobs: one that sets its own
@@ -38,15 +40,15 @@ scrape_configs:
 // Planted breaks: walk's index step reading the item after; readJobs
 // reading every job for a name.
 func TestAJobsValuesComeAtTheirLines(t *testing.T) {
-	f := file("prometheus.yml", promYML)
-	same(t, extractSpec(t, prom, `{"job": "node", "key": "static_configs[*].targets[*]"}`, f),
+	f := accepttest.File("prometheus.yml", promYML)
+	same(t, prom.ext().Extract(t, `{"job": "node", "key": "static_configs[*].targets[*]"}`, f),
 		`prometheus.yml:14=node-1:9100 key targets when job "node", static_configs[0].targets[0]`,
 		`prometheus.yml:14=node-2:9100 key targets when job "node", static_configs[0].targets[1]`)
-	same(t, extractSpec(t, prom, `{"job": "node", "key": "static_configs[0].labels.env"}`, f), "prometheus.yml:16=prod key env")
-	same(t, extractSpec(t, prom, `{"job": "node", "key": "static_configs[0].targets[0]"}`, f), "prometheus.yml:14=node-1:9100 key targets")
-	same(t, extractSpec(t, prom, `{"job": "*", "key": "metrics_path"}`, f), `prometheus.yml:18=/stats key metrics_path when job "api", metrics_path`)
-	same(t, extractSpec(t, prom, `{"job": "api", "key": "static_configs[1].targets[0]"}`, f), `no value: nothing in prometheus.yml matches job "api", key static_configs[1].targets[0]`)
-	same(t, extractSpec(t, prom, `{"names": "jobs"}`, f), "prometheus.yml:11=node key job_name", "prometheus.yml:17=api key job_name", "prometheus.yml:21=pods key job_name")
+	same(t, prom.ext().Extract(t, `{"job": "node", "key": "static_configs[0].labels.env"}`, f), "prometheus.yml:16=prod key env")
+	same(t, prom.ext().Extract(t, `{"job": "node", "key": "static_configs[0].targets[0]"}`, f), "prometheus.yml:14=node-1:9100 key targets")
+	same(t, prom.ext().Extract(t, `{"job": "*", "key": "metrics_path"}`, f), `prometheus.yml:18=/stats key metrics_path when job "api", metrics_path`)
+	same(t, prom.ext().Extract(t, `{"job": "api", "key": "static_configs[1].targets[0]"}`, f), `no value: nothing in prometheus.yml matches job "api", key static_configs[1].targets[0]`)
+	same(t, prom.ext().Extract(t, `{"names": "jobs"}`, f), "prometheus.yml:11=node key job_name", "prometheus.yml:17=api key job_name", "prometheus.yml:21=pods key job_name")
 }
 
 // A job that finds its targets by service discovery has none errata can
@@ -54,9 +56,9 @@ func TestAJobsValuesComeAtTheirLines(t *testing.T) {
 // jobs from scrape_config_files. Planted break: hintDiscovery naming no
 // discovery.
 func TestAJobWithServiceDiscoveryHasNoTargetsToList(t *testing.T) {
-	same(t, extractSpec(t, prom, `{"job": "pods", "key": "static_configs[*].targets[*]"}`, file("prometheus.yml", promYML)),
+	same(t, prom.ext().Extract(t, `{"job": "pods", "key": "static_configs[*].targets[*]"}`, accepttest.File("prometheus.yml", promYML)),
 		`no value: nothing in prometheus.yml matches job "pods", key static_configs[*].targets[*]; job "pods" finds its targets with kubernetes_sd_configs when Prometheus runs, and errata lists only the targets of static_configs`)
-	same(t, extractSpec(t, prom, `{"job": "x", "key": "scrape_interval"}`, file("prometheus.yml", "scrape_config_files: [jobs/*.yml]\n")),
+	same(t, prom.ext().Extract(t, `{"job": "x", "key": "scrape_interval"}`, accepttest.File("prometheus.yml", "scrape_config_files: [jobs/*.yml]\n")),
 		`no value: nothing in prometheus.yml matches job "x", key scrape_interval; the configuration reads more scrape configs from scrape_config_files, which this entry does not read`)
 }
 
@@ -85,12 +87,12 @@ func TestAJobsIntervalAndTimeoutComeFromGlobal(t *testing.T) {
 		{"global:\n  scrape_interval: 1m\nscrape_configs:\n- job_name: a\n  scrape_interval: 5s\n", "scrape_timeout", "p.yml:5=5s key scrape_timeout"},
 		{"global:\n  scrape_interval: !!str 1m\nscrape_configs:\n- job_name: a\n", "scrape_interval", "p.yml:2=1m key scrape_interval"},
 	} {
-		got := extractSpec(t, prom, `{"job": "a", "key": "`+c.key+`"}`, file("p.yml", c.config))
+		got := prom.ext().Extract(t, `{"job": "a", "key": "`+c.key+`"}`, accepttest.File("p.yml", c.config))
 		if g := strings.Join(shown(got), "\n"); g != c.want {
 			t.Errorf("%q, %s:\ngot  %s\nwant %s", c.config, c.key, g, c.want)
 		}
 	}
-	same(t, extractSpec(t, prom, `{"job": "*", "key": "scrape_interval"}`, file("prometheus.yml", promYML)),
+	same(t, prom.ext().Extract(t, `{"job": "*", "key": "scrape_interval"}`, accepttest.File("prometheus.yml", promYML)),
 		`prometheus.yml:12=15s key scrape_interval when job "node", scrape_interval`,
 		`prometheus.yml:2=30s key scrape_interval when job "api", scrape_interval`,
 		`prometheus.yml:2=30s key scrape_interval when job "pods", scrape_interval`)
@@ -112,7 +114,7 @@ func TestATimeoutPastItsIntervalIsRefused(t *testing.T) {
 		"scrape_configs:\n- job_name: [a]\n":                                                     `p.yml:2: a scrape config has no job_name`,
 		"a: 1\n---\nb: 2\n":                                                                      "p.yml: holds more than one YAML document; the tool reads the first alone",
 	} {
-		failsWith(t, extractSpec(t, prom, `{"job": "a", "key": "scrape_timeout"}`, file("p.yml", config)), want)
+		failsWith(t, prom.ext().Extract(t, `{"job": "a", "key": "scrape_timeout"}`, accepttest.File("p.yml", config)), want)
 	}
 }
 
@@ -137,14 +139,14 @@ func TestParseDurationReadsPrometheusDurations(t *testing.T) {
 // and a key of global the file leaves out names Prometheus's default.
 // Planted breaks: prometheusTop marking nothing; readTop naming no default.
 func TestAKeyFromTheTopReadsTheConfiguration(t *testing.T) {
-	f := file("prometheus.yml", promYML)
-	same(t, extractSpec(t, prom, `{"key": "global.external_labels[*]"}`, f),
+	f := accepttest.File("prometheus.yml", promYML)
+	same(t, prom.ext().Extract(t, `{"key": "global.external_labels[*]"}`, f),
 		"prometheus.yml:5=prod key cluster when global.external_labels.cluster",
 		"prometheus.yml:6=${REGION} (not literal) key region when global.external_labels.region")
-	same(t, extractSpec(t, prom, `{"key": "rule_files[0]"}`, f), "prometheus.yml:8=rules/*.yml key rule_files")
-	same(t, extractSpec(t, prom, `{"key": "global.scrape_timeout"}`, f), "no value: nothing in prometheus.yml matches key global.scrape_timeout; global sets no scrape_timeout, so it is Prometheus's default, 10s, which no line holds")
-	same(t, extractSpec(t, prom, `{"key": "global.query_log_file"}`, f), "no value: nothing in prometheus.yml matches key global.query_log_file")
-	same(t, extractSpec(t, prom, `{"key": "alerting.alertmanagers[0]"}`, file("p.yml", "")), "no value: nothing in p.yml matches key alerting.alertmanagers[0]")
-	failsWith(t, extractSpec(t, prom, `{"key": "global"}`, f), "prometheus.yml:2: global selects a mapping, which holds no value to compare; name one of its keys, or [*] for each")
-	failsWith(t, extractSpec(t, prom, `{"key": "rule_files"}`, f), "prometheus.yml:8: rule_files selects a list, which holds no value to compare")
+	same(t, prom.ext().Extract(t, `{"key": "rule_files[0]"}`, f), "prometheus.yml:8=rules/*.yml key rule_files")
+	same(t, prom.ext().Extract(t, `{"key": "global.scrape_timeout"}`, f), "no value: nothing in prometheus.yml matches key global.scrape_timeout; global sets no scrape_timeout, so it is Prometheus's default, 10s, which no line holds")
+	same(t, prom.ext().Extract(t, `{"key": "global.query_log_file"}`, f), "no value: nothing in prometheus.yml matches key global.query_log_file")
+	same(t, prom.ext().Extract(t, `{"key": "alerting.alertmanagers[0]"}`, accepttest.File("p.yml", "")), "no value: nothing in p.yml matches key alerting.alertmanagers[0]")
+	failsWith(t, prom.ext().Extract(t, `{"key": "global"}`, f), "prometheus.yml:2: global selects a mapping, which holds no value to compare; name one of its keys, or [*] for each")
+	failsWith(t, prom.ext().Extract(t, `{"key": "rule_files"}`, f), "prometheus.yml:8: rule_files selects a list, which holds no value to compare")
 }

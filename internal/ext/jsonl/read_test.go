@@ -6,6 +6,7 @@ import (
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -96,7 +97,7 @@ func TestReadTable(t *testing.T) {
 		{"a first line that is not JSON", `{"path": "a"}`, "{\n", []string{"error: e.jsonl:1: unexpected end of JSON input"}},
 		{"a depth past the limit", `{"path": "a"}`, strings.Repeat("[", core.MaxDepth+2) + strings.Repeat("]", core.MaxDepth+2), []string{"error: e.jsonl:1: nested more than 1000 levels deep, the limit; a regex extractor can still read the file"}},
 	} {
-		got := shown(extractReply(t, c.spec, file("e.jsonl", c.data)))
+		got := shown(ext.Extract(t, c.spec, accepttest.File("e.jsonl", c.data)))
 		if strings.Join(got, "\n") != strings.Join(c.want, "\n") {
 			t.Errorf("%s: got\n  %s\nwant\n  %s", c.name, strings.Join(got, "\n  "), strings.Join(c.want, "\n  "))
 		}
@@ -121,7 +122,7 @@ func TestTheWhereExampleParses(t *testing.T) {
 		{"a number past the limit", "n", number + "0", false},
 	} {
 		spec := `{"path": "a", "where": [{"key": "` + c.key + `", "value": "x"}]}`
-		got := strings.Join(shown(extractReply(t, spec, file("e.jsonl", `{"`+c.key+`": `+c.number+`, "a": 1}`))), "\n")
+		got := strings.Join(shown(ext.Extract(t, spec, accepttest.File("e.jsonl", `{"`+c.key+`": `+c.number+`, "a": 1}`))), "\n")
 		if !strings.Contains(got, "where matches strings alone") {
 			t.Errorf("%s: got %.200s, want where's refusal", c.name, got)
 			continue
@@ -142,8 +143,8 @@ func TestTheWhereExampleParses(t *testing.T) {
 // a mapping's items as a list; shift removed, which puts every node on
 // line 1.
 func TestMapsAndRecords(t *testing.T) {
-	two := file("b.jsonl", `{"type": "audit", "level": "error", "tags": ["x"]}`+"\n")
-	got := shown(extractReply(t, `{"path": "$", "as": "map", "where": [{"key": "type", "value": "audit"}]}`, file("a.jsonl", events), two))
+	two := accepttest.File("b.jsonl", `{"type": "audit", "level": "error", "tags": ["x"]}`+"\n")
+	got := shown(ext.Extract(t, `{"path": "$", "as": "map", "where": [{"key": "type", "value": "audit"}]}`, accepttest.File("a.jsonl", events), two))
 	want := []string{
 		`a.jsonl:1={"line":1,"map":[{"key":"type","value":{"line":1,"scalar":"audit"}},{"key":"level","value":{"line":1,"scalar":"info"}},{"key":"n","value":{"line":1,"scalar":"1"}}]} {type=audit}`,
 		`a.jsonl:3={"line":3,"map":[{"key":"type","value":{"line":3,"scalar":"audit"}},{"key":"level","value":{"line":3,"scalar":"warn"}},{"key":"n","value":{"line":3,"scalar":"3"}},{"key":"tags","value":{"line":3,"list":[{"line":3,"scalar":"a"},{"line":3,"scalar":"b"}]}}]} {type=audit}`,
@@ -152,7 +153,7 @@ func TestMapsAndRecords(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("as: map: got\n  %s\nwant\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
-	got = shown(extractReply(t, `{"path": "$", "as": "record", "fields": [{"key": "level", "value": "level"}]}`, file("a.jsonl", events)))
+	got = shown(ext.Extract(t, `{"path": "$", "as": "record", "fields": [{"key": "level", "value": "level"}]}`, accepttest.File("a.jsonl", events)))
 	want = []string{
 		`a.jsonl:1={"line":1,"map":[{"key":"level","value":{"line":1,"scalar":"info"}}]} [1]`,
 		`a.jsonl:2={"line":2,"map":[{"key":"level","value":{"line":2,"scalar":"debug"}}]} [2]`,
@@ -169,7 +170,7 @@ func TestMapsAndRecords(t *testing.T) {
 // refused, across lines and files. Planted breaks: file skipping
 // CheckNodes; add not counting the condition; add comparing with >=.
 func TestTheWorkIsBoundByMaxBytes(t *testing.T) {
-	got := shown(extractWith(t, `{"path": "a"}`, 64, file("e.jsonl", strings.Repeat("[", 20)+"\n")))
+	got := shown(ext.Within(64).Extract(t, `{"path": "a"}`, accepttest.File("e.jsonl", strings.Repeat("[", 20)+"\n")))
 	if len(got) != 1 || !strings.Contains(got[0], "error: e.jsonl: the file can hold up to") {
 		t.Errorf("a dense file: got %q", got)
 	}
@@ -182,14 +183,14 @@ func TestTheWorkIsBoundByMaxBytes(t *testing.T) {
 		files []wire.File
 		want  string
 	}{
-		{`{"path": "a"}`, 200, []wire.File{file("e.jsonl", data+data)}, "e.jsonl:1=" + x + "|e.jsonl:2=" + x},
-		{`{"path": "a"}`, 199, []wire.File{file("e.jsonl", data+data)}, "error: e.jsonl:2: the values hold more than 199 bytes in all, the entry's max_bytes; narrow the path or where, or set max_bytes: higher"},
-		{`{"path": "a"}`, 200, []wire.File{file("e.jsonl", data), file("f.jsonl", data)}, "e.jsonl:1=" + x + "|f.jsonl:1=" + x},
-		{`{"path": "a"}`, 199, []wire.File{file("e.jsonl", data), file("f.jsonl", data)}, "error: f.jsonl:1: the values hold more than 199 bytes in all, the entry's max_bytes; narrow the path or where, or set max_bytes: higher"},
-		{where, 404, []wire.File{file("e.jsonl", data+data)}, "e.jsonl:1=" + x + " {a=" + x + "}|e.jsonl:2=" + x + " {a=" + x + "}"},
-		{where, 403, []wire.File{file("e.jsonl", data+data)}, "error: e.jsonl:2: the values hold more than 403 bytes in all, the entry's max_bytes; narrow the path or where, or set max_bytes: higher"},
+		{`{"path": "a"}`, 200, []wire.File{accepttest.File("e.jsonl", data+data)}, "e.jsonl:1=" + x + "|e.jsonl:2=" + x},
+		{`{"path": "a"}`, 199, []wire.File{accepttest.File("e.jsonl", data+data)}, "error: e.jsonl:2: the values hold more than 199 bytes in all, the entry's max_bytes; narrow the path or where, or set max_bytes: higher"},
+		{`{"path": "a"}`, 200, []wire.File{accepttest.File("e.jsonl", data), accepttest.File("f.jsonl", data)}, "e.jsonl:1=" + x + "|f.jsonl:1=" + x},
+		{`{"path": "a"}`, 199, []wire.File{accepttest.File("e.jsonl", data), accepttest.File("f.jsonl", data)}, "error: f.jsonl:1: the values hold more than 199 bytes in all, the entry's max_bytes; narrow the path or where, or set max_bytes: higher"},
+		{where, 404, []wire.File{accepttest.File("e.jsonl", data+data)}, "e.jsonl:1=" + x + " {a=" + x + "}|e.jsonl:2=" + x + " {a=" + x + "}"},
+		{where, 403, []wire.File{accepttest.File("e.jsonl", data+data)}, "error: e.jsonl:2: the values hold more than 403 bytes in all, the entry's max_bytes; narrow the path or where, or set max_bytes: higher"},
 	} {
-		if got := strings.Join(shown(extractWith(t, c.spec, c.max, c.files...)), "|"); got != c.want {
+		if got := strings.Join(shown(ext.Within(c.max).Extract(t, c.spec, c.files...)), "|"); got != c.want {
 			t.Errorf("%s at %d: got %q, want %q", c.spec, c.max, got, c.want)
 		}
 	}

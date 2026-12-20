@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // doubling is a ninja file whose binding xN is x(N-1) twice, n deep, and
@@ -29,7 +30,7 @@ func doubling(n int) string {
 func TestANinjaValueThatDoublesIsRefusedInTime(t *testing.T) {
 	src := doubling(60)
 	extracttest.WithinTime(t, time.Second, func() {
-		expectCells(t, ninjaVar("x0", ""), "error: evaluates to more than 1048576 bytes", file("build.ninja", src))
+		expectCells(t, ninjaVar("x0", ""), "error: evaluates to more than 1048576 bytes", accepttest.File("build.ninja", src))
 	}, nil)
 }
 
@@ -41,7 +42,7 @@ func TestAJustExpressionNestedTooDeepIsRefusedInTime(t *testing.T) {
 		return "v := " + strings.Repeat("(", n) + "'x'" + strings.Repeat(")", n) + "\n"
 	}
 	extracttest.WithinTime(t, time.Second, func() {
-		expectCells(t, justVar("v"), "error: ", file("justfile", nested(100000)))
+		expectCells(t, justVar("v"), "error: ", accepttest.File("justfile", nested(100000)))
 	}, nil)
-	expectCells(t, justVar("v"), "justfile:1="+nested(justMaxDepth - 2)[5:len(nested(justMaxDepth-2))-1]+" (not literal)", file("justfile", nested(justMaxDepth-2)))
+	expectCells(t, justVar("v"), "justfile:1="+nested(justMaxDepth - 2)[5:len(nested(justMaxDepth-2))-1]+" (not literal)", accepttest.File("justfile", nested(justMaxDepth-2)))
 }

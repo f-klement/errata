@@ -8,6 +8,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every value lies on the line errata counts for the token it was written
@@ -42,7 +43,7 @@ func TestPropertyEveryValueLiesOnItsTokensLine(t *testing.T) {
 		}
 		g.write("}" + g.end())
 		data := g.b.String()
-		f := file("t.proto", data)
+		f := accepttest.File("t.proto", data)
 		for path, want := range map[string][]string{"message.M.field[*]": fields, "enum.E.value[*]": values} {
 			if len(want) == 0 {
 				want = []string{"no value: nothing in t.proto matches the path " + path}

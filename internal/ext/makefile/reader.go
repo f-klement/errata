@@ -5,6 +5,9 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	// The tests name a helper sent.
+	sentfiles "github.com/f-klement/errata/internal/plugin/sent"
 )
 
 // maxDepth is how deep includes may nest. make itself has no bound, and
@@ -21,7 +24,7 @@ const expandCost = 64
 // line, into the variables and rules make holds once it has read them.
 type reader struct {
 	s       spec
-	files   map[string][]byte
+	files   *sentfiles.Files
 	dir     string
 	vars    map[string]*variable
 	scoped  map[string][]scopedValue
@@ -107,9 +110,9 @@ type reader struct {
 	extraPrereqs string
 }
 
-// newReader is a reader of files for s, the files as the request carries
-// them, each read at most maxBytes together.
-func newReader(s spec, files map[string][]byte, dir string, maxBytes int64) *reader {
+// newReader is a reader of files for s, the request's files, each read
+// at most maxBytes together.
+func newReader(s spec, files *sentfiles.Files, dir string, maxBytes int64) *reader {
 	return &reader{s: s, files: files, dir: dir, vars: map[string]*variable{}, scoped: map[string][]scopedValue{},
 		targets: map[string]*target{}, expanding: map[string]bool{}, budget: maxBytes * expandCost,
 		maxText: int(min(maxBytes, 1<<30)), bound: map[string]int{}}
@@ -309,12 +312,12 @@ func (r *reader) readFile(name string, data []byte) {
 // does not hold is absent (missing).
 func (r *reader) include(name string, optional bool) {
 	at := r.at()
-	p := path.Join(r.dir, name)
+	p, err := sentfiles.Name(r.dir, name)
 	switch {
 	case r.deep:
 		r.makeOpaque(fmt.Sprintf("%s includes %s after includes nested deeper than %d, past which errata reads no include", at, name, maxDepth))
-	case strings.HasPrefix(name, "/") || p == ".." || strings.HasPrefix(p, "../"):
-		r.makeOpaque(fmt.Sprintf("%s includes %s, outside the repository", at, name))
+	case err != nil:
+		r.makeOpaque(fmt.Sprintf("%s: %v", at, err))
 	case strings.ContainsAny(name, "*?["):
 		r.includeGlob(at, p, optional)
 	default:
@@ -333,7 +336,7 @@ func (r *reader) includeGlob(at, p string, optional bool) {
 		return
 	}
 	var names []string
-	for f := range r.files {
+	for _, f := range r.files.Names() {
 		if ok, _ := path.Match(p, f); ok && (!strings.HasPrefix(path.Base(f), ".") || strings.HasPrefix(path.Base(p), ".")) {
 			names = append(names, f)
 		}
@@ -354,7 +357,8 @@ func (r *reader) includeGlob(at, p string, optional bool) {
 // an include or at its end), so the bsd dialect leaves the context as the
 // file leaves it.
 func (r *reader) includePath(at, p string, optional bool) {
-	data, ok := r.files[p]
+	f, ok := r.files.File(p)
+	data := f.Data
 	switch {
 	case r.deep:
 	case r.wrote != "":
@@ -389,7 +393,7 @@ func (r *reader) includePath(at, p string, optional bool) {
 func (r *reader) missing(at, p string, optional bool) {
 	switch {
 	case !r.s.listed(p):
-		r.makeOpaque(fmt.Sprintf("%s includes %s, which errata does not send: add %s to includes", at, p, p))
+		r.makeOpaque(fmt.Sprintf("%s includes %v: add %s to includes", at, &sentfiles.NotSent{Name: p}, p))
 		return
 	case r.searched != "":
 		r.makeOpaque(fmt.Sprintf("%s includes %s, which is not beside it, so bmake looks for it in the directories the rule at %s adds", at, p, r.searched))

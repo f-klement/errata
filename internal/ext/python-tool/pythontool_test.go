@@ -8,79 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
-// tb is what the helpers need of a test, so a property test's *rapid.T
-// can call them too.
-type tb interface {
-	Helper()
-	Fatalf(format string, args ...any)
-	Fatal(args ...any)
-}
-
-// respond sends req, marshalled, and returns the reply, failing the test
-// on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	in, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(in)
-	if err != nil {
-		t.Fatalf("%s: %v", in, err)
-	}
-	return out
-}
-
-// buildOne sends spec, a JSON object, in a build request of one entry and
-// returns its result, read as errata reads it.
-func buildOne(t tb, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: 1, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
-// refusal is the error a build of spec replies with, or "" when it builds.
-func refusal(t *testing.T, spec string) string {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error == nil {
-		return ""
-	}
-	return *b.Error
-}
-
-// file is a file of an extract request.
-func file(path, data string) wire.File { return wire.File{Path: path, Data: []byte(data)} }
-
-// extractWith sends spec, as a build writes it out, and files in an
-// extract request with maxBytes, and returns the reply, read as errata
-// reads it.
-func extractWith(t tb, maxBytes int64, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: maxBytes})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
-}
-
-// extractReply is extractWith at errata's default max_bytes, 32 MiB.
-func extractReply(t tb, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	return extractWith(t, 32<<20, spec, files...)
-}
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond}
 
 // shown are the values of an extract reply, each as file:line=text, with
 // (not literal) after one that is, or the reply's error or no_value as
@@ -107,7 +40,7 @@ func shown(r wire.ExtractReply) []string {
 func files(pairs ...string) []wire.File {
 	out := make([]wire.File, 0, len(pairs)/2)
 	for i := 0; i+1 < len(pairs); i += 2 {
-		out = append(out, file(pairs[i], pairs[i+1]))
+		out = append(out, accepttest.File(pairs[i], pairs[i+1]))
 	}
 	return out
 }
@@ -117,7 +50,7 @@ func files(pairs ...string) []wire.File {
 // tool and key required. Planted break: Where set to file, which reads one
 // file a request.
 func TestDescribeChoosesProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -138,7 +71,7 @@ func TestDescribeChoosesProtocol1(t *testing.T) {
 // A describe that offers no version the plugin speaks gets the versions it
 // does speak. Planted break: describe choosing 1 whatever it was offered.
 func TestDescribeOfOtherVersionsListsProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
 	v, err := wire.ReadVersion(out)
 	if err != nil || v.Chose() || len(v.Protocols) != 1 || v.Protocols[0] != 1 || v.Name != "python-tool" {
 		t.Fatalf("got %s, %v", out, err)
@@ -159,7 +92,7 @@ func TestBuildWritesTheDirOut(t *testing.T) {
 		`{"tool": "ruff", "key": "lint.isort.known-first-party"}`:     `{"tool":"ruff","key":"lint.isort.known-first-party","dir":"."}`,
 		`{"tool": "pyright", "key": "typeCheckingMode", "dir": "./"}`: `{"tool":"pyright","key":"typeCheckingMode","dir":"."}`,
 	} {
-		b := buildOne(t, spec)
+		b := ext.Build(t, spec)
 		if b.Error != nil || string(b.Spec) != want {
 			t.Errorf("%s: got %s, %v, want %s", spec, b.Spec, b.Error, want)
 			continue
@@ -199,7 +132,7 @@ func TestBuildRefusesASpecItCannotRead(t *testing.T) {
 		`{"tool": 1, "key": "a"}`: "cannot unmarshal",
 		`{"tool": "ruff", "key": "` + strings.Repeat("a", 129) + `"}`: "key is",
 	} {
-		if got := refusal(t, spec); !strings.Contains(got, want) {
+		if got := ext.Refusal(t, spec); !strings.Contains(got, want) {
 			t.Errorf("%s: got %q, want it refused with %q", spec, got, want)
 		}
 	}

@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"pgregory.net/rapid"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every word of every top level AC_CONFIG_FILES call, each holding no
@@ -36,7 +38,7 @@ func TestPropertyEveryValueLiesOnItsWordsLine(t *testing.T) {
 		if len(want) == 0 {
 			want = []string{"no value: no call of AC_CONFIG_FILES in c gives a value of its files argument"}
 		}
-		got := cells(extractReply(t, configFiles, file("c", b.String())))
+		got := cells(ext.Extract(t, configFiles, accepttest.File("c", b.String())))
 		if strings.Join(got, "|") != strings.Join(want, "|") {
 			t.Fatalf("got %q\nwant %q\nfrom %q", got, want, b.String())
 		}

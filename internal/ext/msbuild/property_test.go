@@ -8,6 +8,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -31,7 +32,7 @@ func TestPropertyEveryValueLiesOnItsLine(t *testing.T) {
 			}
 			g.write("</Project>" + g.end())
 		}
-		files := []wire.File{file(props.path, props.b.String()), file(project.path, project.b.String()), empty("Directory.Packages.props"), empty("Directory.Build.targets")}
+		files := []wire.File{accepttest.File(props.path, props.b.String()), accepttest.File(project.path, project.b.String()), empty("Directory.Packages.props"), empty("Directory.Build.targets")}
 		for _, name := range []string{"P0", "P1", "P2"} {
 			check(t, prop(t, name, files...), want["p:"+name], files)
 		}
@@ -56,8 +57,8 @@ func check(t *rapid.T, got wire.ExtractReply, want string, files []wire.File) {
 	}
 	v := got.Values[0]
 	for _, f := range files {
-		if f.Path == v.File && (v.Line < 1 || v.Line > len(lineend.Starts(f.Data))) {
-			t.Fatalf("the value %q is at %s:%d, outside the file\n%s", *v.Text, v.File, v.Line, dump(files))
+		if f.Path == v.File && v.Line < 1 {
+			t.Fatalf("the value %q is at %s:%d, the file as a whole\n%s", *v.Text, v.File, v.Line, dump(files))
 		}
 	}
 }

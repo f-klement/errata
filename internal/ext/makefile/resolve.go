@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	// The tests name a helper sent.
+	sentfiles "github.com/f-klement/errata/internal/plugin/sent"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -17,16 +19,11 @@ func (s spec) resolve(files []wire.File, maxBytes int64) wire.ExtractReply {
 	if len(files) == 0 {
 		return errorReply(errors.New("errata sent no Makefile; name it with file"))
 	}
-	main := files[0]
-	if err := s.preferred(main, files); err != nil {
+	r, err := s.readFiles(files, maxBytes)
+	if err != nil {
 		return errorReply(err)
 	}
-	r := s.read(main, files, maxBytes)
-	if r.err != nil && !r.pastEnd {
-		return errorReply(r.err)
-	}
 	var values []wire.Value
-	var err error
 	var why string
 	if s.variable != "" {
 		values, why, err = r.variableValues(s.variable)
@@ -44,14 +41,31 @@ func (s spec) resolve(files []wire.File, maxBytes int64) wire.ExtractReply {
 	return wire.ExtractReply{Values: values}
 }
 
-// read reads main and the files it includes, and checks what make checks
-// once it has read them; the reader's err is what stops make.
-func (s spec) read(main wire.File, files []wire.File, maxBytes int64) *reader {
-	data := make(map[string][]byte, len(files))
-	for _, f := range files {
-		data[f.Path] = f.Data
+// readFiles reads files, the first of which is the entry's Makefile, as
+// make run in its directory reads them, or the error that stops it: a
+// request sentfiles.Index refuses, another file make reads first, or
+// what stops make before the end of the reading.
+func (s spec) readFiles(files []wire.File, maxBytes int64) (*reader, error) {
+	main := files[0]
+	x, err := sentfiles.Index(files)
+	if err != nil {
+		return nil, err
 	}
-	r := newReader(s, data, path.Dir(main.Path), maxBytes)
+	if err := s.preferred(main, x); err != nil {
+		return nil, err
+	}
+	r := s.read(main, x, maxBytes)
+	if r.err != nil && !r.pastEnd {
+		return nil, r.err
+	}
+	return r, nil
+}
+
+// read reads main and the files it includes, each looked up in x, the
+// request's files, and checks what make checks once it has read them; the
+// reader's err is what stops make.
+func (s spec) read(main wire.File, x *sentfiles.Files, maxBytes int64) *reader {
+	r := newReader(s, x, path.Dir(main.Path), maxBytes)
 	r.readFile(main.Path, main.Data)
 	if r.err == nil && s.dialect.depend {
 		r.readDepend()
@@ -68,16 +82,14 @@ func (s spec) read(main wire.File, files []wire.File, maxBytes int64) *reader {
 // reads another file before it: GNU make reads GNUmakefile, makefile and
 // Makefile, the first that is there. A file of the same bytes is the same
 // file on a file system that ignores case.
-func (s spec) preferred(main wire.File, files []wire.File) error {
+func (s spec) preferred(main wire.File, x *sentfiles.Files) error {
 	dir, base := path.Split(main.Path)
 	for _, name := range s.dialect.defaults {
 		if name == base {
 			return nil
 		}
-		for _, f := range files[1:] {
-			if f.Path == dir+name && string(f.Data) != string(main.Data) {
-				return fmt.Errorf("make reads %s, which is there, before %s", f.Path, main.Path)
-			}
+		if f, ok := x.File(dir + name); ok && string(f.Data) != string(main.Data) {
+			return fmt.Errorf("make reads %s, which is there, before %s", f.Path, main.Path)
 		}
 	}
 	return nil

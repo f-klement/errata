@@ -8,6 +8,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every value lies inside its file, on the line errata counts for the
@@ -36,17 +37,16 @@ func TestPropertyEveryValueLiesOnItsExpressionsLine(t *testing.T) {
 			top = append(top, g.attribute("", name, name))
 		}
 		data := g.b.String()
-		files := file("t.tf", data)
+		files := accepttest.File("t.tf", data)
 		if got := strings.Join(shown(extractPath(t, "[*]", files)), "\n"); got != strings.Join(orNothing(top, "[*]"), "\n") {
 			t.Fatalf("[*]: got\n%s\nwant\n%s\nfrom %q", got, strings.Join(orNothing(top, "[*]"), "\n"), data)
 		}
 		if got := strings.Join(shown(extractPath(t, "b[*][*]", files)), "\n"); got != strings.Join(orNothing(inBlocks, "b[*][*]"), "\n") {
 			t.Fatalf("b[*][*]: got\n%s\nwant\n%s\nfrom %q", got, strings.Join(orNothing(inBlocks, "b[*][*]"), "\n"), data)
 		}
-		last := len(lineend.Starts([]byte(data)))
 		for _, v := range append(extractPath(t, "[*]", files).Values, extractPath(t, "b[*][*]", files).Values...) {
-			if v.File != "t.tf" || v.Line < 1 || v.Line > last {
-				t.Fatalf("the value %q is at %s:%d, outside the file of %d lines\n%q", *v.Text, v.File, v.Line, last, data)
+			if v.Line < 1 {
+				t.Fatalf("the value %q is at %s:%d, the file as a whole\n%q", *v.Text, v.File, v.Line, data)
 			}
 		}
 	})

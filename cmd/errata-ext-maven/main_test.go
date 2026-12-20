@@ -76,7 +76,7 @@ func TestErrataRunsThePluginFromItsPin(t *testing.T) {
 func TestAParentNotListedMakesTheRuleUnknown(t *testing.T) {
 	text := strings.Replace(config, "files: [pom.xml, service/pom.xml], context: [pom.xml]", "file: service/pom.xml", 1)
 	code, out := plug.Check(t, plug.Repo(t, map[string]string{"errata.yaml": text, "pom.xml": parentPOM, "service/pom.xml": servicePOM, "lock.yaml": "guava: 33.0-jre\n"}))
-	if code != cli.ExitErrata || !strings.Contains(out, "unknown") || !strings.Contains(out, "the parent g:root:1.0, at pom.xml, is not among the files errata was sent") {
+	if code != cli.ExitErrata || !strings.Contains(out, "unknown") || !strings.Contains(out, "the parent g:root:1.0, at pom.xml, which the entry does not send") {
 		t.Fatalf("exit %d, want 1 with the rule unknown, naming g:root:1.0:\n%s", code, out)
 	}
 }

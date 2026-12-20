@@ -22,6 +22,7 @@ import (
 
 	"github.com/rogpeppe/go-internal/txtar"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -146,7 +147,7 @@ func TestOracle(t *testing.T) {
 		t.Fatalf("the corpus holds %d cases", len(cases))
 	}
 	for _, c := range cases {
-		reply := extractReply(t, c.spec, file("CMakeLists.txt", c.cmake))
+		reply := ext.Extract(t, c.spec, accepttest.File("CMakeLists.txt", c.cmake))
 		got, texts := verdict(cells(reply), reply.Values)
 		if got != c.want {
 			t.Errorf("%s: the kind's verdict is %s, the corpus wants %s:\n%s\n%s", c.name, got, c.want, c.cmake, strings.Join(cells(reply), "\n"))

@@ -3,6 +3,7 @@ package maven
 import (
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -14,7 +15,7 @@ import (
 // a profile's dependency left out, and the expression of a property a
 // profile sets read as the POM's.
 func TestProfiles(t *testing.T) {
-	p := file("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version><name>${jdk}</name>
+	p := accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version><name>${jdk}</name>
 <properties><jdk>17</jdk><plain>x</plain></properties>
 <dependencies>`+dep("x", "y", "<version>1</version>")+`</dependencies>
 <build><plugins><plugin><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version></plugin></plugins></build>
@@ -43,13 +44,13 @@ func TestProfiles(t *testing.T) {
 // change the child's, which outranks the parent's whole model; one that
 // manages a dependency's key makes its managed version not literal.
 func TestProfilesInAParent(t *testing.T) {
-	root := file("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
+	root := accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
 <dependencyManagement><dependencies>`+dep("x", "y", "<version>1</version>")+`</dependencies></dependencyManagement>
 <profiles><profile><id>p</id><properties><v>parent</v></properties>
 <dependencyManagement><dependencies>`+dep("x", "y", "<version>2</version>")+`</dependencies></dependencyManagement>
 </profile></profiles>
 `))
-	child := file("c/pom.xml", pomText(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1</version></parent><artifactId>c</artifactId>
+	child := accepttest.File("c/pom.xml", pomText(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1</version></parent><artifactId>c</artifactId>
 <properties><v>child</v></properties>
 <dependencies>`+dep("x", "y", "")+`</dependencies>
 `))
@@ -76,7 +77,7 @@ func TestProfilesInAParent(t *testing.T) {
 // dependency's; and touch handed the entries earlier profiles added.
 func TestAProfileMatchesByTheExpandedKey(t *testing.T) {
 	pom := func(own, ownRest, profiled, profiledRest string) wire.File {
-		return file("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version>
+		return accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version>
 <properties><jg>junit</jg><cp>maven-compiler-plugin</cp></properties>
 <dependencies>`+dep(own, "junit", "<version>4.12</version>"+ownRest)+`</dependencies>
 <build><plugins>`+plug("${cp}", "<version>3.13.0</version>")+`</plugins></build>
@@ -93,27 +94,27 @@ func TestAProfileMatchesByTheExpandedKey(t *testing.T) {
 	check(t, "a profile's key not known", "dependencies.dependency.version", `error: pom.xml: line 7: the groupId of the entry at line 7, "${env.G}", is not known before Maven runs...`, pom("junit", "", "${env.G}", ""))
 	check(t, "an empty classifier, the project's", "dependencies.dependency.version", "?4.12@pom.xml:4", pom("junit", "<classifier/>", "junit", ""))
 	check(t, "an empty classifier, the profile's", "dependencies.dependency.version", "?4.12@pom.xml:4", pom("junit", "", "junit", "<classifier/>"))
-	check(t, "an empty classifier, managed", "dependencyManagement.dependencies.dependency.version", `4.12@pom.xml:3 | ?4.13.2@pom.xml:5 if profile "p" of pom.xml is active`, file("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version>
+	check(t, "an empty classifier, managed", "dependencyManagement.dependencies.dependency.version", `4.12@pom.xml:3 | ?4.13.2@pom.xml:5 if profile "p" of pom.xml is active`, accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version>
 <dependencyManagement><dependencies>`+dep("junit", "junit", "<version>4.12</version><classifier/>")+`</dependencies></dependencyManagement>
 <profiles><profile><id>p</id><activation><activeByDefault>true</activeByDefault></activation>
 <dependencyManagement><dependencies>`+dep("junit", "junit", "<version>4.13.2</version>")+`</dependencies></dependencyManagement>
 </profile></profiles>
 `)))
-	check(t, "a classifier that expands to nothing", "dependencies.dependency.version", "?4.12@pom.xml:4", file("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version>
+	check(t, "a classifier that expands to nothing", "dependencies.dependency.version", "?4.12@pom.xml:4", accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version>
 <properties><e></e></properties>
 <dependencies>`+dep("junit", "junit", "<version>4.12</version><classifier>${e}</classifier>")+`</dependencies>
 <profiles><profile><id>p</id><activation><activeByDefault>true</activeByDefault></activation>
 <dependencies>`+dep("junit", "junit", "<version>4.13.2</version>")+`</dependencies>
 </profile></profiles>
 `)))
-	check(t, "a plugin's groupId as written", "build.plugins.plugin.version", "?3.13.0@pom.xml:4", file("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version>
+	check(t, "a plugin's groupId as written", "build.plugins.plugin.version", "?3.13.0@pom.xml:4", accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version>
 <properties><cp>maven-compiler-plugin</cp></properties>
 <build><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>${cp}</artifactId><version>3.13.0</version></plugin></plugins></build>
 <profiles><profile><id>p</id><activation><activeByDefault>true</activeByDefault></activation>
 <build><plugins>`+plug("maven-compiler-plugin", "<version>3.1</version>")+`</plugins></build>
 </profile></profiles>
 `)))
-	check(t, "two profiles add one key", "dependencies.dependency.version", `?1@pom.xml:3 if profile "p" of pom.xml is active | ?2@pom.xml:4 if profile "q" of pom.xml is active`, file("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version>
+	check(t, "two profiles add one key", "dependencies.dependency.version", `?1@pom.xml:3 if profile "p" of pom.xml is active | ?2@pom.xml:4 if profile "q" of pom.xml is active`, accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version>
 <profiles><profile><id>p</id><dependencies>`+dep("x", "lib", "<version>1</version>")+`</dependencies></profile>
 <profile><id>q</id><dependencies>`+dep("x", "lib", "<version>2</version>")+`</dependencies></profile></profiles>
 `)))

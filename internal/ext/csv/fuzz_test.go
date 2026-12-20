@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -28,25 +28,15 @@ func FuzzCSV(f *testing.F) {
 		if err != nil {
 			return
 		}
-		b := buildOne(t, string(raw))
+		b := ext.Build(t, string(raw))
 		if b.Error != nil {
 			return
 		}
-		out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: []wire.File{{Path: "f.csv", Data: data}}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
-		var reply wire.ExtractReply
-		if err := wire.Decode(out, &reply); err != nil {
-			t.Fatalf("errata refuses the reply %s: %v", out, err)
-		}
-		last := len(lineend.Starts(data))
+		reply := ext.ExtractBuilt(t, b, wire.File{Path: "f.csv", Data: data})
 		for _, v := range reply.Values {
-			if v.File != "f.csv" || v.Line < 1 || v.Line > last || v.Text == nil || v.Key == nil || *v.Key != column {
-				t.Fatalf("the value %s lies outside f.csv of %d lines, or lacks its text or key\n%q", mustJSON(v), last, data)
+			if v.Line < 1 || v.Key == nil || *v.Key != column {
+				t.Fatalf("the value %s lies on line 0, or lacks its key\n%q", accepttest.JSON(v), data)
 			}
 		}
 	})
-}
-
-func mustJSON(v any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
 }

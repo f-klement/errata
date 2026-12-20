@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -20,7 +21,7 @@ type readCase struct {
 func runCases(t *testing.T, forge, name string, cases []readCase) {
 	t.Helper()
 	for _, c := range cases {
-		got := cells(extractReply(t, specOf(forge, c.path), file(name, c.text)))
+		got := cells(ext.Extract(t, specOf(forge, c.path), accepttest.File(name, c.text)))
 		want := c.want
 		if len(want) == 1 && strings.HasSuffix(want[0], "...") && len(got) == 1 {
 			if !strings.HasPrefix(got[0], strings.TrimSuffix(want[0], "...")) {
@@ -78,14 +79,14 @@ func TestGitLabSectionHeaders(t *testing.T) {
 		{optional, "4"},
 		{"^[Go]\n*.go @a\n^[go]\n*.c @b\n", "2"},
 	} {
-		sameCells(t, extractReply(t, `{"path": "a.go", "forge": "gitlab", "required": true}`, file("CODEOWNERS", c.text)),
+		sameCells(t, ext.Extract(t, `{"path": "a.go", "forge": "gitlab", "required": true}`, accepttest.File("CODEOWNERS", c.text)),
 			"no value: GitLab assigns a.go no owner in CODEOWNERS: line "+c.line+" matches it in section [Go], which is optional")
 	}
-	sameCells(t, extractReply(t, `{"path": "a.md", "forge": "gitlab", "required": true}`, file("CODEOWNERS", optional)), "CODEOWNERS:2=@root [Documentation]")
+	sameCells(t, ext.Extract(t, `{"path": "a.md", "forge": "gitlab", "required": true}`, accepttest.File("CODEOWNERS", optional)), "CODEOWNERS:2=@root [Documentation]")
 	// reference.md, Optional sections: "If a section is duplicated in the
 	// file, and one of them is marked as optional and the other isn't, the
 	// section is required."
-	sameCells(t, extractReply(t, `{"path": "a.go", "forge": "gitlab", "required": true}`, file("CODEOWNERS", "[Go]\n*.go @a\n^[Go]\n*.rb @b\n")), "CODEOWNERS:2=@a [Go]")
+	sameCells(t, ext.Extract(t, `{"path": "a.go", "forge": "gitlab", "required": true}`, accepttest.File("CODEOWNERS", "[Go]\n*.go @a\n^[Go]\n*.rb @b\n")), "CODEOWNERS:2=@a [Go]")
 }
 
 // Patterns as GitLab's reference.md ("Path matching") and normalize_pattern
@@ -174,11 +175,11 @@ func TestGitLabOwners(t *testing.T) {
 // the request's order.
 func TestGitLabReadsTheFirstFileOfItsOrder(t *testing.T) {
 	spec := specOf("gitlab", "a")
-	files := []wire.File{file(".gitlab/CODEOWNERS", "* @gitlab\n"), file("docs/CODEOWNERS", "* @docs\n"), file("CODEOWNERS", "* @root\n"), file(".github/CODEOWNERS", "* @github\n")}
-	sameCells(t, extractReply(t, spec, files...), "CODEOWNERS:1=@root")
-	sameCells(t, extractReply(t, spec, files[:2]...), "docs/CODEOWNERS:1=@docs")
-	sameCells(t, extractReply(t, spec, files[0]), ".gitlab/CODEOWNERS:1=@gitlab")
-	sameCells(t, extractReply(t, spec, files[3]), "no value: there is no CODEOWNERS file at CODEOWNERS, docs/CODEOWNERS, .gitlab/CODEOWNERS, so GitLab assigns a no owner")
+	files := []wire.File{accepttest.File(".gitlab/CODEOWNERS", "* @gitlab\n"), accepttest.File("docs/CODEOWNERS", "* @docs\n"), accepttest.File("CODEOWNERS", "* @root\n"), accepttest.File(".github/CODEOWNERS", "* @github\n")}
+	sameCells(t, ext.Extract(t, spec, files...), "CODEOWNERS:1=@root")
+	sameCells(t, ext.Extract(t, spec, files[:2]...), "docs/CODEOWNERS:1=@docs")
+	sameCells(t, ext.Extract(t, spec, files[0]), ".gitlab/CODEOWNERS:1=@gitlab")
+	sameCells(t, ext.Extract(t, spec, files[3]), "no value: there is no CODEOWNERS file at CODEOWNERS, docs/CODEOWNERS, .gitlab/CODEOWNERS, so GitLab assigns a no owner")
 }
 
 // A file the plugin may read otherwise than GitLab makes the rule unknown,
@@ -195,5 +196,5 @@ func TestGitLabRefusesWhatItMayReadOtherwise(t *testing.T) {
 		{"a CRLF ends a line", "* @a\r\nx @b\r\n", "x", []string{"CODEOWNERS:2=@b"}},
 	})
 	big := strings.Repeat("# filler line of a comment\n", (10<<20)/27+1)
-	sameCells(t, extractReply(t, specOf("gitlab", "x"), file("CODEOWNERS", big)), "error: CODEOWNERS is 10485774 bytes, more than the 10485760 GitLab reads whole")
+	sameCells(t, ext.Extract(t, specOf("gitlab", "x"), accepttest.File("CODEOWNERS", big)), "error: CODEOWNERS is 10485774 bytes, more than the 10485760 GitLab reads whole")
 }

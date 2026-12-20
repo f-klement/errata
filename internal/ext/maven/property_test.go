@@ -8,6 +8,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every value lies inside its file, on the line errata counts for the
@@ -45,7 +46,7 @@ func TestPropertyEveryValueLiesOnItsLine(t *testing.T) {
 		}
 		g.write("</dependencies>" + g.end() + "</project>")
 		data := g.b.String()
-		got := got(t, "dependencies.dependency.version", file("pom.xml", data))
+		got := got(t, "dependencies.dependency.version", accepttest.File("pom.xml", data))
 		if got != strings.Join(want, " | ") {
 			t.Fatalf("got\n%s\nwant\n%s\nfrom %q", got, strings.Join(want, " | "), data)
 		}

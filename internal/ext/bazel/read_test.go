@@ -3,6 +3,8 @@ package bazel
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // moduleFile is a MODULE.bazel as rules_go's users write one.
@@ -31,7 +33,7 @@ maven.install(artifacts = [
 // method a file calls. Planted breaks: call matching on the last name of
 // a dotted callee alone; a where whose literal differs still matching.
 func TestTheArgOfTheCallWhereSelectsIsTheValue(t *testing.T) {
-	f := file("MODULE.bazel", moduleFile)
+	f := accepttest.File("MODULE.bazel", moduleFile)
 	same(t, read(t, "bazel_dep", "version", "name=rules_go", f), `MODULE.bazel:3=0.50.1 key version when name = "rules_go"`)
 	same(t, read(t, "bazel_dep", "version", "", f),
 		"MODULE.bazel:3=0.50.1 key version",
@@ -55,13 +57,13 @@ func TestTheArgOfTheCallWhereSelectsIsTheValue(t *testing.T) {
 // ends in e and a sign refused, which Bazel reads as a sum, a hex or
 // octal operand after the sign included.
 func TestALiteralIsTheValueBazelReads(t *testing.T) {
-	f := file("MODULE.bazel", moduleFile)
+	f := accepttest.File("MODULE.bazel", moduleFile)
 	same(t, read(t, "module", "compatibility_level", "", f), "MODULE.bazel:1=16 key compatibility_level")
 	same(t, read(t, "maven.install", "max", "", f), "MODULE.bazel:16=-1 key max")
 	same(t, read(t, "maven.install", "artifacts", "", f),
 		"MODULE.bazel:14=junit:junit:4.13.2 key artifacts",
 		`MODULE.bazel:15="com.google.guava:guava:" + GUAVA (not literal) key artifacts`)
-	g := file("BUILD", "f(a = 0o17, b = -0, c = None, d = False, e = ('x', 0), g = '\\t\\'\\101', h = r'\\d', i = 1.5, j = 0, k = \"\"\"x\ny\"\"\", l = +1, m = 0xFFFFFFFFFFFFFFFF, n = 0x10000000000000000)\n")
+	g := accepttest.File("BUILD", "f(a = 0o17, b = -0, c = None, d = False, e = ('x', 0), g = '\\t\\'\\101', h = r'\\d', i = 1.5, j = 0, k = \"\"\"x\ny\"\"\", l = +1, m = 0xFFFFFFFFFFFFFFFF, n = 0x10000000000000000)\n")
 	for arg, want := range map[string]string{
 		"a": "BUILD:1=15 key a", "b": "BUILD:1=0 key b", "c": "BUILD:1=None key c", "d": "BUILD:1=False key d",
 		"g": "BUILD:1=\t'A key g", "h": `BUILD:1=\d key h`, "i": "BUILD:1=1.5 (not literal) key i", "j": "BUILD:1=0 key j",
@@ -71,7 +73,7 @@ func TestALiteralIsTheValueBazelReads(t *testing.T) {
 		same(t, read(t, "f", arg, "", g), want)
 	}
 	same(t, read(t, "f", "e", "", g), "BUILD:1=x key e", "BUILD:1=0 key e")
-	h := file("BUILD", "f(o = \"\"\"\"\"\", p = \"x\\\ny\", q = 0xe+5, r = 0x1E-1, s = 0xE+0x1, u = 0x1e+0o7)\n")
+	h := accepttest.File("BUILD", "f(o = \"\"\"\"\"\", p = \"x\\\ny\", q = 0xe+5, r = 0x1E-1, s = 0xE+0x1, u = 0x1e+0o7)\n")
 	for arg, want := range map[string]string{
 		"o": "BUILD:1= key o", "p": "BUILD:1=xy key p",
 		"q": "BUILD:2=0xe+5 (not literal) key q", "r": "BUILD:2=0x1E-1 (not literal) key r",
@@ -86,7 +88,7 @@ func TestALiteralIsTheValueBazelReads(t *testing.T) {
 // CR, which Bazel and buildtools read apart. Planted breaks: unescape
 // taking every octal escape as literal; stringValue keeping a CR.
 func TestAStringBazelHoldsOtherwiseIsNotLiteral(t *testing.T) {
-	g := file("BUILD", "f(a = \"\\303\\251\", b = \"a\rb\", c = r'a\\\rb', d = \"\\177\")\n")
+	g := accepttest.File("BUILD", "f(a = \"\\303\\251\", b = \"a\rb\", c = r'a\\\rb', d = \"\\177\")\n")
 	same(t, read(t, "f", "a", "", g), `BUILD:1="\303\251" (not literal) key a`)
 	same(t, read(t, "f", "b", "", g), "BUILD:1=\"a\rb\" (not literal) key b")
 	same(t, read(t, "f", "c", "", g), "BUILD:2=r'a\\\rb' (not literal) key c")
@@ -101,7 +103,7 @@ func TestAStringBazelHoldsOtherwiseIsNotLiteral(t *testing.T) {
 // always true; carries taking an assignment's target; carries taking an
 // operand.
 func TestACallThatMayNotRunOnceGivesNoLiteral(t *testing.T) {
-	bzl := file("defs.bzl", `x = f(v = "top")
+	bzl := accepttest.File("defs.bzl", `x = f(v = "top")
 y = [g(f(v = "nested"))]
 def m(name):
     f(v = "in def")
@@ -127,7 +129,7 @@ p = (f(v = "paren"),)
 // pass it does not match. Planted breaks: lookup ignoring a **kwargs; the
 // call matching on a computed where key as certain.
 func TestAnArgThatOnlyTheCalleeResolvesIsNotLiteral(t *testing.T) {
-	bzl := file("defs.bzl", `f("x", "1")
+	bzl := accepttest.File("defs.bzl", `f("x", "1")
 f(name = "x", **kw)
 f(name = N, version = "2")
 f(version = "3", *a)
@@ -151,11 +153,11 @@ f(version = "4")
 // noting no load.
 func TestAConstantTheFileBindsIsNotLiteral(t *testing.T) {
 	for _, bind := range []string{"True = 1", "(a, True) = (1, 2)", `load(":x.bzl", True = "t")`, "def True():\n    pass", "def g(True = 1):\n    pass", "[1 for True in []]"} {
-		bzl := file("defs.bzl", bind+"\nf(v = True, w = False)\n")
+		bzl := accepttest.File("defs.bzl", bind+"\nf(v = True, w = False)\n")
 		same(t, read(t, "f", "v", "", bzl), "defs.bzl:"+lineOf(bind)+"=True (not literal) key v")
 		same(t, read(t, "f", "w", "", bzl), "defs.bzl:"+lineOf(bind)+"=False key w")
 	}
-	same(t, read(t, "f", "v", "", file("defs.bzl", "x = True\nf(v = True)\n")), "defs.bzl:2=True key v")
+	same(t, read(t, "f", "v", "", accepttest.File("defs.bzl", "x = True\nf(v = True)\n")), "defs.bzl:2=True key v")
 }
 
 // lineOf is the line after bind, where the call is.
@@ -165,14 +167,14 @@ func lineOf(bind string) string { return string(rune('2' + strings.Count(bind, "
 // is an error naming its line. Planted break: value returning a dict's
 // text.
 func TestADictIsNoValue(t *testing.T) {
-	same(t, read(t, "f", "v", "", file("BUILD", "f(\n  v = {\"a\": 1},\n)\n")), "error: BUILD:2: the arg v holds a dict, or a list in a list, which is no value to compare")
-	same(t, read(t, "f", "v", "", file("BUILD", "f(v = [\"a\",\n  [\"b\"]])\n")), "error: BUILD:2: the arg v holds a dict, or a list in a list, which is no value to compare")
+	same(t, read(t, "f", "v", "", accepttest.File("BUILD", "f(\n  v = {\"a\": 1},\n)\n")), "error: BUILD:2: the arg v holds a dict, or a list in a list, which is no value to compare")
+	same(t, read(t, "f", "v", "", accepttest.File("BUILD", "f(v = [\"a\",\n  [\"b\"]])\n")), "error: BUILD:2: the arg v holds a dict, or a list in a list, which is no value to compare")
 }
 
 // Lines are counted as errata counts them: a lone CR ends a line, which
 // buildtools does not count. Planted break: line taking buildtools' line.
 func TestALoneCREndsALine(t *testing.T) {
-	same(t, read(t, "f", "v", "", file("BUILD", "# a\rb\r\nf(v = 1)\n")), "BUILD:3=1 key v")
+	same(t, read(t, "f", "v", "", accepttest.File("BUILD", "# a\rb\r\nf(v = 1)\n")), "BUILD:3=1 key v")
 }
 
 // A MODULE.bazel that includes a file the request does not carry gives
@@ -182,14 +184,14 @@ func TestALoneCREndsALine(t *testing.T) {
 // files; values found answered before the includes are checked; a
 // keyword's name taken as the file's binding of include.
 func TestAnIncludedFileNotSentIsAnError(t *testing.T) {
-	m := file("MODULE.bazel", "include(\"//deps:go.MODULE.bazel\")\ninclude(\"//:py.MODULE.bazel\")\ninclude(\"//t.MODULE.bazel\")\n")
+	m := accepttest.File("MODULE.bazel", "include(\"//deps:go.MODULE.bazel\")\ninclude(\"//:py.MODULE.bazel\")\ninclude(\"//t.MODULE.bazel\")\n")
 	same(t, read(t, "bazel_dep", "version", "", m), "error: MODULE.bazel includes deps/go.MODULE.bazel, py.MODULE.bazel, t.MODULE.bazel/t.MODULE.bazel, which the request's files do not hold, and calls of bazel_dep there would go unread; add them to files")
-	some := file("MODULE.bazel", "bazel_dep(name = \"a\", version = \"1\")\ninclude(\"//deps:go.MODULE.bazel\")\n")
+	some := accepttest.File("MODULE.bazel", "bazel_dep(name = \"a\", version = \"1\")\ninclude(\"//deps:go.MODULE.bazel\")\n")
 	same(t, read(t, "bazel_dep", "version", "name=a", some), `error: MODULE.bazel includes deps/go.MODULE.bazel, which the request's files do not hold, and calls of bazel_dep where name = "a" there would go unread; add them to files`)
-	keyword := file("MODULE.bazel", "bazel_dep(name = \"a\", version = \"1\", include = None)\ninclude(\"//deps:go.MODULE.bazel\")\n")
+	keyword := accepttest.File("MODULE.bazel", "bazel_dep(name = \"a\", version = \"1\", include = None)\ninclude(\"//deps:go.MODULE.bazel\")\n")
 	same(t, read(t, "bazel_dep", "version", "", keyword), "error: MODULE.bazel includes deps/go.MODULE.bazel, which the request's files do not hold, and calls of bazel_dep there would go unread; add them to files")
-	sent := file("MODULE.bazel", "include(\"//deps:go.MODULE.bazel\")\n")
-	same(t, read(t, "bazel_dep", "version", "", sent, file("deps/go.MODULE.bazel", "bazel_dep(name = \"x\", version = \"1\")\n")), "deps/go.MODULE.bazel:1=1 key version")
+	sent := accepttest.File("MODULE.bazel", "include(\"//deps:go.MODULE.bazel\")\n")
+	same(t, read(t, "bazel_dep", "version", "", sent, accepttest.File("deps/go.MODULE.bazel", "bazel_dep(name = \"x\", version = \"1\")\n")), "deps/go.MODULE.bazel:1=1 key version")
 }
 
 // An include in parentheses is a statement at the top of the file all the
@@ -198,10 +200,10 @@ func TestAnIncludedFileNotSentIsAnError(t *testing.T) {
 // request does not hold makes the rule unknown, as without them. Planted
 // break: topLevel taking only a statement with no parentheses.
 func TestAnIncludeInParenthesesIsRead(t *testing.T) {
-	deps := file("deps/go.MODULE.bazel", "bazel_dep(name = \"x\", version = \"1\")\n")
+	deps := accepttest.File("deps/go.MODULE.bazel", "bazel_dep(name = \"x\", version = \"1\")\n")
 	for _, data := range []string{"(include(\"//deps:go.MODULE.bazel\"))\n", "((include(\"//deps:go.MODULE.bazel\")))\n"} {
-		same(t, read(t, "bazel_dep", "version", "", file("MODULE.bazel", data), deps), "deps/go.MODULE.bazel:1=1 key version")
-		same(t, read(t, "bazel_dep", "version", "", file("MODULE.bazel", data)), "error: MODULE.bazel includes deps/go.MODULE.bazel, which the request's files do not hold, and calls of bazel_dep there would go unread; add them to files")
+		same(t, read(t, "bazel_dep", "version", "", accepttest.File("MODULE.bazel", data), deps), "deps/go.MODULE.bazel:1=1 key version")
+		same(t, read(t, "bazel_dep", "version", "", accepttest.File("MODULE.bazel", data)), "error: MODULE.bazel includes deps/go.MODULE.bazel, which the request's files do not hold, and calls of bazel_dep there would go unread; add them to files")
 	}
 }
 
@@ -213,7 +215,7 @@ func TestAnIncludeInParenthesesIsRead(t *testing.T) {
 // request sends sub/b but not b, the rule is unknown, not sub/b's value
 // alone. Planted break: labelPath joining the including file's directory.
 func TestAnIncludeIsReadFromTheRepositorysRoot(t *testing.T) {
-	root := file("MODULE.bazel", "include(\"//sub:a.MODULE.bazel\")\n")
+	root := accepttest.File("MODULE.bazel", "include(\"//sub:a.MODULE.bazel\")\n")
 	tag := func(a string) string { return "p.s(a = \"" + a + "\")\n" }
 	for _, row := range []struct {
 		include, path, want string
@@ -222,14 +224,14 @@ func TestAnIncludeIsReadFromTheRepositorysRoot(t *testing.T) {
 		{"//:b.MODULE.bazel", "b.MODULE.bazel", "b.MODULE.bazel:1=v key a"},
 		{"//other:b.MODULE.bazel", "other/b.MODULE.bazel", "other/b.MODULE.bazel:1=v key a"},
 	} {
-		a := file("sub/a.MODULE.bazel", "include(\""+row.include+"\")\n")
-		same(t, read(t, "p.s", "a", "", root, a, file(row.path, tag("v"))), row.want)
-		same(t, read(t, "p.s", "a", "", a, file(row.path, tag("v"))), row.want)
+		a := accepttest.File("sub/a.MODULE.bazel", "include(\""+row.include+"\")\n")
+		same(t, read(t, "p.s", "a", "", root, a, accepttest.File(row.path, tag("v"))), row.want)
+		same(t, read(t, "p.s", "a", "", a, accepttest.File(row.path, tag("v"))), row.want)
 	}
-	shadow := file("MODULE.bazel", "include(\"//sub:a.MODULE.bazel\")\ninclude(\"//sub:b.MODULE.bazel\")\n")
-	a := file("sub/a.MODULE.bazel", "include(\"//:b.MODULE.bazel\")\n")
-	same(t, read(t, "p.s", "a", "", shadow, a, file("sub/b.MODULE.bazel", tag("sub"))), "error: sub/a.MODULE.bazel includes b.MODULE.bazel, which the request's files do not hold, and calls of p.s there would go unread; add them to files")
-	same(t, read(t, "p.s", "a", "", shadow, a, file("sub/b.MODULE.bazel", tag("sub")), file("b.MODULE.bazel", tag("root"))), "sub/b.MODULE.bazel:1=sub key a", "b.MODULE.bazel:1=root key a")
+	shadow := accepttest.File("MODULE.bazel", "include(\"//sub:a.MODULE.bazel\")\ninclude(\"//sub:b.MODULE.bazel\")\n")
+	a := accepttest.File("sub/a.MODULE.bazel", "include(\"//:b.MODULE.bazel\")\n")
+	same(t, read(t, "p.s", "a", "", shadow, a, accepttest.File("sub/b.MODULE.bazel", tag("sub"))), "error: sub/a.MODULE.bazel includes b.MODULE.bazel, which the request's files do not hold, and calls of p.s there would go unread; add them to files")
+	same(t, read(t, "p.s", "a", "", shadow, a, accepttest.File("sub/b.MODULE.bazel", tag("sub")), accepttest.File("b.MODULE.bazel", tag("root"))), "sub/b.MODULE.bazel:1=sub key a", "b.MODULE.bazel:1=root key a")
 }
 
 // An include whose label the file joins from strings with + reads the
@@ -238,10 +240,10 @@ func TestAnIncludeIsReadFromTheRepositorysRoot(t *testing.T) {
 // Planted breaks: joined taking no +; a computed label taken as no
 // include.
 func TestAnIncludesJoinedLabelIsRead(t *testing.T) {
-	m := file("MODULE.bazel", "include(\"//:a\" + (\".MODULE\" + \".bazel\"))\n")
-	same(t, read(t, "p.s", "a", "", m, file("a.MODULE.bazel", "p.s(a = \"v\")\n")), "a.MODULE.bazel:1=v key a")
-	c := file("MODULE.bazel", "L = \"//:a.MODULE.bazel\"\ninclude(L)\n")
-	same(t, read(t, "p.s", "a", "", c, file("a.MODULE.bazel", "p.s(a = \"v\")\n")), "error: MODULE.bazel:2: the include's label is a value the file computes, which the plugin does not evaluate, so the file it includes, and the calls there, are unknown")
+	m := accepttest.File("MODULE.bazel", "include(\"//:a\" + (\".MODULE\" + \".bazel\"))\n")
+	same(t, read(t, "p.s", "a", "", m, accepttest.File("a.MODULE.bazel", "p.s(a = \"v\")\n")), "a.MODULE.bazel:1=v key a")
+	c := accepttest.File("MODULE.bazel", "L = \"//:a.MODULE.bazel\"\ninclude(L)\n")
+	same(t, read(t, "p.s", "a", "", c, accepttest.File("a.MODULE.bazel", "p.s(a = \"v\")\n")), "error: MODULE.bazel:2: the include's label is a value the file computes, which the plugin does not evaluate, so the file it includes, and the calls there, are unknown")
 }
 
 // A file whose name is no Bazel file's, one that is not UTF-8 and one
@@ -249,7 +251,7 @@ func TestAnIncludesJoinedLabelIsRead(t *testing.T) {
 // there is one. Planted breaks: read skipping the name; parseError
 // giving buildtools' line.
 func TestAFileBazelCannotReadIsAnError(t *testing.T) {
-	same(t, read(t, "f", "v", "", file("x.star", "f(v = 1)\n")), "error: x.star: no Bazel file by its name; the kind reads BUILD, BUILD.bazel and a name like x.BUILD or BUILD.x; WORKSPACE and WORKSPACE.bazel; MODULE.bazel and x.MODULE.bazel; REPO.bazel; VENDOR.bazel; a .bzl file")
-	same(t, read(t, "f", "v", "", file("BUILD", "f(v = \"\xff\")\n")), "error: BUILD is not UTF-8")
-	same(t, read(t, "f", "v", "", file("BUILD", "# a\rb\nf(v = \n")), "error: BUILD:4: syntax error")
+	same(t, read(t, "f", "v", "", accepttest.File("x.star", "f(v = 1)\n")), "error: x.star: no Bazel file by its name; the kind reads BUILD, BUILD.bazel and a name like x.BUILD or BUILD.x; WORKSPACE and WORKSPACE.bazel; MODULE.bazel and x.MODULE.bazel; REPO.bazel; VENDOR.bazel; a .bzl file")
+	same(t, read(t, "f", "v", "", accepttest.File("BUILD", "f(v = \"\xff\")\n")), "error: BUILD is not UTF-8")
+	same(t, read(t, "f", "v", "", accepttest.File("BUILD", "# a\rb\nf(v = \n")), "error: BUILD:4: syntax error")
 }

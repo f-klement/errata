@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // The cases below are ported from each loader's own test suite, at the
@@ -17,7 +19,7 @@ import (
 // the key "error".
 func readKeys(t *testing.T, spec, data string) map[string]string {
 	t.Helper()
-	r := extractReply(t, spec, file("f", data))
+	r := ext.Extract(t, spec, accepttest.File("f", data))
 	out := map[string]string{}
 	if r.Error != nil {
 		out["error"] = *r.Error

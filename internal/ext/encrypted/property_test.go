@@ -10,6 +10,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // envMeta and iniMeta are the least metadata sops loads a dotenv and an
@@ -72,16 +73,15 @@ func TestPropertyEveryValueLiesOnItsLine(t *testing.T) {
 		if rapid.Bool().Draw(t, "no last end") {
 			data = strings.TrimSuffix(data, "\n")
 		}
-		reply := extractReply(t, `{"read": "values", "path": "`+map[bool]string{false: "[*]", true: "s[*]"}[ini]+`"}`, file(name, data))
+		reply := ext.Extract(t, `{"read": "values", "path": "`+map[bool]string{false: "[*]", true: "s[*]"}[ini]+`"}`, accepttest.File(name, data))
 		if reply.Error != nil {
 			t.Fatalf("refused: %s\n%q", *reply.Error, data)
 		}
-		keys := extractReply(t, `{"read": "keys"}`, file(name, data))
-		last := len(lineend.Starts([]byte(data)))
+		keys := ext.Extract(t, `{"read": "keys"}`, accepttest.File(name, data))
 		var got []string
 		for i, v := range reply.Values {
-			if v.Line < 1 || v.Line > last {
-				t.Fatalf("the value %q is at line %d, outside the file of %d lines\n%q", *v.Text, v.Line, last, data)
+			if v.Line < 1 {
+				t.Fatalf("the value %q is at line %d, the file as a whole\n%q", *v.Text, v.Line, data)
 			}
 			got = append(got, strconv.Itoa(v.Line)+":"+*keys.Values[i].Key+"="+*v.Text)
 		}
@@ -111,7 +111,7 @@ func TestPropertyAKeyPathReadsItsValue(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		keys := extractReply(t, `{"read": "keys"}`, file("f.json", string(data)))
+		keys := ext.Extract(t, `{"read": "keys"}`, accepttest.File("f.json", string(data)))
 		if keys.Error != nil {
 			t.Fatalf("refused: %s\n%s", *keys.Error, data)
 		}
@@ -120,11 +120,11 @@ func TestPropertyAKeyPathReadsItsValue(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			b := buildOne(t, string(path))
+			b := ext.Build(t, string(path))
 			if b.Error != nil {
 				t.Fatalf("the path %q does not load: %s", *k.Text, *b.Error)
 			}
-			got := extractReply(t, string(path), file("f.json", string(data)))
+			got := ext.Extract(t, string(path), accepttest.File("f.json", string(data)))
 			if len(got.Values) != 1 || got.Values[0].Line != k.Line || !strings.HasPrefix(*got.Values[0].Text, "v") {
 				t.Fatalf("the path %q, at line %d, reads %q\n%s", *k.Text, k.Line, shown(got), data)
 			}

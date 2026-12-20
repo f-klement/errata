@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -201,7 +202,7 @@ func TestModelForms(t *testing.T) {
 // Planted breaks, each failing its row: parentWhy passing a CMakeLists.txt
 // in a directory above; parentWhy taking the file itself for its parent.
 func TestParent(t *testing.T) {
-	root := file("CMakeLists.txt", "cmake_minimum_required(VERSION 3.20)\nproject(r NONE)\nset(BUILD_X OFF)\nadd_subdirectory(sub)\n")
+	root := accepttest.File("CMakeLists.txt", "cmake_minimum_required(VERSION 3.20)\nproject(r NONE)\nset(BUILD_X OFF)\nadd_subdirectory(sub)\n")
 	sub := "cmake_minimum_required(VERSION 3.20)\nproject(s NONE)\noption(BUILD_X \"h\" ON)\nset(Y a CACHE STRING \"\")\nset(Z z)\n" +
 		"include(FetchContent)\nFetchContent_Declare(dep GIT_REPOSITORY https://e.org/d.git GIT_TAG v1)\n"
 	opt := `{"command": "option", "arg": "VALUE", "name": "BUILD_X"}`
@@ -211,19 +212,19 @@ func TestParent(t *testing.T) {
 		files []wire.File
 		want  string
 	}{
-		"option below the root":     {opt, []wire.File{root, file("sub/CMakeLists.txt", sub)}, "sub/CMakeLists.txt:3=ON [VALUE] " + below},
-		"option alone":              {opt, []wire.File{file("sub/CMakeLists.txt", sub)}, "sub/CMakeLists.txt:3=ON [VALUE]"},
-		"cache below the root":      {`{"command": "set", "name": "Y"}`, []wire.File{root, file("sub/CMakeLists.txt", sub)}, "sub/CMakeLists.txt:4=a [VALUE] " + below},
-		"normal set below the root": {`{"command": "set", "name": "Z"}`, []wire.File{root, file("sub/CMakeLists.txt", sub)}, "sub/CMakeLists.txt:5=z [VALUE] " + below},
-		"declare below the root": {`{"command": "FetchContent_Declare", "arg": "GIT_TAG", "name": "dep"}`, []wire.File{root, file("sub/CMakeLists.txt", sub)},
+		"option below the root":     {opt, []wire.File{root, accepttest.File("sub/CMakeLists.txt", sub)}, "sub/CMakeLists.txt:3=ON [VALUE] " + below},
+		"option alone":              {opt, []wire.File{accepttest.File("sub/CMakeLists.txt", sub)}, "sub/CMakeLists.txt:3=ON [VALUE]"},
+		"cache below the root":      {`{"command": "set", "name": "Y"}`, []wire.File{root, accepttest.File("sub/CMakeLists.txt", sub)}, "sub/CMakeLists.txt:4=a [VALUE] " + below},
+		"normal set below the root": {`{"command": "set", "name": "Z"}`, []wire.File{root, accepttest.File("sub/CMakeLists.txt", sub)}, "sub/CMakeLists.txt:5=z [VALUE] " + below},
+		"declare below the root": {`{"command": "FetchContent_Declare", "arg": "GIT_TAG", "name": "dep"}`, []wire.File{root, accepttest.File("sub/CMakeLists.txt", sub)},
 			"sub/CMakeLists.txt:7=v1 [GIT_TAG] " + below},
-		"root beside its sub":    {`{"command": "set", "name": "BUILD_X"}`, []wire.File{root, file("sub/CMakeLists.txt", sub)}, "CMakeLists.txt:3=OFF [VALUE]"},
-		"module beside the root": {opt, []wire.File{root, file("x.cmake", "cmake_minimum_required(VERSION 3.20)\noption(BUILD_X \"h\" ON)\n")}, "x.cmake:2=ON [VALUE] " + below},
-		"sibling directories":    {opt, []wire.File{file("a/CMakeLists.txt", "add_subdirectory(../b b)\n"), file("b/CMakeLists.txt", sub)}, "b/CMakeLists.txt:3=ON [VALUE]"},
-		"policy form before the minimum below": {`{"command": "set", "name": "Z"}`, []wire.File{root, file("sub/CMakeLists.txt", "set(Z z)\nif(a PATH_EQUAL b)\nendif()\ncmake_minimum_required(VERSION 3.25)\n")},
+		"root beside its sub":    {`{"command": "set", "name": "BUILD_X"}`, []wire.File{root, accepttest.File("sub/CMakeLists.txt", sub)}, "CMakeLists.txt:3=OFF [VALUE]"},
+		"module beside the root": {opt, []wire.File{root, accepttest.File("x.cmake", "cmake_minimum_required(VERSION 3.20)\noption(BUILD_X \"h\" ON)\n")}, "x.cmake:2=ON [VALUE] " + below},
+		"sibling directories":    {opt, []wire.File{accepttest.File("a/CMakeLists.txt", "add_subdirectory(../b b)\n"), accepttest.File("b/CMakeLists.txt", sub)}, "b/CMakeLists.txt:3=ON [VALUE]"},
+		"policy form before the minimum below": {`{"command": "set", "name": "Z"}`, []wire.File{root, accepttest.File("sub/CMakeLists.txt", "set(Z z)\nif(a PATH_EQUAL b)\nendif()\ncmake_minimum_required(VERSION 3.25)\n")},
 			"sub/CMakeLists.txt:1=z [VALUE] " + below},
 	} {
-		if got := strings.Join(cells(extractReply(t, c.spec, c.files...)), "\n"); got != c.want {
+		if got := strings.Join(cells(ext.Extract(t, c.spec, c.files...)), "\n"); got != c.want {
 			t.Errorf("%s: got\n  %s\nwant\n  %s", name, got, c.want)
 		}
 	}

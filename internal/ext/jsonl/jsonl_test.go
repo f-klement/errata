@@ -2,85 +2,17 @@ package jsonl
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
-// tb is what the helpers need of a test, so a property test's *rapid.T
-// can call them too.
-type tb interface {
-	Helper()
-	Fatalf(format string, args ...any)
-	Fatal(args ...any)
-}
-
-// respond sends req, marshalled, and returns the reply, failing the test
-// on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	in, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(in)
-	if err != nil {
-		t.Fatalf("%s: %v", in, err)
-	}
-	return out
-}
-
-// buildOne sends spec, a JSON object, in a build request of one entry and
-// returns its result, read as errata reads it.
-func buildOne(t tb, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: 1, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
-// refusal is the error a build of spec replies with, or "" when it builds.
-func refusal(t *testing.T, spec string) string {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error == nil {
-		return ""
-	}
-	return *b.Error
-}
-
-// file is a file of an extract request.
-func file(path, data string) wire.File { return wire.File{Path: path, Data: []byte(data)} }
-
-// extractWith sends spec, as a build writes it out, and files in an
-// extract request with maxBytes, and returns the reply, read as errata
-// reads it.
-func extractWith(t tb, spec string, maxBytes int64, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: maxBytes})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
-}
-
-// extractReply is extractWith at the default max_bytes.
-func extractReply(t tb, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	return extractWith(t, spec, 32<<20, files...)
-}
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond}
 
 // shown are the values of an extract reply, each as file:line=text, a
 // mapping as its JSON, with [key] and {condition} when set, or the reply's
@@ -98,7 +30,7 @@ func shown(r wire.ExtractReply) []string {
 		if v.Text != nil {
 			s += *v.Text
 		} else {
-			s += mustJSON(v.Data)
+			s += accepttest.JSON(v.Data)
 		}
 		if v.Key != nil {
 			s += " [" + *v.Key + "]"
@@ -111,16 +43,11 @@ func shown(r wire.ExtractReply) []string {
 	return out
 }
 
-func mustJSON(v any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
-}
-
 // describe offers protocol 1 and the plugin chooses it, naming itself
 // jsonl at its version, with its fields in order and path required.
 // Planted break: Where set to file, which a files entry then could not use.
 func TestDescribeChoosesProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2}})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -142,7 +69,7 @@ func TestDescribeChoosesProtocol1(t *testing.T) {
 // does speak, protocol 1 alone, which errata names in its message. Planted
 // break: describe choosing 1 whatever it was offered.
 func TestDescribeOfOtherVersionsListsProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
 	v, err := wire.ReadVersion(out)
 	if err != nil || v.Chose() || len(v.Protocols) != 1 || v.Protocols[0] != 1 || v.Name != "jsonl" {
 		t.Fatalf("got %s, %v", out, err)
@@ -161,7 +88,7 @@ func TestBuildWritesTheSpecAndItsShape(t *testing.T) {
 		{`{"path": "$", "as": "record", "fields": [{"key": "z", "value": "a"}, {"key": "b", "value": "c"}]}`, `{"path":"$","as":"record","fields":[{"key":"z","value":"a"},{"key":"b","value":"c"}]}`, "record", "b z"},
 		{`{"path": "a", "where": []}`, `{"path":"a"}`, "flat", ""},
 	} {
-		b := buildOne(t, c.spec)
+		b := ext.Build(t, c.spec)
 		if b.Error != nil || string(b.Spec) != c.written || b.Description.Label != "jsonl" || b.Description.Shape != c.shape ||
 			strings.Join(b.Description.Fields, " ") != c.fields || b.Description.NotLiteral || len(b.Description.Reads) != 0 {
 			t.Errorf("%s: got %s %+v, %v", c.spec, b.Spec, b.Description, b.Error)
@@ -189,7 +116,7 @@ func TestBuildRefusesASpecItCannotRead(t *testing.T) {
 		`[1]`:         "an object is required",
 		`{"path": 1}`: "cannot unmarshal",
 	} {
-		if got := refusal(t, spec); !strings.Contains(got, want) {
+		if got := ext.Refusal(t, spec); !strings.Contains(got, want) {
 			t.Errorf("%s: got %q, want it refused with %q", spec, got, want)
 		}
 	}

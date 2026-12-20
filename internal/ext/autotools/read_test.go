@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -21,11 +22,11 @@ const (
 // which put a version written on the next line at the call's line; words
 // splitting at spaces alone, which read a word with the next line's.
 func TestReadGivesEachCallsArgumentAtItsLine(t *testing.T) {
-	sameCells(t, extractReply(t, initVersion, file("configure.ac", "AC_INIT([foo],\n  [1.2.3])\n")),
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("configure.ac", "AC_INIT([foo],\n  [1.2.3])\n")),
 		"configure.ac:2=1.2.3 [version]")
-	sameCells(t, extractReply(t, configFiles, file("c.ac", "AC_CONFIG_FILES([1.0\n\t2.0 3.0])\nAC_CONFIG_FILES([4])\n")),
+	sameCells(t, ext.Extract(t, configFiles, accepttest.File("c.ac", "AC_CONFIG_FILES([1.0\n\t2.0 3.0])\nAC_CONFIG_FILES([4])\n")),
 		"c.ac:1=1.0 [files]", "c.ac:2=2.0 [files]", "c.ac:2=3.0 [files]", "c.ac:3=4 [files]")
-	sameCells(t, extractReply(t, initVersion, file("a", "AC_INIT([a], [1])\n"), file("b", "AC_INIT([b], [2])\n")),
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("a", "AC_INIT([a], [1])\n"), accepttest.File("b", "AC_INIT([b], [2])\n")),
 		"a:1=1 [version]", "b:1=2 [version]")
 }
 
@@ -33,10 +34,10 @@ func TestReadGivesEachCallsArgumentAtItsLine(t *testing.T) {
 // have, or a call with no parentheses, gives no value. Planted break:
 // values reading the argument past the call's last, which panicked.
 func TestAMissingArgumentGivesNoValue(t *testing.T) {
-	sameCells(t, extractReply(t, initVersion, file("c", "AC_INIT([foo], [])\n")), "c:1= [version]")
-	sameCells(t, extractReply(t, initVersion, file("c", "AC_INIT([foo])\nAC_INIT\n")),
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", "AC_INIT([foo], [])\n")), "c:1= [version]")
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", "AC_INIT([foo])\nAC_INIT\n")),
 		"no value: no call of AC_INIT in c gives a value of its version argument")
-	sameCells(t, extractReply(t, initVersion, file("a", ""), file("b", "")),
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("a", ""), accepttest.File("b", "")),
 		"no value: no call of AC_INIT in the 2 files gives a value of its version argument")
 }
 
@@ -46,7 +47,7 @@ func TestAMissingArgumentGivesNoValue(t *testing.T) {
 // read macro's name as a prefix of a longer one.
 func TestCommentsHoldNoCall(t *testing.T) {
 	data := "# AC_INIT([a], [1])\ndnl AC_INIT([b], [2])\nMY_AC_INIT([c], [3])\nAC_INIT_X([d], [4])\nAC_INIT([e], [5 # 6]) dnl AC_INIT([f], [6])\n"
-	sameCells(t, extractReply(t, initVersion, file("c", data)), "c:5=[5 # 6] [version] not literal")
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", data)), "c:5=[5 # 6] [version] not literal")
 }
 
 // A call inside quotes or inside another call's argument may be expanded
@@ -56,7 +57,7 @@ func TestCommentsHoldNoCall(t *testing.T) {
 // macro.
 func TestACallInsideAnotherIsNotLiteral(t *testing.T) {
 	data := "AC_CONFIG_FILES([1.0])\nAS_IF([test x = y],\n  [AC_CONFIG_FILES([extra/Makefile])])\n[AC_CONFIG_FILES([q])]\n"
-	sameCells(t, extractReply(t, configFiles, file("c", data)),
+	sameCells(t, ext.Extract(t, configFiles, accepttest.File("c", data)),
 		"c:1=1.0 [files]", "c:3=[extra/Makefile] [files] (inside AS_IF) not literal", "c:4=[q] [files] (inside quotes) not literal")
 }
 
@@ -77,7 +78,7 @@ func TestAnArgumentWithANameIsNotLiteral(t *testing.T) {
 		"AC_INIT([1]], [1])\n":              "c:1=[1]] [package] not literal",
 		"AC_INIT([1] # a comment\n, [1])\n": "c:1=[1] # a comment [package] not literal",
 	} {
-		sameCells(t, extractReply(t, initPackage, file("c", data)), want)
+		sameCells(t, ext.Extract(t, initPackage, accepttest.File("c", data)), want)
 	}
 }
 
@@ -130,10 +131,10 @@ func TestAScalarWithABlankTildeOrRedirectIsNotLiteral(t *testing.T) {
 			key = "dir"
 		}
 		for _, text := range []string{"~", "1 2", "<1", ">1", "1.0 ", " 1.0", "1  0", "1\t0", "1\n0"} {
-			sameCells(t, extractReply(t, spec, file("c", fmt.Sprintf(call, text)+"\n")), "c:1=["+text+"] ["+key+"] not literal")
+			sameCells(t, ext.Extract(t, spec, accepttest.File("c", fmt.Sprintf(call, text)+"\n")), "c:1=["+text+"] ["+key+"] not literal")
 		}
 		for _, text := range []string{"2.69", "0.29", "1.2.3"} {
-			sameCells(t, extractReply(t, spec, file("c", fmt.Sprintf(call, text)+"\n")), "c:1="+text+" ["+key+"]")
+			sameCells(t, ext.Extract(t, spec, accepttest.File("c", fmt.Sprintf(call, text)+"\n")), "c:1="+text+" ["+key+"]")
 		}
 	}
 }
@@ -152,16 +153,16 @@ func TestAnM4VersionIsDigitsBetweenDotsAndAPrefixIsNeverLiteral(t *testing.T) {
 	for _, macro := range []string{"AC_PREREQ", "PKG_PREREQ"} {
 		spec := `{"macro": "` + macro + `"}`
 		for _, text := range []string{"1-2", "1,2", "1+2", "1/2", "1:2", "1=2", ".2", "2.", "2..69", "2.4294967365", "2.2147483648"} {
-			sameCells(t, extractReply(t, spec, file("c", macro+"(["+text+"])\n")), "c:1=["+text+"] [version] not literal")
+			sameCells(t, ext.Extract(t, spec, accepttest.File("c", macro+"(["+text+"])\n")), "c:1=["+text+"] [version] not literal")
 		}
 		for _, text := range []string{"2.69", "0.29", "0.29.2", "2.08", "7", "2.999999999"} {
-			sameCells(t, extractReply(t, spec, file("c", macro+"(["+text+"])\n")), "c:1="+text+" [version]")
+			sameCells(t, ext.Extract(t, spec, accepttest.File("c", macro+"(["+text+"])\n")), "c:1="+text+" [version]")
 		}
 	}
 	for _, macro := range []string{"PKG_CHECK_MODULES", "PKG_CHECK_MODULES_STATIC"} {
 		spec := `{"macro": "` + macro + `", "argument": "prefix"}`
 		for _, text := range []string{"1", "1.2", "1-2"} {
-			sameCells(t, extractReply(t, spec, file("c", macro+"(["+text+"], [zlib])\n")), "c:1=["+text+"] [prefix] not literal")
+			sameCells(t, ext.Extract(t, spec, accepttest.File("c", macro+"(["+text+"], [zlib])\n")), "c:1=["+text+"] [prefix] not literal")
 		}
 	}
 }
@@ -170,7 +171,7 @@ func TestAnM4VersionIsDigitsBetweenDotsAndAPrefixIsNeverLiteral(t *testing.T) {
 // end, which split words, is not literal. Planted break: literalBytes
 // holding \v.
 func TestAWordWithAControlCharacterIsNotLiteral(t *testing.T) {
-	sameCells(t, extractReply(t, configFiles, file("c", "AC_CONFIG_FILES([1\v2 3\f4])\n")), "c:1=[1\v2 3\f4] [files] not literal")
+	sameCells(t, ext.Extract(t, configFiles, accepttest.File("c", "AC_CONFIG_FILES([1\v2 3\f4])\n")), "c:1=[1\v2 3\f4] [files] not literal")
 }
 
 // AM_INIT_AUTOMAKE's options are refused from its old form, a call with a
@@ -178,7 +179,7 @@ func TestAWordWithAControlCharacterIsNotLiteral(t *testing.T) {
 // package. Planted break: checkForm passing any second argument.
 func TestAutomakesOldFormHasNoOptions(t *testing.T) {
 	spec := `{"macro": "AM_INIT_AUTOMAKE"}`
-	sameCells(t, extractReply(t, spec, file("c", "AM_INIT_AUTOMAKE([1.16], [])\n")), "c:1=1.16 [options]")
+	sameCells(t, ext.Extract(t, spec, accepttest.File("c", "AM_INIT_AUTOMAKE([1.16], [])\n")), "c:1=1.16 [options]")
 	refusedWith(t, spec, "AM_INIT_AUTOMAKE([foo], [1.0])\n",
 		"c:1: AM_INIT_AUTOMAKE has a second argument, so automake reads the old form")
 }
@@ -190,11 +191,11 @@ func TestAutomakesOldFormHasNoOptions(t *testing.T) {
 // version.
 func TestAModuleListGivesEachModule(t *testing.T) {
 	data := "PKG_CHECK_MODULES([DEPS], [1.0 >= 2.56, 2.0\n  3.0 < 3 1.0 = 2.60])\n"
-	sameCells(t, extractReply(t, pkgModules, file("c", data)),
+	sameCells(t, ext.Extract(t, pkgModules, accepttest.File("c", data)),
 		"c:1=1.0 [modules] (>= 2.56)", "c:1=2.0 [modules]", "c:2=3.0 [modules] (< 3)", "c:2=1.0 [modules] (= 2.60)")
-	sameCells(t, extractReply(t, `{"macro": "PKG_CHECK_MODULES", "argument": "modules", "module": "1.0"}`, file("c", data)),
+	sameCells(t, ext.Extract(t, `{"macro": "PKG_CHECK_MODULES", "argument": "modules", "module": "1.0"}`, accepttest.File("c", data)),
 		"c:1=2.56 [1.0] (>=)", "c:2=2.60 [1.0] (=)")
-	sameCells(t, extractReply(t, `{"macro": "PKG_CHECK_EXISTS", "module": "2.0"}`, file("c", "PKG_CHECK_EXISTS([2.0])\n")),
+	sameCells(t, ext.Extract(t, `{"macro": "PKG_CHECK_EXISTS", "module": "2.0"}`, accepttest.File("c", "PKG_CHECK_EXISTS([2.0])\n")),
 		"no value: no call of PKG_CHECK_EXISTS in c names the module 2.0 with a version")
 }
 
@@ -223,7 +224,7 @@ func TestAModuleListErrataCannotSplitIsRefused(t *testing.T) {
 		if e, ok := strings.CutPrefix(want, "error: "); ok {
 			refusedWith(t, pkgModules, data, e)
 		} else {
-			sameCells(t, extractReply(t, pkgModules, file("c", data)), want)
+			sameCells(t, ext.Extract(t, pkgModules, accepttest.File("c", data)), want)
 		}
 	}
 }
@@ -244,7 +245,7 @@ func TestAFileWithBytesM4ReadsOtherwiseIsRefused(t *testing.T) {
 // error that starts with want.
 func refusedWith(t *testing.T, spec, data, want string) {
 	t.Helper()
-	got := cells(extractReply(t, spec, file("c", data)))
+	got := cells(ext.Extract(t, spec, accepttest.File("c", data)))
 	if len(got) != 1 || !strings.HasPrefix(got[0], "error: "+want) {
 		t.Errorf("%q: got %q, want an error starting %q", data, got, want)
 	}
@@ -280,13 +281,13 @@ func TestReadStopsPastTheRoomLeft(t *testing.T) {
 // wordBytes holding each of <, > and ~.
 func TestLiteralTextHoldsOnlyDigitsAndLiteralBytes(t *testing.T) {
 	for _, text := range []string{"$1", "1$$", "1`:`2", `1"2"3`, "1'2", "*", "1)2", "1${#}2", "1(0", "1_0", "1a", "1#2", "1;2", "1&2", `1\0`, "1|2", "1?2", "1<2", "1>2", "1~2"} {
-		data := file("c", "AC_INIT([a], ["+text+"])\nAC_CONFIG_FILES(["+text+"])\n")
-		sameCells(t, extractReply(t, initVersion, data), "c:1=["+text+"] [version] not literal")
-		sameCells(t, extractReply(t, configFiles, data), "c:2=["+text+"] [files] not literal")
+		data := accepttest.File("c", "AC_INIT([a], ["+text+"])\nAC_CONFIG_FILES(["+text+"])\n")
+		sameCells(t, ext.Extract(t, initVersion, data), "c:1=["+text+"] [version] not literal")
+		sameCells(t, ext.Extract(t, configFiles, data), "c:2=["+text+"] [files] not literal")
 	}
-	sameCells(t, extractReply(t, initVersion, file("c", "AC_INIT([a], [1.-+/:=,2])\n")), "c:1=1.-+/:=,2 [version]")
-	sameCells(t, extractReply(t, configFiles, file("c", "AC_CONFIG_FILES([1.-+/:=,2 3\t4\n5])\n")),
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", "AC_INIT([a], [1.-+/:=,2])\n")), "c:1=1.-+/:=,2 [version]")
+	sameCells(t, ext.Extract(t, configFiles, accepttest.File("c", "AC_CONFIG_FILES([1.-+/:=,2 3\t4\n5])\n")),
 		"c:1=1.-+/:=,2 [files]", "c:1=3 [files]", "c:1=4 [files]", "c:2=5 [files]")
-	sameCells(t, extractReply(t, pkgModules, file("c", "PKG_CHECK_MODULES([X], [1 >= 2, ~ 3 < 4])\n")),
+	sameCells(t, ext.Extract(t, pkgModules, accepttest.File("c", "PKG_CHECK_MODULES([X], [1 >= 2, ~ 3 < 4])\n")),
 		"c:1=1 [modules] (>= 2)", "c:1=~ [modules]", "c:1=3 [modules] (< 4)")
 }

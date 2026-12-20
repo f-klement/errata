@@ -5,11 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
 // rooted is a root .editorconfig that says root = true, then text.
-func rooted(text string) wire.File { return file(".editorconfig", "root = true\n"+text) }
+func rooted(text string) wire.File { return accepttest.File(".editorconfig", "root = true\n"+text) }
 
 // The value is the last pair of the key in a matching section, the later
 // section and the nearer file winning; its text, file and line are the
@@ -17,12 +18,12 @@ func rooted(text string) wire.File { return file(".editorconfig", "root = true\n
 // section keeping the first pair of a key.
 func TestTheLaterSectionAndTheNearerFileWin(t *testing.T) {
 	root := rooted("[*]\nk = root\n[*.go]\nk = go\nother = 1\n")
-	sameCells(t, extractReply(t, specOf("main.go", "k"), root), ".editorconfig:5=go [k]")
-	sameCells(t, extractReply(t, specOf("src/main.go", "k"), root, file("src/.editorconfig", "[*]\nk = near\n[*.c]\nk = c\n")),
+	sameCells(t, ext.Extract(t, specOf("main.go", "k"), root), ".editorconfig:5=go [k]")
+	sameCells(t, ext.Extract(t, specOf("src/main.go", "k"), root, accepttest.File("src/.editorconfig", "[*]\nk = near\n[*.c]\nk = c\n")),
 		"src/.editorconfig:2=near [k]")
-	sameCells(t, extractReply(t, specOf("src/main.go", "k"), root, file("src/.editorconfig", "[*.c]\nk = c\n")),
+	sameCells(t, ext.Extract(t, specOf("src/main.go", "k"), root, accepttest.File("src/.editorconfig", "[*.c]\nk = c\n")),
 		".editorconfig:5=go [k]")
-	sameCells(t, extractReply(t, specOf("main.go", "k"), rooted("[*]\nk = 1\nk = 2\n")), ".editorconfig:4=2 [k]")
+	sameCells(t, ext.Extract(t, specOf("main.go", "k"), rooted("[*]\nk = 1\nk = 2\n")), ".editorconfig:4=2 [k]")
 }
 
 // root = true in a file's preamble ends the chain there, in any case of
@@ -31,12 +32,12 @@ func TestTheLaterSectionAndTheNearerFileWin(t *testing.T) {
 // preamble comparing "true" with ==; chain ending at a file whose root
 // is false.
 func TestRootTrueEndsTheChain(t *testing.T) {
-	near := file("src/.editorconfig", "ROOT = True\n[*]\nk = near\n")
-	sameCells(t, extractReply(t, specOf("src/a.go", "k"), near), "src/.editorconfig:3=near [k]")
-	sameCells(t, extractReply(t, specOf("src/a.go", "j"), near, rooted("[*]\nk = far\nj = far\n")),
+	near := accepttest.File("src/.editorconfig", "ROOT = True\n[*]\nk = near\n")
+	sameCells(t, ext.Extract(t, specOf("src/a.go", "k"), near), "src/.editorconfig:3=near [k]")
+	sameCells(t, ext.Extract(t, specOf("src/a.go", "j"), near, rooted("[*]\nk = far\nj = far\n")),
 		"no value: no section of src/.editorconfig that matches src/a.go sets j")
-	sameCells(t, extractReply(t, specOf("src/a.go", "j"), file("src/.editorconfig", "root = false\n"), rooted("[*]\nj = far\n")), ".editorconfig:3=far [j]")
-	sameCells(t, extractReply(t, specOf("src/a.go", "j"), file("src/.editorconfig", "[*]\nroot = true\nk = near\n"), rooted("[*]\nj = far\n")),
+	sameCells(t, ext.Extract(t, specOf("src/a.go", "j"), accepttest.File("src/.editorconfig", "root = false\n"), rooted("[*]\nj = far\n")), ".editorconfig:3=far [j]")
+	sameCells(t, ext.Extract(t, specOf("src/a.go", "j"), accepttest.File("src/.editorconfig", "[*]\nroot = true\nk = near\n"), rooted("[*]\nj = far\n")),
 		".editorconfig:3=far [j]")
 }
 
@@ -47,11 +48,11 @@ func TestRootTrueEndsTheChain(t *testing.T) {
 // chain stopping at the first directory with no file; chain reading a
 // path in any case; notSet naming no file when there is none.
 func TestASearchedFileThatIsNotThereIsAbsent(t *testing.T) {
-	sameCells(t, extractReply(t, specOf("src/pkg/a.go", "k"), rooted("[*]\nk = v\n")), ".editorconfig:3=v [k]")
-	sameCells(t, extractReply(t, specOf("src/a.go", "k"), file("src/.editorconfig", "[*]\nk = v\n")), "src/.editorconfig:2=v [k]")
-	sameCells(t, extractReply(t, specOf("src/a.go", "k"), rooted("[*]\nk = root\n"), file("src/.EditorConfig", "root = true\n[*]\nk = other\n"), file("src/x.ini", "[")),
+	sameCells(t, ext.Extract(t, specOf("src/pkg/a.go", "k"), rooted("[*]\nk = v\n")), ".editorconfig:3=v [k]")
+	sameCells(t, ext.Extract(t, specOf("src/a.go", "k"), accepttest.File("src/.editorconfig", "[*]\nk = v\n")), "src/.editorconfig:2=v [k]")
+	sameCells(t, ext.Extract(t, specOf("src/a.go", "k"), rooted("[*]\nk = root\n"), accepttest.File("src/.EditorConfig", "root = true\n[*]\nk = other\n"), accepttest.File("src/x.ini", "[")),
 		".editorconfig:3=root [k]")
-	sameCells(t, extractReply(t, specOf("src/a.go", "k")),
+	sameCells(t, ext.Extract(t, specOf("src/a.go", "k")),
 		"no value: there is no .editorconfig from the directory of src/a.go up to the root to set k; no .editorconfig from its directory up to the root says root = true, so one above the root, which errata does not read, may set it")
 }
 
@@ -63,7 +64,7 @@ func TestASearchedFileThatIsNotThereIsAbsent(t *testing.T) {
 func TestAFileSentUnderAPathNotWrittenCleanIsInTheChain(t *testing.T) {
 	root := rooted("[*]\nindent_style = space\n")
 	for _, p := range []string{"./src/.editorconfig", "src/./.editorconfig", "src//.editorconfig", "src/../src/.editorconfig"} {
-		sameCells(t, extractReply(t, specOf("src/a.go", "indent_style"), root, file(p, "[*]\nindent_style = tab\n")),
+		sameCells(t, ext.Extract(t, specOf("src/a.go", "indent_style"), root, accepttest.File(p, "[*]\nindent_style = tab\n")),
 			p+":2=tab [indent_style]")
 	}
 }
@@ -73,13 +74,13 @@ func TestAFileSentUnderAPathNotWrittenCleanIsInTheChain(t *testing.T) {
 // true; unset is no value naming its pair. Planted breaks: notSet dropping
 // the unrooted note; reply returning unset as a value.
 func TestNoValueSaysWhy(t *testing.T) {
-	sameCells(t, extractReply(t, specOf("a.go", "k"), rooted("[*.c]\nk = c\n")),
+	sameCells(t, ext.Extract(t, specOf("a.go", "k"), rooted("[*.c]\nk = c\n")),
 		"no value: no section of .editorconfig that matches a.go sets k")
-	sameCells(t, extractReply(t, specOf("src/a.go", "k"), file(".editorconfig", ""), file("src/.editorconfig", "[*.c]\nk = c\n")),
+	sameCells(t, ext.Extract(t, specOf("src/a.go", "k"), accepttest.File(".editorconfig", ""), accepttest.File("src/.editorconfig", "[*.c]\nk = c\n")),
 		"no value: no section of .editorconfig, src/.editorconfig that matches src/a.go sets k; no .editorconfig from its directory up to the root says root = true, so one above the root, which errata does not read, may set it")
-	sameCells(t, extractReply(t, specOf("src/a.go", "charset"), rooted("[*]\ncharset = utf-8\n"), file("src/.editorconfig", "[*.go]\ncharset = UNSET\n")),
+	sameCells(t, ext.Extract(t, specOf("src/a.go", "charset"), rooted("[*]\ncharset = utf-8\n"), accepttest.File("src/.editorconfig", "[*.go]\ncharset = UNSET\n")),
 		"no value: src/.editorconfig:2 unsets charset for src/a.go")
-	sameCells(t, extractReply(t, specOf("a.go", "k"), rooted("[*]\nk = unset\n")), "no value: .editorconfig:3 unsets k for a.go")
+	sameCells(t, ext.Extract(t, specOf("a.go", "k"), rooted("[*]\nk = unset\n")), "no value: .editorconfig:3 unsets k for a.go")
 }
 
 // Keys are read in any case. The values of the keys the specification
@@ -93,9 +94,9 @@ func TestKeysAndKnownValuesAreLowered(t *testing.T) {
 		"tab_width":    ".editorconfig:5=Ab [tab_width]",
 		"my_key":       ".editorconfig:6=Mixed Case [my_key]",
 	} {
-		sameCells(t, extractReply(t, specOf("a.go", key), text), want)
+		sameCells(t, ext.Extract(t, specOf("a.go", key), text), want)
 	}
-	got := extractReply(t, specOf("a.go", "charset"), rooted("[*]\ncharset = UTF-8 É\n"))
+	got := ext.Extract(t, specOf("a.go", "charset"), rooted("[*]\ncharset = UTF-8 É\n"))
 	if got.Error == nil || !strings.Contains(*got.Error, "a value of charset that is not ASCII") {
 		t.Errorf("got %s", cells(got))
 	}
@@ -116,7 +117,7 @@ func TestTheCoresDeriveTheKeysOfIndentation(t *testing.T) {
 		{"indent_style = tab\ntab_width = 3\n", "indent_size", ".editorconfig:4=3 [indent_size]"},
 		{"indent_style = space\n", "indent_size", "no value: no section of .editorconfig that matches a.go sets indent_size"},
 	} {
-		sameCells(t, extractReply(t, specOf("a.go", tc.key), rooted("[*]\n"+tc.text)), tc.want)
+		sameCells(t, ext.Extract(t, specOf("a.go", tc.key), rooted("[*]\n"+tc.text)), tc.want)
 	}
 }
 
@@ -131,16 +132,16 @@ func TestADerivationErrataCannotFinishIsRefused(t *testing.T) {
 		key  string
 		want string
 	}{
-		{file(".editorconfig", "[*]\nindent_size = 4\n"), "tab_width", "one above the root, which errata does not read, may set that key"},
-		{file(".editorconfig", "[*]\nindent_size = tab\n"), "indent_size", "one above the root, which errata does not read, may set that key"},
+		{accepttest.File(".editorconfig", "[*]\nindent_size = 4\n"), "tab_width", "one above the root, which errata does not read, may set that key"},
+		{accepttest.File(".editorconfig", "[*]\nindent_size = tab\n"), "indent_size", "one above the root, which errata does not read, may set that key"},
 		{rooted("[*]\nindent_size = tab\ntab_width = X\n"), "indent_size", `takes tab_width's "X", which editorconfig-core-c lowers`},
 	} {
-		got := extractReply(t, specOf("a.go", tc.key), tc.f)
+		got := ext.Extract(t, specOf("a.go", tc.key), tc.f)
 		if got.Error == nil || !strings.Contains(*got.Error, tc.want) {
 			t.Errorf("%s: got %s, want an error with %q", tc.f.Data, cells(got), tc.want)
 		}
 	}
-	sameCells(t, extractReply(t, specOf("a.go", "indent_size"), file(".editorconfig", "[*]\nindent_size = 4\n")),
+	sameCells(t, ext.Extract(t, specOf("a.go", "indent_size"), accepttest.File(".editorconfig", "[*]\nindent_size = 4\n")),
 		".editorconfig:2=4 [indent_size]")
 }
 
@@ -232,8 +233,8 @@ func TestGlobsTheCoresReadDifferentlyAreRefused(t *testing.T) {
 // its section. Planted break: section compiling every section.
 func TestOnlyTheSectionsOfTheKeyCount(t *testing.T) {
 	text := rooted("[{a]\nother = 1\n[*]\nk = v\n")
-	sameCells(t, extractReply(t, specOf("a.go", "k"), text), ".editorconfig:5=v [k]")
-	got := extractReply(t, specOf("a.go", "other"), text)
+	sameCells(t, ext.Extract(t, specOf("a.go", "k"), text), ".editorconfig:5=v [k]")
+	got := ext.Extract(t, specOf("a.go", "other"), text)
 	if got.Error == nil || !strings.Contains(*got.Error, ".editorconfig:2: the section [{a] sets other, and its glob holds a { that no } closes") {
 		t.Errorf("got %s", cells(got))
 	}
@@ -250,8 +251,8 @@ func TestOnlyTheSectionsOfTheKeyCount(t *testing.T) {
 func TestASectionCorePyCannotCompileIsRefusedWhateverTheKey(t *testing.T) {
 	for _, name := range []string{"a[b", "[]", "[!]", "[z-a]", "[9-0]", "[!9-0]", "[a-Z]", "[ö-ä]", "x[", "{a,[}", `[\]`, `[a-\]`, `a\[b`,
 		"[a]b[", "[ab][a-Z]", "a[ba{0..3}[!a]", "[a,b]", "[{a}]"} {
-		for i, f := range []wire.File{file(".editorconfig", "["+name+"]\nj = 1\n"), rooted("[" + name + "]\nj = 1\n[*]\nk = v\n")} {
-			got := extractReply(t, specOf("src/a.go", "k"), f, file("src/.editorconfig", "[*]\nk = v\n"))
+		for i, f := range []wire.File{accepttest.File(".editorconfig", "["+name+"]\nj = 1\n"), rooted("[" + name + "]\nj = 1\n[*]\nk = v\n")} {
+			got := ext.Extract(t, specOf("src/a.go", "k"), f, accepttest.File("src/.editorconfig", "[*]\nk = v\n"))
 			want := ".editorconfig:" + strconv.Itoa(i+1) + ": the section [" + name + "]: "
 			if got.Error == nil || !strings.HasPrefix(*got.Error, want) || !strings.Contains(*got.Error, "editorconfig-core-py fails its whole read") {
 				t.Errorf("[%s] in %q: got %s, want an error starting %q", name, f.Data, cells(got), want)
@@ -259,7 +260,7 @@ func TestASectionCorePyCannotCompileIsRefusedWhateverTheKey(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"{a", "***", "}", "{3..1}", "[a]b]", "[-a]", "[a-]", "a]"} {
-		sameCells(t, extractReply(t, specOf("a.go", "k"), rooted("["+name+"]\nj = 1\n[*]\nk = v\n")), ".editorconfig:5=v [k]")
+		sameCells(t, ext.Extract(t, specOf("a.go", "k"), rooted("["+name+"]\nj = 1\n[*]\nk = v\n")), ".editorconfig:5=v [k]")
 	}
 }
 
@@ -277,8 +278,8 @@ func TestASectionCorePyCannotCompileIsRefusedWhateverTheKey(t *testing.T) {
 func TestASectionWhoseBracesCorePyCannotCompileIsRefused(t *testing.T) {
 	for _, name := range []string{"}{", "}a{", "a}b{c", `\{`, `a\{`, `x\{y\}`, "}3{a", "!}{a", "**}{z",
 		`{x\{}`, `a{\{}`, `{\\{}`, `\{,}{`, `\\{\}`, "}{{,}"} {
-		for i, f := range []wire.File{file(".editorconfig", "["+name+"]\nj = 1\n"), rooted("[" + name + "]\nj = 1\n[*]\nk = v\n")} {
-			got := extractReply(t, specOf("src/a.go", "k"), f, file("src/.editorconfig", "[*]\nk = v\n"))
+		for i, f := range []wire.File{accepttest.File(".editorconfig", "["+name+"]\nj = 1\n"), rooted("[" + name + "]\nj = 1\n[*]\nk = v\n")} {
+			got := ext.Extract(t, specOf("src/a.go", "k"), f, accepttest.File("src/.editorconfig", "[*]\nk = v\n"))
 			want := ".editorconfig:" + strconv.Itoa(i+1) + ": the section [" + name + "]: a { that editorconfig-core-py reads as a choice"
 			if got.Error == nil || !strings.HasPrefix(*got.Error, want) {
 				t.Errorf("[%s] in %q: got %s, want an error starting %q", name, f.Data, cells(got), want)
@@ -287,7 +288,7 @@ func TestASectionWhoseBracesCorePyCannotCompileIsRefused(t *testing.T) {
 	}
 	for _, name := range []string{"{a", "}", "{", "}{}", `\}`, `\{a}`, `a\}`, "{a,b}", "{1..3}x{", "x{{a}}", `\#{`,
 		"{}{a,b}x{", `{1..2\{}`, `{a\,}{`, `\{\}`, `\{\\}`} {
-		sameCells(t, extractReply(t, specOf("a.go", "k"), rooted("["+name+"]\nj = 1\n[*]\nk = v\n")), ".editorconfig:5=v [k]")
+		sameCells(t, ext.Extract(t, specOf("a.go", "k"), rooted("["+name+"]\nj = 1\n[*]\nk = v\n")), ".editorconfig:5=v [k]")
 	}
 	directoryRows(t)
 }
@@ -301,7 +302,7 @@ func directoryRows(t *testing.T) {
 		dir, name string
 		fails     bool
 	}{{"p}", "x/{", true}, {"p}", "/x/{", true}, {"p}", "{", false}, {"p}", "//x/{", false}, {"}[{,", "x/a", false}, {"q", "x/}{", true}} {
-		got := extractReply(t, specOf(row.dir+"/a.go", "k"), rooted("[*]\nk = v\n"), file(row.dir+"/.editorconfig", "["+row.name+"]\nj = 1\n"))
+		got := ext.Extract(t, specOf(row.dir+"/a.go", "k"), rooted("[*]\nk = v\n"), accepttest.File(row.dir+"/.editorconfig", "["+row.name+"]\nj = 1\n"))
 		refused := got.Error != nil && strings.Contains(*got.Error, "a { that editorconfig-core-py reads as a choice")
 		if refused != row.fails || !row.fails && strings.Join(cells(got), "") != ".editorconfig:3=v [k]" {
 			t.Errorf("[%s] in %s: got %s, want refused %v", row.name, row.dir, cells(got), row.fails)
@@ -331,12 +332,12 @@ func TestAFileTheCoresReadDifferentlyIsRefused(t *testing.T) {
 		"root = true\n[*]\nk = a \n":                ":3: the character U+00A0",
 		"root = true\n" + strings.Repeat("a", 4951): ":2: a line of 4951 bytes",
 	} {
-		got := extractReply(t, specOf("a.go", "x"), file(".editorconfig", text))
+		got := ext.Extract(t, specOf("a.go", "x"), accepttest.File(".editorconfig", text))
 		if got.Error == nil || !strings.Contains(*got.Error, ".editorconfig"+want) {
 			t.Errorf("%.40q: got %s, want an error with %q", text, cells(got), want)
 		}
 	}
-	sameCells(t, extractReply(t, specOf("a.go", "k"), file(".editorconfig", "\ufeffroot = true\r\n[*]\r\n  k\t=\tv w \r\n; c\r\n# c\r\n")),
+	sameCells(t, ext.Extract(t, specOf("a.go", "k"), accepttest.File(".editorconfig", "\ufeffroot = true\r\n[*]\r\n  k\t=\tv w \r\n; c\r\n# c\r\n")),
 		".editorconfig:3=v w [k]")
 }
 
@@ -356,13 +357,13 @@ func TestAValueTheCoresHandOnDifferentlyIsRefused(t *testing.T) {
 		"1234567890123456":        "reads as JSON",
 		"9999999999999999":        "reads as JSON",
 	} {
-		got := extractReply(t, specOf("a.go", "k"), rooted("[*]\nk = "+value+"\n"))
+		got := ext.Extract(t, specOf("a.go", "k"), rooted("[*]\nk = "+value+"\n"))
 		if got.Error == nil || !strings.HasPrefix(*got.Error, ".editorconfig:3: ") || !strings.Contains(*got.Error, want) {
 			t.Errorf("%.20q: got %s, want an error with %q", value, cells(got), want)
 		}
 	}
 	for _, value := range []string{"true", "12", "-3", "a;b", "a#b", "null", "123456789012345", "-999999999999999"} {
-		sameCells(t, extractReply(t, specOf("a.go", "k"), rooted("[*]\nk = "+value+"\n")), ".editorconfig:3="+value+" [k]")
+		sameCells(t, ext.Extract(t, specOf("a.go", "k"), rooted("[*]\nk = "+value+"\n")), ".editorconfig:3="+value+" [k]")
 	}
 }
 

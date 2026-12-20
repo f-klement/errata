@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -31,8 +32,8 @@ func TestAnExtractPastTheDeadlineIsAnErrorReply(t *testing.T) {
 			}
 		}
 	})
-	spec := buildOne(t, `{"key": "a"}`).Spec
-	req, err := json.Marshal(wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: spec, Files: []wire.File{file("f.yaml", "a: 1\nc:\n"+strings.Repeat("  - 1\n", 20000))}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
+	spec := ext.Build(t, `{"key": "a"}`).Spec
+	req, err := json.Marshal(wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: spec, Files: []wire.File{accepttest.File("f.yaml", "a: 1\nc:\n"+strings.Repeat("  - 1\n", 20000))}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +88,7 @@ func TestAReadPastTheDeadlineEndsWithoutAWaiter(t *testing.T) {
 	release := make(chan struct{})
 	got := make(chan error, 1)
 	go func() {
-		_, err := within(expired, []wire.File{file("f.yaml", "")}, func() ([]wire.Value, error) { <-release; return nil, nil })
+		_, err := within(expired, []wire.File{accepttest.File("f.yaml", "")}, func() ([]wire.Value, error) { <-release; return nil, nil })
 		got <- err
 	}()
 	select {
@@ -113,7 +114,7 @@ func readsRunning() bool { return serve.Reads() > 0 }
 // A message names the one file of a request by its path, and more by how
 // many. Planted break: filesText naming the first of many.
 func TestFilesTextNamesTheFiles(t *testing.T) {
-	if got := filesText([]wire.File{file("a.yaml", ""), file("b.yaml", "")}); got != "the 2 files" {
+	if got := filesText([]wire.File{accepttest.File("a.yaml", ""), accepttest.File("b.yaml", "")}); got != "the 2 files" {
 		t.Errorf("got %q", got)
 	}
 }

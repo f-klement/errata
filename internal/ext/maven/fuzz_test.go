@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -38,30 +38,16 @@ func FuzzMaven(f *testing.F) {
 		if err != nil {
 			return
 		}
-		b := buildOne(t, string(raw))
+		b := ext.Build(t, string(raw))
 		if b.Error != nil {
 			return
 		}
 		files := []wire.File{{Path: "pom.xml", Data: []byte(fuzzParent)}, {Path: "c/pom.xml", Data: data}, {Path: ".mvn/maven.config", Data: []byte("-Dw=z\n")}}
-		out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
-		var reply wire.ExtractReply
-		if err := wire.Decode(out, &reply); err != nil {
-			t.Fatalf("errata refuses the reply %s: %v", out, err)
-		}
+		reply := ext.Within(1<<20).ExtractBuilt(t, b, files...)
 		for _, v := range reply.Values {
-			if !inside(v, files) {
-				t.Fatalf("the value %s lies outside the files, or lacks its text\n%q", out, data)
+			if v.Line < 1 {
+				t.Fatalf("the value %s lies at line 0\n%q", accepttest.JSON(v), data)
 			}
 		}
 	})
-}
-
-// inside says whether v has a text and lies on a line of one of files.
-func inside(v wire.Value, files []wire.File) bool {
-	for _, f := range files {
-		if f.Path == v.File {
-			return v.Text != nil && v.Line >= 1 && v.Line <= len(lineend.Starts(f.Data))
-		}
-	}
-	return false
 }

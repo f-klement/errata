@@ -1,13 +1,12 @@
 package encrypted
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
-	"github.com/f-klement/errata/internal/extract/core/lineend"
 	"github.com/f-klement/errata/internal/extract/extracttest"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -36,19 +35,14 @@ func FuzzEncrypted(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte, name, read uint8) {
 		file := fuzzNames[int(name)%len(fuzzNames)]
 		spec := fuzzReads[int(read)%len(fuzzReads)]
-		b := buildOne(t, spec)
-		out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: []wire.File{{Path: file, Data: data}}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
-		var reply wire.ExtractReply
-		if err := wire.Decode(out, &reply); err != nil {
-			t.Fatalf("errata refuses the reply %s: %v", out, err)
-		}
-		last := len(lineend.Starts(data))
+		b := ext.Build(t, spec)
+		reply := ext.ExtractBuilt(t, b, wire.File{Path: file, Data: data})
 		for _, v := range reply.Values {
-			if v.File != file || v.Line < 1 || v.Line > last {
-				t.Fatalf("the value %s lies outside %s of %d lines\n%q", mustJSON(v), file, last, data)
+			if v.Line < 1 {
+				t.Fatalf("the value %s lies on line 0\n%q", accepttest.JSON(v), data)
 			}
 			if !utf8.ValidString(*v.Text) {
-				t.Fatalf("the value %s is not UTF-8", mustJSON(v))
+				t.Fatalf("the value %s is not UTF-8", accepttest.JSON(v))
 			}
 			if file == "f.env" && strings.HasPrefix(spec, `{"read": "keys"`) {
 				if line := extracttest.RawLine(data, v.Line); !strings.HasPrefix(line, *v.Key+"=") || strings.Contains(*v.Key, "=") {
@@ -57,9 +51,4 @@ func FuzzEncrypted(f *testing.F) {
 			}
 		}
 	})
-}
-
-func mustJSON(v any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
 }

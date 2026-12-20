@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/f-klement/errata/internal/extract/core/lineend"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -28,23 +27,13 @@ func FuzzCFN(f *testing.F) {
 		if err != nil {
 			return
 		}
-		b := buildOne(t, string(raw))
+		b := ext.Build(t, string(raw))
 		if b.Error != nil {
 			return
 		}
-		out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: []wire.File{{Path: "t.yaml", Data: data}}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
-		var reply wire.ExtractReply
-		if err := wire.Decode(out, &reply); err != nil {
-			t.Fatalf("errata refuses the reply %s: %v", out, err)
-		}
+		reply := ext.ExtractBuilt(t, b, wire.File{Path: "t.yaml", Data: data})
 		if reply.Error != nil && !strings.HasPrefix(*reply.Error, "t.yaml") {
 			t.Fatalf("the error %q names no file\n%q", *reply.Error, data)
-		}
-		last := len(lineend.Starts(data))
-		for _, v := range reply.Values {
-			if v.File != "t.yaml" || v.Line < 0 || v.Line > last || v.Text == nil {
-				t.Fatalf("the value %s lies outside t.yaml of %d lines, or lacks its text\n%q", mustJSON(v), last, data)
-			}
 		}
 	})
 }
@@ -63,9 +52,4 @@ func fuzzSpec(field, name, key string) map[string]any {
 		spec["key"] = key
 	}
 	return spec
-}
-
-func mustJSON(v any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
 }

@@ -8,6 +8,8 @@ import (
 
 	hclv2 "github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // A file may make max_bytes/16 tokens, as tokens counts them, and is
@@ -16,7 +18,7 @@ import (
 // comparison taken with >=; the limit max_bytes itself; read never
 // counting.
 func TestAFileTooDenseForMaxBytesIsAnError(t *testing.T) {
-	f := file("f.tf", "a = [1,2]")
+	f := accepttest.File("f.tf", "a = [1,2]")
 	if got := shown(extractBounded(t, "a[0]", 160, f)); !slices.Equal(got, []string{"f.tf:1=1 key a"}) {
 		t.Errorf("10 tokens at max_bytes 160: got %q", got)
 	}
@@ -35,11 +37,11 @@ func TestAFileTooDenseForMaxBytesIsAnError(t *testing.T) {
 // given; the check on identifiers instead of numbers.
 func TestANumberLongerThanTheLimitIsAnError(t *testing.T) {
 	digits := strings.Repeat("7", 1000)
-	same(t, extractPath(t, "a", file("f.tf", "b = 1\na = "+digits+"\n")), "f.tf:2="+digits+" key a")
+	same(t, extractPath(t, "a", accepttest.File("f.tf", "b = 1\na = "+digits+"\n")), "f.tf:2="+digits+" key a")
 	const want = "error: f.tf:2: a number longer than 1000 bytes, the limit, since parsing one takes time that grows with the square of its length"
-	same(t, extractPath(t, "a", file("f.tf", "b = 1\na = 1"+digits+"\n")), want)
-	same(t, extractPath(t, "a", file("f.tf", "b = 1\na = \"${1"+digits+"}\"\n")), want)
-	same(t, extractPath(t, "a", file("f.tf", "b = 1\na = "+strings.Repeat("7", 64<<10)+"\n")), want)
+	same(t, extractPath(t, "a", accepttest.File("f.tf", "b = 1\na = 1"+digits+"\n")), want)
+	same(t, extractPath(t, "a", accepttest.File("f.tf", "b = 1\na = \"${1"+digits+"}\"\n")), want)
+	same(t, extractPath(t, "a", accepttest.File("f.tf", "b = 1\na = "+strings.Repeat("7", 64<<10)+"\n")), want)
 }
 
 // A template may cost max_bytes << 7 to join, 2^32 at the default, and
@@ -106,12 +108,12 @@ func TestATemplateThatCostsTooMuchToJoinIsAnError(t *testing.T) {
 		"8068 invalid directives at 1 MiB":       {invalid(8068), 1 << 20, 1},
 		"65535 lines, then 1000 interpolations":  {"x = <<E\n" + rep("\n", 65535) + rep("${a}", 1000) + "\nE\n", 32 << 20, 1},
 	} {
-		if got := shown(extractBounded(t, "x", past.maxBytes, file("f.tf", past.data))); !slices.Equal(got, []string{templateError(past.line, past.maxBytes)}) {
+		if got := shown(extractBounded(t, "x", past.maxBytes, accepttest.File("f.tf", past.data))); !slices.Equal(got, []string{templateError(past.line, past.maxBytes)}) {
 			t.Errorf("%s: got %q, want %q", name, got, templateError(past.line, past.maxBytes))
 		}
 	}
-	same(t, extractBounded(t, "x", 2<<20, file("f.tf", lines(12000))), "f.tf:1="+rep("\n", 12000)+" key x")
-	same(t, extractPath(t, "x", file("f.tf", "x = <<E\na$${b}\nE\n")), "f.tf:1=a${b}\n key x")
+	same(t, extractBounded(t, "x", 2<<20, accepttest.File("f.tf", lines(12000))), "f.tf:1="+rep("\n", 12000)+" key x")
+	same(t, extractPath(t, "x", accepttest.File("f.tf", "x = <<E\na$${b}\nE\n")), "f.tf:1=a${b}\n key x")
 }
 
 // templateError is the error a template refused at line under a max_bytes
@@ -127,7 +129,7 @@ func templateError(line int, maxBytes int64) string {
 // the product of the round before.
 func TestAHeredocWithInterpolationsOnEachLineIsRead(t *testing.T) {
 	data := "x = <<E\n" + strings.Repeat("  name = \"${var.prefix}-svc\" # owner ${var.team} pad\n", 8000) + "E\n"
-	got := extractPath(t, "x", file("f.tf", data))
+	got := extractPath(t, "x", accepttest.File("f.tf", data))
 	if got.Error != nil || len(got.Values) != 1 || !got.Values[0].NotLiteral {
 		t.Errorf("got %q", shown(got))
 	}

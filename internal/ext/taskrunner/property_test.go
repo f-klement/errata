@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"pgregory.net/rapid"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // drawnFiller is lines each format reads as nothing: blank lines,
@@ -60,7 +62,7 @@ func TestPropertyAValueLiesOnItsDefinitionsLine(t *testing.T) {
 		}
 		name := map[format]string{formatJust: "v", formatNinja: "v", formatTask: "V"}[f]
 		spec := `{"format":"` + string(f) + `","var":"` + name + `"}`
-		if got := read(t, spec, file(oracleRoots[f], b.String())); got != want {
+		if got := read(t, spec, accepttest.File(oracleRoots[f], b.String())); got != want {
 			t.Fatalf("got %q, want %q, from\n%s", got, want, b.String())
 		}
 	})

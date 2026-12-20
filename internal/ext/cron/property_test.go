@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"pgregory.net/rapid"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every value lies inside its file, on the line of the job that writes it,
@@ -35,7 +37,7 @@ func TestPropertyEveryValueLiesOnItsJobsLine(t *testing.T) {
 		if system {
 			spec = `{"format": "system"}`
 		}
-		got := cells(extractReply(t, spec, file("c", b.String())))
+		got := cells(ext.Extract(t, spec, accepttest.File("c", b.String())))
 		if strings.Join(got, "|") != strings.Join(want, "|") {
 			t.Fatalf("got %q\nwant %q\nfrom %q", got, want, b.String())
 		}

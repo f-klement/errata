@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -130,7 +131,7 @@ func targetCells(t *testing.T, text, target, recipe string) []string {
 	if recipe != "" {
 		spec += `,"recipe":"` + recipe + `"`
 	}
-	return cells(extractReply(t, spec+"}", file("Makefile", text)))
+	return cells(ext.Extract(t, spec+"}", accepttest.File("Makefile", text)))
 }
 
 // The prerequisites of a target: each word of its rules, a rule with a
@@ -202,11 +203,11 @@ func TestIncludes(t *testing.T) {
 		{[]string{"Makefile", "V = 1\ninclude inc.mk\n", "inc.mk", "V += 2\n"}, `["inc.mk"]`, "1 2@1"},
 		{[]string{"Makefile", "include inc.mk\nV = 3\n", "inc.mk", "V = 2\n"}, `["inc.mk"]`, "3@2"},
 		{[]string{"sub/Makefile", "-include ../mk/v.mk\n", "mk/v.mk", "V = 4\n"}, `["mk/*.mk"]`, "4@1"},
-		{[]string{"Makefile", "V = 1\ninclude inc.mk\n"}, `[]`, "1@1! [Makefile:2 includes inc.mk, which errata does not send: add inc.mk to includes]"},
+		{[]string{"Makefile", "V = 1\ninclude inc.mk\n"}, `[]`, "1@1! [Makefile:2 includes inc.mk, which the entry does not send: add inc.mk to includes]"},
 		{[]string{"Makefile", "V = 1\n-include local.mk\n"}, `["local.mk"]`, "1@1"},
 		{[]string{"Makefile", "V = 1\n-include mk/local.mk\n"}, `["mk/*.mk"]`, "1@1"},
-		{[]string{"Makefile", "V = 1\ninclude /etc/x.mk\n"}, `[]`, "1@1! [Makefile:2 includes /etc/x.mk, outside the repository]"},
-		{[]string{"Makefile", "V = 1\ninclude ../x.mk\n"}, `[]`, "1@1! [Makefile:2 includes ../x.mk, outside the repository]"},
+		{[]string{"Makefile", "V = 1\ninclude /etc/x.mk\n"}, `[]`, `1@1! [Makefile:2: the path "/etc/x.mk" names a file outside the repository, which errata never reads]`},
+		{[]string{"Makefile", "V = 1\ninclude ../x.mk\n"}, `[]`, `1@1! [Makefile:2: the path "../x.mk" names a file outside the repository, which errata never reads]`},
 		{[]string{"Makefile", "V = 1\ninclude inc.mk\ninc.mk:\n\tcp a inc.mk\n", "inc.mk", ""}, `["inc.mk"]`, "1@1! [make may make inc.mk before it reads it, from Makefile:3]"},
 		{[]string{"Makefile", "V = 1\n", "makefile", "V = 2\n"}, `[]`, "error: make reads makefile, which is there, before Makefile"},
 		{[]string{"Makefile", "include mk/*.mk\n", "mk/b.mk", "V = b\n", "mk/a.mk", "V = a\n"}, `["mk/*.mk"]`, "b@1"},
@@ -216,9 +217,9 @@ func TestIncludes(t *testing.T) {
 	} {
 		var fs []wire.File
 		for i := 0; i < len(c.files); i += 2 {
-			fs = append(fs, file(c.files[i], c.files[i+1]))
+			fs = append(fs, accepttest.File(c.files[i], c.files[i+1]))
 		}
-		if got := strings.Join(cells(extractReply(t, `{"variable":"V","includes":`+c.includes+`}`, fs...)), " | "); got != c.want {
+		if got := strings.Join(cells(ext.Extract(t, `{"variable":"V","includes":`+c.includes+`}`, fs...)), " | "); got != c.want {
 			t.Errorf("%q: got %q, want %q", c.files, got, c.want)
 		}
 	}

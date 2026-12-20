@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -195,7 +196,7 @@ func TestReadHoldsValuesToTheRoomLeft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := file("c", "set(X a)\nset(X b)\n")
+	f := accepttest.File("c", "set(X a)\nset(X b)\n")
 	if vs, err := s.read(f, []wire.File{f}, 2); err != nil || len(vs) != 2 {
 		t.Errorf("room 2: got %d values and %v, want 2 values", len(vs), err)
 	}

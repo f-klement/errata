@@ -7,7 +7,8 @@ import (
 	"strings"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
-	"github.com/f-klement/errata/internal/plugin/wire"
+
+	"github.com/f-klement/errata/internal/plugin/sent"
 )
 
 // The forms of project() and dependency() the model takes are those
@@ -497,12 +498,12 @@ func topCallWhy(data []byte, d call, projected bool) string {
 // with files, is not its project's top, or "": the request carries a
 // meson.build in a directory above its own, whose project may set its
 // options first, through subproject()'s or its own default_options.
-func parentWhy(path string, files []wire.File) string {
+func parentWhy(path string, files *sent.Files) string {
 	dir := path[:strings.LastIndexByte(path, '/')+1]
-	for _, g := range files {
-		above, base := g.Path[:strings.LastIndexByte(g.Path, '/')+1], g.Path[strings.LastIndexByte(g.Path, '/')+1:]
+	for _, g := range files.Names() {
+		above, base := g[:strings.LastIndexByte(g, '/')+1], g[strings.LastIndexByte(g, '/')+1:]
 		if base == "meson.build" && above != dir && strings.HasPrefix(dir, above) {
-			return "below " + g.Path + ", whose project may set the option first through subproject() or its default_options"
+			return "below " + g + ", whose project may set the option first through subproject() or its default_options"
 		}
 	}
 	return ""

@@ -3,13 +3,14 @@ package msbuild
 import (
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
 // pkg extracts the versions of the package name from files.
 func pkg(t tb, name string, files ...wire.File) wire.ExtractReply {
 	t.Helper()
-	return extractSpec(t, `{"package": "`+name+`"}`, files...)
+	return ext.Extract(t, `{"package": "`+name+`"}`, files...)
 }
 
 // A PackageReference's Version, as an attribute or an element, is the
@@ -17,7 +18,7 @@ func pkg(t tb, name string, files ...wire.File) wire.ExtractReply {
 // Planted breaks: named comparing ids exactly; the element's version
 // passed over.
 func TestAPackageReferenceGivesItsVersion(t *testing.T) {
-	f := file("a.csproj", proj("", `<PropertyGroup><NJ>13.0.3</NJ></PropertyGroup>
+	f := accepttest.File("a.csproj", proj("", `<PropertyGroup><NJ>13.0.3</NJ></PropertyGroup>
 <ItemGroup>
 <PackageReference Include="Newtonsoft.Json" Version="$(NJ)" />
 <PackageReference Include="Serilog">
@@ -34,7 +35,7 @@ func TestAPackageReferenceGivesItsVersion(t *testing.T) {
 // is not literal. Planted breaks: an Update's metadata taken as maybe; a
 // Remove leaving its item.
 func TestAnUpdateAndARemoveApplyToTheItemsBefore(t *testing.T) {
-	f := file("a.csproj", proj("", `<ItemGroup>
+	f := accepttest.File("a.csproj", proj("", `<ItemGroup>
 <PackageReference Update="A" Version="9" />
 <PackageReference Include="A" Version="1" />
 <PackageReference Update="A" Version="2" />
@@ -46,7 +47,7 @@ func TestAnUpdateAndARemoveApplyToTheItemsBefore(t *testing.T) {
 	same(t, pkg(t, "A", f), "a.csproj:5=2 key A when project a.csproj")
 	same(t, pkg(t, "B", f), "no value: no project of a.csproj references the package B")
 	same(t, pkg(t, "C", f), "a.csproj:8=1 (not literal) key C when project a.csproj")
-	wild := file("a.csproj", proj("", `<ItemGroup>
+	wild := accepttest.File("a.csproj", proj("", `<ItemGroup>
 <PackageReference Include="A" Version="1" />
 <PackageReference Include="$(Extra)" Version="1" />
 </ItemGroup>`))
@@ -57,13 +58,13 @@ func TestAnUpdateAndARemoveApplyToTheItemsBefore(t *testing.T) {
 // cpm is a repository that manages its versions centrally.
 func cpm(project string) []wire.File {
 	return []wire.File{
-		file("Directory.Packages.props", proj("", `<PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
+		accepttest.File("Directory.Packages.props", proj("", `<PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
 <ItemGroup>
 <PackageVersion Include="A" Version="1.0" />
 <PackageVersion Include="B" Version="2.0" />
 <GlobalPackageReference Include="G" Version="3.0" />
 </ItemGroup>`)),
-		file("src/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, project)),
+		accepttest.File("src/a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, project)),
 		empty("Directory.Build.props"), empty("Directory.Build.targets"),
 	}
 }
@@ -93,7 +94,7 @@ func TestCentralVersionsAreReadAsNuGetReadsThem(t *testing.T) {
 // and a PackageVersion gives no version. Planted break: GlobalPackageReference
 // read whatever central is.
 func TestWithoutCentralManagementAPackageVersionIsNoReference(t *testing.T) {
-	f := file("a.csproj", proj("", `<ItemGroup>
+	f := accepttest.File("a.csproj", proj("", `<ItemGroup>
 <GlobalPackageReference Include="G" Version="3.0" />
 <PackageVersion Include="A" Version="1.0" />
 <PackageReference Include="A" />
@@ -108,15 +109,15 @@ func TestWithoutCentralManagementAPackageVersionIsNoReference(t *testing.T) {
 // versions after the first.
 func TestAVersionErrataCannotVouchForIsNotLiteral(t *testing.T) {
 	two := cpm(`<ItemGroup><PackageReference Include="A" /></ItemGroup>`)
-	two[0] = file("Directory.Packages.props", proj("", `<PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
+	two[0] = accepttest.File("Directory.Packages.props", proj("", `<PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
 <ItemGroup>
 <PackageVersion Include="A" Version="1.0" />
 <PackageVersion Include="A" Version="1.1" />
 </ItemGroup>`))
 	same(t, pkg(t, "A", two...), "Directory.Packages.props:4=1.0 (not literal) key A when project src/a.csproj")
-	cond := file("a.csproj", proj("", `<ItemGroup Condition="Exists('x')"><PackageReference Include="A" Version="1" /></ItemGroup>`))
+	cond := accepttest.File("a.csproj", proj("", `<ItemGroup Condition="Exists('x')"><PackageReference Include="A" Version="1" /></ItemGroup>`))
 	same(t, pkg(t, "A", cond), "a.csproj:2=1 (not literal) key A when project a.csproj")
-	def := file("a.csproj", proj("", `<ItemDefinitionGroup><PackageReference><Version>2</Version></PackageReference></ItemDefinitionGroup>
+	def := accepttest.File("a.csproj", proj("", `<ItemDefinitionGroup><PackageReference><Version>2</Version></PackageReference></ItemDefinitionGroup>
 <ItemGroup><PackageReference Include="A" Version="1" /></ItemGroup>`))
 	same(t, pkg(t, "A", def), "a.csproj:3=1 (not literal) key A when project a.csproj")
 }
@@ -130,21 +131,21 @@ func TestAVersionErrataCannotVouchForIsNotLiteral(t *testing.T) {
 func TestAVersionWhoseManagementErrataCannotTellIsNotLiteral(t *testing.T) {
 	refs := `<ItemGroup><PackageReference Include="A" Version="1.0" /></ItemGroup>`
 	unset := cpm(refs)
-	unset[0] = file("Directory.Packages.props", proj("", `<PropertyGroup><ManagePackageVersionsCentrally>$(Cpm)</ManagePackageVersionsCentrally></PropertyGroup>`))
+	unset[0] = accepttest.File("Directory.Packages.props", proj("", `<PropertyGroup><ManagePackageVersionsCentrally>$(Cpm)</ManagePackageVersionsCentrally></PropertyGroup>`))
 	same(t, pkg(t, "A", unset...), "src/a.csproj:2=1.0 (not literal) key A when project src/a.csproj")
 	global := `<ItemGroup><GlobalPackageReference Include="G" Version="3.0" /></ItemGroup>`
-	opaque := file("a.csproj", proj("", `<Import Project="missing.props" />
+	opaque := accepttest.File("a.csproj", proj("", `<Import Project="missing.props" />
 `+global))
 	same(t, pkg(t, "G", opaque), "a.csproj:3=3.0 (not literal) key G when project a.csproj")
 	maybe := []wire.File{
-		file("Directory.Build.props", proj("", `<PropertyGroup><ImportDirectoryPackagesProps>true$(Cpm)</ImportDirectoryPackagesProps></PropertyGroup>`)),
-		file("Directory.Packages.props", proj("", "")),
-		file("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, `<PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
+		accepttest.File("Directory.Build.props", proj("", `<PropertyGroup><ImportDirectoryPackagesProps>true$(Cpm)</ImportDirectoryPackagesProps></PropertyGroup>`)),
+		accepttest.File("Directory.Packages.props", proj("", "")),
+		accepttest.File("a.csproj", proj(` Sdk="Microsoft.NET.Sdk"`, `<PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
 `+global)),
 		empty("Directory.Build.targets"),
 	}
 	same(t, pkg(t, "G", maybe...), "a.csproj:3=3.0 (not literal) key G when project a.csproj")
-	maybe[0] = file("Directory.Build.props", proj("", ""))
+	maybe[0] = accepttest.File("Directory.Build.props", proj("", ""))
 	same(t, pkg(t, "G", maybe...), "a.csproj:3=3.0 key G when project a.csproj")
 }
 
@@ -155,7 +156,7 @@ func TestAPackageItemTypeIsMatchedInAnyCase(t *testing.T) {
 	files := implicitFiles(`<ItemGroup><PackageReference Include="X" Version="1.0" /></ItemGroup>`,
 		`<ItemGroup><packagereference Update="X" Version="2.0" /></ItemGroup>`)
 	same(t, pkg(t, "X", files...), "Directory.Build.targets:2=2.0 key X when project a.csproj")
-	def := file("a.csproj", proj("", `<ItemDefinitionGroup><packageReference><Version>2</Version></packageReference></ItemDefinitionGroup>
+	def := accepttest.File("a.csproj", proj("", `<ItemDefinitionGroup><packageReference><Version>2</Version></packageReference></ItemDefinitionGroup>
 <ItemGroup><PACKAGEREFERENCE Include="A" Version="1" /></ItemGroup>`))
 	same(t, pkg(t, "A", def), "a.csproj:3=1 (not literal) key A when project a.csproj")
 }
@@ -164,7 +165,7 @@ func TestAPackageItemTypeIsMatchedInAnyCase(t *testing.T) {
 // literal. Planted break: the Remove dropping the item whatever its
 // condition.
 func TestARemoveErrataCannotDecideLeavesTheItem(t *testing.T) {
-	f := file("a.csproj", proj("", `<ItemGroup>
+	f := accepttest.File("a.csproj", proj("", `<ItemGroup>
 <PackageReference Include="X" Version="1.0" />
 <PackageReference Remove="X" Condition="Exists('x')" />
 </ItemGroup>`))
@@ -178,16 +179,16 @@ func TestARemoveErrataCannotDecideLeavesTheItem(t *testing.T) {
 func TestATargetThatChangesPackageItemsLeavesVersionsNotLiteral(t *testing.T) {
 	refs := `<ItemGroup><PackageReference Include="X" Version="1.0" /></ItemGroup>
 <Target Name="T" BeforeTargets="CollectPackageReferences"><Message Text="m" /><ItemGroup>`
-	same(t, pkg(t, "X", file("a.csproj", proj("", refs+`<PackageReference Remove="X" /><PackageReference Include="X" Version="2.0" /></ItemGroup></Target>`))),
+	same(t, pkg(t, "X", accepttest.File("a.csproj", proj("", refs+`<PackageReference Remove="X" /><PackageReference Include="X" Version="2.0" /></ItemGroup></Target>`))),
 		"a.csproj:2=1.0 (not literal) key X when project a.csproj")
-	same(t, pkg(t, "X", file("a.csproj", proj("", refs+`<Compile Include="a.cs" /></ItemGroup></Target>`))),
+	same(t, pkg(t, "X", accepttest.File("a.csproj", proj("", refs+`<Compile Include="a.cs" /></ItemGroup></Target>`))),
 		"a.csproj:2=1.0 key X when project a.csproj")
 }
 
 // A floating version is not literal, as the dependency kind reads it; a
 // range is returned as written. Planted break: floating finding no float.
 func TestAFloatingVersionIsNotLiteral(t *testing.T) {
-	f := file("a.csproj", proj("", `<ItemGroup>
+	f := accepttest.File("a.csproj", proj("", `<ItemGroup>
 <PackageReference Include="A" Version="1.*" />
 <PackageReference Include="B" Version="1.0.0-*" />
 <PackageReference Include="C" Version="[1.0,2.0)" />
@@ -220,7 +221,7 @@ func TestGlobalPackageReferencesFollowTheirSwitch(t *testing.T) {
 func TestCentralManagementFollowsCentralPackageVersionsFileImported(t *testing.T) {
 	refs := `<ItemGroup><PackageVersion Include="X" Version="3.0" /><PackageReference Include="X" Version="1.0" /></ItemGroup>`
 	files := implicitFiles(refs, "")
-	files[1] = file("Directory.Build.props", proj("", `<PropertyGroup><ImportDirectoryPackagesProps>false</ImportDirectoryPackagesProps>
+	files[1] = accepttest.File("Directory.Build.props", proj("", `<PropertyGroup><ImportDirectoryPackagesProps>false</ImportDirectoryPackagesProps>
 <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally><CentralPackageVersionsFileImported>true</CentralPackageVersionsFileImported></PropertyGroup>`))
 	same(t, pkg(t, "X", files...), "a.csproj:2=1.0 (not literal) key X when project a.csproj")
 	undo := cpm(`<PropertyGroup><CentralPackageVersionsFileImported>false</CentralPackageVersionsFileImported></PropertyGroup>
@@ -233,7 +234,7 @@ func TestCentralManagementFollowsCentralPackageVersionsFileImported(t *testing.T
 // MSBuild keys item types in any case: MSBuild 18 (.NET SDK 10.0.404)
 // gives no version. Planted break: remove keyed by the element's name.
 func TestARemoveInAnotherCaseDropsTheItem(t *testing.T) {
-	f := file("a.csproj", proj("", `<ItemGroup>
+	f := accepttest.File("a.csproj", proj("", `<ItemGroup>
 <PackageReference Include="X" Version="1.0" />
 <packagereference Remove="X" />
 </ItemGroup>`))

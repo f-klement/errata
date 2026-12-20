@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -20,7 +21,7 @@ type lookupCase struct {
 func runCases(t *testing.T, cases []lookupCase) {
 	t.Helper()
 	for _, c := range cases {
-		got := shown(extractReply(t, c.spec, c.files...))
+		got := shown(ext.Extract(t, c.spec, c.files...))
 		if !sameShown(got, c.want) {
 			t.Errorf("%s: got\n  %s\nwant\n  %s", c.name, strings.Join(got, "\n  "), strings.Join(c.want, "\n  "))
 		}
@@ -100,16 +101,16 @@ func TestRuffFollowsExtendInsideTheRepository(t *testing.T) {
 			[]string{"no value: ruff reads ruff.toml, which extends a.toml, and none of them sets src; ruff then uses its default"}},
 		{"outside", `{"tool": "ruff", "key": "line-length"}`,
 			files("ruff.toml", "extend = \"../base.toml\"\n"),
-			[]string{`error: ruff.toml:1: extend is "../base.toml", a path outside the repository`}},
+			[]string{`error: ruff.toml:1: extend: the path "../base.toml" names a file outside the repository, which errata never reads`}},
 		{"absolute", `{"tool": "ruff", "key": "line-length"}`,
 			files("ruff.toml", "extend = \"/etc/ruff.toml\"\n"),
-			[]string{`error: ruff.toml:1: extend is "/etc/ruff.toml", a path outside the repository`}},
+			[]string{`error: ruff.toml:1: extend: the path "/etc/ruff.toml" names a file outside the repository, which errata never reads`}},
 		{"the home directory", `{"tool": "ruff", "key": "line-length"}`,
 			files("ruff.toml", "\nextend = \"~/ruff.toml\"\n"),
 			[]string{`error: ruff.toml:2: extend is "~/ruff.toml", which ruff expands from the environment or the home directory, which errata does not see`}},
 		{"not sent", `{"tool": "ruff", "key": "line-length"}`,
 			files("ruff.toml", "extend = \"base.toml\"\n"),
-			[]string{"error: ruff.toml:1: extend names base.toml, which the entry's files do not hold; add it to files"}},
+			[]string{"error: ruff.toml:1: extend names base.toml, which the entry does not send; add it to files"}},
 		{"a cycle", `{"tool": "ruff", "key": "line-length"}`,
 			files("ruff.toml", "extend = \"a.toml\"\n", "a.toml", "extend = \"./ruff.toml\"\n"),
 			[]string{"error: a.toml:1: extend names ruff.toml, which the chain of files extends already: a cycle, which ruff refuses"}},
@@ -498,7 +499,7 @@ func TestTheTokensOfTheFilesReadAreBounded(t *testing.T) {
 		{"at the limit", lines, "ruff.toml:1=1"},
 		{"past it", lines + "\n", "error: ruff.toml: the files read for this entry may make more than 10 tokens, the limit, one for every 16 bytes of max_bytes; raise max_bytes to read files this dense"},
 	} {
-		got := shown(extractWith(t, 160, spec, file("ruff.toml", c.data)))
+		got := shown(ext.Within(160).Extract(t, spec, accepttest.File("ruff.toml", c.data)))
 		if !sameShown(got, []string{c.want}) {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}

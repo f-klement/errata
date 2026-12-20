@@ -7,54 +7,43 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
 // fuzzRead reads the spec of f's name over a root file data and one file
-// it may import, as context, and checks each value: its file is one of
-// the two, its line lies inside that file, and the line names the name,
-// as every line the kind gives a value at does but an alias's.
+// it may import, as context, and checks each value: errata takes it (ext),
+// it lies on a line and not at line 0, and the line names the name, as
+// every line the kind gives a value at does but an alias's.
 func fuzzRead(t *testing.T, f format, name, in string, root, other []byte) {
 	t.Helper()
 	raw, _ := json.Marshal(map[string]any{"format": f, "var": name, "context": []string{"inc"}})
 	if in != "" {
 		raw, _ = json.Marshal(map[string]any{"format": f, "var": name, "in": in, "context": []string{"inc"}})
 	}
-	b := buildOne(t, string(raw))
+	b := ext.Build(t, string(raw))
 	if b.Error != nil {
 		return
 	}
 	files := []wire.File{{Path: oracleRoots[f], Data: root}, {Path: "inc", Data: other}}
-	out := respond(t, wire.ExtractRequest{Protocol: wire.Protocol, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the reply %s: %v", out, err)
-	}
+	reply := ext.ExtractBuilt(t, b, files...)
 	for _, v := range reply.Values {
 		checkOnItsLine(t, v, files, name)
 	}
 }
 
-// checkOnItsLine fails the test unless v lies inside one of files, on a
-// line that names name, as the file holds it.
+// checkOnItsLine fails the test unless v lies on a line of its file, not
+// at line 0, that names name, as the file holds it.
 func checkOnItsLine(t tb, v wire.Value, files []wire.File, name string) {
 	t.Helper()
-	for _, f := range files {
-		if f.Path != v.File {
-			continue
-		}
-		lines := bytes.Count(f.Data, []byte("\n")) + 1
-		if v.Line < 1 || v.Line > lines {
-			t.Fatalf("the value %q is at %s:%d, outside its %d lines", *v.Text, v.File, v.Line, lines)
-		}
-		// A YAML alias keeps its anchor's line, which names the anchor's
-		// key.
-		if line := extracttest.RawLine(f.Data, v.Line); !strings.Contains(line, name) && !bytes.Contains(f.Data, []byte("*")) {
-			t.Fatalf("the value %q of %s is at %s:%d, %q, which does not name it", *v.Text, name, v.File, v.Line, line)
-		}
-		return
+	if v.Line < 1 {
+		t.Fatalf("the value %q is at %s:%d, the file as a whole", *v.Text, v.File, v.Line)
 	}
-	t.Fatalf("the value %q is in %s, which the request does not hold", *v.Text, v.File)
+	// A YAML alias keeps its anchor's line, which names the anchor's key.
+	data := accepttest.Data(files, v)
+	if line := extracttest.RawLine(data, v.Line); !strings.Contains(line, name) && !bytes.Contains(data, []byte("*")) {
+		t.Fatalf("the value %q of %s is at %s:%d, %q, which does not name it", *v.Text, name, v.File, v.Line, line)
+	}
 }
 
 func FuzzJust(f *testing.F) {

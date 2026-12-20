@@ -8,12 +8,17 @@ import (
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/core/workload"
+	"github.com/f-klement/errata/internal/plugin/sent"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
 // read is the values s selects in files, or why there is none (for a reply
 // with no value), or the error that makes the rule unknown.
 func (s spec) read(files []wire.File, maxBytes int64) ([]wire.Value, string, error) {
+	x, err := sent.Index(files)
+	if err != nil {
+		return nil, "", err
+	}
 	m, err := load(files, maxBytes)
 	if err != nil {
 		return nil, "", err
@@ -23,7 +28,7 @@ func (s spec) read(files []wire.File, maxBytes int64) ([]wire.Value, string, err
 		err = s.list(m, out)
 		return out.values, "the files hold nothing " + s.names + " lists, in " + in(files), err
 	}
-	matched, err := s.selected(m, files, out)
+	matched, err := s.selected(m, x, out)
 	if matched == 0 {
 		return out.values, "no " + s.String() + " in " + in(files), err
 	}
@@ -43,14 +48,11 @@ func in(files []wire.File) string {
 }
 
 // selected adds the values the key selects in each object s selects, in
-// the files' order, and returns how many objects it selected. A value of
-// an object chosen by a field the file only computes is not literal, and
-// so is one a template file computes.
-func (s spec) selected(m *mesh, files []wire.File, out *output) (int, error) {
-	data := map[string][]byte{}
-	for _, f := range files {
-		data[f.Path] = f.Data
-	}
+// the files' order, each object read in the file x holds it in, and
+// returns how many objects it selected. A value of an object chosen by a
+// field the file only computes is not literal, and so is one a template
+// file computes.
+func (s spec) selected(m *mesh, x *sent.Files, out *output) (int, error) {
 	spent := &core.Spent{}
 	matched := 0
 	for _, o := range m.objs {
@@ -59,7 +61,8 @@ func (s spec) selected(m *mesh, files []wire.File, out *output) (int, error) {
 			continue
 		}
 		matched++
-		if err := s.readObject(o, data[o.file], maybe, spent, out); err != nil {
+		f, _ := x.File(o.file)
+		if err := s.readObject(o, f.Data, maybe, spent, out); err != nil {
 			return matched, err
 		}
 	}

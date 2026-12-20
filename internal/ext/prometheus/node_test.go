@@ -3,6 +3,8 @@ package prometheus
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // A file the tools would not read as the plugin does, or that does not
@@ -22,7 +24,7 @@ func TestAFileThatDoesNotParseIsAnError(t *testing.T) {
 		"just text\n":                   "p.yml:1: the document is no mapping of keys",
 		"a: " + strings.Repeat("[", 1002) + strings.Repeat("]", 1002): "p.yml:1: nested more than 1000 levels deep, the limit",
 	} {
-		failsWith(t, extractSpec(t, prom, `{"key": "a"}`, file("p.yml", data)), want)
+		failsWith(t, prom.ext().Extract(t, `{"key": "a"}`, accepttest.File("p.yml", data)), want)
 	}
 }
 
@@ -31,8 +33,8 @@ func TestAFileThatDoesNotParseIsAnError(t *testing.T) {
 // break: parseFile not counting.
 func TestADenseFileIsRefusedBeforeItIsParsed(t *testing.T) {
 	data := "a: [" + strings.Repeat("1,", 100) + "1]\n"
-	failsWith(t, extractBounded(t, prom, `{"key": "a[0]"}`, nodeCount([]byte(data))*7-1, file("p.yml", data)), "p.yml: may hold 210 nodes, past the limit of 209, one for every 7 bytes of max_bytes; raise max_bytes to read a file this dense")
-	same(t, extractBounded(t, prom, `{"key": "a[0]"}`, nodeCount([]byte(data))*7, file("p.yml", data)), "p.yml:1=1 key a")
+	failsWith(t, prom.ext().Within(nodeCount([]byte(data))*7-1).Extract(t, `{"key": "a[0]"}`, accepttest.File("p.yml", data)), "p.yml: may hold 210 nodes, past the limit of 209, one for every 7 bytes of max_bytes; raise max_bytes to read a file this dense")
+	same(t, prom.ext().Within(nodeCount([]byte(data))*7).Extract(t, `{"key": "a[0]"}`, accepttest.File("p.yml", data)), "p.yml:1=1 key a")
 }
 
 // A plain scalar is literal unless YAML 1.1, which the tools' loader
@@ -65,7 +67,7 @@ func TestWhichScalarsAreLiteral(t *testing.T) {
   - |
     block
 `
-	same(t, extractSpec(t, prom, `{"key": "a[*]"}`, file("p.yml", data)),
+	same(t, prom.ext().Extract(t, `{"key": "a[*]"}`, accepttest.File("p.yml", data)),
 		"p.yml:2=15s key a when a[0]",
 		"p.yml:3=3.10 key a when a[1]",
 		"p.yml:4=yes (not literal) key a when a[2]",
@@ -89,7 +91,7 @@ func TestWhichScalarsAreLiteral(t *testing.T) {
 // tools read one. Planted break: document refusing an empty document.
 func TestAnEmptyFileIsAnEmptyConfiguration(t *testing.T) {
 	for _, data := range []string{"", "# nothing yet\n", "---\n"} {
-		same(t, extractSpec(t, am, `{"key": "global.resolve_timeout"}`, file("a.yml", data)), "no value: nothing in a.yml matches key global.resolve_timeout")
+		same(t, am.ext().Extract(t, `{"key": "global.resolve_timeout"}`, accepttest.File("a.yml", data)), "no value: nothing in a.yml matches key global.resolve_timeout")
 	}
 }
 
@@ -130,7 +132,7 @@ func TestAKeyOfTheWrongShapeIsRefused(t *testing.T) {
 		{prom, `{"job": "a", "key": "static_configs[0].targets[*]"}`, "scrape_configs:\n- job_name: a\n  static_configs:\n  - targets: x:1\n", `a.yml:4: job "a", static_configs[0].targets is a scalar, which has no items for [*]`},
 		{prom, `{"key": "[0]"}`, "a: 1\n", `a.yml:1: the top is a mapping, which has no item [0]`},
 	} {
-		failsWith(t, extractSpec(t, c.k, c.spec, file("a.yml", c.data)), c.want)
+		failsWith(t, c.k.ext().Extract(t, c.spec, accepttest.File("a.yml", c.data)), c.want)
 	}
-	same(t, extractSpec(t, prom, `{"key": "a[0].b"}`, file("a.yml", "a: [~]\n")), "no value: nothing in a.yml matches key a[0].b")
+	same(t, prom.ext().Extract(t, `{"key": "a[0].b"}`, accepttest.File("a.yml", "a: [~]\n")), "no value: nothing in a.yml matches key a[0].b")
 }

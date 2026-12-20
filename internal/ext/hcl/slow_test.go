@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // slowOnly skips t under -race, -short and Gremlins' mutation tag, and make
@@ -30,7 +32,7 @@ func TestTheReviewsTwoMegabyteTemplateIsRefused(t *testing.T) {
 	slowOnly(t)
 	data := "x = <<E\n" + strings.Repeat("\n", 65535) + strings.Repeat("${a}", 507000) + "\nE\n"
 	want := []string{templateError(1, 32<<20)}
-	if got := shown(extractPath(t, "x", file("f.tf", data))); !slices.Equal(got, want) {
+	if got := shown(extractPath(t, "x", accepttest.File("f.tf", data))); !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

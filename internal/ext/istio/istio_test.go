@@ -9,79 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
-// tb is what the helpers need of a test, so a property test's *rapid.T
-// can call them too.
-type tb interface {
-	Helper()
-	Fatalf(format string, args ...any)
-	Fatal(args ...any)
-}
-
-// respond sends req, marshalled, and returns the reply, failing the test
-// on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	in, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(in)
-	if err != nil {
-		t.Fatalf("%s: %v", in, err)
-	}
-	return out
-}
-
-// buildOne builds one entry of spec and returns its result, as errata
-// reads it.
-func buildOne(t tb, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: 1, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
-// refusal is why the build refuses spec, or "" when it does not.
-func refusal(t *testing.T, spec string) string {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error == nil {
-		return ""
-	}
-	return *b.Error
-}
-
-// file is a file of an extract request.
-func file(path, data string) wire.File { return wire.File{Path: path, Data: []byte(data)} }
-
-// extractWith sends spec, as a build writes it out, and files in an
-// extract request with maxBytes, and returns the reply, read as errata
-// reads it.
-func extractWith(t tb, spec string, maxBytes int64, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: maxBytes})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
-}
-
-// extractReply is extractWith at errata's default max_bytes.
-func extractReply(t tb, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	return extractWith(t, spec, 32<<20, files...)
-}
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond}
 
 // shown writes a reply as the tests compare it: each value as
 // file:line=text, with ! for one not literal and its condition in braces,
@@ -111,7 +44,7 @@ func shown(r wire.ExtractReply) []string {
 // with its fields in order, each optional, for a files entry. Planted
 // break: Where set to file, which a files entry then could not use.
 func TestDescribeChoosesProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2}})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -133,7 +66,7 @@ func TestDescribeChoosesProtocol1(t *testing.T) {
 // does speak, 1 and 5. Planted break: describe choosing 1 whatever it was
 // offered.
 func TestDescribeOfOtherVersionsListsItsOwn(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
 	v, err := wire.ReadVersion(out)
 	if err != nil || v.Chose() || !slices.Equal(v.Protocols, []int{1, 5}) || v.Name != "istio" {
 		t.Fatalf("got %s, %v", out, err)
@@ -146,7 +79,7 @@ func TestDescribeOfOtherVersionsListsItsOwn(t *testing.T) {
 // choosing the lowest version offered; describe leaving rendered unset;
 // checkProtocol passing protocol 1 alone.
 func TestDescribeChoosesProtocol5WhenOffered(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3, 4, 5}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3, 4, 5}})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil || d.Check() != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -154,12 +87,12 @@ func TestDescribeChoosesProtocol5WhenOffered(t *testing.T) {
 	if d.Protocol != 5 || !d.Rendered || !slices.Equal(d.Operations, []string{"extract"}) || d.Where != wire.WhereFiles || len(d.Fields) != len(fields) {
 		t.Fatalf("got %s", out)
 	}
-	built := respond(t, wire.BuildRequest{Protocol: 5, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(`{"names": "gateways"}`)}}})
+	built := ext.Send(t, wire.BuildRequest{Protocol: 5, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(`{"names": "gateways"}`)}}})
 	var b wire.BuildReply
 	if err := wire.Decode(built, &b); err != nil || len(b.Built) != 1 || b.Built[0].Error != nil {
 		t.Fatalf("build in protocol 5: %s, %v", built, err)
 	}
-	got := respond(t, wire.ExtractRequest{Protocol: 5, Op: wire.OpExtract, Spec: b.Built[0].Spec, Files: []wire.File{{Path: "m.yaml", Data: []byte("---\n{\"apiVersion\":\"networking.istio.io/v1\",\"kind\":\"Gateway\",\"metadata\":{\"name\":\"public\",\"namespace\":\"shop\"}}\n")}}, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
+	got := ext.Send(t, wire.ExtractRequest{Protocol: 5, Op: wire.OpExtract, Spec: b.Built[0].Spec, Files: []wire.File{{Path: "m.yaml", Data: []byte("---\n{\"apiVersion\":\"networking.istio.io/v1\",\"kind\":\"Gateway\",\"metadata\":{\"name\":\"public\",\"namespace\":\"shop\"}}\n")}}, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
 	if !strings.Contains(string(got), `"text":"shop/public"`) {
 		t.Errorf("extract in protocol 5: %s", got)
 	}
@@ -175,7 +108,7 @@ func TestBuildWritesTheSpec(t *testing.T) {
 		`{"destinationrule": [], "key": "host"}`:                                                    `{"cluster_domain":"cluster.local","destinationrule":[],"key":"host","root_namespace":"istio-system"}`,
 		`{"names": "route_hosts", "cluster_domain": "corp.example", "root_namespace": "mesh-root"}`: `{"cluster_domain":"corp.example","names":"route_hosts","root_namespace":"mesh-root"}`,
 	} {
-		b := buildOne(t, spec)
+		b := ext.Build(t, spec)
 		if b.Error != nil || string(b.Spec) != written || b.Description.Label != "istio" || b.Description.Shape != "flat" || !b.Description.NotLiteral {
 			t.Errorf("%s: got %s %+v, %v", spec, b.Spec, b.Description, b.Error)
 		}
@@ -207,7 +140,7 @@ func TestBuildRefusesASpecItCannotRead(t *testing.T) {
 		`{"names": "gateways", "Names": "x"}`:                      `the member "Names" must be written "names"`,
 		`{"names": 1}`:                                             "cannot unmarshal",
 	} {
-		if got := refusal(t, spec); !strings.Contains(got, want) {
+		if got := ext.Refusal(t, spec); !strings.Contains(got, want) {
 			t.Errorf("%s: got %q, want it refused with %q", spec, got, want)
 		}
 	}

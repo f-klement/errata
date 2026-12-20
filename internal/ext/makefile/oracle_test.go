@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
+
+	sentfiles "github.com/f-klement/errata/internal/plugin/sent"
 )
 
 // oracleDoc is testdata/oracle.json, which testdata/oracle/gen.go writes
@@ -142,12 +144,22 @@ func (a tally) minus(b tally) tally {
 		a.excused - b.excused, a.built - b.built, a.unseen - b.unseen}
 }
 
+// indexed is files as the kind looks them up (sentfiles.Index), which the
+// oracle's cases never refuse.
+func indexed(files []wire.File) *sentfiles.Files {
+	x, err := sentfiles.Index(files)
+	if err != nil {
+		panic(err)
+	}
+	return x
+}
+
 // readEnded reports whether the kind's read of files for s ended before
 // its last line: a stop make reaches at or after the end is no wrong
 // reading of a value before it (the owner's rule of 2026-12-19), so the
 // oracle tests do not hold such a value to an answer make stopped on.
 func readEnded(s spec, files []wire.File) bool {
-	return s.read(files[0], files, 1<<20).ended != ""
+	return s.read(files[0], indexed(files), 1<<20).ended != ""
 }
 
 // builtObj reports whether bmake may read a file of the case's obj
@@ -157,7 +169,7 @@ func readEnded(s spec, files []wire.File) bool {
 // absent (the owner's rule of 2026-12-19), and the case is out of its
 // scope.
 func builtObj(s spec, files []wire.File, caseFiles map[string]string) bool {
-	r := s.read(files[0], files, 1<<20)
+	r := s.read(files[0], indexed(files), 1<<20)
 	missing := []string{r.noDepend}
 	for _, a := range r.absent {
 		missing = append(missing, a.path)

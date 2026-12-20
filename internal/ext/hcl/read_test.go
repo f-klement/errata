@@ -3,6 +3,8 @@ package hcl
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // main.tf, a Terraform module with two instances, a data source of the
@@ -34,11 +36,11 @@ resource "aws_instance" "db" {
 // condition. Planted breaks: block matching any label; body matching
 // blocks of any type; add setting the condition on every path.
 func TestAPathSelectsAnAttributeByBlockTypeLabelsAndName(t *testing.T) {
-	same(t, extractPath(t, "resource.aws_instance.web.instance_type", file("main.tf", mainTF)), "main.tf:8=t3.micro key instance_type")
-	same(t, extractPath(t, "data.aws_instance.web.instance_type", file("main.tf", mainTF)), "main.tf:12=t3.large key instance_type")
-	same(t, extractPath(t, "resource.aws_instance.api.instance_type", file("main.tf", mainTF)),
+	same(t, extractPath(t, "resource.aws_instance.web.instance_type", accepttest.File("main.tf", mainTF)), "main.tf:8=t3.micro key instance_type")
+	same(t, extractPath(t, "data.aws_instance.web.instance_type", accepttest.File("main.tf", mainTF)), "main.tf:12=t3.large key instance_type")
+	same(t, extractPath(t, "resource.aws_instance.api.instance_type", accepttest.File("main.tf", mainTF)),
 		"no value: nothing in main.tf matches the path resource.aws_instance.api.instance_type")
-	same(t, extractPath(t, "resource.aws_instance.instance_type", file("main.tf", mainTF)),
+	same(t, extractPath(t, "resource.aws_instance.instance_type", accepttest.File("main.tf", mainTF)),
 		"no value: nothing in main.tf matches the path resource.aws_instance.instance_type")
 }
 
@@ -46,9 +48,9 @@ func TestAPathSelectsAnAttributeByBlockTypeLabelsAndName(t *testing.T) {
 // read the same way, as an attribute of a body: the file's or the block's.
 // Planted break: body matching an attribute only inside a block.
 func TestAVariableDefaultAndATfvarsKeyReadTheSameWay(t *testing.T) {
-	same(t, extractPath(t, "variable.region.default", file("main.tf", mainTF)), "main.tf:3=eu-west-1 key default")
-	same(t, extractPath(t, "region", file("prod.tfvars", "# the production region\nregion = \"eu-west-1\"\nzones  = 3\n")), "prod.tfvars:2=eu-west-1 key region")
-	same(t, extractPath(t, "[*]", file("prod.tfvars", "region = \"eu-west-1\"\nzones  = 3\n")),
+	same(t, extractPath(t, "variable.region.default", accepttest.File("main.tf", mainTF)), "main.tf:3=eu-west-1 key default")
+	same(t, extractPath(t, "region", accepttest.File("prod.tfvars", "# the production region\nregion = \"eu-west-1\"\nzones  = 3\n")), "prod.tfvars:2=eu-west-1 key region")
+	same(t, extractPath(t, "[*]", accepttest.File("prod.tfvars", "region = \"eu-west-1\"\nzones  = 3\n")),
 		"prod.tfvars:1=eu-west-1 key region when region",
 		"prod.tfvars:2=3 key zones when zones")
 }
@@ -65,7 +67,7 @@ func TestALiteralIsReturnedAsWritten(t *testing.T) {
 	src := "a = 1.50\nb = 1e3\nc = -2\nd = true\ne = null\n" +
 		"f = \"say \\\"hi\\\"\\t\\u00e9\"\ng = \"\"\nh = \"$${x} %%{y}\"\n" +
 		"i = <<EOT\none\n  two\nEOT\nj = <<-EOT\n    one\n      two\n    EOT\nk = - 1.50\nl = -/* c */2\n"
-	same(t, extractPath(t, "[*]", file("t.tfvars", src)),
+	same(t, extractPath(t, "[*]", accepttest.File("t.tfvars", src)),
 		"t.tfvars:1=1.50 key a when a",
 		"t.tfvars:2=1e3 key b when b",
 		"t.tfvars:3=-2 key c when c",
@@ -90,7 +92,7 @@ func TestALiteralIsReturnedAsWritten(t *testing.T) {
 func TestAnExpressionThatNeedsEvaluationIsNotLiteral(t *testing.T) {
 	src := "a = var.region\nb = \"${var.env}-a\"\nc = \"${var.env}\"\nd = \"%{if var.x}y%{endif}\"\n" +
 		"e = file(\"/etc/passwd\")\nf = 1 + 2\ng = var.x ? 1 : 2\nh = [for z in var.l : z]\ni = (3)\nj = -var.n\n"
-	same(t, extractPath(t, "[*]", file("t.tf", src)),
+	same(t, extractPath(t, "[*]", accepttest.File("t.tf", src)),
 		"t.tf:1=var.region (not literal) key a when a",
 		"t.tf:2=\"${var.env}-a\" (not literal) key b when b",
 		"t.tf:3=\"${var.env}\" (not literal) key c when c",
@@ -109,9 +111,9 @@ func TestAnExpressionThatNeedsEvaluationIsNotLiteral(t *testing.T) {
 // expr selecting nothing past a value the file computes.
 func TestAPathPastAComputedValueReturnsIt(t *testing.T) {
 	src := "tags = merge(local.tags, {Name = \"web\"})\nname = \"web\"\n"
-	same(t, extractPath(t, "tags.Name", file("t.tf", src)), "t.tf:1=merge(local.tags, {Name = \"web\"}) (not literal) key tags")
-	same(t, extractPath(t, "name.first", file("t.tf", src)), "no value: nothing in t.tf matches the path name.first")
-	same(t, extractPath(t, "name[0]", file("t.tf", src)), "no value: nothing in t.tf matches the path name[0]")
+	same(t, extractPath(t, "tags.Name", accepttest.File("t.tf", src)), "t.tf:1=merge(local.tags, {Name = \"web\"}) (not literal) key tags")
+	same(t, extractPath(t, "name.first", accepttest.File("t.tf", src)), "no value: nothing in t.tf matches the path name.first")
+	same(t, extractPath(t, "name[0]", accepttest.File("t.tf", src)), "no value: nothing in t.tf matches the path name[0]")
 }
 
 // Repeated blocks are selected by label, and [*] for a label takes every
@@ -121,17 +123,17 @@ func TestAPathPastAComputedValueReturnsIt(t *testing.T) {
 // refusing [*] for a label; body stopping at the first block that
 // matches.
 func TestRepeatedBlocksAreSelectedByLabelAndStarTakesEvery(t *testing.T) {
-	same(t, extractPath(t, "resource.aws_instance[*].instance_type", file("main.tf", mainTF)),
+	same(t, extractPath(t, "resource.aws_instance[*].instance_type", accepttest.File("main.tf", mainTF)),
 		"main.tf:8=t3.micro key instance_type when resource.aws_instance.web.instance_type",
 		"main.tf:16=m5.large key instance_type when resource.aws_instance.db.instance_type")
-	same(t, extractPath(t, "resource[*][*].instance_type", file("main.tf", mainTF)),
+	same(t, extractPath(t, "resource[*][*].instance_type", accepttest.File("main.tf", mainTF)),
 		"main.tf:8=t3.micro key instance_type when resource.aws_instance.web.instance_type",
 		"main.tf:16=m5.large key instance_type when resource.aws_instance.db.instance_type")
-	same(t, extractPath(t, "resource.aws_instance.web[*]", file("main.tf", mainTF)),
+	same(t, extractPath(t, "resource.aws_instance.web[*]", accepttest.File("main.tf", mainTF)),
 		"main.tf:7=data.aws_ami.web.id (not literal) key ami when resource.aws_instance.web.ami",
 		"main.tf:8=t3.micro key instance_type when resource.aws_instance.web.instance_type")
 	sg := "resource \"aws_security_group\" \"web\" {\n  ingress {\n    from_port = 80\n  }\n  ingress {\n    from_port = 443\n  }\n}\n"
-	same(t, extractPath(t, "resource.aws_security_group.web.ingress.from_port", file("sg.tf", sg)),
+	same(t, extractPath(t, "resource.aws_security_group.web.ingress.from_port", accepttest.File("sg.tf", sg)),
 		"sg.tf:3=80 key from_port",
 		"sg.tf:6=443 key from_port")
 }
@@ -152,14 +154,14 @@ func TestStarOverNestedBlocksReturnsEveryMatchInFileOrder(t *testing.T) {
   }
 }
 `
-	same(t, extractPath(t, "job.api.group[*].task[*].driver", file("api.nomad.hcl", job)),
+	same(t, extractPath(t, "job.api.group[*].task[*].driver", accepttest.File("api.nomad.hcl", job)),
 		"api.nomad.hcl:3=docker key driver when job.api.group.a.task.web.driver",
 		"api.nomad.hcl:4=exec key driver when job.api.group.a.task.log.driver",
 		"api.nomad.hcl:7=raw_exec key driver when job.api.group.b.task.web.driver")
-	same(t, extractPath(t, "job.api.group[*].task.web.driver", file("api.nomad.hcl", job)),
+	same(t, extractPath(t, "job.api.group[*].task.web.driver", accepttest.File("api.nomad.hcl", job)),
 		"api.nomad.hcl:3=docker key driver when job.api.group.a.task.web.driver",
 		"api.nomad.hcl:7=raw_exec key driver when job.api.group.b.task.web.driver")
-	same(t, extractPath(t, "x.k", file("f.tf", "x { k = 1 }\nx = { k = 2 }\n")),
+	same(t, extractPath(t, "x.k", accepttest.File("f.tf", "x { k = 1 }\nx = { k = 2 }\n")),
 		"f.tf:1=1 key k",
 		"f.tf:2=2 key k")
 }
@@ -171,16 +173,16 @@ func TestStarOverNestedBlocksReturnsEveryMatchInFileOrder(t *testing.T) {
 // value leaving a computed key's value literal; list ignoring the index.
 func TestAPathGoesIntoObjectsAndLists(t *testing.T) {
 	src := "tags = {\n  Name = \"web\"\n  \"team.owner\" = \"ops\"\n  (var.k) = \"x\"\n}\nzones = [\n  \"a\",\n  \"b\",\n]\n"
-	same(t, extractPath(t, "tags.Name", file("t.tf", src)), "t.tf:2=web key Name")
-	same(t, extractPath(t, `tags["team.owner"]`, file("t.tf", src)), "t.tf:3=ops key team.owner")
-	same(t, extractPath(t, `tags["(var.k)"]`, file("t.tf", src)), `no value: nothing in t.tf matches the path tags["(var.k)"]`)
-	same(t, extractPath(t, "tags[*]", file("t.tf", src)),
+	same(t, extractPath(t, "tags.Name", accepttest.File("t.tf", src)), "t.tf:2=web key Name")
+	same(t, extractPath(t, `tags["team.owner"]`, accepttest.File("t.tf", src)), "t.tf:3=ops key team.owner")
+	same(t, extractPath(t, `tags["(var.k)"]`, accepttest.File("t.tf", src)), `no value: nothing in t.tf matches the path tags["(var.k)"]`)
+	same(t, extractPath(t, "tags[*]", accepttest.File("t.tf", src)),
 		"t.tf:2=web key Name when tags.Name",
 		`t.tf:3=ops key team.owner when tags["team.owner"]`,
 		`t.tf:4=x (not literal) key (var.k) when tags["(var.k)"]`)
-	same(t, extractPath(t, "zones[1]", file("t.tf", src)), "t.tf:8=b key zones")
-	same(t, extractPath(t, "zones[2]", file("t.tf", src)), "no value: nothing in t.tf matches the path zones[2]")
-	same(t, extractPath(t, "zones[*]", file("t.tf", src)), "t.tf:7=a key zones when zones[0]", "t.tf:8=b key zones when zones[1]")
+	same(t, extractPath(t, "zones[1]", accepttest.File("t.tf", src)), "t.tf:8=b key zones")
+	same(t, extractPath(t, "zones[2]", accepttest.File("t.tf", src)), "no value: nothing in t.tf matches the path zones[2]")
+	same(t, extractPath(t, "zones[*]", accepttest.File("t.tf", src)), "t.tf:7=a key zones when zones[0]", "t.tf:8=b key zones when zones[1]")
 }
 
 // A path that ends at a block, an object or a list selects what holds no
@@ -196,7 +198,7 @@ func TestAPathThatSelectsNoValueIsAnError(t *testing.T) {
 		"locals.tags":               "error: main.tf:19: the path locals.tags selects an object, which is no value to compare; name one of its keys, or add [*] for every value",
 		"locals.ids":                "error: main.tf:20: the path locals.ids selects a list, which is no value to compare; add [*] for every element, or an index such as [0]",
 	} {
-		if got := strings.Join(shown(extractPath(t, path, file("main.tf", src))), "\n"); !strings.HasPrefix(got, want) {
+		if got := strings.Join(shown(extractPath(t, path, accepttest.File("main.tf", src))), "\n"); !strings.HasPrefix(got, want) {
 			t.Errorf("%s: got %q, want %q", path, got, want)
 		}
 	}
@@ -210,10 +212,10 @@ func TestAPathThatSelectsNoValueIsAnError(t *testing.T) {
 func TestEachValueCarriesItsFileAndLine(t *testing.T) {
 	a := "# old\rnew\nregion = \"eu-west-1\"\r\n\r\nzones = [\r\n  1,\r\n  2]\r\n"
 	b := "/* a\rb */ region = <<EOT\nx\nEOT\n"
-	same(t, extractPath(t, "region", file("a.tfvars", a), file("b.tfvars", b)),
+	same(t, extractPath(t, "region", accepttest.File("a.tfvars", a), accepttest.File("b.tfvars", b)),
 		"a.tfvars:3=eu-west-1 key region",
 		"b.tfvars:2=x\n key region")
-	same(t, extractPath(t, "zones[*]", file("a.tfvars", a)),
+	same(t, extractPath(t, "zones[*]", accepttest.File("a.tfvars", a)),
 		"a.tfvars:6=1 key zones when zones[0]",
 		"a.tfvars:7=2 key zones when zones[1]")
 }
@@ -229,7 +231,7 @@ func TestAFileThatDoesNotParseIsAnError(t *testing.T) {
 		"a = \xff\n":                       "error: f.tf:1: Invalid character encoding: All input files must be UTF-8 encoded.",
 		"a = \"x\n":                        "error: f.tf:1: Invalid multi-line string",
 	} {
-		got := strings.Join(shown(extractPath(t, "a", file("f.tf", src), file("g.tf", "a = 1\n"))), "\n")
+		got := strings.Join(shown(extractPath(t, "a", accepttest.File("f.tf", src), accepttest.File("g.tf", "a = 1\n"))), "\n")
 		if !strings.HasPrefix(got, want) {
 			t.Errorf("%q: got %q, want %q", src, got, want)
 		}
@@ -242,12 +244,12 @@ func TestAFileThatDoesNotParseIsAnError(t *testing.T) {
 // the check; extract handing each file the whole limit.
 func TestTheValuesStopAtTheLimit(t *testing.T) {
 	list := func(n int) string { return "x = [" + strings.Repeat("1,", n) + "]\n" }
-	if got := extractPath(t, "x[*]", file("a.tf", list(100_000))); len(got.Values) != 100_000 {
+	if got := extractPath(t, "x[*]", accepttest.File("a.tf", list(100_000))); len(got.Values) != 100_000 {
 		t.Fatalf("100000 values: got %d, %v", len(got.Values), shown(got)[:1])
 	}
 	want := "error: a.tf:1: the files hold more than 100000 values, the limit; narrow the path or the files"
-	same(t, extractPath(t, "x[*]", file("a.tf", list(100_001))), want)
-	same(t, extractPath(t, "x[*]", file("a.tf", list(100_000)), file("b.tf", list(1))),
+	same(t, extractPath(t, "x[*]", accepttest.File("a.tf", list(100_001))), want)
+	same(t, extractPath(t, "x[*]", accepttest.File("a.tf", list(100_000)), accepttest.File("b.tf", list(1))),
 		"error: b.tf:1: the files hold more than 100000 values, the limit; narrow the path or the files")
 }
 
@@ -256,9 +258,9 @@ func TestTheValuesStopAtTheLimit(t *testing.T) {
 // With no files the reply is an empty list. Planted breaks: extract
 // replying an empty list; extract replying no value for no files.
 func TestAPathThatMatchesNothingIsNoValue(t *testing.T) {
-	same(t, extractPath(t, "region", file("a.tf", "zone = 1\n"), file("b.tf", "")),
+	same(t, extractPath(t, "region", accepttest.File("a.tf", "zone = 1\n"), accepttest.File("b.tf", "")),
 		"no value: nothing in the 2 files matches the path region")
 	if r := extractPath(t, "region"); r.Values == nil || len(r.Values) != 0 || r.NoValue != nil || r.Error != nil {
-		t.Errorf("no files: got %s, want an empty list of values, which the host reads as it reads a set that matched no file", mustJSON(r))
+		t.Errorf("no files: got %s, want an empty list of values, which the host reads as it reads a set that matched no file", accepttest.JSON(r))
 	}
 }

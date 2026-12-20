@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -23,7 +24,7 @@ func TestAFileErrataCannotReadIsRefused(t *testing.T) {
 		"<Project/><Project/>":                              "a.csproj:1: a second root element",
 		"<Project><PropertyGroup><V>&undefined;</V></PropertyGroup>": "a.csproj:1: ",
 	} {
-		got := prop(t, "V", file("a.csproj", data))
+		got := prop(t, "V", accepttest.File("a.csproj", data))
 		if got.Error == nil || !strings.HasPrefix(*got.Error, "a.csproj") || !strings.Contains(*got.Error, want) {
 			t.Errorf("%q: got %q, want an error with %q", data, shown(got), want)
 		}
@@ -35,14 +36,14 @@ func TestAFileErrataCannotReadIsRefused(t *testing.T) {
 // Planted break: MSBuild's namespace refused as another.
 func TestAProjectInMSBuildsNamespaceReads(t *testing.T) {
 	data := "\xef\xbb\xbf<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Project ToolsVersion=\"15.0\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">\n<PropertyGroup><V>1</V></PropertyGroup>\n</Project>"
-	same(t, prop(t, "V", file("a.csproj", data)), "a.csproj:3=1 key V when project a.csproj")
+	same(t, prop(t, "V", accepttest.File("a.csproj", data)), "a.csproj:3=1 key V when project a.csproj")
 }
 
 // An attribute's value is at the line it starts on, and one written across
 // lines, or with a tab, is not literal. Planted break: attrsOf giving each
 // attribute the element's line.
 func TestAnAttributeIsAtTheLineItsValueStartsOn(t *testing.T) {
-	f := file("a.csproj", "<Project>\n<ItemGroup>\n<PackageReference\n  Include=\"A\"\n  Version=\"1\" />\n<PackageReference Include=\"B\" Version=\"1\n\" />\n</ItemGroup>\n</Project>")
+	f := accepttest.File("a.csproj", "<Project>\n<ItemGroup>\n<PackageReference\n  Include=\"A\"\n  Version=\"1\" />\n<PackageReference Include=\"B\" Version=\"1\n\" />\n</ItemGroup>\n</Project>")
 	same(t, pkg(t, "A", f), "a.csproj:5=1 key A when project a.csproj")
 	same(t, pkg(t, "B", f), "a.csproj:6=1\n (not literal) key B when project a.csproj")
 }
@@ -52,17 +53,17 @@ func TestAnAttributeIsAtTheLineItsValueStartsOn(t *testing.T) {
 // max_bytes, each an error naming the file and how to raise it. Planted
 // breaks: the node limit not checked; expandAt spending nothing.
 func TestTheWorkIsBoundedByMaxBytes(t *testing.T) {
-	wide := file("a.csproj", "<Project><PropertyGroup>"+strings.Repeat("<V>1</V>", 100)+"</PropertyGroup></Project>")
-	failsWith(t, extractBounded(t, `{"property": "V"}`, 300, wide), "a.csproj:1: the file holds more than 100 elements and attributes")
-	deep := file("a.csproj", "<Project><ProjectExtensions>"+strings.Repeat("<a>", 1001)+strings.Repeat("</a>", 1001)+"</ProjectExtensions></Project>")
-	failsWith(t, extractBounded(t, `{"property": "V"}`, 1<<30, deep), "a.csproj:1: the elements nest more than 1000 deep")
+	wide := accepttest.File("a.csproj", "<Project><PropertyGroup>"+strings.Repeat("<V>1</V>", 100)+"</PropertyGroup></Project>")
+	failsWith(t, ext.Within(300).Extract(t, `{"property": "V"}`, wide), "a.csproj:1: the file holds more than 100 elements and attributes")
+	deep := accepttest.File("a.csproj", "<Project><ProjectExtensions>"+strings.Repeat("<a>", 1001)+strings.Repeat("</a>", 1001)+"</ProjectExtensions></Project>")
+	failsWith(t, ext.Within(1<<30).Extract(t, `{"property": "V"}`, deep), "a.csproj:1: the elements nest more than 1000 deep")
 	doubling := "<Project><PropertyGroup><V>xxxxxxxxxxxxxxxx</V>" + strings.Repeat("<V>$(V)$(V)</V>", 20) + "</PropertyGroup></Project>"
-	failsWith(t, extractBounded(t, `{"property": "V"}`, 1<<16, file("a.csproj", doubling)), "a.csproj: the values the projects expand hold more than 65536 bytes")
-	shared := []wire.File{file("b.props", "<Project>"+strings.Repeat("<PropertyGroup/>", 50)+"</Project>")}
+	failsWith(t, ext.Within(1<<16).Extract(t, `{"property": "V"}`, accepttest.File("a.csproj", doubling)), "a.csproj: the values the projects expand hold more than 65536 bytes")
+	shared := []wire.File{accepttest.File("b.props", "<Project>"+strings.Repeat("<PropertyGroup/>", 50)+"</Project>")}
 	for _, name := range []string{"a", "b", "c", "d", "e"} {
-		shared = append(shared, file(name+".csproj", `<Project><Import Project="b.props"/></Project>`))
+		shared = append(shared, accepttest.File(name+".csproj", `<Project><Import Project="b.props"/></Project>`))
 	}
-	failsWith(t, extractBounded(t, `{"property": "V"}`, 200, shared...), "d.csproj: evaluating the projects visits more than 200 elements")
+	failsWith(t, ext.Within(200).Extract(t, `{"property": "V"}`, shared...), "d.csproj: evaluating the projects visits more than 200 elements")
 }
 
 // An attribute MSBuild knows, written in another case, is refused, as
@@ -80,9 +81,9 @@ func TestAKnownAttributeInAnotherCaseIsRefused(t *testing.T) {
 		`<Import project="x.props" />`:                                                                                  "<Import> writes the attribute project, which MSBuild knows only as Project",
 		`<ItemGroup><PackageReference Include="X"><Version CONDITION="true">1</Version></PackageReference></ItemGroup>`: "<Version> writes the attribute CONDITION",
 	} {
-		failsWith(t, pkg(t, "X", file("a.csproj", proj("", body))), want)
+		failsWith(t, pkg(t, "X", accepttest.File("a.csproj", proj("", body))), want)
 	}
-	f := file("a.csproj", proj("", `<ItemGroup><PackageReference Include="X" Version="1.0" project="p" sdk="s" name="n" /></ItemGroup>
+	f := accepttest.File("a.csproj", proj("", `<ItemGroup><PackageReference Include="X" Version="1.0" project="p" sdk="s" name="n" /></ItemGroup>
 <ItemDefinitionGroup><Compile project="p" version="v" /></ItemDefinitionGroup>
 <Target Name="T"><Message include="x" /><ItemGroup><Compile Include="a" sdk="s" /></ItemGroup></Target>
 <ProjectExtensions><VisualStudio Include="x"><Flavor project="y" /></VisualStudio></ProjectExtensions>`))
@@ -136,7 +137,7 @@ func TestAnAttributeMSBuildDoesNotTakeIsRefused(t *testing.T) {
 		`<PropertyGroup xml:space="preserve"/>`:                                                                                                 "<PropertyGroup> writes the attribute http://www.w3.org/XML/1998/namespace:space, which MSBuild does not take",
 	}
 	for body, want := range refused {
-		failsWith(t, prop(t, "V", file("a.csproj", proj("", body)), empty("i.props")), "a.csproj:2: "+want)
+		failsWith(t, prop(t, "V", accepttest.File("a.csproj", proj("", body)), empty("i.props")), "a.csproj:2: "+want)
 	}
 	for _, body := range []string{
 		`<PropertyGroup Condition="true" Label="l"><W Condition="true" Label="l">1</W></PropertyGroup>`,
@@ -150,11 +151,11 @@ func TestAnAttributeMSBuildDoesNotTakeIsRefused(t *testing.T) {
 		`<ItemGroup><I Include="a" xmlns="http://schemas.microsoft.com/developer/msbuild/2003"/></ItemGroup>`,
 		`<ItemDefinitionGroup><I xmlns=""/></ItemDefinitionGroup>`,
 	} {
-		same(t, prop(t, "V", file("a.csproj", proj(` Foo="1"`, body+"<PropertyGroup><V>1</V></PropertyGroup>")), empty("i.props")), "a.csproj:2=1 key V when project a.csproj")
+		same(t, prop(t, "V", accepttest.File("a.csproj", proj(` Foo="1"`, body+"<PropertyGroup><V>1</V></PropertyGroup>")), empty("i.props")), "a.csproj:2=1 key V when project a.csproj")
 	}
-	sdk := file("a.csproj", proj("", `<Sdk Name="Microsoft.NET.Sdk" Foo="x"/><PropertyGroup><V>1</V></PropertyGroup>`))
+	sdk := accepttest.File("a.csproj", proj("", `<Sdk Name="Microsoft.NET.Sdk" Foo="x"/><PropertyGroup><V>1</V></PropertyGroup>`))
 	same(t, prop(t, "V", sdk), "a.csproj:2=1 key V when project a.csproj")
-	spaced := file("a.csproj", proj(` xmlns="http://schemas.microsoft.com/developer/msbuild/2003"`, `<ItemGroup><I Include="a" xmlns=""/></ItemGroup><PropertyGroup><V>1</V></PropertyGroup>`))
+	spaced := accepttest.File("a.csproj", proj(` xmlns="http://schemas.microsoft.com/developer/msbuild/2003"`, `<ItemGroup><I Include="a" xmlns=""/></ItemGroup><PropertyGroup><V>1</V></PropertyGroup>`))
 	same(t, prop(t, "V", spaced), "a.csproj:2=1 key V when project a.csproj")
 }
 
@@ -223,7 +224,7 @@ func TestAnElementMSBuildDoesNotTakeIsRefused(t *testing.T) {
 		`<Target Name="X"><Message Text="m"><Output TaskParameter="Text" PropertyName="Q">x</Output></Message></Target>`: `<Output> holds the text "x"`,
 	}
 	for body, want := range refused {
-		failsWith(t, prop(t, "V", file("a.csproj", proj("", "<PropertyGroup><V>1</V></PropertyGroup>"+body)), empty("i.props")), "a.csproj:2: "+want)
+		failsWith(t, prop(t, "V", accepttest.File("a.csproj", proj("", "<PropertyGroup><V>1</V></PropertyGroup>"+body)), empty("i.props")), "a.csproj:2: "+want)
 	}
 	for _, body := range []string{
 		`<Sdk Name="Microsoft.NET.Sdk"><Foo/></Sdk>`,
@@ -244,7 +245,7 @@ func TestAnElementMSBuildDoesNotTakeIsRefused(t *testing.T) {
 		`<UsingTask TaskName="T" AssemblyFile="a.dll" TaskFactory="F"><ParameterGroup><P>x</P></ParameterGroup><Task>code</Task></UsingTask>`,
 		`<Target Name="X"><OnError ExecuteTargets="Y"/></Target><Target Name="Z"><Message Text="m"/></Target>`,
 	} {
-		same(t, prop(t, "V", file("a.csproj", proj("", "<PropertyGroup><V>1</V></PropertyGroup>"+body)), empty("i.props")), "a.csproj:2=1 key V when project a.csproj")
+		same(t, prop(t, "V", accepttest.File("a.csproj", proj("", "<PropertyGroup><V>1</V></PropertyGroup>"+body)), empty("i.props")), "a.csproj:2=1 key V when project a.csproj")
 	}
 }
 

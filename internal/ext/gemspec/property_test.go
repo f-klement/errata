@@ -8,6 +8,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // fillers are lines that move the block's statements down without
@@ -43,11 +44,10 @@ func TestPropertyEveryValueLiesOnItsStringsLine(t *testing.T) {
 		}
 		b.WriteString("end" + end)
 		data := b.String()
-		got := extractReply(t, `{"attribute": "name"}`, file("t.gemspec", data))
-		last := len(lineend.Starts([]byte(data)))
+		got := ext.Extract(t, `{"attribute": "name"}`, accepttest.File("t.gemspec", data))
 		for _, v := range got.Values {
-			if v.File != "t.gemspec" || v.Line < 1 || v.Line > last {
-				t.Fatalf("the value %q is at %s:%d, outside the file of %d lines\n%q", *v.Text, v.File, v.Line, last, data)
+			if v.Line < 1 {
+				t.Fatalf("the value %q is at %s:%d, the file as a whole\n%q", *v.Text, v.File, v.Line, data)
 			}
 		}
 		if g := cells(got); len(g) != 1 || g[0] != "t.gemspec:"+want {

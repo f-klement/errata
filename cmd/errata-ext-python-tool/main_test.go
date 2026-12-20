@@ -83,7 +83,7 @@ func TestAPathOutsideTheRepositoryIsRefused(t *testing.T) {
 		t.Fatalf("a file with ..: exit %d, want 2 naming the path outside the repository:\n%s", code, out)
 	}
 	code, out = plug.Check(t, plug.Repo(t, map[string]string{"pyproject.toml": pyproject, "ruff.toml": "extend = \"../ruff.toml\"\n"}))
-	if code != cli.ExitErrata || !strings.Contains(out, "unknown") || !strings.Contains(out, "ruff.toml:1: extend is") || !strings.Contains(out, "a path outside the repository") {
+	if code != cli.ExitErrata || !strings.Contains(out, "unknown") || !strings.Contains(out, `ruff.toml:1: extend: the path \"../ruff.toml\" names a file outside the repository`) {
 		t.Fatalf("an extend out: exit %d, want 1 with the rule unknown, naming the path outside the repository:\n%s", code, out)
 	}
 }

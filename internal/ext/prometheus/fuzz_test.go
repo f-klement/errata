@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -46,30 +46,25 @@ func FuzzAlertmanager(f *testing.F) {
 }
 
 // checkReply sends spec, when k builds it, with data as the file t.yml,
-// and fails unless errata reads the reply, every value lies inside the
-// file with its text, and an error names the file.
+// and fails unless errata takes the reply (ext), every value lies on a
+// line of the file and not at line 0, and an error names the file.
 func checkReply(t *testing.T, k kind, data []byte, spec map[string]any) {
 	t.Helper()
 	raw, err := json.Marshal(spec)
 	if err != nil {
 		return
 	}
-	b := buildOne(t, k, string(raw))
+	b := k.ext().Build(t, string(raw))
 	if b.Error != nil {
 		return
 	}
-	out := respond(t, k, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: []wire.File{{Path: "t.yml", Data: data}}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the reply %s: %v", out, err)
-	}
+	reply := k.ext().ExtractBuilt(t, b, wire.File{Path: "t.yml", Data: data})
 	if reply.Error != nil && !strings.HasPrefix(*reply.Error, "t.yml") {
 		t.Fatalf("the error %q names no file\n%q", *reply.Error, data)
 	}
-	last := len(lineend.Starts(data))
 	for _, v := range reply.Values {
-		if v.File != "t.yml" || v.Line < 1 || v.Line > last || v.Text == nil {
-			t.Fatalf("the value %s lies outside t.yml of %d lines, or lacks its text\n%q", mustJSON(v), last, data)
+		if v.Line < 1 {
+			t.Fatalf("the value %s lies at line 0\n%q", accepttest.JSON(v), data)
 		}
 	}
 }
@@ -84,9 +79,4 @@ func fuzzSpec(field, name, key string) map[string]any {
 		spec["key"] = key
 	}
 	return spec
-}
-
-func mustJSON(v any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
 }

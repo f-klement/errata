@@ -7,6 +7,7 @@ import (
 
 	"pgregory.net/rapid"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -32,7 +33,7 @@ func TestPropertyTheLastMatchingPairWins(t *testing.T) {
 		root := drawFile(t, "root = true\n", ".editorconfig", false, want)
 		src := drawFile(t, "", "src/.editorconfig", true, want)
 		for _, key := range []string{"k", "j"} {
-			got := strings.Join(cells(extractReply(t, specOf("src/a.go", key), root, src)), "")
+			got := strings.Join(cells(ext.Extract(t, specOf("src/a.go", key), root, src)), "")
 			w, ok := want[key]
 			if !ok {
 				w = "no value: "
@@ -72,5 +73,5 @@ func drawFile(t *rapid.T, head, path string, inSrc bool, want map[string]string)
 			}
 		}
 	}
-	return file(path, b.String())
+	return accepttest.File(path, b.String())
 }

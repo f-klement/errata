@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/f-klement/errata/internal/plugin/sent"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -79,17 +80,17 @@ func (s spec) resolve(files []wire.File, maxBytes int64) wire.ExtractReply {
 // that files holds, up to the first whose preamble says root = true, or to
 // the root. rooted is whether that file was found. A file of another name,
 // such as .EditorConfig or one the entry lists, is no file a core reads
-// for the path, and is passed over. errata may send a file under a path
-// not written clean, such as ./src/.editorconfig, which chain finds under
-// its clean name and whose values name it as sent.
+// for the path, and is passed over. A file sent under a path not written
+// clean, such as ./src/.editorconfig, is found under its clean name
+// (sent.Index), and its values name it as sent.
 func (s spec) chain(files []wire.File) ([]ecFile, bool, error) {
-	sent := map[string]wire.File{}
-	for _, f := range files {
-		sent[path.Clean(f.Path)] = f
+	x, err := sent.Index(files)
+	if err != nil {
+		return nil, false, err
 	}
 	var chain []ecFile
-	for dir := path.Dir(s.path); ; dir = path.Dir(dir) {
-		if f, ok := sent[path.Join(dir, fileName)]; ok {
+	for _, dir := range sent.Up(path.Dir(s.path)) {
+		if f, ok := x.File(path.Join(dir, fileName)); ok {
 			ec, err := parseFile(f, dir)
 			if err != nil {
 				return nil, false, err
@@ -99,10 +100,8 @@ func (s spec) chain(files []wire.File) ([]ecFile, bool, error) {
 				return chain, true, nil
 			}
 		}
-		if dir == "." {
-			return chain, false, nil
-		}
 	}
+	return chain, false, nil
 }
 
 // read is the reply for the chain, nearest file first: the settings of

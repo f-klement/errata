@@ -3,6 +3,8 @@ package cfn
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // samTemplate has Globals for its functions: a runtime, a map of
@@ -65,7 +67,7 @@ Resources:
 // left a key from the top reading the file as written; samToken reading
 // a tagged list as a list, which merged the global's items into !Foo [x].
 func TestSAMGlobalsApplyAsSAMMergesThem(t *testing.T) {
-	f := file("template.yaml", samTemplate)
+	f := accepttest.File("template.yaml", samTemplate)
 	for spec, want := range map[string]string{
 		`{"resource": "Plain", "key": "Properties.Runtime"}`:                    "template.yaml:4=python3.12 key Runtime",
 		`{"resource": "Own", "key": "Properties.Runtime"}`:                      "template.yaml:21=nodejs22.x key Runtime",
@@ -83,7 +85,7 @@ func TestSAMGlobalsApplyAsSAMMergesThem(t *testing.T) {
 		`{"key": "Resources.Plain.Properties.Runtime"}`:                         "template.yaml:4=python3.12 key Runtime",
 		`{"key": "Resources[*].Properties.Timeout"}`:                            "template.yaml:5=3 key Timeout when Resources.Plain.Properties.Timeout|template.yaml:5=3 key Timeout when Resources.Own.Properties.Timeout|template.yaml:5=3 key Timeout when Resources.Bare.Properties.Timeout|template.yaml:33=9 key Timeout when Resources.Queue.Properties.Timeout|template.yaml:5=3 key Timeout when Resources.Cond.Properties.Timeout",
 	} {
-		got := strings.Join(shown(extractSpec(t, spec, f)), "|")
+		got := strings.Join(shown(ext.Extract(t, spec, f)), "|")
 		if want == "" {
 			if !strings.Contains(got, "selects a mapping") {
 				t.Errorf("%s: got %s, want the mapping Environment refused", spec, got)
@@ -95,15 +97,15 @@ func TestSAMGlobalsApplyAsSAMMergesThem(t *testing.T) {
 		}
 	}
 	tagged := "Transform: AWS::Serverless-2016-10-31\nGlobals:\n  Function:\n    Layers: [g]\nResources:\n  F:\n    Type: AWS::Serverless::Function\n    Properties:\n      Layers: !Foo [x]\n"
-	same(t, extractSpec(t, `{"resource": "F", "key": "Properties.Layers[0]"}`, file("t.yaml", tagged)), `t.yaml:9=!Foo ["x"] (not literal) key Layers`)
+	same(t, ext.Extract(t, `{"resource": "F", "key": "Properties.Layers[0]"}`, accepttest.File("t.yaml", tagged)), `t.yaml:9=!Foo ["x"] (not literal) key Layers`)
 	noTransform := strings.Replace(samTemplate, "Transform: AWS::Serverless-2016-10-31\n", "", 1)
-	same(t, extractSpec(t, `{"resource": "Plain", "key": "Properties.Runtime"}`, file("t.yaml", noTransform)), `no value: nothing in t.yaml matches resource "Plain", key Properties.Runtime`)
+	same(t, ext.Extract(t, `{"resource": "Plain", "key": "Properties.Runtime"}`, accepttest.File("t.yaml", noTransform)), `no value: nothing in t.yaml matches resource "Plain", key Properties.Runtime`)
 }
 
 // SAM's sample function, which sets no timeout, has the global one, at the
 // line of Globals that sets it. Planted break: run applying no Globals.
 func TestTheSAMSampleHasTheGlobalTimeout(t *testing.T) {
-	same(t, extractSpec(t, `{"resource": "HelloWorldFunction", "key": "Properties.Timeout"}`, sample(t, "sam-hello.yaml")), "sam-hello.yaml:11=3 key Timeout")
+	same(t, ext.Extract(t, `{"resource": "HelloWorldFunction", "key": "Properties.Timeout"}`, sample(t, "sam-hello.yaml")), "sam-hello.yaml:11=3 key Timeout")
 }
 
 // A transform errata does not know may rewrite any value, so every value
@@ -125,17 +127,17 @@ func TestATransformMakesValuesNotLiteral(t *testing.T) {
 		"Transform: !Ref T\n":                       false,
 		"Transform: {Name: AWS::Include}\n":         false,
 	} {
-		got := strings.Join(shown(extractSpec(t, `{"resource": "R", "key": "Properties.P"}`, file("t.yaml", transform+body))), "|")
+		got := strings.Join(shown(ext.Extract(t, `{"resource": "R", "key": "Properties.P"}`, accepttest.File("t.yaml", transform+body))), "|")
 		if strings.HasSuffix(got, "(not literal) key P") == literal {
 			t.Errorf("%q: got %s", transform, got)
 		}
 	}
 	include := "Resources:\n  R:\n    Type: AWS::S3::Bucket\n    Properties:\n      Fn::Transform: {Name: AWS::Include, Parameters: {Location: s3://b/k}}\n      P: x\n"
-	same(t, extractSpec(t, `{"resource": "R", "key": "Properties.P"}`, file("t.yaml", include)), "t.yaml:6=x (not literal) key P")
+	same(t, ext.Extract(t, `{"resource": "R", "key": "Properties.P"}`, accepttest.File("t.yaml", include)), "t.yaml:6=x (not literal) key P")
 	loop := "Transform: AWS::LanguageExtensions\nParameters:\n  Name:\n    Type: String\n    Default: d\nResources:\n  Fn::ForEach::Topics:\n    - Name\n    - [a, b]\n    - Topic${Name}:\n        Type: AWS::SNS::Topic\n        Properties:\n          TopicName: !Ref Name\n"
-	same(t, extractSpec(t, `{"resource": "*", "key": "[2][*].Properties.TopicName"}`, file("t.yaml", loop)),
+	same(t, ext.Extract(t, `{"resource": "*", "key": "[2][*].Properties.TopicName"}`, accepttest.File("t.yaml", loop)),
 		`t.yaml:13={"Ref": "Name"} (not literal) key TopicName when Resources["Fn::ForEach::Topics"][2]["Topic${Name}"].Properties.TopicName`)
-	same(t, extractSpec(t, `{"resource": "Fn::ForEach::Topics", "key": "[0]"}`, file("t.yaml", loop)), "t.yaml:8=Name (not literal) key Fn::ForEach::Topics")
+	same(t, ext.Extract(t, `{"resource": "Fn::ForEach::Topics", "key": "[0]"}`, accepttest.File("t.yaml", loop)), "t.yaml:8=Name (not literal) key Fn::ForEach::Topics")
 }
 
 // include is the parameters of an AWS::Include snippet.
@@ -175,7 +177,7 @@ func TestAnIncludeHoldsInEveryLookup(t *testing.T) {
 		{`{"resource": "F", "key": "Properties.Handler"}`, sam("  Fn::Transform: "+include+"\n", "      Handler: h\n"), "t.yaml:8=h (not literal) key Handler"},
 		{`{"resource": "F", "key": "Properties.Handler"}`, sam("  Function: {Fn::Transform: "+include+"}\n", "      Handler: h\n"), "t.yaml:8=h (not literal) key Handler"},
 	} {
-		if got := strings.Join(shown(extractSpec(t, c.spec, file("t.yaml", c.yaml))), "|"); got != c.want {
+		if got := strings.Join(shown(ext.Extract(t, c.spec, accepttest.File("t.yaml", c.yaml))), "|"); got != c.want {
 			t.Errorf("%s in\n%s\ngot  %s\nwant %s", c.spec, c.yaml, got, c.want)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -35,17 +36,17 @@ func fan(levels int) string {
 // nodeCount.check passing every file; add checking no count.
 func TestTheWalkAndTheFilesAreBounded(t *testing.T) {
 	path := `{"path": "components.schemas.S0.properties[*].properties[*].properties[*].properties[*].x"}`
-	d := file("o.yaml", fan(4))
-	same(t, extractSpec(t, path, d), "no value: nothing in o.yaml matches the path components.schemas.S0.properties[*].properties[*].properties[*].properties[*].x")
-	failsWith(t, extractBounded(t, path, 4096, d), "the walk visits more nodes than max_bytes allows, one for every 4 bytes")
-	failsWith(t, extractBounded(t, `{"path": "a"}`, 64, file("o.yaml", "openapi: 3.0.0\na: [1, 2, 3, 4, 5, 6, 7, 8, 9]\n")), "o.yaml: may hold 30 nodes, past the limit of 9, one for every 7 bytes of max_bytes")
-	failsWith(t, extractBounded(t, `{"path": "a"}`, 64, file("o.json", `{"openapi": "3.0.0", "a": [1, 2, 3, 4, 5, 6, 7, 8, 9]}`)), "o.json: may hold 30 nodes, past the limit of 8, one for every 8 bytes")
+	d := accepttest.File("o.yaml", fan(4))
+	same(t, ext.Extract(t, path, d), "no value: nothing in o.yaml matches the path components.schemas.S0.properties[*].properties[*].properties[*].properties[*].x")
+	failsWith(t, ext.Within(4096).Extract(t, path, d), "the walk visits more nodes than max_bytes allows, one for every 4 bytes")
+	failsWith(t, ext.Within(64).Extract(t, `{"path": "a"}`, accepttest.File("o.yaml", "openapi: 3.0.0\na: [1, 2, 3, 4, 5, 6, 7, 8, 9]\n")), "o.yaml: may hold 30 nodes, past the limit of 9, one for every 7 bytes of max_bytes")
+	failsWith(t, ext.Within(64).Extract(t, `{"path": "a"}`, accepttest.File("o.json", `{"openapi": "3.0.0", "a": [1, 2, 3, 4, 5, 6, 7, 8, 9]}`)), "o.json: may hold 30 nodes, past the limit of 8, one for every 8 bytes")
 	var b strings.Builder
 	b.WriteString("openapi: 3.0.0\na:\n")
 	for i := 0; i <= wire.MaxValues; i++ {
 		b.WriteString("  - 1\n")
 	}
-	failsWith(t, extractSpec(t, `{"path": "a[*]"}`, file("o.yaml", b.String())), "o.yaml:100003: the path selects more than 100000 values, the limit")
+	failsWith(t, ext.Extract(t, `{"path": "a[*]"}`, accepttest.File("o.yaml", b.String())), "o.yaml:100003: the path selects more than 100000 values, the limit")
 }
 
 // A file nested past maxDepth is refused, in YAML and in JSON, rather
@@ -53,8 +54,8 @@ func TestTheWalkAndTheFilesAreBounded(t *testing.T) {
 // depth.
 func TestAFileNestedTooDeepIsRefused(t *testing.T) {
 	deep := strings.Repeat("[", maxDepth+2) + strings.Repeat("]", maxDepth+2)
-	failsWith(t, extractSpec(t, `{"path": "a"}`, file("o.yaml", "openapi: 3.0.0\na: "+deep+"\n")), "nested more than 1000 levels deep")
-	failsWith(t, extractSpec(t, `{"path": "a"}`, file("o.json", `{"openapi": "3.0.0", "a": `+deep+`}`)), "nested more than 1000 levels deep")
+	failsWith(t, ext.Extract(t, `{"path": "a"}`, accepttest.File("o.yaml", "openapi: 3.0.0\na: "+deep+"\n")), "nested more than 1000 levels deep")
+	failsWith(t, ext.Extract(t, `{"path": "a"}`, accepttest.File("o.json", `{"openapi": "3.0.0", "a": `+deep+`}`)), "nested more than 1000 levels deep")
 }
 
 // An extract request whose files are still being read at the plugin's
@@ -67,8 +68,8 @@ func TestAnExtractPastTheDeadlineIsAnErrorReply(t *testing.T) {
 	was := deadline
 	deadline = time.Nanosecond
 	t.Cleanup(func() { deadline = was })
-	spec := buildOne(t, `{"path": "a"}`).Spec
-	req, err := json.Marshal(wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: spec, Files: []wire.File{file("o.yaml", "openapi: 3.0.0\na: 1\nc:\n"+strings.Repeat("  - 1\n", 20000))}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
+	spec := ext.Build(t, `{"path": "a"}`).Spec
+	req, err := json.Marshal(wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: spec, Files: []wire.File{accepttest.File("o.yaml", "openapi: 3.0.0\na: 1\nc:\n"+strings.Repeat("  - 1\n", 20000))}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +110,7 @@ func TestAReadPastTheDeadlineEndsWithoutAWaiter(t *testing.T) {
 	release := make(chan struct{})
 	got := make(chan error, 1)
 	go func() {
-		_, err := within(expired, []wire.File{file("a.yaml", ""), file("b.yaml", "")}, func() ([]wire.Value, error) { <-release; return nil, nil })
+		_, err := within(expired, []wire.File{accepttest.File("a.yaml", ""), accepttest.File("b.yaml", "")}, func() ([]wire.Value, error) { <-release; return nil, nil })
 		got <- err
 	}()
 	select {

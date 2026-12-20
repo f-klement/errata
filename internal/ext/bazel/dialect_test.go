@@ -2,6 +2,8 @@ package bazel
 
 import (
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // A file Bazel refuses gives no value, only an error naming the file, the
@@ -75,7 +77,7 @@ func TestAFileBazelRefusesIsAnError(t *testing.T) {
 		{"BUILD", "x = a is b" + call, "BUILD:1: Bazel refuses the operator is, which Starlark does not have"},
 		{"BUILD", "x = {1, 2}" + call, "BUILD:1: Bazel refuses a set literal and type syntax, which Starlark reads only under a flag"},
 	} {
-		same(t, read(t, "f", "v", "", file(row.name, row.data)), "error: "+row.want)
+		same(t, read(t, "f", "v", "", accepttest.File(row.name, row.data)), "error: "+row.want)
 	}
 }
 
@@ -97,6 +99,6 @@ func TestAFileBazelAcceptsIsRead(t *testing.T) {
 		{"MODULE.bazel", "g(include = 1)\nf(v = \"x\")\n", "MODULE.bazel:2=x key v"},
 		{"BUILD", "include(\":a\")\nf(v = \"x\")\n", "BUILD:2=x key v"},
 	} {
-		same(t, read(t, "f", "v", "", file(row.name, row.data)), row.want)
+		same(t, read(t, "f", "v", "", accepttest.File(row.name, row.data)), row.want)
 	}
 }

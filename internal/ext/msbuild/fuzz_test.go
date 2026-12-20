@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -24,34 +24,27 @@ func FuzzMSBuild(f *testing.F) {
 		if err != nil {
 			return
 		}
-		b := buildOne(t, string(raw))
+		b := ext.Build(t, string(raw))
 		if b.Error != nil {
 			return
 		}
 		files := []wire.File{{Path: "src/t.csproj", Data: project}, {Path: "Directory.Build.props", Data: props}}
-		out := respond(t, wire.ExtractRequest{Protocol: 3, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
-		var reply wire.ExtractReply
-		if err := wire.Decode(out, &reply); err != nil {
-			t.Fatalf("errata refuses the reply %s: %v", out, err)
-		}
+		reply := ext.Within(1<<20).ExtractBuilt(t, b, files...)
 		if reply.Error != nil && !strings.HasPrefix(*reply.Error, "src/t.csproj") && !strings.HasPrefix(*reply.Error, "Directory.Build.props") {
 			t.Fatalf("the error %q names no file\n%q\n%q", *reply.Error, project, props)
 		}
 		for _, v := range reply.Values {
-			inside(t, v, files)
+			onALine(t, v)
 		}
 	})
 }
 
-// inside fails the test unless v lies on a line of one of files and has
-// its text.
-func inside(t *testing.T, v wire.Value, files []wire.File) {
+// onALine fails the test unless v lies on a line of its file and not at
+// line 0. That the file is one of the request's and has the line, errata's
+// acceptance holds (ext).
+func onALine(t *testing.T, v wire.Value) {
 	t.Helper()
-	for _, f := range files {
-		if f.Path == v.File && v.Line >= 1 && v.Line <= len(lineend.Starts(f.Data)) && v.Text != nil {
-			return
-		}
+	if v.Line < 1 {
+		t.Fatalf("the value %s lies at line 0", accepttest.JSON(v))
 	}
-	out, _ := json.Marshal(v)
-	t.Fatalf("the value %s lies outside the files, or lacks its text", out)
 }

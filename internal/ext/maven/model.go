@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"path"
 	"strings"
+
+	"github.com/f-klement/errata/internal/plugin/sent"
 )
 
 // project is every file of one request: its POMs, by path, and its
@@ -34,7 +36,11 @@ type model struct {
 	mgmtDone bool
 }
 
-// errHole marks the error of a parent or a BOM the request does not carry.
+// errHole marks the error of a parent Maven reads from a repository rather
+// than from the files (an empty relativePath, a version range, or a file at
+// the relativePath that names another parent), and of a BOM the request does
+// not carry. A parent not sent or outside the repository carries
+// *sent.NotSent or *sent.Outside instead.
 var errHole = errors.New("not among the files")
 
 // model is the effective model of p.
@@ -110,16 +116,16 @@ func (pr *project) parentOf(p *pom) (*pom, error) {
 	if rel == "" {
 		return nil, fmt.Errorf("%s: the parent %s has an empty relativePath, so Maven reads it from a repository, which errata does not: %w", p.file, gav, errHole)
 	}
-	at := path.Join(p.dir(), rel)
+	at, err := sent.Name(p.dir(), rel)
+	if err != nil {
+		return nil, fmt.Errorf("%s: the parent %s: %w; Maven reads it from there or a repository", p.file, gav, err)
+	}
 	cand := pr.poms[at]
 	if cand == nil {
 		cand = pr.poms[path.Join(at, "pom.xml")]
 	}
-	switch {
-	case at == ".." || strings.HasPrefix(at, "../") || path.IsAbs(rel):
-		return nil, fmt.Errorf("%s: the parent %s is outside the repository, at %s; Maven reads it from there or a repository, and errata reads neither: %w", p.file, gav, rel, errHole)
-	case cand == nil:
-		return nil, fmt.Errorf("%s: the parent %s, at %s, is %w errata was sent; list its pom.xml under files and context", p.file, gav, at, errHole)
+	if cand == nil {
+		return nil, fmt.Errorf("%s: the parent %s, at %w; list its pom.xml under files and context", p.file, gav, &sent.NotSent{Name: at})
 	}
 	return cand, pr.matches(p, cand, gav)
 }

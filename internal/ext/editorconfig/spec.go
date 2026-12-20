@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -59,13 +60,15 @@ func parseSpec(raw json.RawMessage) (spec, error) {
 
 // checkPath refuses a path that is not names joined by /, none of them
 // empty, . or .., or that holds a \ or a control character: a core walks
-// up from the path's directory, which such a path does not name.
+// up from the path's directory, which such a path does not name. A control
+// character is one of C0, DEL and C1, as wire.CheckPath has it: errata
+// refuses a search whose dir holds one, and so the whole build reply.
 func checkPath(p string) error {
 	q := strconv.Quote(p)
 	if len(p) > maxPathLen {
 		return fmt.Errorf("path is %d bytes, longer than %d", len(p), maxPathLen)
 	}
-	if strings.ContainsFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f || r == '\\' }) {
+	if strings.ContainsFunc(p, func(r rune) bool { return r == '\\' || unicode.IsControl(r) }) {
 		return fmt.Errorf("path %s holds a \\ or a control character; write names joined by /", q)
 	}
 	for name := range strings.SplitSeq(p, "/") {

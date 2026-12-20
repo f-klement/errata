@@ -2,78 +2,19 @@ package autotools
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 
+	"github.com/f-klement/errata/internal/check"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
-// tb is what the helpers need of a test, so a property test's *rapid.T
-// can call them too.
-type tb interface {
-	Helper()
-	Fatalf(format string, args ...any)
-	Fatal(args ...any)
-}
-
-// respond sends req, marshalled, and returns the reply, failing the test
-// on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	in, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(in)
-	if err != nil {
-		t.Fatalf("%s: %v", in, err)
-	}
-	return out
-}
-
-// buildOne sends spec, a JSON object, in a build request of one entry and
-// returns its result, read as errata reads it.
-func buildOne(t tb, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: 1, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
-// refusal is the error a build of spec replies with, or "" when it builds.
-func refusal(t *testing.T, spec string) string {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error == nil {
-		return ""
-	}
-	return *b.Error
-}
-
-// file is a file of an extract request.
-func file(path, data string) wire.File { return wire.File{Path: path, Data: []byte(data)} }
-
-// extractReply sends spec, as a build writes it out, and files in an
-// extract request, and returns the reply, read as errata reads it.
-func extractReply(t tb, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
-}
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond}
 
 // cells are the values of an extract reply, each as file:line=text, with
 // [key] after it, (condition) when it has one and "not literal" when it is
@@ -112,7 +53,7 @@ func sameCells(t *testing.T, got wire.ExtractReply, want ...string) {
 // at its version, with its fields in order and macro required. Planted
 // break: Where set to file, which a files entry then could not use.
 func TestDescribeChoosesProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -134,7 +75,7 @@ func TestDescribeChoosesProtocol1(t *testing.T) {
 // does speak, protocol 1 alone, which errata names in its message. Planted
 // break: describe choosing 1 whatever it was offered.
 func TestDescribeOfOtherVersionsListsProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
 	v, err := wire.ReadVersion(out)
 	if err != nil || v.Chose() || len(v.Protocols) != 1 || v.Protocols[0] != 1 || v.Name != "autotools" {
 		t.Fatalf("got %s, %v", out, err)
@@ -153,7 +94,7 @@ func TestBuildWritesTheSpecOut(t *testing.T) {
 		`{"macro": "PKG_CHECK_MODULES", "argument": "modules", "module": "glib-2.0"}`: {
 			`{"macro":"PKG_CHECK_MODULES","argument":"modules","module":"glib-2.0"}`, "autotools, PKG_CHECK_MODULES modules, module glib-2.0"},
 	} {
-		b := buildOne(t, spec)
+		b := ext.Build(t, spec)
 		if b.Error != nil || string(b.Spec) != want[0] || b.Description.Label != want[1] || !b.Description.NotLiteral ||
 			b.Description.Shape != wire.ShapeFlat || len(b.Description.Reads) != 0 {
 			t.Errorf("%s: got %s, %+v, %v, want %s labelled %s", spec, b.Spec, b.Description, b.Error, want[0], want[1])
@@ -169,20 +110,23 @@ func TestBuildWritesTheSpecOut(t *testing.T) {
 // with a comparison passing.
 func TestBuildRefusesASpecItCannotRead(t *testing.T) {
 	for spec, want := range map[string]string{
-		`{"macro": "AC_PREREQ", "Argument": "version"}`:                             `the member "Argument" must be written "argument"`,
-		`{"macro": "AC_PREREQ", "macro": "AC_INIT"}`:                                `the member "macro" is written twice`,
-		`{"macro": "AC_PREREQ", "call": 1}`:                                         `unknown field "call"`,
-		`{"argument": "version"}`:                                                   "macro is required",
-		`{"macro": "AC_DEFINE"}`:                                                    `macro is "AC_DEFINE", which the kind does not read; write one of AC_CONFIG_AUX_DIR, `,
-		`{"macro": "AC_INIT"}`:                                                      "argument is required for AC_INIT: write one of package, version, bug-report, tarname, url",
-		`{"macro": "AC_INIT", "argument": "name"}`:                                  `argument is "name", which AC_INIT does not have or the kind does not read`,
-		`{"macro": "AC_INIT", "argument": "version", "module": "x"}`:                "module is for a pkg-config module list, and the version argument of AC_INIT is none",
-		`{"macro": "PKG_CHECK_EXISTS", "module": ""}`:                               `module is ""; write the name of one module`,
-		`{"macro": "PKG_CHECK_MODULES", "argument": "modules", "module": "a >= 1"}`: `module is "a >= 1"`,
+		`{"macro": "AC_PREREQ", "Argument": "version"}`:                              `the member "Argument" must be written "argument"`,
+		`{"macro": "AC_PREREQ", "macro": "AC_INIT"}`:                                 `the member "macro" is written twice`,
+		`{"macro": "AC_PREREQ", "call": 1}`:                                          `unknown field "call"`,
+		`{"argument": "version"}`:                                                    "macro is required",
+		`{"macro": "AC_DEFINE"}`:                                                     `macro is "AC_DEFINE", which the kind does not read; write one of AC_CONFIG_AUX_DIR, `,
+		`{"macro": "AC_INIT"}`:                                                       "argument is required for AC_INIT: write one of package, version, bug-report, tarname, url",
+		`{"macro": "AC_INIT", "argument": "name"}`:                                   `argument is "name", which AC_INIT does not have or the kind does not read`,
+		`{"macro": "AC_INIT", "argument": "version", "module": "x"}`:                 "module is for a pkg-config module list, and the version argument of AC_INIT is none",
+		`{"macro": "PKG_CHECK_EXISTS", "module": ""}`:                                `module is ""; write the name of one module`,
+		`{"macro": "PKG_CHECK_MODULES", "argument": "modules", "module": "a >= 1"}`:  `module is "a >= 1"`,
+		`{"macro": "PKG_CHECK_MODULES", "argument": "modules", "module": "a\u0018"}`: `module is "a\x18"; write the name of one module, with no blank, comma or comparison, and no control character, direction control or line or paragraph separator`,
+		`{"macro": "PKG_CHECK_MODULES", "argument": "modules", "module": "a\u202e"}`: `module is "a\u202e"`,
+		`{"macro": "PKG_CHECK_MODULES", "argument": "modules", "module": "a\u2028"}`: `module is "a\u2028"`,
 		`[1]`:          "an object is required",
 		`{"macro": 1}`: "cannot unmarshal",
 	} {
-		if got := refusal(t, spec); !strings.Contains(got, want) {
+		if got := ext.Refusal(t, spec); !strings.Contains(got, want) {
 			t.Errorf("%s: got %q, want it refused with %q", spec, got, want)
 		}
 	}
@@ -243,3 +187,15 @@ func (failing) Read([]byte) (int, error)  { return 0, errBroken }
 func (failing) Write([]byte) (int, error) { return 0, errBroken }
 
 var errBroken = errors.New("broken")
+
+// actedOn is errata's check.ActedOn over every rune, the set errata
+// refuses in a build reply's label, so a set errata widens fails here
+// rather than drifting back to a refused build reply. Planted break:
+// actedOn leaving out U+2029.
+func TestActedOnIsErratasSet(t *testing.T) {
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if actedOn(r) != check.ActedOn(r) {
+			t.Fatalf("actedOn(%U) is %v, and check.ActedOn(%U) is %v", r, actedOn(r), r, check.ActedOn(r))
+		}
+	}
+}

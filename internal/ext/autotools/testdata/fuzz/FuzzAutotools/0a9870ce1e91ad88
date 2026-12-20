@@ -1,0 +1,5 @@
+go test fuzz v1
+[]byte("0")
+string("PKG_CHECK_MODULES")
+string("modules")
+string("\x18\xe2\x00\x00\x00\x01.0")

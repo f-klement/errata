@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -72,9 +73,9 @@ func names(t *testing.T, list string, files ...string) []string {
 	t.Helper()
 	var fs []wire.File
 	for i := 0; i+1 < len(files); i += 2 {
-		fs = append(fs, file(files[i], files[i+1]))
+		fs = append(fs, accepttest.File(files[i], files[i+1]))
 	}
-	return shown(extractReply(t, `{"names": "`+list+`"}`, fs...))
+	return shown(ext.Extract(t, `{"names": "`+list+`"}`, fs...))
 }
 
 // Each list over the mesh gives what a reader finds by hand: the hosts
@@ -223,7 +224,7 @@ func TestAHostUnderAnotherClusterDomainSaysSo(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0], "the host is under another cluster domain than cluster.local") {
 		t.Fatalf("got %q", got)
 	}
-	r := extractReply(t, `{"names": "resolved_hosts", "cluster_domain": "corp"}`, file("vs.yaml", vs), file("svc.yaml", svc))
+	r := ext.Extract(t, `{"names": "resolved_hosts", "cluster_domain": "corp"}`, accepttest.File("vs.yaml", vs), accepttest.File("svc.yaml", svc))
 	if g := shown(r); strings.Join(g, "") != `svc.yaml:3=shop/a.shop.svc.corp {Service "shop/a"}` {
 		t.Fatalf("with cluster_domain corp: got %q", g)
 	}

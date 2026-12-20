@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -18,11 +19,11 @@ type optionRule struct {
 func checkOptionRules(t *testing.T, rules map[string]optionRule) {
 	t.Helper()
 	for name, r := range rules {
-		files := []wire.File{file("meson_options.txt", r.options)}
+		files := []wire.File{accepttest.File("meson_options.txt", r.options)}
 		if r.build != "" {
-			files = append(files, file("meson.build", r.build))
+			files = append(files, accepttest.File("meson.build", r.build))
 		}
-		got := cells(extractReply(t, r.spec, files...))
+		got := cells(ext.Extract(t, r.spec, files...))
 		if strings.Join(got, "\n") != strings.Join(r.want, "\n") {
 			t.Errorf("%s: got\n  %s\nwant\n  %s", name, strings.Join(got, "\n  "), strings.Join(r.want, "\n  "))
 		}
@@ -90,8 +91,8 @@ func TestOptionModel(t *testing.T) {
 // Two options files beside each other fail the setup, whichever the
 // request names first.
 func TestBothOptionsFiles(t *testing.T) {
-	reply := extractReply(t, optO, file("meson_options.txt", "option('o', type: 'string', value: 'old')\n"),
-		file("meson.options", "option('o', type: 'string', value: 'new')\n"), file("meson.build", "project('p')\n"))
+	reply := ext.Extract(t, optO, accepttest.File("meson_options.txt", "option('o', type: 'string', value: 'old')\n"),
+		accepttest.File("meson.options", "option('o', type: 'string', value: 'new')\n"), accepttest.File("meson.build", "project('p')\n"))
 	if got := cells(reply); slices.ContainsFunc(got, func(c string) bool { return !strings.HasSuffix(c, "not literal") }) {
 		t.Errorf("got %q, want every value not literal", got)
 	}
@@ -135,7 +136,7 @@ func TestDependencyValues(t *testing.T) {
 func checkBuildRules(t *testing.T, rules map[string]rule) {
 	t.Helper()
 	for name, r := range rules {
-		got := cells(extractReply(t, r.spec, file("meson.build", r.text)))
+		got := cells(ext.Extract(t, r.spec, accepttest.File("meson.build", r.text)))
 		if strings.Join(got, "\n") != strings.Join(r.want, "\n") {
 			t.Errorf("%s: got\n  %s\nwant\n  %s", name, strings.Join(got, "\n  "), strings.Join(r.want, "\n  "))
 		}
@@ -243,20 +244,20 @@ func TestOptionSetup(t *testing.T) {
 		files []wire.File
 		want  string
 	}{
-		"deprecated true":                {[]wire.File{file("meson_options.txt", "option('o', type: 'string', value: 'x', deprecated: true)\n"), file("meson.build", "project('p')\n")}, "meson_options.txt:1=x [value]"},
-		"deprecated false":               {[]wire.File{file("meson_options.txt", "option('o', type: 'boolean', value: true, deprecated: false)\n"), file("meson.build", "project('p')\n")}, "meson_options.txt:1=true [value]"},
-		"before an unmodelled statement": {[]wire.File{file("meson_options.txt", str), file("meson.build", "project('p')\nassert(false)\n")}, "meson_options.txt:1=x [value]"},
-		"beside a requirement 1.7.0 refuses": {[]wire.File{file("meson_options.txt", str), file("meson.build", "project('p', meson_version: '>=1.10')\n")},
+		"deprecated true":                {[]wire.File{accepttest.File("meson_options.txt", "option('o', type: 'string', value: 'x', deprecated: true)\n"), accepttest.File("meson.build", "project('p')\n")}, "meson_options.txt:1=x [value]"},
+		"deprecated false":               {[]wire.File{accepttest.File("meson_options.txt", "option('o', type: 'boolean', value: true, deprecated: false)\n"), accepttest.File("meson.build", "project('p')\n")}, "meson_options.txt:1=true [value]"},
+		"before an unmodelled statement": {[]wire.File{accepttest.File("meson_options.txt", str), accepttest.File("meson.build", "project('p')\nassert(false)\n")}, "meson_options.txt:1=x [value]"},
+		"beside a requirement 1.7.0 refuses": {[]wire.File{accepttest.File("meson_options.txt", str), accepttest.File("meson.build", "project('p', meson_version: '>=1.10')\n")},
 			"meson_options.txt:1='x' [value] (the meson.build beside the file: project()'s keyword meson_version: a requirement Meson 1.7.0 does not meet, which fails the setup) not literal"},
-		"beside a refused dependency": {[]wire.File{file("meson_options.txt", str), file("meson.build", "project('p')\ndependency('y', bogus: 1)\n")},
+		"beside a refused dependency": {[]wire.File{accepttest.File("meson_options.txt", str), accepttest.File("meson.build", "project('p')\ndependency('y', bogus: 1)\n")},
 			"meson_options.txt:1='x' [value] (the meson.build beside the file: the dependency() at line 2: the keyword bogus, which Meson does not have) not literal"},
-		"subproject below the root": {[]wire.File{file("meson.build", "project('p')\nsubproject('s', default_options: ['o=b'])\n"), file("subprojects/s/meson_options.txt", str), file("subprojects/s/meson.build", "project('s')\n")},
+		"subproject below the root": {[]wire.File{accepttest.File("meson.build", "project('p')\nsubproject('s', default_options: ['o=b'])\n"), accepttest.File("subprojects/s/meson_options.txt", str), accepttest.File("subprojects/s/meson.build", "project('s')\n")},
 			"subprojects/s/meson_options.txt:1='x' [value]" + below},
-		"subproject alone":             {[]wire.File{file("subprojects/s/meson_options.txt", str), file("subprojects/s/meson.build", "project('s')\n")}, "subprojects/s/meson_options.txt:1=x [value]"},
-		"root beside a subproject":     {[]wire.File{file("meson_options.txt", str), file("meson.build", "project('p')\n"), file("subprojects/s/meson.build", "project('s')\n")}, "meson_options.txt:1=x [value]"},
-		"meson.options below the root": {[]wire.File{file("meson.build", "project('p')\n"), file("s/meson.options", str), file("s/meson.build", "project('s')\n")}, "s/meson.options:1='x' [value]" + below},
+		"subproject alone":             {[]wire.File{accepttest.File("subprojects/s/meson_options.txt", str), accepttest.File("subprojects/s/meson.build", "project('s')\n")}, "subprojects/s/meson_options.txt:1=x [value]"},
+		"root beside a subproject":     {[]wire.File{accepttest.File("meson_options.txt", str), accepttest.File("meson.build", "project('p')\n"), accepttest.File("subprojects/s/meson.build", "project('s')\n")}, "meson_options.txt:1=x [value]"},
+		"meson.options below the root": {[]wire.File{accepttest.File("meson.build", "project('p')\n"), accepttest.File("s/meson.options", str), accepttest.File("s/meson.build", "project('s')\n")}, "s/meson.options:1='x' [value]" + below},
 	} {
-		if got := strings.Join(cells(extractReply(t, o, c.files...)), "\n"); got != c.want {
+		if got := strings.Join(cells(ext.Extract(t, o, c.files...)), "\n"); got != c.want {
 			t.Errorf("%s: got\n  %s\nwant\n  %s", name, got, c.want)
 		}
 	}
@@ -300,8 +301,8 @@ func TestRefusedSetups(t *testing.T) {
 		"integer value given":       {optO, str + "option('n', type: 'integer', value: 7, min: 5)\n", plain, []string{"meson_options.txt:1=x [value]"}},
 		"escape in a description":   {optO, "option('o', type: 'string', value: 'x', description: '\\N{NOPE}')\n", plain, []string{"meson_options.txt:1='x' [value] (the string at line 1, with an escape outside the model, which Meson's lexer may refuse) not literal"}},
 	})
-	files := []wire.File{file("meson.build", two), file("meson_options.txt", str+"option('n', type: 'integer', min: 5)\n")}
-	got := strings.Join(cells(extractReply(t, version, files...)), "\n")
+	files := []wire.File{accepttest.File("meson.build", two), accepttest.File("meson_options.txt", str+"option('n', type: 'integer', min: 5)\n")}
+	got := strings.Join(cells(ext.Extract(t, version, files...)), "\n")
 	want := "meson.build:1='1' [version] (the options file meson_options.txt beside it, which project() reads: no value, whose default 1 is past the option's min, which Meson refuses) not literal"
 	if got != want {
 		t.Errorf("a meson.build beside an options file Meson refuses: got\n  %s\nwant\n  %s", got, want)

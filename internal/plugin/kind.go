@@ -475,6 +475,29 @@ func failAll(specs []*Spec, err error) {
 
 // readBuild reads a build reply for n entries.
 func (p *Plugin) readBuild(out []byte, n int) ([]result, error) {
+	built, err := p.acceptBuild(out, n)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]result, n)
+	for i, b := range built {
+		results[i] = p.builtResult(b)
+	}
+	return results, nil
+}
+
+// built is one result of a build reply as errata takes it: the reply's
+// result, and for an entry the plugin takes, the fields of the spec it
+// wrote out and its description as check holds it.
+type built struct {
+	reply  wire.Built
+	fields []fieldValue
+	desc   check.Description
+}
+
+// acceptBuild reads out, a build reply for n entries, and checks each of
+// its results, or says why errata refuses the reply.
+func (p *Plugin) acceptBuild(out []byte, n int) ([]built, error) {
 	var reply wire.BuildReply
 	if err := wire.Decode(out, &reply); err != nil {
 		return nil, err
@@ -482,9 +505,9 @@ func (p *Plugin) readBuild(out []byte, n int) ([]result, error) {
 	if len(reply.Built) != n {
 		return nil, fmt.Errorf("it holds %d results for %d entries", len(reply.Built), n)
 	}
-	results := make([]result, n)
+	results := make([]built, n)
 	for i, b := range reply.Built {
-		r, err := p.builtResult(b)
+		r, err := p.checkBuilt(b)
 		if err != nil {
 			return nil, fmt.Errorf("result %d: %w", i, err)
 		}
@@ -493,23 +516,31 @@ func (p *Plugin) readBuild(out []byte, n int) ([]result, error) {
 	return results, nil
 }
 
-// builtResult is one result of a build reply, checked.
-func (p *Plugin) builtResult(b wire.Built) (result, error) {
+// checkBuilt is b, one result of a build reply, checked: an entry the
+// plugin refuses as it is, and for one it takes, the spec it wrote out
+// against the fields it declares and the description.
+func (p *Plugin) checkBuilt(b wire.Built) (built, error) {
 	if b.Error != nil {
-		return result{done: true, refused: fmt.Errorf("%s: plugin %s refuses the entry: %s", p.pin.Name, p.exe.label, strconv.Quote(*b.Error))}, nil
+		return built{reply: b}, nil
 	}
 	fields, err := p.builtFields(b.Spec)
 	if err != nil {
-		return result{}, err
+		return built{}, err
 	}
-	desc, err := description(*b.Description)
+	desc, err := AcceptBuilt(*b.Description, p.desc.Protocol)
 	if err != nil {
-		return result{}, err
+		return built{}, err
 	}
-	if err := b.Description.CheckSearches(p.desc.Protocol); err != nil {
-		return result{}, err
+	return built{reply: b, fields: fields, desc: desc}, nil
+}
+
+// builtResult is b, one result of a build reply errata took, as an
+// entry's result.
+func (p *Plugin) builtResult(b built) result {
+	if b.reply.Error != nil {
+		return result{done: true, refused: fmt.Errorf("%s: plugin %s refuses the entry: %s", p.pin.Name, p.exe.label, strconv.Quote(*b.reply.Error))}
 	}
-	return result{done: true, fields: fields, desc: desc, searches: b.Description.Searches}, nil
+	return result{done: true, fields: b.fields, desc: b.desc, searches: b.reply.Description.Searches}
 }
 
 // builtFields reads spec, a spec as a build reply writes it out: each

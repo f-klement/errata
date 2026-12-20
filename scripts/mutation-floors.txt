@@ -318,10 +318,17 @@ internal/minimatch                 85        85      5      mutant 8.6 measuring
 # plugin and plugin/wire: new with the plugin host (#136), held to the
 # floor every reader has.
 internal/plugin                    85        85      5
+# plugin/accepttest: new with the plugins' unit test harness, which reads each
+# reply through the host's own acceptance (#381), held to the floor every
+# package has.
+internal/plugin/accepttest         85        85      5
 internal/plugin/install            85        85      5
 # plugin/plugintest: new with one end to end setup and one offline guard for
 # every plugin (#382), held to the floor every package has.
 internal/plugin/plugintest         85        85      5
+# plugin/sent: new with one index of the files errata sent (#385), the
+# lookups the extractor plugins each kept, held to the floor every reader has.
+internal/plugin/sent               85        85      5
 # plugin/serve: new with the extractor plugins' one server (#380), held to
 # the floor every reader has.
 internal/plugin/serve              85        85      5

@@ -3,6 +3,7 @@ package maven
 import (
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -18,14 +19,14 @@ func plug(a, rest string) string {
 // planted breaks: pluginManagement read before the plugin's own version,
 // and the version nothing sets given as literal.
 func TestPluginVersions(t *testing.T) {
-	root := file("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
+	root := accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
 <properties><surefire.version>3.2.5</surefire.version></properties>
 <build>
 <pluginManagement><plugins>`+plug("maven-surefire-plugin", "<version>${surefire.version}</version>")+plug("maven-jar-plugin", "<version>3.4.1</version>")+`</plugins></pluginManagement>
 <plugins>`+plug("maven-compiler-plugin", "<version>3.13.0</version>")+`</plugins>
 </build>
 `))
-	child := file("c/pom.xml", pomText(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1</version></parent><artifactId>c</artifactId>
+	child := accepttest.File("c/pom.xml", pomText(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1</version></parent><artifactId>c</artifactId>
 <build><plugins>
 `+plug("maven-compiler-plugin", "<configuration/>")+`
 `+plug("maven-surefire-plugin", "")+`
@@ -53,16 +54,16 @@ func TestPluginVersions(t *testing.T) {
 // refused; the POM's own inherited is no question. The planted break: an
 // execution's inherited left out of the plugin's.
 func TestPluginInheritedIsRefused(t *testing.T) {
-	root := file("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>\n<build><plugins>"+plug("maven-source-plugin", "<version>3</version><inherited>false</inherited>")+"</plugins></build>\n"))
-	child := file("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>root</artifactId><version>1</version></parent><artifactId>c</artifactId>\n"))
+	root := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>\n<build><plugins>"+plug("maven-source-plugin", "<version>3</version><inherited>false</inherited>")+"</plugins></build>\n"))
+	child := accepttest.File("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>root</artifactId><version>1</version></parent><artifactId>c</artifactId>\n"))
 	check(t, "inherited", inContext("build.plugins.plugin.version", "pom.xml"), "error: pom.xml: line 3: the plugin org.apache.maven.plugins:maven-source-plugin sets inherited...", root, child)
 	check(t, "own", inContext("build.plugins.plugin.version", "c/pom.xml"), "3@pom.xml:3", root, child)
-	execution := file("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>\n<build><plugins>"+plug("maven-source-plugin", "<version>3</version><executions><execution><id>x</id><inherited>false</inherited></execution></executions>")+"</plugins></build>\n"))
+	execution := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>\n<build><plugins>"+plug("maven-source-plugin", "<version>3</version><executions><execution><id>x</id><inherited>false</inherited></execution></executions>")+"</plugins></build>\n"))
 	check(t, "an execution's", inContext("build.plugins.plugin.version", "pom.xml"), "error: pom.xml: line 3: the plugin org.apache.maven.plugins:maven-source-plugin sets inherited...", execution, child)
 	managed := func(parentEntry string) []wire.File {
 		return []wire.File{
-			file("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>\n<build><pluginManagement><plugins>"+plug(parentEntry, "<version>3.4.1</version><inherited>false</inherited>")+"</plugins></pluginManagement></build>\n")),
-			file("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>root</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<build><pluginManagement><plugins>"+plug("maven-compiler-plugin", "<version>3.13.0</version>")+"</plugins></pluginManagement>\n<plugins>"+plug("maven-compiler-plugin", "")+"</plugins></build>\n")),
+			accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>\n<build><pluginManagement><plugins>"+plug(parentEntry, "<version>3.4.1</version><inherited>false</inherited>")+"</plugins></pluginManagement></build>\n")),
+			accepttest.File("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>root</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<build><pluginManagement><plugins>"+plug("maven-compiler-plugin", "<version>3.13.0</version>")+"</plugins></pluginManagement>\n<plugins>"+plug("maven-compiler-plugin", "")+"</plugins></build>\n")),
 		}
 	}
 	const mpath = "build.plugins.plugin[artifactId=maven-compiler-plugin].version"
@@ -90,25 +91,25 @@ func TestPluginsOfOneArtifact(t *testing.T) {
 	mcp := plug("maven-compiler-plugin", "<version>3.13.0</version>")
 	jar := plug("maven-jar-plugin", "<version>3.4.1</version>")
 	pom := func(plugins string) wire.File {
-		return file("pom.xml", pomText(head+"<build><plugins>"+plugins+"</plugins></build>\n"))
+		return accepttest.File("pom.xml", pomText(head+"<build><plugins>"+plugins+"</plugins></build>\n"))
 	}
 	const path = "build.plugins.plugin.version"
 	check(t, "j8a: ${cp}, then maven-compiler-plugin", path, "?3.11.0@pom.xml:4 | ?3.13.0@pom.xml:4 | 3.4.1@pom.xml:4", pom(cp+mcp+jar))
 	check(t, "j8b: maven-compiler-plugin, then ${cp}", path, "?3.13.0@pom.xml:4 | ?3.11.0@pom.xml:4", pom(mcp+cp))
 	check(t, "the default groupId written", path, "?3.11.0@pom.xml:4 | ?3.13.0@pom.xml:4", pom(cp+plug("maven-compiler-plugin", "<groupId>org.apache.maven.plugins</groupId><version>3.13.0</version>")))
 	check(t, "another groupId", path, "3.11.0@pom.xml:4 | 3.13.0@pom.xml:4", pom(cp+plug("maven-compiler-plugin", "<groupId>x</groupId><version>3.13.0</version>")))
-	root := file("pom.xml", pomText("<groupId>g</groupId><artifactId>par</artifactId><version>1</version><packaging>pom</packaging>\n<build><plugins>"+mcp+"</plugins></build>\n"))
-	child := file("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>par</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<properties><cp>maven-compiler-plugin</cp></properties>\n<build><plugins>"+cp+jar+"</plugins></build>\n"))
+	root := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>par</artifactId><version>1</version><packaging>pom</packaging>\n<build><plugins>"+mcp+"</plugins></build>\n"))
+	child := accepttest.File("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>par</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<properties><cp>maven-compiler-plugin</cp></properties>\n<build><plugins>"+cp+jar+"</plugins></build>\n"))
 	check(t, "j8c: the parent's maven-compiler-plugin, the child's ${cp}", inContext(path, "pom.xml"), "?3.11.0@c/pom.xml:4 | 3.4.1@c/pom.xml:4 | ?3.13.0@pom.xml:3", root, child)
 	managed := func(entries string) wire.File {
-		return file("pom.xml", pomText(head+"<build><pluginManagement><plugins>"+entries+"</plugins></pluginManagement>\n<plugins>"+plug("maven-compiler-plugin", "")+"</plugins></build>\n"))
+		return accepttest.File("pom.xml", pomText(head+"<build><pluginManagement><plugins>"+entries+"</plugins></pluginManagement>\n<plugins>"+plug("maven-compiler-plugin", "")+"</plugins></build>\n"))
 	}
 	const mpath = "build.plugins.plugin[artifactId=maven-compiler-plugin].version"
 	check(t, "j8d: managed by ${cp}, then maven-compiler-plugin", mpath, "?3.11.0@pom.xml:4", managed(cp+mcp))
 	check(t, "managed by ${cp} alone", mpath, "3.11.0@pom.xml:4", managed(cp))
-	proot := file("pom.xml", pomText("<groupId>g</groupId><artifactId>par</artifactId><version>1</version><packaging>pom</packaging>\n<build><pluginManagement><plugins>"+mcp+"</plugins></pluginManagement></build>\n"))
-	pchild := file("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>par</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<properties><cp>maven-compiler-plugin</cp></properties>\n<build><pluginManagement><plugins>"+cp+"</plugins></pluginManagement>\n<plugins>"+plug("maven-compiler-plugin", "")+"</plugins></build>\n"))
+	proot := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>par</artifactId><version>1</version><packaging>pom</packaging>\n<build><pluginManagement><plugins>"+mcp+"</plugins></pluginManagement></build>\n"))
+	pchild := accepttest.File("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>par</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<properties><cp>maven-compiler-plugin</cp></properties>\n<build><pluginManagement><plugins>"+cp+"</plugins></pluginManagement>\n<plugins>"+plug("maven-compiler-plugin", "")+"</plugins></build>\n"))
 	check(t, "managed by the child's ${cp} and the parent's maven-compiler-plugin", inContext(mpath, "pom.xml"), "?3.11.0@c/pom.xml:4", proot, pchild)
-	nchild := file("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>par</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<build><pluginManagement><plugins>"+plug("${nope}", "<version>3.11.0</version>")+"</plugins></pluginManagement>\n<plugins>"+plug("maven-compiler-plugin", "")+"</plugins></build>\n"))
+	nchild := accepttest.File("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>par</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<build><pluginManagement><plugins>"+plug("${nope}", "<version>3.11.0</version>")+"</plugins></pluginManagement>\n<plugins>"+plug("maven-compiler-plugin", "")+"</plugins></build>\n"))
 	check(t, "managed by the child's undefined ${nope} and the parent's maven-compiler-plugin", inContext(mpath, "pom.xml"), `error: c/pom.xml: line 3: the artifactId of the entry at line 3, "${nope}", is not known before Maven runs, so errata cannot tell which entry it is`, proot, nchild)
 }

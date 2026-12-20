@@ -13,7 +13,7 @@ import (
 // after it in brackets; or the reply's error or no_value.
 func got(t *testing.T, spec, data string) string {
 	t.Helper()
-	r := extractReply(t, spec, wire.File{Path: "f.gemspec", Data: []byte(data)})
+	r := ext.Extract(t, spec, wire.File{Path: "f.gemspec", Data: []byte(data)})
 	switch {
 	case r.Error != nil:
 		return "error: " + strings.TrimPrefix(*r.Error, "f.gemspec:")

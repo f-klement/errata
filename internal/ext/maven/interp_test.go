@@ -3,6 +3,8 @@ package maven
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // A ${property} takes the value the POM's properties give it, at the line
@@ -12,7 +14,7 @@ import (
 // the user property ignored, project.* read as a property, and a single
 // expression's place left at the element.
 func TestInterpolationOfProperties(t *testing.T) {
-	root := file("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>1.0</version><packaging>pom</packaging>
+	root := accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>1.0</version><packaging>pom</packaging>
 <properties>
   <guava.version>33.0</guava.version>
   <alias>${guava.version}</alias>
@@ -20,13 +22,13 @@ func TestInterpolationOfProperties(t *testing.T) {
   <project.version>shadowed</project.version>
 </properties>
 `))
-	child := file("core/pom.xml", pomText(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1.0</version></parent>
+	child := accepttest.File("core/pom.xml", pomText(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1.0</version></parent>
 <artifactId>core</artifactId>
 <name>${project.artifactId} at ${pom.version}</name>
 <description>${project.groupId}</description>
 <properties><own>${alias}</own></properties>
 `))
-	cfg := file(".mvn/maven.config", "# the build's own\n-Dalias=from-config\n-T 4\n")
+	cfg := accepttest.File(".mvn/maven.config", "# the build's own\n-Dalias=from-config\n-T 4\n")
 	for _, c := range []struct{ name, path, want string }{
 		{"a property", "properties.guava.version", "33.0@pom.xml:4"},
 		{"through another", "properties.own", "from-config@.mvn/maven.config:2"},
@@ -46,9 +48,9 @@ func TestInterpolationOfProperties(t *testing.T) {
 // gives 21.0.13.1 for this POM. The planted break: the value expanded
 // against the POM.
 func TestInterpolationOfAMavenConfigExpression(t *testing.T) {
-	p := file("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<properties><java.version>17</java.version></properties>\n<description>${foo}</description>\n"))
-	check(t, "an expression", "description", "?${foo}@pom.xml:4", p, file(".mvn/maven.config", "-Dfoo=${java.version}\n"))
-	check(t, "plain", "description", "21@.mvn/maven.config:1", p, file(".mvn/maven.config", "-Dfoo=21\n"))
+	p := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<properties><java.version>17</java.version></properties>\n<description>${foo}</description>\n"))
+	check(t, "an expression", "description", "?${foo}@pom.xml:4", p, accepttest.File(".mvn/maven.config", "-Dfoo=${java.version}\n"))
+	check(t, "plain", "description", "21@.mvn/maven.config:1", p, accepttest.File(".mvn/maven.config", "-Dfoo=21\n"))
 }
 
 // What only the machine running Maven knows is not literal and kept as the
@@ -71,7 +73,7 @@ func TestInterpolationOfWhatErrataCannotKnow(t *testing.T) {
 		{"nested", "${a${a}}", "?${a${a}}@pom.xml:4"},
 		{"unclosed", "1.${a", "1.${a@pom.xml:4"},
 	} {
-		p := file("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId>\n<properties><revision>1.0</revision><a>1</a></properties>\n<version>"+c.version+"</version>\n"))
+		p := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId>\n<properties><revision>1.0</revision><a>1</a></properties>\n<version>"+c.version+"</version>\n"))
 		check(t, c.name, "version", c.want, p)
 	}
 }
@@ -80,10 +82,10 @@ func TestInterpolationOfWhatErrataCannotKnow(t *testing.T) {
 // literal in the POM that writes it and in every POM that inherits it, and
 // the parent is still found by its version as written.
 func TestInterpolationOfACIFriendlyVersion(t *testing.T) {
-	root := file("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>${revision}</version><packaging>pom</packaging>
+	root := accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>${revision}</version><packaging>pom</packaging>
 <properties><revision>1.2.0-SNAPSHOT</revision><dep.version>${project.version}</dep.version></properties>
 `))
-	child := file("app/pom.xml", pomText(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>${revision}</version></parent>
+	child := accepttest.File("app/pom.xml", pomText(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>${revision}</version></parent>
 <artifactId>app</artifactId>
 `))
 	check(t, "own", inContext("version", "pom.xml"), "?${revision}@app/pom.xml:2", root, child)
@@ -95,7 +97,7 @@ func TestInterpolationOfACIFriendlyVersion(t *testing.T) {
 // them one, naming the cycle; a long chain that ends is read. The planted
 // break: the cycle check dropped, which the depth limit then reports.
 func TestInterpolationRefusesACycle(t *testing.T) {
-	p := file("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId>
+	p := accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId>
 <properties><a>${b}</a><b>x${c}</b><c>${a}</c></properties>
 <version>${a}</version>
 `))
@@ -104,7 +106,7 @@ func TestInterpolationRefusesACycle(t *testing.T) {
 	for i := range 60 {
 		props.WriteString("<p" + itoa(i) + ">${p" + itoa(i+1) + "}</p" + itoa(i) + ">")
 	}
-	long := file("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId>\n<properties>"+props.String()+"<p60>end</p60></properties>\n<version>${p00}</version>\n"))
+	long := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId>\n<properties>"+props.String()+"<p60>end</p60></properties>\n<version>${p00}</version>\n"))
 	check(t, "a chain", "version", "end@pom.xml:3", long)
 }
 
@@ -117,12 +119,12 @@ func TestInterpolationIsBounded(t *testing.T) {
 	for i := 1; i <= 16; i++ {
 		props.WriteString("<p" + itoa(i) + ">${p" + itoa(i-1) + "}${p" + itoa(i-1) + "}</p" + itoa(i) + ">")
 	}
-	p := file("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId>\n<properties>"+props.String()+"</properties>\n<version>${p16}</version>\n"))
-	r := extractSpec(t, `{"path": "version"}`, 1<<16, p)
+	p := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId>\n<properties>"+props.String()+"</properties>\n<version>${p16}</version>\n"))
+	r := ext.Within(1<<16).Extract(t, `{"path": "version"}`, p)
 	if r.Error == nil {
 		t.Fatalf("a value of 1 MiB at max_bytes 64 KiB: %v", r)
 	}
-	if r := extractSpec(t, `{"path": "version"}`, 1<<22, p); r.Error != nil || len(*r.Values[0].Text) != 16<<16 {
+	if r := ext.Within(1<<22).Extract(t, `{"path": "version"}`, p); r.Error != nil || len(*r.Values[0].Text) != 16<<16 {
 		t.Errorf("at 4 MiB: %v", r.Error)
 	}
 }

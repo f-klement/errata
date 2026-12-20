@@ -3,6 +3,8 @@ package taskrunner
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // justVar is the spec that reads the variable name of a justfile, with
@@ -37,9 +39,9 @@ func TestJustReadsAVariablesString(t *testing.T) {
 		"v := (\n  'multi'\n)\n":                    "justfile:1=(\n  'multi'\n) (not literal)",
 		"v := if HEX == 'x' { 'y' } else { 'z' }\n": "justfile:1=if HEX == 'x' { 'y' } else { 'z' } (not literal)",
 	} {
-		expectCells(t, justVar("v"), want, file("justfile", text))
+		expectCells(t, justVar("v"), want, accepttest.File("justfile", text))
 	}
-	expectCells(t, justVar("w"), "no value: nothing in justfile sets the variable w", file("justfile", "v := '1'\n"))
+	expectCells(t, justVar("w"), "no value: nothing in justfile sets the variable w", accepttest.File("justfile", "v := '1'\n"))
 }
 
 // Of several definitions just keeps the last in a file under
@@ -48,15 +50,15 @@ func TestJustReadsAVariablesString(t *testing.T) {
 // breaks: assign keeping the first; assign keeping the deeper import.
 func TestJustKeepsTheDefinitionJustKeeps(t *testing.T) {
 	expectCells(t, justVar("v"), "justfile:3=2",
-		file("justfile", "set allow-duplicate-variables\nv := '1'\nv := '2'\n"))
+		accepttest.File("justfile", "set allow-duplicate-variables\nv := '1'\nv := '2'\n"))
 	expectCells(t, justVar("v"), "error: the variable v has more than one definition",
-		file("justfile", "v := '1'\nv := '2'\n"))
+		accepttest.File("justfile", "v := '1'\nv := '2'\n"))
 	expectCells(t, justVar("v", "sub.just"), "justfile:3=root",
-		file("justfile", "set allow-duplicate-variables\nimport 'sub.just'\nv := 'root'\n"), file("sub.just", "v := 'sub'\no := 'only'\n"))
+		accepttest.File("justfile", "set allow-duplicate-variables\nimport 'sub.just'\nv := 'root'\n"), accepttest.File("sub.just", "v := 'sub'\no := 'only'\n"))
 	expectCells(t, justVar("o", "sub.just"), "sub.just:2=only",
-		file("justfile", "import 'sub.just'\n"), file("sub.just", "v := 'sub'\no := 'only'\n"))
+		accepttest.File("justfile", "import 'sub.just'\n"), accepttest.File("sub.just", "v := 'sub'\no := 'only'\n"))
 	expectCells(t, justVar("v", "a.just", "b.just"), "error: as many imports deep",
-		file("justfile", "set allow-duplicate-variables\nimport 'a.just'\nimport 'b.just'\n"), file("a.just", "v := 'a'\n"), file("b.just", "v := 'b'\n"))
+		accepttest.File("justfile", "set allow-duplicate-variables\nimport 'a.just'\nimport 'b.just'\n"), accepttest.File("a.just", "v := 'a'\n"), accepttest.File("b.just", "v := 'b'\n"))
 }
 
 // A recipe parameter's default is read under in, with the recipe's
@@ -66,19 +68,19 @@ func TestJustKeepsTheDefinitionJustKeeps(t *testing.T) {
 // parameter after a default.
 func TestJustReadsARecipeParametersDefault(t *testing.T) {
 	src := "build target='x86' $mode=\"r\" *rest:\n  echo {{target}}\n"
-	expectCells(t, `{"format":"just","var":"target","in":"build"}`, "justfile:1=x86", file("justfile", src))
-	expectCells(t, `{"format":"just","var":"mode","in":"build"}`, "justfile:1=r", file("justfile", src))
-	expectCells(t, `{"format":"just","var":"rest","in":"build"}`, "no value: nothing in justfile sets the parameter rest of the recipe build", file("justfile", src))
-	expectCells(t, `{"format":"just","var":"nope","in":"build"}`, "error: the recipe build has no parameter nope", file("justfile", src))
-	expectCells(t, `{"format":"just","var":"target","in":"test"}`, "error: no recipe of the files is named test", file("justfile", src))
-	expectCells(t, `{"format":"just","var":"t","in":"b"}`, "justfile:2=a (not literal)", file("justfile", "a := 'q'\nb t=a:\n"))
-	expectCells(t, `{"format":"just","var":"t","in":"b"}`, "error: the variable b is not defined", file("justfile", "b t=b:\n"))
+	expectCells(t, `{"format":"just","var":"target","in":"build"}`, "justfile:1=x86", accepttest.File("justfile", src))
+	expectCells(t, `{"format":"just","var":"mode","in":"build"}`, "justfile:1=r", accepttest.File("justfile", src))
+	expectCells(t, `{"format":"just","var":"rest","in":"build"}`, "no value: nothing in justfile sets the parameter rest of the recipe build", accepttest.File("justfile", src))
+	expectCells(t, `{"format":"just","var":"nope","in":"build"}`, "error: the recipe build has no parameter nope", accepttest.File("justfile", src))
+	expectCells(t, `{"format":"just","var":"target","in":"test"}`, "error: no recipe of the files is named test", accepttest.File("justfile", src))
+	expectCells(t, `{"format":"just","var":"t","in":"b"}`, "justfile:2=a (not literal)", accepttest.File("justfile", "a := 'q'\nb t=a:\n"))
+	expectCells(t, `{"format":"just","var":"t","in":"b"}`, "error: the variable b is not defined", accepttest.File("justfile", "b t=b:\n"))
 	expectCells(t, `{"format":"just","var":"t","in":"b"}`, "justfile:3=l [on linux]\njustfile:5=m [on macos, windows]",
-		file("justfile", "set allow-duplicate-recipes\n[linux]\nb t='l':\n[macos, windows]\nb t='m':\n"))
+		accepttest.File("justfile", "set allow-duplicate-recipes\n[linux]\nb t='l':\n[macos, windows]\nb t='m':\n"))
 	expectCells(t, `{"format":"just","var":"t","in":"b"}`, "error: b is defined twice",
-		file("justfile", "[linux]\nb t='l':\n[unix]\nb t='m':\n"))
-	expectCells(t, `{"format":"just","var":"t","in":"b"}`, "error: the required parameter u follows one with a default", file("justfile", "b t='1' u:\n"))
-	expectCells(t, `{"format":"just","var":"t","in":"b"}`, "error: the required parameter rest follows one with a default", file("justfile", "b t='1' +rest:\n"))
+		accepttest.File("justfile", "[linux]\nb t='l':\n[unix]\nb t='m':\n"))
+	expectCells(t, `{"format":"just","var":"t","in":"b"}`, "error: the required parameter u follows one with a default", accepttest.File("justfile", "b t='1' u:\n"))
+	expectCells(t, `{"format":"just","var":"t","in":"b"}`, "error: the required parameter rest follows one with a default", accepttest.File("justfile", "b t='1' +rest:\n"))
 }
 
 // A setting is true when set alone, else its value, or each word of an
@@ -94,9 +96,9 @@ func TestJustReadsASetting(t *testing.T) {
 		"quiet":       "justfile:4=false",
 		"export":      "no value: nothing in justfile sets the setting export",
 	} {
-		expectCells(t, `{"format":"just","setting":"`+name+`"}`, want, file("justfile", src))
+		expectCells(t, `{"format":"just","setting":"`+name+`"}`, want, accepttest.File("justfile", src))
 	}
-	expectCells(t, `{"format":"just","setting":"quiet"}`, "error: the setting quiet is set twice", file("justfile", "set quiet\nset quiet := false\n"))
+	expectCells(t, `{"format":"just","setting":"quiet"}`, "error: the setting quiet is set twice", accepttest.File("justfile", "set quiet\nset quiet := false\n"))
 }
 
 // A file just refuses makes the rule unknown, naming the file, the line
@@ -124,10 +126,10 @@ func TestJustRefusesWhatJustRefuses(t *testing.T) {
 		"a b c:\n":                   "", // a recipe with two parameters, which just reads
 	} {
 		if want == "" {
-			expectCells(t, justVar("v"), "no value: ", file("justfile", text))
+			expectCells(t, justVar("v"), "no value: ", accepttest.File("justfile", text))
 			continue
 		}
-		expectCells(t, justVar("v"), "error: "+want, file("justfile", text))
+		expectCells(t, justVar("v"), "error: "+want, accepttest.File("justfile", text))
 	}
 }
 
@@ -138,9 +140,9 @@ func TestJustRefusesWhatJustRefuses(t *testing.T) {
 // lexNormal taking a byte order mark after the start.
 func TestJustReadsWhatJustReads(t *testing.T) {
 	src := "v := '1'\nb:\n  #!/bin/sh\n    echo {{{{x}}\n[private]\n"
-	expectCells(t, justVar("v"), "justfile:1=1", file("justfile", src))
-	expectCells(t, justVar("v"), "justfile:1=1", file("justfile", "\ufeffv := '1'\n"))
-	expectCells(t, justVar("v"), "error: unknown start of token", file("justfile", "v := '1'\n\ufeffw := '2'\n"))
+	expectCells(t, justVar("v"), "justfile:1=1", accepttest.File("justfile", src))
+	expectCells(t, justVar("v"), "justfile:1=1", accepttest.File("justfile", "\ufeffv := '1'\n"))
+	expectCells(t, justVar("v"), "error: unknown start of token", accepttest.File("justfile", "v := '1'\n\ufeffw := '2'\n"))
 }
 
 // unindent takes off the indentation the lines share, drops a blank first
@@ -179,7 +181,7 @@ func TestJustReadsEscapesDependenciesAndAsserts(t *testing.T) {
 		"v := assert('a' == 'b', 'm'\n":  "error: ",
 		"v := assert 'a'\n":              "error: ",
 	} {
-		expectCells(t, justVar("v"), want, file("justfile", text))
+		expectCells(t, justVar("v"), want, accepttest.File("justfile", text))
 	}
 }
 
@@ -198,6 +200,6 @@ func TestJustRefusesAUnicodeEscapeJustRefuses(t *testing.T) {
 		`\u{110000}`:  "error: out of Unicode's range",
 		`\u{D800}`:    "error: out of Unicode's range",
 	} {
-		expectCells(t, justVar("v"), want, file("justfile", "v := \""+escape+"\"\n"))
+		expectCells(t, justVar("v"), want, accepttest.File("justfile", "v := \""+escape+"\"\n"))
 	}
 }

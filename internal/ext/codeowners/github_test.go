@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -66,11 +67,11 @@ func TestGitHubReadsTheDocumentationsExample(t *testing.T) {
 // before .github/.
 func TestGitHubReadsTheFirstFileOfItsOrder(t *testing.T) {
 	spec := specOf("github", "a")
-	files := []wire.File{file("docs/CODEOWNERS", "* @docs\n"), file("CODEOWNERS", "* @root\n"), file(".github/CODEOWNERS", "* @github\n"), file(".gitlab/CODEOWNERS", "* @gitlab\n")}
-	sameCells(t, extractReply(t, spec, files...), ".github/CODEOWNERS:1=@github")
-	sameCells(t, extractReply(t, spec, files[:2]...), "CODEOWNERS:1=@root")
-	sameCells(t, extractReply(t, spec, files[0]), "docs/CODEOWNERS:1=@docs")
-	sameCells(t, extractReply(t, spec, files[3]), "no value: there is no CODEOWNERS file at .github/CODEOWNERS, CODEOWNERS, docs/CODEOWNERS, so GitHub assigns a no owner")
+	files := []wire.File{accepttest.File("docs/CODEOWNERS", "* @docs\n"), accepttest.File("CODEOWNERS", "* @root\n"), accepttest.File(".github/CODEOWNERS", "* @github\n"), accepttest.File(".gitlab/CODEOWNERS", "* @gitlab\n")}
+	sameCells(t, ext.Extract(t, spec, files...), ".github/CODEOWNERS:1=@github")
+	sameCells(t, ext.Extract(t, spec, files[:2]...), "CODEOWNERS:1=@root")
+	sameCells(t, ext.Extract(t, spec, files[0]), "docs/CODEOWNERS:1=@docs")
+	sameCells(t, ext.Extract(t, spec, files[3]), "no value: there is no CODEOWNERS file at .github/CODEOWNERS, CODEOWNERS, docs/CODEOWNERS, so GitHub assigns a no owner")
 }
 
 // A line whose reading the documentation leaves open makes the rule
@@ -118,6 +119,6 @@ func TestGitHubDoubtfulLines(t *testing.T) {
 // break: githubMaxBytes at 3 MiB.
 func TestGitHubDoesNotLoadAFileOf3MB(t *testing.T) {
 	under := "* @a\n" + strings.Repeat("#", githubMaxBytes-6) + "\n"
-	sameCells(t, extractReply(t, specOf("github", "x"), file("CODEOWNERS", under)), "CODEOWNERS:1=@a")
-	sameCells(t, extractReply(t, specOf("github", "x"), file("CODEOWNERS", under+"#")), "error: CODEOWNERS is 3000000 bytes, more than the 2999999 GitHub reads whole")
+	sameCells(t, ext.Extract(t, specOf("github", "x"), accepttest.File("CODEOWNERS", under)), "CODEOWNERS:1=@a")
+	sameCells(t, ext.Extract(t, specOf("github", "x"), accepttest.File("CODEOWNERS", under+"#")), "error: CODEOWNERS is 3000000 bytes, more than the 2999999 GitHub reads whole")
 }

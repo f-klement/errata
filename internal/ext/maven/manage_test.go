@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -20,20 +21,20 @@ func dep(g, a, rest string) string {
 // the BOMs read before the POMs' own management, and the last BOM read
 // first.
 func TestManagedVersions(t *testing.T) {
-	bom1 := file("bom/pom.xml", pomText(`<groupId>g</groupId><artifactId>bom</artifactId><version>3</version><packaging>pom</packaging>
+	bom1 := accepttest.File("bom/pom.xml", pomText(`<groupId>g</groupId><artifactId>bom</artifactId><version>3</version><packaging>pom</packaging>
 <properties><slf.version>2.0.9</slf.version></properties>
 <dependencyManagement><dependencies>
 `+dep("org.slf4j", "slf4j-api", "<version>${slf.version}</version>")+`
 `+dep("com.google.guava", "guava", "<version>1-from-bom</version>")+`
 </dependencies></dependencyManagement>
 `))
-	bom2 := file("bom2/pom.xml", pomText(`<groupId>g</groupId><artifactId>bom2</artifactId><version>1</version><packaging>pom</packaging>
+	bom2 := accepttest.File("bom2/pom.xml", pomText(`<groupId>g</groupId><artifactId>bom2</artifactId><version>1</version><packaging>pom</packaging>
 <dependencyManagement><dependencies>
 `+dep("org.slf4j", "slf4j-api", "<version>9-second</version>")+`
 `+dep("junit", "junit", "<version>4.13.2</version>")+`
 </dependencies></dependencyManagement>
 `))
-	root := file("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>1.0</version><packaging>pom</packaging>
+	root := accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>1.0</version><packaging>pom</packaging>
 <properties><guava.version>33.0-jre</guava.version><bom.version>3</bom.version></properties>
 <dependencyManagement><dependencies>
 `+dep("g", "bom", "<version>${bom.version}</version><type>pom</type><scope>import</scope>")+`
@@ -42,7 +43,7 @@ func TestManagedVersions(t *testing.T) {
 `+dep("com.google.guava", "guava", "<version>${guava.version}</version>")+`
 </dependencies></dependencyManagement>
 `))
-	child := file("core/pom.xml", pomText(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1.0</version></parent>
+	child := accepttest.File("core/pom.xml", pomText(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1.0</version></parent>
 <artifactId>core</artifactId>
 <dependencies>
 `+dep("com.google.guava", "guava", "")+`
@@ -73,19 +74,19 @@ func TestManagedVersions(t *testing.T) {
 // is an error naming it; and BOMs that import each other in a circle are
 // an error, as Maven makes them one.
 func TestManagedVersionMissingOrCircular(t *testing.T) {
-	p := file("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencies>"+dep("x", "y", "")+"</dependencies>\n"))
+	p := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencies>"+dep("x", "y", "")+"</dependencies>\n"))
 	check(t, "unmanaged", "dependencies.dependency.version", "error: pom.xml: line 3: the dependency x:y names no version, and no dependencyManagement errata read manages it", p)
 	imp := func(a, b string) string {
 		return pomText("<groupId>g</groupId><artifactId>" + a + "</artifactId><version>1</version><packaging>pom</packaging>\n<dependencyManagement><dependencies>" + dep("g", b, "<version>1</version><type>pom</type><scope>import</scope>") + "</dependencies></dependencyManagement>\n<dependencies>" + dep("x", "y", "") + "</dependencies>\n")
 	}
-	check(t, "circular", inContext("dependencies.dependency.version", "b/pom.xml"), "error: b/pom.xml: line 3: the BOM g:a:1 it imports comes back to a/pom.xml...", file("a/pom.xml", imp("a", "b")), file("b/pom.xml", imp("b", "a")))
+	check(t, "circular", inContext("dependencies.dependency.version", "b/pom.xml"), "error: b/pom.xml: line 3: the BOM g:a:1 it imports comes back to a/pom.xml...", accepttest.File("a/pom.xml", imp("a", "b")), accepttest.File("b/pom.xml", imp("b", "a")))
 }
 
 // A POM's dependency replaces its parent's of the same key whole, field
 // by field nothing is kept; dependencies a parent declares are inherited.
 func TestDependencyInheritance(t *testing.T) {
-	root := file("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>\n<dependencies>"+dep("x", "y", "<version>1</version><scope>test</scope>")+dep("x", "z", "<version>2</version>")+"</dependencies>\n"))
-	child := file("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>root</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<dependencies>"+dep("x", "y", "<version>5</version>")+"</dependencies>\n"))
+	root := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>\n<dependencies>"+dep("x", "y", "<version>1</version><scope>test</scope>")+dep("x", "z", "<version>2</version>")+"</dependencies>\n"))
+	child := accepttest.File("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>root</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<dependencies>"+dep("x", "y", "<version>5</version>")+"</dependencies>\n"))
 	check(t, "versions", inContext("dependencies.dependency.version", "pom.xml"), "5@c/pom.xml:3 | 2@pom.xml:3", root, child)
 	check(t, "scope", inContext("dependencies.dependency[artifactId=y].scope", "pom.xml"), "none: nothing in the 2 files matches dependencies.dependency[artifactId=y].scope", root, child)
 }
@@ -96,7 +97,7 @@ func TestDependencyInheritance(t *testing.T) {
 // written.
 func TestBOMImportOfUnknownCoordinates(t *testing.T) {
 	bom := func(version string) wire.File {
-		return file("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+dep("g", "bom", version+"<type>pom</type><scope>import</scope>")+"</dependencies></dependencyManagement>\n<dependencies>"+dep("x", "y", "")+"</dependencies>\n"))
+		return accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+dep("g", "bom", version+"<type>pom</type><scope>import</scope>")+"</dependencies></dependencyManagement>\n<dependencies>"+dep("x", "y", "")+"</dependencies>\n"))
 	}
 	check(t, "the environment", "dependencies.dependency.version", `error: pom.xml: line 3: the BOM import's version, ${env.V}, is not known before Maven runs...`, bom("<version>${env.V}</version>"))
 	check(t, "no version", "dependencies.dependency.version", "error: pom.xml: line 3: the BOM import names no version", bom(""))
@@ -105,7 +106,7 @@ func TestBOMImportOfUnknownCoordinates(t *testing.T) {
 // bomOf is the POM of the BOM g:a:1 at dir/pom.xml, with body after its
 // coordinates.
 func bomOf(dir, a, body string) wire.File {
-	return file(dir+"/pom.xml", pomText("<groupId>g</groupId><artifactId>"+a+"</artifactId><version>1</version><packaging>pom</packaging>\n"+body))
+	return accepttest.File(dir+"/pom.xml", pomText("<groupId>g</groupId><artifactId>"+a+"</artifactId><version>1</version><packaging>pom</packaging>\n"+body))
 }
 
 // imports is a dependencyManagement that imports the BOMs g:a:1 of each
@@ -132,19 +133,19 @@ func TestBOMProfiles(t *testing.T) {
 <dependencyManagement><dependencies>`+dep("x", "lib", "<version>2-profile</version>")+`</dependencies></dependencyManagement>
 </profile></profiles>
 `)
-	app := file("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("bom")+"<dependencies>"+dep("x", "lib", "")+"</dependencies>\n"))
+	app := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("bom")+"<dependencies>"+dep("x", "lib", "")+"</dependencies>\n"))
 	check(t, "a BOM's profile", inContext("dependencies.dependency.version", "bom/pom.xml"), "?1-plain@bom/pom.xml:3", app, withProfile)
 	outer := bomOf("outer", "outer", imports("bom"))
-	viaOuter := file("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("outer")+"<dependencies>"+dep("x", "lib", "")+"</dependencies>\n"))
+	viaOuter := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("outer")+"<dependencies>"+dep("x", "lib", "")+"</dependencies>\n"))
 	check(t, "a profile of a BOM a BOM imports", inContext("dependencies.dependency.version", "bom/pom.xml", "outer/pom.xml"), "?1-plain@bom/pom.xml:3", viaOuter, outer, withProfile)
 	onlyProfile := bomOf("first", "first", "<profiles><profile><id>q</id><dependencyManagement><dependencies>"+dep("x", "lib", "<version>3-first</version>")+"</dependencies></dependencyManagement></profile></profiles>\n")
 	plain := bomOf("bom", "bom", "<dependencyManagement><dependencies>"+dep("x", "lib", "<version>1-bom</version>")+"</dependencies></dependencyManagement>\n")
-	twoBOMs := file("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("first", "bom")+"<dependencies>"+dep("x", "lib", "")+"</dependencies>\n"))
+	twoBOMs := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("first", "bom")+"<dependencies>"+dep("x", "lib", "")+"</dependencies>\n"))
 	check(t, "an earlier BOM's profile", inContext("dependencies.dependency.version", "bom/pom.xml", "first/pom.xml"), "?1-bom@bom/pom.xml:3", twoBOMs, onlyProfile, plain)
-	consumer := file("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("bom")+"<profiles><profile><id>p</id><dependencyManagement><dependencies>"+dep("x", "lib", "<version>2-profile</version>")+"</dependencies></dependencyManagement></profile></profiles>\n"))
+	consumer := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("bom")+"<profiles><profile><id>p</id><dependencyManagement><dependencies>"+dep("x", "lib", "<version>2-profile</version>")+"</dependencies></dependencyManagement></profile></profiles>\n"))
 	check(t, "the importer's profile", inContext("dependencyManagement.dependencies.dependency.version", "bom/pom.xml"), "?1-bom@bom/pom.xml:3", consumer, plain)
 	check(t, "the BOM's own list is left as it was", inContext("dependencyManagement.dependencies.dependency.version", "pom.xml"), "1-bom@bom/pom.xml:3", consumer, plain)
-	other := file("b/pom.xml", pomText("<groupId>g</groupId><artifactId>b</artifactId><version>1</version>\n"+imports("bom")))
+	other := accepttest.File("b/pom.xml", pomText("<groupId>g</groupId><artifactId>b</artifactId><version>1</version>\n"+imports("bom")))
 	check(t, "another importer in the same request", inContext("dependencyManagement.dependencies.dependency.version", "bom/pom.xml"), "?1-bom@bom/pom.xml:3 | 1-bom@bom/pom.xml:3", consumer, other, plain)
 	cond := ` if profile "q" of first/pom.xml is active`
 	check(t, "a later BOM's plain entry", inContext("dependencyManagement.dependencies.dependency.version", "bom/pom.xml", "first/pom.xml"), "?3-first@first/pom.xml:3"+cond+" | ?1-bom@bom/pom.xml:3", twoBOMs, onlyProfile, plain)
@@ -160,7 +161,7 @@ func TestABOMEntryIsKeyedInItsOwnModel(t *testing.T) {
 	inner := bomOf("inner", "inner", "<properties><lg>x</lg></properties>\n<dependencyManagement><dependencies>"+dep("${lg}", "lib", "<version>1-inner</version>")+"</dependencies></dependencyManagement>\n")
 	outer := bomOf("outer", "outer", "<properties><lg>y</lg></properties>\n"+imports("inner"))
 	other := bomOf("other", "other", "<dependencyManagement><dependencies>"+dep("x", "lib", "<version>3-other</version>")+dep("y", "lib", "<version>4-other</version>")+"</dependencies></dependencyManagement>\n")
-	app := file("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("outer", "other")+"<dependencies>"+dep("x", "lib", "")+dep("y", "lib", "")+"</dependencies>\n"))
+	app := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("outer", "other")+"<dependencies>"+dep("x", "lib", "")+dep("y", "lib", "")+"</dependencies>\n"))
 	ctx := func(path string) string { return inContext(path, "inner/pom.xml", "outer/pom.xml", "other/pom.xml") }
 	check(t, "the managed list", ctx("dependencyManagement.dependencies.dependency.version"), "1-inner@inner/pom.xml:4 | 4-other@other/pom.xml:3", app, inner, outer, other)
 	check(t, "the versions", ctx("dependencies.dependency.version"), "1-inner@inner/pom.xml:4 | 4-other@other/pom.xml:3", app, inner, outer, other)
@@ -171,7 +172,7 @@ func TestABOMEntryIsKeyedInItsOwnModel(t *testing.T) {
 // without. The planted break: the empty classifier dropped from the
 // expanded key.
 func TestAnEmptyClassifierIsManagedOnItsOwn(t *testing.T) {
-	p := file("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+dep("x", "y", "<version>1</version>")+dep("x", "y", "<version>2</version><classifier/>")+"</dependencies></dependencyManagement>\n<dependencies>"+dep("x", "y", "<classifier/>")+"</dependencies>\n"))
+	p := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+dep("x", "y", "<version>1</version>")+dep("x", "y", "<version>2</version><classifier/>")+"</dependencies></dependencyManagement>\n<dependencies>"+dep("x", "y", "<classifier/>")+"</dependencies>\n"))
 	check(t, "managed", "dependencies.dependency.version", "2@pom.xml:3", p)
 }
 
@@ -183,9 +184,9 @@ func TestAnEmptyClassifierIsManagedOnItsOwn(t *testing.T) {
 // refused. The planted breaks: the profile's import let through, left out
 // of the version's sureness, and the bracket compared as sure.
 func TestProfileImportingABOM(t *testing.T) {
-	bom1 := file("one/pom.xml", pomText("<groupId>g</groupId><artifactId>bom</artifactId><version>1</version><packaging>pom</packaging>\n<dependencyManagement><dependencies>"+dep("x", "lib", "<version>1</version><scope>test</scope>")+"</dependencies></dependencyManagement>\n"))
-	bom2 := file("two/pom.xml", pomText("<groupId>g</groupId><artifactId>bom</artifactId><version>2</version><packaging>pom</packaging>\n<dependencyManagement><dependencies>"+dep("x", "lib", "<version>2</version>")+"</dependencies></dependencyManagement>\n"))
-	app := file("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("bom")+"<dependencies>"+dep("x", "lib", "")+"</dependencies>\n<profiles><profile><id>p</id>\n<dependencyManagement><dependencies>"+dep("g", "bom", "<version>2</version><type>pom</type><scope>import</scope>")+"</dependencies></dependencyManagement></profile></profiles>\n"))
+	bom1 := accepttest.File("one/pom.xml", pomText("<groupId>g</groupId><artifactId>bom</artifactId><version>1</version><packaging>pom</packaging>\n<dependencyManagement><dependencies>"+dep("x", "lib", "<version>1</version><scope>test</scope>")+"</dependencies></dependencyManagement>\n"))
+	bom2 := accepttest.File("two/pom.xml", pomText("<groupId>g</groupId><artifactId>bom</artifactId><version>2</version><packaging>pom</packaging>\n<dependencyManagement><dependencies>"+dep("x", "lib", "<version>2</version>")+"</dependencies></dependencyManagement>\n"))
+	app := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("bom")+"<dependencies>"+dep("x", "lib", "")+"</dependencies>\n<profiles><profile><id>p</id>\n<dependencyManagement><dependencies>"+dep("g", "bom", "<version>2</version><type>pom</type><scope>import</scope>")+"</dependencies></dependencyManagement></profile></profiles>\n"))
 	ctx := func(path string) string { return inContext(path, "one/pom.xml", "two/pom.xml") }
 	check(t, "the managed list", ctx("dependencyManagement.dependencies.dependency.version"), `error: pom.xml: line 5: the profile "p" imports a BOM, and errata cannot list what it adds...`, app, bom1, bom2)
 	check(t, "a version", ctx("dependencies.dependency.version"), "?1@one/pom.xml:3", app, bom1, bom2)
@@ -198,8 +199,8 @@ func TestProfileImportingABOM(t *testing.T) {
 // the higher version of the two, so neither is literal. The planted
 // break: the two keys made one, so the child's replaces the parent's.
 func TestEmptyClassifierIsAKeyOfItsOwn(t *testing.T) {
-	root := file("pom.xml", pomText("<groupId>g</groupId><artifactId>par</artifactId><version>1</version><packaging>pom</packaging>\n<dependencies>"+dep("x", "y", "<version>1-parent</version>")+"</dependencies>\n"))
-	child := file("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>par</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<dependencies>"+dep("x", "y", "<version>2-child</version><classifier></classifier>")+"</dependencies>\n"))
+	root := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>par</artifactId><version>1</version><packaging>pom</packaging>\n<dependencies>"+dep("x", "y", "<version>1-parent</version>")+"</dependencies>\n"))
+	child := accepttest.File("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>par</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<dependencies>"+dep("x", "y", "<version>2-child</version><classifier></classifier>")+"</dependencies>\n"))
 	check(t, "both", inContext("dependencies.dependency.version", "pom.xml"), "?2-child@c/pom.xml:3 | ?1-parent@pom.xml:3", root, child)
 }
 
@@ -217,7 +218,7 @@ func TestEmptyClassifierIsAKeyOfItsOwn(t *testing.T) {
 // away; an unknown groupId, and an unknown artifactId, counted as known.
 func TestDeclarationsOfOneArtifact(t *testing.T) {
 	pom := func(deps string) wire.File {
-		return file("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencies>"+deps+"</dependencies>\n"))
+		return accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencies>"+deps+"</dependencies>\n"))
 	}
 	junit := func(v, rest string) string { return dep("junit", "junit", "<version>"+v+"</version>"+rest) }
 	other := dep("x", "lib", "<version>7</version>")
@@ -229,10 +230,10 @@ func TestDeclarationsOfOneArtifact(t *testing.T) {
 	check(t, "a groupId not known", path, "?4.13.2@pom.xml:3 | ?5@pom.xml:3 | 7@pom.xml:3", pom(dep("${env.G}", "junit", "<version>4.13.2</version>")+dep("org.junit", "junit", "<version>5</version>")+other))
 	check(t, "an artifactId not known", path, "?4.13.2@pom.xml:3 | ?7@pom.xml:3", pom(dep("junit", "${env.A}", "<version>4.13.2</version>")+other))
 	check(t, "one, an artifactId not known", path, "4.13.2@pom.xml:3", pom(dep("junit", "${env.A}", "<version>4.13.2</version>")))
-	check(t, "managed", "dependencyManagement.dependencies.dependency.version", "4.13.2@pom.xml:3 | 4.12@pom.xml:3", file("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+junit("4.13.2", "")+junit("4.12", "<classifier/>")+"</dependencies></dependencyManagement>\n")))
-	check(t, "managed, a classifier not known", "dependencyManagement.dependencies.dependency.version", "4.13.2@pom.xml:3 | 4.12@pom.xml:3", file("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+junit("4.13.2", "")+junit("4.12", "<classifier>${env.C}</classifier>")+"</dependencies></dependencyManagement>\n")))
-	root := file("pom.xml", pomText("<groupId>g</groupId><artifactId>par</artifactId><version>1</version><packaging>pom</packaging>\n<dependencies>"+junit("4.13.2", "")+"</dependencies>\n"))
-	child := file("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>par</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<dependencies>"+junit("4.12", "<classifier/>")+other+"</dependencies>\n"))
+	check(t, "managed", "dependencyManagement.dependencies.dependency.version", "4.13.2@pom.xml:3 | 4.12@pom.xml:3", accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+junit("4.13.2", "")+junit("4.12", "<classifier/>")+"</dependencies></dependencyManagement>\n")))
+	check(t, "managed, a classifier not known", "dependencyManagement.dependencies.dependency.version", "4.13.2@pom.xml:3 | 4.12@pom.xml:3", accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+junit("4.13.2", "")+junit("4.12", "<classifier>${env.C}</classifier>")+"</dependencies></dependencyManagement>\n")))
+	root := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>par</artifactId><version>1</version><packaging>pom</packaging>\n<dependencies>"+junit("4.13.2", "")+"</dependencies>\n"))
+	child := accepttest.File("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>par</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<dependencies>"+junit("4.12", "<classifier/>")+other+"</dependencies>\n"))
 	check(t, "f4: the parent's plain, the child's <classifier/>", inContext(path, "pom.xml"), "?4.12@c/pom.xml:3 | 7@c/pom.xml:3 | ?4.13.2@pom.xml:3", root, child)
 }
 
@@ -260,7 +261,7 @@ func TestADiamondOfBOMsIsReadOnce(t *testing.T) {
 		files = append(files, bomOf(fmt.Sprintf("b%d", i), fmt.Sprintf("b%d", i), body))
 		ctx = append(ctx, fmt.Sprintf("b%d/pom.xml", i))
 	}
-	files = append(files, file("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("b0")+"<dependencies>"+dep("x", "nothing-manages", "")+dep("x", "lib", "")+"</dependencies>\n")))
+	files = append(files, accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("b0")+"<dependencies>"+dep("x", "nothing-manages", "")+dep("x", "lib", "")+"</dependencies>\n")))
 	check(t, "a key no BOM manages", inContext("dependencies.dependency[artifactId=nothing-manages].version", ctx...), "error: pom.xml: line 4: the dependency x:nothing-manages names no version...", files...)
 	check(t, "a key the last manages", inContext("dependencies.dependency[artifactId=lib].version", ctx...), fmt.Sprintf("1@b%d/pom.xml:3", n-1), files...)
 	check(t, "the list", inContext("dependencyManagement.dependencies.dependency.version", ctx...), fmt.Sprintf("1@b%d/pom.xml:3", n-1), files...)

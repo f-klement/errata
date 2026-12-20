@@ -2,15 +2,18 @@ package msbuild
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
+
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond, Protocol: 3}
 
 // tb is what the helpers need of a test, so a property test's *rapid.T
 // can call them too.
@@ -18,68 +21,6 @@ type tb interface {
 	Helper()
 	Fatalf(format string, args ...any)
 	Fatal(args ...any)
-}
-
-// respond sends req, marshalled, and returns the reply, failing the test
-// on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	in, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(in)
-	if err != nil {
-		t.Fatalf("%s: %v", in, err)
-	}
-	return out
-}
-
-// buildOne sends spec, a JSON object, in a build request of one entry and
-// returns its result, read as errata reads it.
-func buildOne(t tb, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: 3, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
-// refusal is the error a build of spec replies with, or "" when it builds.
-func refusal(t *testing.T, spec string) string {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error == nil {
-		return ""
-	}
-	return *b.Error
-}
-
-// file is a file of an extract request.
-func file(path, data string) wire.File { return wire.File{Path: path, Data: []byte(data)} }
-
-// extractSpec builds spec, a JSON object, and sends it with files in an
-// extract request, and returns the reply, read as errata reads it.
-func extractSpec(t tb, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	return extractBounded(t, spec, 32<<20, files...)
-}
-
-// extractBounded is extractSpec with a request of max_bytes maxBytes.
-func extractBounded(t tb, spec string, maxBytes int64, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 3, Op: wire.OpExtract, Spec: b.Spec, Files: append([]wire.File{}, files...), Values: map[string][]wire.Value{}, MaxBytes: maxBytes})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
 }
 
 // shown is each value of an extract reply as file:line=text, with
@@ -132,7 +73,7 @@ func failsWith(t *testing.T, got wire.ExtractReply, want string) {
 // strings and a list of strings, none required. Planted break: Where set to file, which an entry
 // of a project and its imports then could not use.
 func TestDescribeChoosesProtocol3(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: wire.Protocols})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: wire.Protocols})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -158,7 +99,7 @@ func TestDescribeChoosesProtocol3(t *testing.T) {
 // searches finds. Planted break: describe choosing 3 whatever it was
 // offered.
 func TestDescribeOfOtherVersionsListsProtocol3(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2}})
 	v, err := wire.ReadVersion(out)
 	if err != nil || v.Chose() || len(v.Protocols) != 1 || v.Protocols[0] != 3 || v.Name != "msbuild" {
 		t.Fatalf("got %s, %v", out, err)
@@ -175,7 +116,7 @@ func TestTheBuildDeclaresTheSearchesForMSBuildsImplicitFiles(t *testing.T) {
 		{Names: []string{}, Patterns: []string{"MSBuild.rsp", "{file}.user", "obj/{file}.*.props", "obj/{file}.*.targets"}, Fold: true},
 	}
 	for _, spec := range []string{`{"property": "V"}`, `{"package": "X"}`} {
-		d := buildOne(t, spec).Description
+		d := ext.Build(t, spec).Description
 		if d == nil || !reflect.DeepEqual(d.Searches, want) {
 			t.Fatalf("%s: got %+v, want the searches %+v", spec, d, want)
 		}
@@ -252,7 +193,7 @@ func TestASpecNamesOnePropertyOrOnePackage(t *testing.T) {
 		`{"property": "1A"}`:                `property "1A" is no name MSBuild takes`,
 		`{"package": "a b"}`:                `package "a b" is no NuGet package id`,
 	} {
-		if got := refusal(t, spec); want == "" && got != "" || !strings.Contains(got, want) {
+		if got := ext.Refusal(t, spec); want == "" && got != "" || !strings.Contains(got, want) {
 			t.Errorf("%s: refused with %q, want %q", spec, got, want)
 		}
 	}
@@ -263,7 +204,7 @@ func TestASpecNamesOnePropertyOrOnePackage(t *testing.T) {
 // it, and the build writes the field back. Planted breaks: search putting
 // every entry in names; search folding.
 func TestTheImportsFieldAddsASearchFromTheTop(t *testing.T) {
-	b := buildOne(t, `{"property": "V", "imports": ["eng/Versions.props", "build/*.props", "Directory.Build.props"]}`)
+	b := ext.Build(t, `{"property": "V", "imports": ["eng/Versions.props", "build/*.props", "Directory.Build.props"]}`)
 	if b.Description == nil {
 		t.Fatalf("refused: %s", *b.Error)
 	}
@@ -278,7 +219,7 @@ func TestTheImportsFieldAddsASearchFromTheTop(t *testing.T) {
 	if string(b.Spec) != `{"property":"V","imports":["eng/Versions.props","build/*.props","Directory.Build.props"]}` {
 		t.Fatalf("the spec is written %s", b.Spec)
 	}
-	if got := buildOne(t, `{"package": "X", "imports": []}`).Description; got == nil || len(got.Searches) != 2 {
+	if got := ext.Build(t, `{"package": "X", "imports": []}`).Description; got == nil || len(got.Searches) != 2 {
 		t.Fatalf("an empty imports: got %+v, want the two implicit searches", got)
 	}
 }
@@ -307,22 +248,22 @@ func TestAnImportsEntryErrataCannotSearchIsRefused(t *testing.T) {
 		`*/x.props`:      "holds a * before its last name",
 		`eng/*/x.props`:  "holds a * before its last name",
 	} {
-		got := refusal(t, `{"property": "V", "imports": ["`+entry+`"]}`)
+		got := ext.Refusal(t, `{"property": "V", "imports": ["`+entry+`"]}`)
 		if !strings.Contains(got, want) || !strings.Contains(got, "write a path from the top of the repository") {
 			t.Errorf("%s: refused with %q, want %q", entry, got, want)
 		}
 	}
-	if got := refusal(t, `{"property": "V", "imports": ["a.props", "a.props"]}`); !strings.Contains(got, `imports names "a.props" twice`) {
+	if got := ext.Refusal(t, `{"property": "V", "imports": ["a.props", "a.props"]}`); !strings.Contains(got, `imports names "a.props" twice`) {
 		t.Errorf("a duplicate: refused with %q", got)
 	}
 	many := make([]string, 65)
 	for i := range many {
 		many[i] = strconv.Quote("x" + strconv.Itoa(i) + ".props")
 	}
-	if got := refusal(t, `{"property": "V", "imports": [`+strings.Join(many, ", ")+`]}`); !strings.Contains(got, "imports names 65 files, more than 64") {
+	if got := ext.Refusal(t, `{"property": "V", "imports": [`+strings.Join(many, ", ")+`]}`); !strings.Contains(got, "imports names 65 files, more than 64") {
 		t.Errorf("65 entries: refused with %q", got)
 	}
-	if got := refusal(t, `{"property": "V", "imports": [`+strings.Join(many[:64], ", ")+`]}`); got != "" {
+	if got := ext.Refusal(t, `{"property": "V", "imports": [`+strings.Join(many[:64], ", ")+`]}`); got != "" {
 		t.Errorf("64 entries: refused with %q", got)
 	}
 }

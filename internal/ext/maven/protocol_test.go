@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -16,7 +17,7 @@ import (
 // maven at its version, with its two fields, path required. Planted break: Where
 // set to file, which a files entry then could not use.
 func TestDescribeChoosesProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -40,7 +41,7 @@ func TestDescribeChoosesProtocol1(t *testing.T) {
 // A describe that offers no version the plugin speaks gets the versions it
 // does speak. Planted break: describe choosing 1 whatever it was offered.
 func TestDescribeOfOtherVersionsListsProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
 	v, err := wire.ReadVersion(out)
 	if err != nil || v.Chose() || len(v.Protocols) != 1 || v.Protocols[0] != 1 || v.Name != "maven" {
 		t.Fatalf("got %s, %v", out, err)
@@ -113,8 +114,8 @@ func TestAnExtractPastTheDeadlineIsAnErrorReply(t *testing.T) {
 	was := deadline
 	deadline = time.Nanosecond
 	t.Cleanup(func() { deadline = was })
-	spec := buildOne(t, `{"path": "version"}`).Spec
-	req, err := json.Marshal(wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: spec, Files: []wire.File{file("f.yaml", pomText("<version>1</version>"+strings.Repeat("<x/>", 20000)))}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
+	spec := ext.Build(t, `{"path": "version"}`).Spec
+	req, err := json.Marshal(wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: spec, Files: []wire.File{accepttest.File("f.yaml", pomText("<version>1</version>"+strings.Repeat("<x/>", 20000)))}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +157,7 @@ func TestAReadPastTheDeadlineEndsWithoutAWaiter(t *testing.T) {
 	release := make(chan struct{})
 	got := make(chan error, 1)
 	go func() {
-		_, err := within(expired, []wire.File{file("f.yaml", "")}, func() ([]wire.Value, error) { <-release; return nil, nil })
+		_, err := within(expired, []wire.File{accepttest.File("f.yaml", "")}, func() ([]wire.Value, error) { <-release; return nil, nil })
 		got <- err
 	}()
 	select {
@@ -182,7 +183,7 @@ func readsRunning() bool { return serve.Reads() > 0 }
 // A message names the one file of a request by its path, and more by how
 // many. Planted break: filesText naming the first of many.
 func TestFilesTextNamesTheFiles(t *testing.T) {
-	if got := filesText([]wire.File{file("a.yaml", ""), file("b.yaml", "")}); got != "the 2 files" {
+	if got := filesText([]wire.File{accepttest.File("a.yaml", ""), accepttest.File("b.yaml", "")}); got != "the 2 files" {
 		t.Errorf("got %q", got)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -76,7 +77,7 @@ func (c coreCase) keys() []string {
 func (c coreCase) files() []wire.File {
 	var out []wire.File
 	for p, text := range c.Files {
-		out = append(out, file(p, text))
+		out = append(out, accepttest.File(p, text))
 	}
 	return out
 }

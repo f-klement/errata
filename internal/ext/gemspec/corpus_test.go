@@ -1,7 +1,6 @@
 package gemspec
 
 import (
-	"encoding/json"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -212,22 +211,17 @@ func compare(t *testing.T, i int, spec string, data []byte, want []string, def s
 	n.same++
 }
 
-// builtSpecs is the spec each spec of the corpus builds to, so the comparison
-// builds each once.
-var builtSpecs = map[string]json.RawMessage{}
+// builtSpecs is the build result of each spec of the corpus, so the
+// comparison builds each once.
+var builtSpecs = map[string]wire.Built{}
 
-// extractBuilt is extractReply with the spec built once.
+// extractBuilt is ext.Extract with the spec built once.
 func extractBuilt(t *testing.T, spec string, f wire.File) wire.ExtractReply {
 	t.Helper()
-	raw, ok := builtSpecs[spec]
+	b, ok := builtSpecs[spec]
 	if !ok {
-		raw = buildOne(t, spec).Spec
-		builtSpecs[spec] = raw
+		b = ext.Build(t, spec)
+		builtSpecs[spec] = b
 	}
-	out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: raw, Files: []wire.File{f}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
+	return ext.ExtractBuilt(t, b, f)
 }

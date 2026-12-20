@@ -3,6 +3,8 @@ package proto
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // A file protoc's tokenizer refuses, or that text/scanner, which
@@ -60,7 +62,7 @@ func TestATokenProtocRefusesIsAnError(t *testing.T) {
 		"}":                              "the } here closes no bracket of its kind",
 		"option a = \xef\xbb\xbf1;":      "the byte 0xef stands outside",
 	} {
-		got := shown(extractPath(t, "package", file("f.proto", src)))
+		got := shown(extractPath(t, "package", accepttest.File("f.proto", src)))
 		if len(got) != 1 || !strings.HasPrefix(got[0], "error: ") || !strings.Contains(got[0], want) {
 			t.Errorf("%q: got %q, want an error with %q", src, got, want)
 		}
@@ -77,7 +79,7 @@ func TestATokenProtocTakesReads(t *testing.T) {
 	src := "\xef\xbb\xbfsyntax = \"proto2\";\r\n// c\r option z = 9;\npackage x;\n" +
 		"option a = 1.;\toption b = .5;\noption c = 1E+5;\noption d = 0;\noption e = '';\n" +
 		"option f = \"\\0\\12\\x7\\X41\\a\\b\\f\\n\\r\\v\";\n/* multi\nline */ option g = 0X1f;\n"
-	f := file("t.proto", src)
+	f := accepttest.File("t.proto", src)
 	same(t, extractPath(t, "package", f), "t.proto:4=x key package")
 	same(t, extractPath(t, "option[*]", f),
 		"t.proto:5=1. key a when option.a",

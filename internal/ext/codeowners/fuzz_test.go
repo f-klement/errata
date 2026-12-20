@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/f-klement/errata/internal/extract/core/lineend"
 	"github.com/f-klement/errata/internal/extract/extracttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -29,16 +28,12 @@ func FuzzCodeowners(f *testing.F) {
 			forge = gitlab
 		}
 		raw, _ := json.Marshal(map[string]any{"path": path, "forge": forge.name, "required": required})
-		b := buildOne(t, string(raw))
+		b := ext.Build(t, string(raw))
 		if b.Error != nil {
 			return
 		}
 		files := []wire.File{{Path: forge.locations[0], Data: data}}
-		out := respond(t, wire.ExtractRequest{Protocol: 3, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
-		var reply wire.ExtractReply
-		if err := wire.Decode(out, &reply); err != nil {
-			t.Fatalf("errata refuses the reply %s: %v", out, err)
-		}
+		reply := ext.Within(1<<20).ExtractBuilt(t, b, files...)
 		for _, v := range reply.Values {
 			checkOwnerOnItsLine(t, v, files[0], onGitLab)
 		}
@@ -50,9 +45,8 @@ func FuzzCodeowners(f *testing.F) {
 // header of f names in some case.
 func checkOwnerOnItsLine(t *testing.T, v wire.Value, f wire.File, onGitLab bool) {
 	t.Helper()
-	starts := lineend.Starts(f.Data)
-	if v.File != f.Path || v.Line < 1 || v.Line > len(starts) || v.Text == nil || *v.Text == "" || v.NotLiteral || v.Data != nil {
-		t.Fatalf("the value %+v lies outside %s, or lacks its text", v, f.Path)
+	if v.Line < 1 || *v.Text == "" || v.NotLiteral {
+		t.Fatalf("the value %+v lies on line 0 of %s, has an empty text or is not literal", v, f.Path)
 	}
 	line := extracttest.RawLine(f.Data, v.Line)
 	text := *v.Text

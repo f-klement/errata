@@ -5,14 +5,16 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode"
 
+	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
 // describe offers protocol 1 and the plugin chooses it, naming itself cmake
 // at its version, with its fields in order and the first required.
 func TestDescribeChoosesProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -34,7 +36,7 @@ func TestDescribeChoosesProtocol1(t *testing.T) {
 // does speak, protocol 1 alone, which errata names in its message. Planted
 // break: describe choosing 1 whatever it was offered.
 func TestDescribeOfOtherVersionsListsProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
 	v, err := wire.ReadVersion(out)
 	if err != nil || v.Chose() || len(v.Protocols) != 1 || v.Protocols[0] != 1 || v.Name != "cmake" {
 		t.Fatalf("got %s, %v", out, err)
@@ -53,7 +55,7 @@ func TestBuildWritesTheSpecOut(t *testing.T) {
 		`{"command": "set", "name": "X"}`:                                   {`{"command":"set","arg":"VALUE","name":"X"}`, "cmake, set VALUE, name X"},
 		`{"command": "find_package", "arg": "COMPONENTS", "name": "Boost"}`: {`{"command":"find_package","arg":"COMPONENTS","name":"Boost"}`, "cmake, find_package COMPONENTS, name Boost"},
 	} {
-		b := buildOne(t, spec)
+		b := ext.Build(t, spec)
 		if b.Error != nil || string(b.Spec) != want[0] || b.Description.Label != want[1] || !b.Description.NotLiteral ||
 			b.Description.Shape != wire.ShapeFlat || len(b.Description.Reads) != 0 {
 			t.Errorf("%s: got %s, %+v, %v, want %s labelled %s", spec, b.Spec, b.Description, b.Error, want[0], want[1])
@@ -67,21 +69,24 @@ func TestBuildWritesTheSpecOut(t *testing.T) {
 // name passing.
 func TestBuildRefusesASpecItCannotRead(t *testing.T) {
 	for spec, want := range map[string]string{
-		`{"command": "project", "Arg": "VERSION"}`:               `the member "Arg" must be written "arg"`,
-		`{"command": "project", "command": "set"}`:               `the member "command" is written twice`,
-		`{"command": "project", "call": 1}`:                      `unknown field "call"`,
-		`{"arg": "VERSION"}`:                                     "command is required",
-		`{"command": "add_library"}`:                             `command is "add_library", which the kind does not read; write one of FetchContent_Declare, cmake_minimum_required, find_package, option, project, set`,
-		`{"command": "PROJECT", "arg": "VERSION"}`:               `command is "PROJECT", which the kind does not read`,
-		`{"command": "project"}`:                                 "arg is required for project: write one of NAME, VERSION, DESCRIPTION, HOMEPAGE_URL",
-		`{"command": "project", "arg": "version"}`:               `arg is "version", which project does not have or the kind does not read`,
-		`{"command": "set"}`:                                     "name is required for set",
-		`{"command": "project", "arg": "VERSION", "name": "x"}`:  "name is for a command whose calls a name chooses, and project takes none",
-		`{"command": "find_package", "arg": "NAME", "name": ""}`: `name is ""`,
+		`{"command": "project", "Arg": "VERSION"}`:                      `the member "Arg" must be written "arg"`,
+		`{"command": "project", "command": "set"}`:                      `the member "command" is written twice`,
+		`{"command": "project", "call": 1}`:                             `unknown field "call"`,
+		`{"arg": "VERSION"}`:                                            "command is required",
+		`{"command": "add_library"}`:                                    `command is "add_library", which the kind does not read; write one of FetchContent_Declare, cmake_minimum_required, find_package, option, project, set`,
+		`{"command": "PROJECT", "arg": "VERSION"}`:                      `command is "PROJECT", which the kind does not read`,
+		`{"command": "project"}`:                                        "arg is required for project: write one of NAME, VERSION, DESCRIPTION, HOMEPAGE_URL",
+		`{"command": "project", "arg": "version"}`:                      `arg is "version", which project does not have or the kind does not read`,
+		`{"command": "set"}`:                                            "name is required for set",
+		`{"command": "project", "arg": "VERSION", "name": "x"}`:         "name is for a command whose calls a name chooses, and project takes none",
+		`{"command": "find_package", "arg": "NAME", "name": ""}`:        `name is ""`,
+		`{"command": "find_package", "arg": "NAME", "name": "a\u0018"}`: `name "a\x18" holds a control character, a direction control or a line or paragraph separator`,
+		`{"command": "find_package", "arg": "NAME", "name": "a\u2066"}`: `name "a\u2066" holds a control character`,
+		`{"command": "find_package", "arg": "NAME", "name": "a\u2029"}`: `name "a\u2029" holds a control character`,
 		`[1]`:            "an object is required",
 		`{"command": 1}`: "cannot unmarshal",
 	} {
-		if got := refusal(t, spec); !strings.Contains(got, want) {
+		if got := ext.Refusal(t, spec); !strings.Contains(got, want) {
 			t.Errorf("%s: got %q, want it refused with %q", spec, got, want)
 		}
 	}
@@ -140,3 +145,15 @@ func (failing) Read([]byte) (int, error)  { return 0, errBroken }
 func (failing) Write([]byte) (int, error) { return 0, errBroken }
 
 var errBroken = errors.New("broken")
+
+// actedOn is errata's check.ActedOn over every rune, the set errata
+// refuses in a build reply's label, so a set errata widens fails here
+// rather than drifting back to a refused build reply. Planted break:
+// actedOn leaving out U+2029.
+func TestActedOnIsErratasSet(t *testing.T) {
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if actedOn(r) != check.ActedOn(r) {
+			t.Fatalf("actedOn(%U) is %v, and check.ActedOn(%U) is %v", r, actedOn(r), r, check.ActedOn(r))
+		}
+	}
+}

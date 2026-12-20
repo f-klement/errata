@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // enc is a value as sops writes an encrypted one.
@@ -213,7 +215,7 @@ func TestTheReadsOfASOPSFile(t *testing.T) {
 		{"a file that is no SOPS file", `{"read": "recipients"}`, "plain.yaml", "a: 1\n", []string{"no value: none of the 1 files is a SOPS file"}},
 		{"name leaves a SOPS file out", `{"read": "keys", "name": "db"}`, "db.yaml", sopsSecret, []string{"no value: none of the 1 files is a SOPS file or holds a SealedSecret named \"db\""}},
 	} {
-		same(t, c.name, extractReply(t, c.spec, file(c.file, c.data)), c.want...)
+		same(t, c.name, ext.Extract(t, c.spec, accepttest.File(c.file, c.data)), c.want...)
 	}
 }
 
@@ -264,7 +266,7 @@ func TestTheReadsOfASealedSecret(t *testing.T) {
 			`s.yaml:22~=postgres://{{ .user }}@db/app {SealedSecret "prod/db"}`, `s.yaml:23=eu-west-1 {SealedSecret "prod/db"}`}},
 		{"no SealedSecret", `{"read": "scope"}`, deployment, []string{"no value: none of the 1 files holds a SealedSecret"}},
 	} {
-		same(t, c.name, extractReply(t, c.spec, file("s.yaml", c.data)), c.want...)
+		same(t, c.name, ext.Extract(t, c.spec, accepttest.File("s.yaml", c.data)), c.want...)
 	}
 }
 
@@ -329,7 +331,7 @@ func TestSecretKeysAndReferences(t *testing.T) {
 			`d.yaml:36=prod/tls/tls.crt [tls.crt] {Deployment "prod/api" volume "certs"}`}},
 		{"no reference", `{"read": "secret_refs"}`, "s.yaml", sealed, []string{"no value: none of the 1 files holds a workload that reads a key of a Secret"}},
 	} {
-		same(t, c.name, extractReply(t, c.spec, file(c.file, c.data)), c.want...)
+		same(t, c.name, ext.Extract(t, c.spec, accepttest.File(c.file, c.data)), c.want...)
 	}
 }
 
@@ -417,7 +419,7 @@ func TestAFileTheKindCannotVouchForIsRefused(t *testing.T) {
 		{"a secret source a tag makes of a mapping", `{"read": "secret_refs"}`, "d.yaml", pod(" []", vol+"projected:\n            sources:\n              - secret: !Ref {name: db}"), "d.yaml:12: the secret is a node the file only computes"},
 		{"an item a tag makes of a mapping", `{"read": "secret_refs"}`, "d.yaml", pod(" []", vol+"secret:\n            secretName: db\n            items: [!Ref {key: a}]"), "d.yaml:12: the item of items is a node the file only computes"},
 	} {
-		got := shown(extractReply(t, c.spec, file(c.file, c.data)))
+		got := shown(ext.Extract(t, c.spec, accepttest.File(c.file, c.data)))
 		if len(got) != 1 || !strings.HasPrefix(got[0], "error: ") || !strings.Contains(got[0], c.want) {
 			t.Errorf("%s: got %q, want an error with %q", c.name, got, c.want)
 		}
@@ -463,7 +465,7 @@ func TestATaggedNodeWhereAReferenceMayBeIsRefused(t *testing.T) {
 		source + "\n                    - %s\n",
 	} {
 		for _, tagged := range []string{"!Ref x", "!Ref {}", "!Ref {key: password}", "!Ref []"} {
-			r := extractReply(t, `{"read": "secret_refs"}`, file("api.yaml", pod+fmt.Sprintf(at, tagged)))
+			r := ext.Extract(t, `{"read": "secret_refs"}`, accepttest.File("api.yaml", pod+fmt.Sprintf(at, tagged)))
 			if r.Error == nil || !strings.Contains(*r.Error, "only computes") {
 				t.Errorf("%q at %q: %v, want the read refused", tagged, at, shown(r))
 			}
@@ -477,14 +479,14 @@ func TestATaggedNodeWhereAReferenceMayBeIsRefused(t *testing.T) {
 // checkFlat without its line count; add without its byte count.
 func TestTheWorkIsBoundedByMaxBytes(t *testing.T) {
 	long := strings.Repeat("A=\n", 100)
-	same(t, "lines", extractWith(t, `{"read": "keys"}`, 200, file("a.env", long)),
+	same(t, "lines", ext.Within(200).Extract(t, `{"read": "keys"}`, accepttest.File("a.env", long)),
 		"error: a.env: the file has 101 lines, over the limit of 25, one for every 8 bytes of max_bytes; set max_bytes: higher to read a file this long")
 	key := strings.Repeat("k", 36) + "_unencrypted"
 	var many strings.Builder
 	for i := range 6 {
 		many.WriteString(key + strconv.Itoa(i) + "=\n")
 	}
-	same(t, "values", extractWith(t, `{"read": "keys"}`, 400, file("a.env", many.String()+"sops_age__list_0__map_recipient=a\nsops_lastmodified=2026-11-01T10:00:00Z\n")),
+	same(t, "values", ext.Within(400).Extract(t, `{"read": "keys"}`, accepttest.File("a.env", many.String()+"sops_age__list_0__map_recipient=a\nsops_lastmodified=2026-11-01T10:00:00Z\n")),
 		"error: a.env:5: the values hold more than 400 bytes in all, the entry's max_bytes; narrow the files or the read, or set max_bytes: higher")
 }
 
@@ -516,15 +518,15 @@ func TestWhichValuesSopsEncrypts(t *testing.T) {
 			[]string{"a.yaml:1=null", "a.yaml:2=", "a.yaml:3~=ENC[AES256_GCM]"}},
 		{"a value under a tag the rule leaves plain", "a_unencrypted: !vault x\n" + head, []string{"a.yaml:1~=x"}},
 	} {
-		same(t, c.name, extractReply(t, `{"read": "values", "path": "[*]"}`, file("a.yaml", c.data)), c.want...)
+		same(t, c.name, ext.Extract(t, `{"read": "values", "path": "[*]"}`, accepttest.File("a.yaml", c.data)), c.want...)
 	}
 	parent := "data:\n  x: plain\nkind: Secret\n" + head + "  encrypted_regex: ^data$\n"
-	same(t, "encrypted_regex on a parent key", extractReply(t, `{"read": "values", "path": "data.x"}`, file("a.yaml", parent)),
+	same(t, "encrypted_regex on a parent key", ext.Extract(t, `{"read": "values", "path": "data.x"}`, accepttest.File("a.yaml", parent)),
 		`error: a.yaml:2: sops cannot decrypt the file: the value at "data:x" is written plain, and the file's encrypted_regex "^data$" has sops encrypt it`)
 	under := "db_unencrypted:\n  host: x\n" + head
-	same(t, "a plain value under a parent key the rule leaves plain", extractReply(t, `{"read": "values", "path": "db_unencrypted.host"}`, file("a.yaml", under)), "a.yaml:2=x")
+	same(t, "a plain value under a parent key the rule leaves plain", ext.Extract(t, `{"read": "values", "path": "db_unencrypted.host"}`, accepttest.File("a.yaml", under)), "a.yaml:2=x")
 	items := "a:\n  - " + enc + "\n  - " + enc + "\nb: x\n" + head + "  encrypted_regex: ^a$\n"
-	same(t, "items of a list", extractReply(t, `{"read": "values", "path": "a[*]"}`, file("a.yaml", items)), "a.yaml:2~=ENC[AES256_GCM]", "a.yaml:3~=ENC[AES256_GCM]")
+	same(t, "items of a list", ext.Extract(t, `{"read": "values", "path": "a[*]"}`, accepttest.File("a.yaml", items)), "a.yaml:2~=ENC[AES256_GCM]", "a.yaml:3~=ENC[AES256_GCM]")
 }
 
 // The master keys a SOPS file names, as sops writes each: the keys at the
@@ -540,17 +542,17 @@ func TestMasterKeysAsSopsNamesThem(t *testing.T) {
   {"azure_kv": [{"vault_url": "https://v.vault.azure.net", "name": "k", "version": "1", "created_at": "2026-11-01T10:00:00Z"}],
    "hc_vault": [{"vault_address": "https://vault:8200", "engine_path": "sops", "key_name": "k", "created_at": "2026-11-01T10:00:00Z"}]}
 ]}}`
-	same(t, "key groups", extractReply(t, `{"read": "recipients"}`, file("g.json", groups)),
+	same(t, "key groups", ext.Extract(t, `{"read": "recipients"}`, accepttest.File("g.json", groups)),
 		"g.json:2=age1a [age] {key_groups[0]}", "g.json:2=AAAA [pgp] {key_groups[0]}",
 		"g.json:3=https://v.vault.azure.net/keys/k/1 [azure_kv] {key_groups[1]}",
 		"g.json:4=https://vault:8200/v1/sops/keys/k [hc_vault] {key_groups[1]}")
 	top := strings.Replace(groups, `"key_groups"`, `"gcp_kms": [{"resource_id": "projects/p/locations/l/keyRings/r/cryptoKeys/k", "created_at": "2026-11-01T10:00:00Z"}], "key_groups"`, 1)
-	same(t, "keys at the top win", extractReply(t, `{"read": "recipients"}`, file("g.json", top)),
+	same(t, "keys at the top win", ext.Extract(t, `{"read": "recipients"}`, accepttest.File("g.json", top)),
 		"g.json:1=projects/p/locations/l/keyRings/r/cryptoKeys/k [gcp_kms]")
 	split := "a: " + enc + "\nsops:\n  lastmodified: \"2026-11-01T10:00:00Z\"\n  hckms:\n    - created_at: \"2026-11-01T10:00:00Z\"\n      key_id: kid\n"
-	same(t, "the line of the key's name", extractReply(t, `{"read": "recipients"}`, file("a.yaml", split)), "a.yaml:6=kid [hckms]")
+	same(t, "the line of the key's name", ext.Extract(t, `{"read": "recipients"}`, accepttest.File("a.yaml", split)), "a.yaml:6=kid [hckms]")
 	empty := "a: " + enc + "\nsops:\n  lastmodified: \"2026-11-01T10:00:00Z\"\n  key_groups: [{}]\n"
-	same(t, "a key group with no key", extractReply(t, `{"read": "keys"}`, file("a.yaml", empty)), "a.yaml:1=a [a]")
+	same(t, "a key group with no key", ext.Extract(t, `{"read": "keys"}`, accepttest.File("a.yaml", empty)), "a.yaml:1=a [a]")
 }
 
 // The INI reader takes a file as gopkg.in/ini.v1 reads it for sops: keys
@@ -564,15 +566,15 @@ func TestMasterKeysAsSopsNamesThem(t *testing.T) {
 func TestFlatFilesAsSopsReadsThem(t *testing.T) {
 	iniMeta := "[sops]\nage__list_0__map_recipient = age1x\nlastmodified = 2026-11-01T10:00:00Z\n"
 	ini := "top_unencrypted = 1\n[DEFAULT]\n[a]\nb_unencrypted = x ; note\nc_unencrypted: 'q'\nd_unencrypted = \"x\"y\"\n" + iniMeta
-	same(t, "INI", extractReply(t, `{"read": "keys"}`, file("a.ini", ini)), "error: a.ini:2: the section [DEFAULT] is written again, first on line 1, and sops keeps both")
+	same(t, "INI", ext.Extract(t, `{"read": "keys"}`, accepttest.File("a.ini", ini)), "error: a.ini:2: the section [DEFAULT] is written again, first on line 1, and sops keeps both")
 	ini = "[DEFAULT]\ntop_unencrypted = 1\n[a]\nb_unencrypted = x ; note\nc_unencrypted: 'q'\nd_unencrypted = \"x\"y\"\n" + iniMeta
-	same(t, "INI values", extractReply(t, `{"read": "values", "path": "[*][*]"}`, file("a.ini", ini)),
+	same(t, "INI values", ext.Extract(t, `{"read": "values", "path": "[*][*]"}`, accepttest.File("a.ini", ini)),
 		"a.ini:2=1", "a.ini:4=x", "a.ini:5=q", "a.ini:6=\"x\"y\"")
-	same(t, "INI keys", extractReply(t, `{"read": "keys"}`, file("a.ini", ini)),
+	same(t, "INI keys", ext.Extract(t, `{"read": "keys"}`, accepttest.File("a.ini", ini)),
 		"a.ini:2=DEFAULT.top_unencrypted [top_unencrypted]", "a.ini:4=a.b_unencrypted [b_unencrypted]",
 		"a.ini:5=a.c_unencrypted [c_unencrypted]", "a.ini:6=a.d_unencrypted [d_unencrypted]")
 	env := "A_unencrypted=two\\nlines\r\nsops_age__list_0__map_recipient=age1x\nsops_lastmodified=2026-11-01T10:00:00Z\n"
-	same(t, "dotenv", extractReply(t, `{"read": "values", "path": "A_unencrypted"}`, file("a.env", env)), "a.env:1=two\nlines\r")
+	same(t, "dotenv", ext.Extract(t, `{"read": "values", "path": "A_unencrypted"}`, accepttest.File("a.env", env)), "a.env:1=two\nlines\r")
 }
 
 // No ciphertext reaches a reply, whichever read asks: a value sops
@@ -589,19 +591,19 @@ func TestNoCiphertextReachesTheReply(t *testing.T) {
 		{"db.yaml", everything}, {"d.yaml", pods}, {"app.json", sopsJSON}, {"app.env", sopsEnv}, {"app.ini", sopsINI}, {"s.yaml", sealed},
 	} {
 		for _, spec := range append(fuzzReads, `{"read": "values", "path": "stringData.password"}`, `{"read": "values", "path": "spec.encryptedData[*]"}`) {
-			got := strings.Join(shown(extractReply(t, spec, file(f.name, f.data))), "\n")
+			got := strings.Join(shown(ext.Extract(t, spec, accepttest.File(f.name, f.data))), "\n")
 			if strings.Contains(got, "data:") || strings.Contains(got, "AgB") {
 				t.Errorf("%s, %s: the reply holds ciphertext:\n%s", f.name, spec, got)
 			}
 		}
 	}
-	same(t, "a SOPS value", extractReply(t, `{"read": "values", "path": "stringData.password"}`, file("db.yaml", everything)), "db.yaml:8~=ENC[AES256_GCM]")
-	same(t, "a SOPS Secret's name", extractReply(t, `{"read": "secret_keys", "name": "db"}`, file("db.yaml", everything)),
+	same(t, "a SOPS value", ext.Extract(t, `{"read": "values", "path": "stringData.password"}`, accepttest.File("db.yaml", everything)), "db.yaml:8~=ENC[AES256_GCM]")
+	same(t, "a SOPS Secret's name", ext.Extract(t, `{"read": "secret_keys", "name": "db"}`, accepttest.File("db.yaml", everything)),
 		"db.yaml:11~=ENC[AES256_GCM]/ENC[AES256_GCM]/ca.crt [ca.crt] {Secret}", "db.yaml:8~=ENC[AES256_GCM]/ENC[AES256_GCM]/password [password] {Secret}",
 		"db.yaml:9~=ENC[AES256_GCM]/ENC[AES256_GCM]/user [user] {Secret}")
-	same(t, "a SOPS workload's name", extractReply(t, `{"read": "secret_refs", "name": "tls"}`, file("d.yaml", pods)),
+	same(t, "a SOPS workload's name", ext.Extract(t, `{"read": "secret_refs", "name": "tls"}`, accepttest.File("d.yaml", pods)),
 		`d.yaml:36~=ENC[AES256_GCM]/tls/tls.crt [tls.crt] {Deployment "ENC[AES256_GCM]/ENC[AES256_GCM]" volume "certs"}`)
-	same(t, "a sealed value", extractReply(t, `{"read": "values", "path": "spec.encryptedData[*]"}`, file("s.yaml", sealed)),
+	same(t, "a sealed value", ext.Extract(t, `{"read": "values", "path": "spec.encryptedData[*]"}`, accepttest.File("s.yaml", sealed)),
 		`s.yaml:10~=<sealed> {SealedSecret "prod/db"}`, `s.yaml:11~=<sealed> {SealedSecret "prod/db"}`)
 }
 

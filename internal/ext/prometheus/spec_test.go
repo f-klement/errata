@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // A spec that does not say one thing to read is refused with the reason.
@@ -23,7 +25,7 @@ func TestASpecThatSaysNoOneThingIsRefused(t *testing.T) {
 		`{"job": "node", "key": "a..b"}`:                      `key "a..b": column 3`,
 		`{"job": "node", "Key": "x"}`:                         "Key",
 	} {
-		if got := refusal(t, prom, spec); !strings.Contains(got, want) {
+		if got := prom.ext().Refusal(t, spec); !strings.Contains(got, want) {
 			t.Errorf("%s: got %q, want %q", spec, got, want)
 		}
 	}
@@ -36,7 +38,7 @@ func TestASpecThatSaysNoOneThingIsRefused(t *testing.T) {
 		`{"route": [{"key": "", "value": "1"}], "key": "x"}`:                              "with no name",
 		`{"receiver": "", "key": "x"}`:                                                    `receiver is ""`,
 	} {
-		if got := refusal(t, am, spec); !strings.Contains(got, want) {
+		if got := am.ext().Refusal(t, spec); !strings.Contains(got, want) {
 			t.Errorf("%s: got %q, want %q", spec, got, want)
 		}
 	}
@@ -50,11 +52,11 @@ func TestASpecIsWrittenOneWay(t *testing.T) {
 		&prom: {`{"alert": "A", "key": "annotations['summary']"}`, `{"alert":"A","key":"annotations.summary"}`},
 		&am:   {`{"route": [{"key": "team", "value": "a"}, {"key": "severity", "value": "critical"}], "key": "receiver"}`, `{"route":[{"key":"severity","value":"critical"},{"key":"team","value":"a"}],"key":"receiver"}`},
 	} {
-		if got := string(buildOne(t, *k, specs[0]).Spec); got != specs[1] {
+		if got := string(k.ext().Build(t, specs[0]).Spec); got != specs[1] {
 			t.Errorf("%s: got %s, want %s", specs[0], got, specs[1])
 		}
 	}
-	if got := string(buildOne(t, am, `{"names": "receivers"}`).Spec); got != `{"names":"receivers"}` {
+	if got := string(am.ext().Build(t, `{"names": "receivers"}`).Spec); got != `{"names":"receivers"}` {
 		t.Errorf("got %s", got)
 	}
 }
@@ -62,11 +64,11 @@ func TestASpecIsWrittenOneWay(t *testing.T) {
 // What a spec reads is named in a message by its fields and its key.
 // Planted break: what leaving out the key.
 func TestWhatNamesTheFieldsAndTheKey(t *testing.T) {
-	same(t, extractSpec(t, prom, `{"group": "g", "alert": "A", "key": "for"}`, file("r.yml", "groups: []\n")), `no value: nothing in r.yml matches group "g", alert "A", key for`)
-	same(t, extractSpec(t, prom, `{"names": "alerts", "annotation": "runbook_url"}`, file("r.yml", "groups: []\n")), `no value: nothing in r.yml matches names "alerts", annotation "runbook_url"`)
-	same(t, extractSpec(t, am, `{"route": [{"key": "a", "value": "b\"c"}], "key": "group_by"}`, file("am.yml", "route: {receiver: x, group_by: null}\n")), `no value: nothing in am.yml matches route {a="b\"c"}, key group_by`)
-	same(t, extractSpec(t, am, `{"receiver": "x", "key": "a"}`, file("am.yml", "")), `no value: nothing in am.yml matches receiver "x", key a`)
-	same(t, extractSpec(t, am, `{"names": "receivers"}`, file("am.yml", "")), `no value: nothing in am.yml matches names "receivers"`)
+	same(t, prom.ext().Extract(t, `{"group": "g", "alert": "A", "key": "for"}`, accepttest.File("r.yml", "groups: []\n")), `no value: nothing in r.yml matches group "g", alert "A", key for`)
+	same(t, prom.ext().Extract(t, `{"names": "alerts", "annotation": "runbook_url"}`, accepttest.File("r.yml", "groups: []\n")), `no value: nothing in r.yml matches names "alerts", annotation "runbook_url"`)
+	same(t, am.ext().Extract(t, `{"route": [{"key": "a", "value": "b\"c"}], "key": "group_by"}`, accepttest.File("am.yml", "route: {receiver: x, group_by: null}\n")), `no value: nothing in am.yml matches route {a="b\"c"}, key group_by`)
+	same(t, am.ext().Extract(t, `{"receiver": "x", "key": "a"}`, accepttest.File("am.yml", "")), `no value: nothing in am.yml matches receiver "x", key a`)
+	same(t, am.ext().Extract(t, `{"names": "receivers"}`, accepttest.File("am.yml", "")), `no value: nothing in am.yml matches names "receivers"`)
 }
 
 // A quoted name in a key reads a label with any character, in either
@@ -83,7 +85,7 @@ func TestAQuotedNameInAKey(t *testing.T) {
 		`labels['a"b']`:                    `labels["a\"b"]`,
 		`labels["plain"]`:                  `labels.plain`,
 	} {
-		got := string(buildOne(t, prom, `{"alert": "A", "key": `+strconvQuote(key)+`}`).Spec)
+		got := string(prom.ext().Build(t, `{"alert": "A", "key": `+strconvQuote(key)+`}`).Spec)
 		if want := `{"alert":"A","key":` + strconvQuote(want) + `}`; got != want {
 			t.Errorf("%s: got %s, want %s", key, got, want)
 		}
@@ -93,11 +95,11 @@ func TestAQuotedNameInAKey(t *testing.T) {
 		`labels["ab`:    "column 11: the quoted name is not closed",
 		`labels["ab'`:   "column 12: the quoted name is not closed",
 	} {
-		if got := refusal(t, prom, `{"alert": "A", "key": `+strconvQuote(key)+`}`); !strings.Contains(got, want) {
+		if got := prom.ext().Refusal(t, `{"alert": "A", "key": `+strconvQuote(key)+`}`); !strings.Contains(got, want) {
 			t.Errorf("%s: got %q, want %q", key, got, want)
 		}
 	}
-	same(t, extractSpec(t, prom, `{"alert": "A", "key": "labels[\"app.kubernetes.io/name\"]"}`, file("r.yml", "groups:\n- name: g\n  rules:\n  - alert: A\n    labels: {app.kubernetes.io/name: api}\n")), "r.yml:5=api key app.kubernetes.io/name")
+	same(t, prom.ext().Extract(t, `{"alert": "A", "key": "labels[\"app.kubernetes.io/name\"]"}`, accepttest.File("r.yml", "groups:\n- name: g\n  rules:\n  - alert: A\n    labels: {app.kubernetes.io/name: api}\n")), "r.yml:5=api key app.kubernetes.io/name")
 }
 
 // strconvQuote is s as a JSON string.

@@ -1,0 +1,5 @@
+go test fuzz v1
+[]byte("0")
+string("pylint")
+string("______________qqqqLle________diQlediLQLlele")
+string("/y\x9f\x9f/p\x9fc")

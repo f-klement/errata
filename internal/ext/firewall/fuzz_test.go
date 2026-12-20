@@ -1,13 +1,12 @@
 package firewall
 
 import (
-	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/f-klement/errata/internal/extract/core/lineend"
 	"github.com/f-klement/errata/internal/extract/extracttest"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -15,44 +14,23 @@ import (
 // test when errata refuses it.
 func fuzzExtract(t *testing.T, spec string, files ...wire.File) wire.ExtractReply {
 	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the reply %s: %v", out, err)
-	}
-	return reply
+	return ext.Within(1<<20).Extract(t, spec, files...)
 }
 
-// onItsLine fails the test unless v lies inside one of files, on a line
-// from 1 to the file's last as errata counts lines, whose text, as the
-// file wrote it, ok accepts for the record v is; and unless v names its
-// key.
+// onItsLine fails the test unless v lies on a line of its file and not at
+// line 0, whose text, as the file wrote it, ok accepts for the record v
+// is; and unless v names its key. That the file is one of files and has
+// the line, errata's acceptance holds (ext).
 func onItsLine(t *testing.T, v wire.Value, files []wire.File, ok func(kind, line string, v wire.Value) bool) {
 	t.Helper()
-	for _, f := range files {
-		if f.Path != v.File {
-			continue
-		}
-		n := len(lineend.Starts(f.Data))
-		if v.Line < 1 || v.Line > n || v.Key == nil || v.Data == nil || v.Data.Map == nil {
-			t.Fatalf("the value %s lies outside %s of %d lines, or lacks its key or record", mustJSON(v), f.Path, n)
-		}
-		kind := *v.Data.Map[0].Value.Scalar
-		if line := extracttest.RawLine(f.Data, v.Line); !ok(kind, line, v) {
-			t.Fatalf("the %s record %s is on the line %q\n%q", kind, mustJSON(v), line, f.Data)
-		}
-		return
+	if v.Line < 1 || v.Key == nil {
+		t.Fatalf("the value %s lies at line 0, or lacks its key", accepttest.JSON(v))
 	}
-	t.Fatalf("the value %s names no file of the request", mustJSON(v))
-}
-
-func mustJSON(v any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
+	data := accepttest.Data(files, v)
+	kind := *v.Data.Map[0].Value.Scalar
+	if line := extracttest.RawLine(data, v.Line); !ok(kind, line, v) {
+		t.Fatalf("the %s record %s is on the line %q\n%q", kind, accepttest.JSON(v), line, data)
+	}
 }
 
 // field is the scalar field key of a record value.
@@ -104,7 +82,8 @@ func FuzzRestore(f *testing.F) {
 // Whatever a config and a file it may include hold, the plugin replies
 // with a reply errata reads, and every record lies on its line: a chain on
 // a line that names it, an include on a line that holds include, and a
-// rule on a line that holds something other than a comment.
+// rule on a line that holds something other than a comment and the }
+// and ; that close what came before it.
 func FuzzNftables(f *testing.F) {
 	f.Add([]byte("flush ruleset\ndefine a = { 10.0.0.0/8 }\ntable inet f {\n\tchain i {\n\t\ttype filter hook input priority 0; policy drop;\n\t\tip saddr $a tcp dport { 22, 443 } accept\n\t}\n}\ninclude \"nftables.d/*.nft\"\n"), []byte("add rule inet f i iifname lo accept\n"))
 	f.Add([]byte("table ip t {\n\tset s { type ipv4_addr; elements = { 10.0.0.1 } }\n\tchain c {\n\t\tip daddr @s udp dport vmap { 53 : accept, 67 : jump d }\n\t}\n\tchain d { \\\n drop; }\n}\n"), []byte("table ip t {\n\tchain c {\n\t\ttcp sport >= 1024 counter log prefix \"x\" return comment \"y\"\n\t}\n}\n"))
@@ -121,8 +100,10 @@ func FuzzNftables(f *testing.F) {
 				case kindInclude:
 					return strings.Contains(line, "include")
 				}
-				text := strings.TrimLeft(line, " \t")
-				return text != "" && !strings.HasPrefix(text, "#") && !strings.HasPrefix(text, "}")
+				// A block may close before the rule on its line, as in
+				// "};chain d{p".
+				text := strings.TrimLeft(line, " \t};")
+				return text != "" && !strings.HasPrefix(text, "#")
 			})
 		}
 	})

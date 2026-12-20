@@ -2,15 +2,18 @@ package cfn
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
+
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond}
 
 // tb is what the helpers need of a test, so a property test's *rapid.T
 // can call them too.
@@ -20,46 +23,6 @@ type tb interface {
 	Fatal(args ...any)
 }
 
-// respond sends req, marshalled, and returns the reply, failing the test
-// on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	in, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(in)
-	if err != nil {
-		t.Fatalf("%s: %v", in, err)
-	}
-	return out
-}
-
-// buildOne sends spec, a JSON object, in a build request of one entry and
-// returns its result, read as errata reads it.
-func buildOne(t tb, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: 1, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
-// refusal is the error a build of spec replies with, or "" when it builds.
-func refusal(t *testing.T, spec string) string {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error == nil {
-		return ""
-	}
-	return *b.Error
-}
-
-// file is a file of an extract request.
-func file(path, data string) wire.File { return wire.File{Path: path, Data: []byte(data)} }
-
 // sample is the file of testdata named name, under that name.
 func sample(t tb, name string) wire.File {
 	t.Helper()
@@ -68,28 +31,6 @@ func sample(t tb, name string) wire.File {
 		t.Fatal(err)
 	}
 	return wire.File{Path: name, Data: data}
-}
-
-// extractSpec builds spec, a JSON object, and sends it with files in an
-// extract request, and returns the reply, read as errata reads it.
-func extractSpec(t tb, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	return extractBounded(t, spec, 32<<20, files...)
-}
-
-// extractBounded is extractSpec with a request of max_bytes maxBytes.
-func extractBounded(t tb, spec string, maxBytes int64, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: append([]wire.File{}, files...), Values: map[string][]wire.Value{}, MaxBytes: maxBytes})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
 }
 
 // shown is each value of an extract reply as file:line=text, with
@@ -141,7 +82,7 @@ func failsWith(t *testing.T, got wire.ExtractReply, want string) {
 // at its version, with its ten fields, none required. Planted break: Where
 // set to file, which a files entry then could not use.
 func TestDescribeChoosesProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -165,7 +106,7 @@ func TestDescribeChoosesProtocol1(t *testing.T) {
 // A describe that offers no version the plugin speaks gets the versions it
 // does speak. Planted break: describe choosing 1 whatever it was offered.
 func TestDescribeOfOtherVersionsListsProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
 	v, err := wire.ReadVersion(out)
 	if err != nil || v.Chose() || len(v.Protocols) != 1 || v.Protocols[0] != 1 || v.Name != "cfn" {
 		t.Fatalf("got %s, %v", out, err)

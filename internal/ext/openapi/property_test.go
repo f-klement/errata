@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 
 	"pgregory.net/rapid"
@@ -67,11 +68,11 @@ func TestPropertyEveryValueLiesOnItsLine(t *testing.T) {
 			files = append(files, wire.File{Path: "items/p" + n + ".yaml", Data: []byte(item.b.String())})
 		}
 		d.filler(t)
-		files = append([]wire.File{file("o.yaml", d.b.String())}, files...)
+		files = append([]wire.File{accepttest.File("o.yaml", d.b.String())}, files...)
 		for spec, want := range map[string][]string{`{"select": "operation_ids"}`: ids, `{"select": "paths"}`: paths} {
-			got := extractSpec(t, spec, files...)
+			got := ext.Extract(t, spec, files...)
 			for _, v := range got.Values {
-				checkInside(t, v, files)
+				checkOnALine(t, v)
 				if !strings.Contains(extracttest.RawLine(fileData(files, v.File), v.Line), *v.Text) {
 					t.Fatalf("%s: %q is not on %s:%d", spec, *v.Text, v.File, v.Line)
 				}

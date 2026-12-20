@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/f-klement/errata/internal/extract/core/lineend"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -29,17 +28,12 @@ func FuzzIstio(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, data []byte, which uint8) {
 		spec := specs[int(which)%len(specs)]
-		b := buildOne(t, spec)
+		b := ext.Build(t, spec)
 		files := []wire.File{{Path: "a.yaml", Data: data}, {Path: "b.yaml", Data: []byte(meshYAML)}}
-		out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
-		var reply wire.ExtractReply
-		if err := wire.Decode(out, &reply); err != nil {
-			t.Fatalf("errata refuses the reply %s: %v", out, err)
-		}
-		last := map[string]int{"a.yaml": len(lineend.Starts(data)), "b.yaml": len(lineend.Starts([]byte(meshYAML)))}
+		reply := ext.Within(1<<20).ExtractBuilt(t, b, files...)
 		for _, v := range reply.Values {
-			if n, ok := last[v.File]; !ok || v.Line < 1 || v.Line > n {
-				t.Fatalf("%s: a value at %s:%d, outside the files\n%q", spec, v.File, v.Line, data)
+			if v.Line < 1 {
+				t.Fatalf("%s: a value at %s:%d, on line 0\n%q", spec, v.File, v.Line, data)
 			}
 		}
 	})

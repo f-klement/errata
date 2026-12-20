@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -219,7 +220,7 @@ func TestMissingIncludes(t *testing.T) {
 		{`{"variable":"V","includes":["none.mk"]}`, []string{"Makefile", "V = 1\n-include none.mk\nnone.mk:\n\techo V = 2 > $@\n"}, "1@1! [Makefile:2 includes none.mk, which the repository does not hold, and make may make it from Makefile:3 and read it]"},
 		{`{"variable":"V","includes":["none.mk"]}`, []string{"Makefile", "V = 1\n-include none.mk\n.DEFAULT:\n\techo V = 2 > $@\n"}, "1@1! [Makefile:2 includes none.mk, which the repository does not hold, and make may make it from the .DEFAULT rule at Makefile:3 and read it]"},
 		{`{"variable":"V","includes":["none.mk"]}`, []string{"Makefile", "V = 1\nsinclude none.mk\n.DEFAULT: ; echo V = 2 > $@\n"}, "1@1! [Makefile:2 includes none.mk, which the repository does not hold, and make may make it from the .DEFAULT rule at Makefile:3 and read it]"},
-		{`{"variable":"V"}`, []string{"Makefile", "V = 1\n-include none.mk\n"}, "1@1! [Makefile:2 includes none.mk, which errata does not send: add none.mk to includes]"},
+		{`{"variable":"V"}`, []string{"Makefile", "V = 1\n-include none.mk\n"}, "1@1! [Makefile:2 includes none.mk, which the entry does not send: add none.mk to includes]"},
 		{`{"variable":"V","dialect":"bsd"}`, []string{"Makefile", "V = 1\n"}, "1@1"},
 		{`{"variable":"V1","dialect":"bsd","includes":["deps.mk"]}`, []string{"Makefile", "V1 = 1\n.PATH: sub\n.-include \"deps.mk\"\n", "sub/deps.mk", "V1 = sub\n", ".depend", ""}, "1@1! [Makefile:3 includes deps.mk, which is not beside it, so bmake looks for it in the directories the rule at Makefile:2 adds]"},
 		{`{"target":"t2","recipe":".","dialect":"bsd","includes":["inc.mk"]}`, []string{"Makefile", "t2:\n\t@echo one\n.-include \"inc.mk\"\n\techo after\n", ".depend", ""}, "@echo one@2"},
@@ -241,7 +242,7 @@ func TestShellEnvironmentExpandsOnce(t *testing.T) {
 			fmt.Fprintf(&b, "V%d = $(shell echo %d)\n", i, i)
 		}
 		b.WriteString("S := $(shell true)\n")
-		files := []wire.File{file("Makefile", b.String())}
+		files := []wire.File{accepttest.File("Makefile", b.String())}
 		return func() {
 			done := make(chan wire.ExtractReply, 1)
 			go func() { done <- spec{variable: "V", dialect: &gnu}.resolve(files, 1<<20) }()

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -113,11 +114,29 @@ func parseSpec(raw json.RawMessage) (spec, error) {
 	if s.arg.kind != modules {
 		return spec{}, fmt.Errorf("module is for a pkg-config module list, and the %s argument of %s is none", s.arg.name, s.macro)
 	}
-	if *r.Module == "" || strings.ContainsAny(*r.Module, moduleBreaks) {
-		return spec{}, fmt.Errorf("module is %s; write the name of one module, with no blank, comma or comparison", strconv.Quote(*r.Module))
+	if err := checkModule(*r.Module); err != nil {
+		return spec{}, err
 	}
 	s.module = *r.Module
 	return s, nil
+}
+
+// checkModule refuses a module that is no one module's name: empty, or
+// holding a blank, a comma, a comparison or a rune actedOn names.
+func checkModule(m string) error {
+	if m == "" || strings.ContainsAny(m, moduleBreaks) || strings.ContainsFunc(m, actedOn) {
+		return fmt.Errorf("module is %s; write the name of one module, with no blank, comma or comparison, and no control character, direction control or line or paragraph separator", strconv.Quote(m))
+	}
+	return nil
+}
+
+// actedOn reports whether r is a rune errata refuses in a build reply's
+// label (check.ActedOn there): a control character, a direction control,
+// or a line or paragraph separator. The label names the module, so a spec whose
+// module holds one is refused here; otherwise errata refuses the whole build
+// reply, and every entry of the plugin's kind is unknown.
+func actedOn(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || unicode.In(r, unicode.Zl, unicode.Zp)
 }
 
 // argumentOf is the argument of macro, whose arguments are args, that a

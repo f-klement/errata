@@ -16,6 +16,8 @@ import (
 
 	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
+
+	"github.com/f-klement/errata/internal/plugin/sent"
 )
 
 // Name is the plugin's name, the key of its kind.
@@ -61,7 +63,11 @@ func describe(s spec) wire.Description {
 // file cannot be read as Meson reads it; and with no value, saying why,
 // when no call gives one.
 func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
-	values, err := serve.EachFile(req.Files, func(f wire.File, room int) ([]wire.Value, error) { return s.read(f, req.Files, room) })
+	x, err := sent.Index(req.Files)
+	if err != nil {
+		return serve.Failed(err)
+	}
+	values, err := serve.EachFile(req.Files, func(f wire.File, room int) ([]wire.Value, error) { return s.read(f, x, room) })
 	switch {
 	case err != nil:
 		return serve.Failed(err)

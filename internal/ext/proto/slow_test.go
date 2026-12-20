@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // slowOnly skips t under -race, -short and Gremlins' mutation tag, and make
@@ -62,7 +63,7 @@ func TestTheChecksCostTimeLinearInTheFile(t *testing.T) {
 func parses(t *testing.T, src string) func() {
 	t.Helper()
 	return func() {
-		if _, _, err := parse(file("f.proto", "syntax = \"proto2\";\n"+src), 32<<20); err != nil {
+		if _, _, err := parse(accepttest.File("f.proto", "syntax = \"proto2\";\n"+src), 32<<20); err != nil {
 			t.Fatal(err)
 		}
 	}

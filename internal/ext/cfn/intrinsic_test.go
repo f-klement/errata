@@ -3,6 +3,8 @@ package cfn
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // params is the Parameters section the intrinsic tests' templates share.
@@ -44,7 +46,7 @@ Resources:
 // in a template of params, read with files besides it.
 func prop(t *testing.T, yaml string) string {
 	t.Helper()
-	return strings.Join(shown(extractSpec(t, `{"resource": "Bucket", "key": "Properties.P"}`, file("t.yaml", params+yaml+"\n"))), "\n")
+	return strings.Join(shown(ext.Extract(t, `{"resource": "Bucket", "key": "Properties.P"}`, accepttest.File("t.yaml", params+yaml+"\n"))), "\n")
 }
 
 // Every function CloudFormation computes when it deploys is not literal,
@@ -117,16 +119,16 @@ func TestARefOfAParameterAndAFindInMapResolve(t *testing.T) {
 			t.Errorf("%s: got %s, want %s", yaml, got, want)
 		}
 	}
-	same(t, extractSpec(t, `{"resource": "Bucket", "key": "Properties.P.Size"}`, file("t.yaml", params+"!FindInMap [Env, prod]\n")),
+	same(t, ext.Extract(t, `{"resource": "Bucket", "key": "Properties.P.Size"}`, accepttest.File("t.yaml", params+"!FindInMap [Env, prod]\n")),
 		`t.yaml:33={"Fn::FindInMap": ["Env", "prod"]} (not literal) key P`)
 	data := params + "x\n  Other:\n    Type: AWS::S3::Bucket\n    Properties:\n      P: !FindInMap [Env, !FindInMap [Env, prod, Size], Size]\n"
-	same(t, extractSpec(t, `{"resource": "Other", "key": "Properties.P"}`, file("t.yaml", data)),
+	same(t, ext.Extract(t, `{"resource": "Other", "key": "Properties.P"}`, accepttest.File("t.yaml", data)),
 		`t.yaml:37={"Fn::FindInMap": ["Env", {"Fn::FindInMap": ["Env", "prod", "Size"]}, "Size"]} (not literal) key P`)
 	yes := "Mappings:\n  Env:\n    'yes':\n      Size: small\nResources:\n  R:\n    Type: X\n    Properties:\n      P: !FindInMap [Env, yes, Size]\n"
-	same(t, extractSpec(t, `{"resource": "R", "key": "Properties.P"}`, file("t.yaml", yes)),
+	same(t, ext.Extract(t, `{"resource": "R", "key": "Properties.P"}`, accepttest.File("t.yaml", yes)),
 		`t.yaml:9={"Fn::FindInMap": ["Env", "yes", "Size"]} (not literal) key P`)
 	chain := "Parameters:\n  Stage:\n    Type: String\n    Default: prod\n  Alias:\n    Type: String\n    Default: !Ref Stage\nResources:\n  R:\n    Type: X\n    Properties:\n      P: !Ref Alias\n"
-	same(t, extractSpec(t, `{"resource": "R", "key": "Properties.P"}`, file("t.yaml", chain)),
+	same(t, ext.Extract(t, `{"resource": "R", "key": "Properties.P"}`, accepttest.File("t.yaml", chain)),
 		`t.yaml:7={"Ref": "Stage"} (not literal) key P`)
 }
 

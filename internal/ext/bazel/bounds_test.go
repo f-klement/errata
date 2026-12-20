@@ -11,6 +11,7 @@ import (
 	"github.com/bazel-contrib/buildtools/v10/build"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -21,9 +22,9 @@ import (
 // and the file's end. Planted breaks: the comparison taken with >=; the
 // limit max_bytes itself; read never counting.
 func TestAFileTooDenseForMaxBytesIsAnError(t *testing.T) {
-	f := file("BUILD", "f(v = 1)\n")
-	same(t, extractSpec(t, specOf(t, "f", "v", ""), 160, f), "BUILD:1=1 key v")
-	same(t, extractSpec(t, specOf(t, "f", "v", ""), 159, f), "error: BUILD: may make 10 tokens, past the limit of 9, one for every 16 bytes of max_bytes; raise max_bytes to read a file this dense")
+	f := accepttest.File("BUILD", "f(v = 1)\n")
+	same(t, ext.Within(160).Extract(t, specOf(t, "f", "v", ""), f), "BUILD:1=1 key v")
+	same(t, ext.Within(159).Extract(t, specOf(t, "f", "v", ""), f), "error: BUILD: may make 10 tokens, past the limit of 9, one for every 16 bytes of max_bytes; raise max_bytes to read a file this dense")
 }
 
 // tokens counts a run of name bytes once, bytes past ASCII among them,
@@ -103,7 +104,7 @@ func TestAFileNestedPastTheLimitIsAnError(t *testing.T) {
 			t.Errorf("%.40q...: refused %v, want %v", row.data, deep, row.refused)
 		}
 	}
-	same(t, read(t, "f", "v", "", file("BUILD", "a = 1\n"+parens(500)+"\n")), "error: BUILD:2: nested more than 1000 levels deep, the limit, counting each bracket and, until its expression ends, each operator, dot and keyword")
+	same(t, read(t, "f", "v", "", accepttest.File("BUILD", "a = 1\n"+parens(500)+"\n")), "error: BUILD:2: nested more than 1000 levels deep, the limit, counting each bracket and, until its expression ends, each operator, dot and keyword")
 }
 
 // The depth at each byte the scan takes is summed, and a file whose sum
@@ -127,11 +128,11 @@ func TestAFileNestedTooOftenIsAnError(t *testing.T) {
 		t.Errorf("a line joined by a backslash sums 9, the chain kept, at a limit of 8: %+v", n)
 	}
 	data := "\nf(v = " + strings.Repeat("(", 400) + "1" + strings.Repeat(")", 400) + ")\n"
-	got := shown(extractSpec(t, specOf(t, "f", "v", ""), 16<<10, file("BUILD", data)))
+	got := shown(ext.Within(16<<10).Extract(t, specOf(t, "f", "v", ""), accepttest.File("BUILD", data)))
 	if want := "error: BUILD:2: nested so deep, so often, that its depth summed over its tokens passes 65536, 4 for every byte of max_bytes, past which placing its comments takes too long; raise max_bytes to read it"; len(got) != 1 || got[0] != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	if got := shown(extractSpec(t, specOf(t, "f", "v", ""), 1<<20, file("BUILD", data))); len(got) != 1 || !strings.HasPrefix(got[0], "BUILD:2=((") {
+	if got := shown(ext.Within(1<<20).Extract(t, specOf(t, "f", "v", ""), accepttest.File("BUILD", data))); len(got) != 1 || !strings.HasPrefix(got[0], "BUILD:2=((") {
 		t.Errorf("at max_bytes 1 MiB: got %.60q", got)
 	}
 }
@@ -158,17 +159,17 @@ func TestAnOpenStringEndsAtItsLine(t *testing.T) {
 // alone, not what earlier files took; text copying a whole expression
 // past the room left.
 func TestTheValuesTextIsHeldToMaxBytes(t *testing.T) {
-	f := file("defs.bzl", "f(v = f(v = f(v = 1)))\n")
-	same(t, extractSpec(t, specOf(t, "f", "v", ""), 1<<10, f),
+	f := accepttest.File("defs.bzl", "f(v = f(v = f(v = 1)))\n")
+	same(t, ext.Within(1<<10).Extract(t, specOf(t, "f", "v", ""), f),
 		"defs.bzl:1=f(v = f(v = 1)) (not literal) key v",
 		"defs.bzl:1=f(v = 1) (not literal) key v",
 		"defs.bzl:1=1 key v")
 	long := strings.Repeat("a", 1000)
 	const want = "error: defs.bzl:2: the values' text passes the request's max_bytes, the most errata takes of a reply's values in all; narrow where or the files, or raise max_bytes"
-	same(t, extractSpec(t, specOf(t, "f", "v", ""), 512, file("defs.bzl", "\nf(v = g(\""+long+"\"))\n")), want)
-	same(t, extractSpec(t, specOf(t, "f", "v", ""), 512, file("defs.bzl", "\nf(v = \""+long+"\")\n")), want)
+	same(t, ext.Within(512).Extract(t, specOf(t, "f", "v", ""), accepttest.File("defs.bzl", "\nf(v = g(\""+long+"\"))\n")), want)
+	same(t, ext.Within(512).Extract(t, specOf(t, "f", "v", ""), accepttest.File("defs.bzl", "\nf(v = \""+long+"\")\n")), want)
 	half := strings.Repeat("a", 300)
-	same(t, extractSpec(t, specOf(t, "f", "v", ""), 512, file("a.bzl", "f(v = \""+half+"\")\n"), file("defs.bzl", "\nf(v = \""+half+"\")\n")), want)
+	same(t, ext.Within(512).Extract(t, specOf(t, "f", "v", ""), accepttest.File("a.bzl", "f(v = \""+half+"\")\n"), accepttest.File("defs.bzl", "\nf(v = \""+half+"\")\n")), want)
 	r := &reader{f: f, left: room{values: 1, text: 3}}
 	start := strings.Index(string(f.Data), "f(v = 1)")
 	if got := r.text(&build.LiteralExpr{Start: build.Position{Byte: start}, Token: "f(v = 1)"}); got != "f(v " {
@@ -235,8 +236,8 @@ func TestAnExtractPastTheDeadlineIsAnErrorReply(t *testing.T) {
 			}
 		}
 	})
-	spec := buildOne(t, specOf(t, "f", "v", "")).Spec
-	req, err := json.Marshal(wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: spec, Files: []wire.File{file("BUILD", strings.Repeat("f(v = 1)\n", 20000))}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
+	spec := ext.Build(t, specOf(t, "f", "v", "")).Spec
+	req, err := json.Marshal(wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: spec, Files: []wire.File{accepttest.File("BUILD", strings.Repeat("f(v = 1)\n", 20000))}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}

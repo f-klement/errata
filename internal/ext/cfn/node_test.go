@@ -3,6 +3,8 @@ package cfn
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // A file CloudFormation would not read as errata reads it is refused,
@@ -39,7 +41,7 @@ func TestAFileErrataCannotReadAsCloudFormationIsRefused(t *testing.T) {
 		{"t.json", "[1]", "t.json:1: the file is no mapping of sections"},
 		{"t.json", deepJSON, "t.json:1: nested more than 1000 levels deep"},
 	} {
-		failsWith(t, extractSpec(t, `{"key": "a"}`, file(c.name, c.data)), c.want)
+		failsWith(t, ext.Extract(t, `{"key": "a"}`, accepttest.File(c.name, c.data)), c.want)
 	}
 }
 
@@ -53,7 +55,7 @@ func TestAValueIsAtTheLineItStartsOn(t *testing.T) {
 		"t.json": "{\"a\": 1,\r\n \"b\":\r\n {\"c\":\n\n \"x\"}}",
 	} {
 		want := map[string]string{"t.yaml": "t.yaml:3=x key c", "t.json": "t.json:5=x key c"}[name]
-		same(t, extractSpec(t, `{"key": "b.c"}`, file(name, data)), want)
+		same(t, ext.Extract(t, `{"key": "b.c"}`, accepttest.File(name, data)), want)
 	}
 }
 
@@ -64,13 +66,13 @@ func TestAValueIsAtTheLineItStartsOn(t *testing.T) {
 func TestTheNodesAFileMayHoldAreBounded(t *testing.T) {
 	data := "a: [" + strings.Repeat("1,", 100) + "1]\n"
 	n := yamlNodes.count([]byte(data))
-	if r := extractBounded(t, `{"key": "a[0]"}`, n*7, file("t.yaml", data)); r.Error != nil {
+	if r := ext.Within(n*7).Extract(t, `{"key": "a[0]"}`, accepttest.File("t.yaml", data)); r.Error != nil {
 		t.Errorf("at the limit: %s", *r.Error)
 	}
-	failsWith(t, extractBounded(t, `{"key": "a[0]"}`, n*7-1, file("t.yaml", data)), "t.yaml: may hold 210 nodes, past the limit of 209, one for every 7 bytes of max_bytes")
-	failsWith(t, extractBounded(t, `{"key": "a"}`, 16, file("t.json", `{"a": [1, 2, 3]}`)), "t.json: may hold 14 nodes, past the limit of 2, one for every 8 bytes")
-	toml := file("samconfig.toml", "[default.deploy.parameters]\nparameter_overrides = \"A=b\"\n")
-	failsWith(t, extractBounded(t, `{"key": "a", "parameters": ["samconfig.toml"]}`, 30, file("t.yaml", "a: 1\n"), toml), "samconfig.toml: may hold")
+	failsWith(t, ext.Within(n*7-1).Extract(t, `{"key": "a[0]"}`, accepttest.File("t.yaml", data)), "t.yaml: may hold 210 nodes, past the limit of 209, one for every 7 bytes of max_bytes")
+	failsWith(t, ext.Within(16).Extract(t, `{"key": "a"}`, accepttest.File("t.json", `{"a": [1, 2, 3]}`)), "t.json: may hold 14 nodes, past the limit of 2, one for every 8 bytes")
+	toml := accepttest.File("samconfig.toml", "[default.deploy.parameters]\nparameter_overrides = \"A=b\"\n")
+	failsWith(t, ext.Within(30).Extract(t, `{"key": "a", "parameters": ["samconfig.toml"]}`, accepttest.File("t.yaml", "a: 1\n"), toml), "samconfig.toml: may hold")
 	if got := yamlNodes.count([]byte("- a\n? b\n-x")); got != 12 {
 		t.Errorf("a - or ? before a space starts a node, and one before another byte does not: counted %d", got)
 	}

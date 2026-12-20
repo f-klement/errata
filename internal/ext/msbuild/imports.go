@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/f-klement/errata/internal/plugin/sent"
 )
 
 // importElement evaluates an Import: an SDK's props or targets, an import
@@ -71,8 +73,8 @@ func (p *project) importPath(file string, line int, raw, maybe string) {
 		return
 	}
 	target, why := p.resolve(file, raw)
-	if _, ok := p.fs.data[target]; why == "" && !ok {
-		why = "errata does not send " + target + ": it sends the project, the files MSBuild imports implicitly, and the files the entry's imports name; " + addTo(target)
+	if why == "" && !p.fs.files.Has(target) {
+		why = (&sent.NotSent{Name: target}).Error() + ": errata sends the project, the files MSBuild imports implicitly, and the files the entry's imports name; " + addTo(target)
 	}
 	if why != "" {
 		p.makeOpaque(fmt.Sprintf("the import %s at %s:%d, which errata cannot read: %s", strconv.Quote(raw), file, line, why))
@@ -269,12 +271,12 @@ func (p *project) steered() {
 // file system keeps case, and in any case where it ignores it.
 func (p *project) user(maybe string) {
 	name := p.path + ".user"
-	if _, ok := p.fs.data[name]; ok {
+	if p.fs.files.Has(name) {
 		p.importFile(name, maybe)
 		return
 	}
-	if other, ok := p.fs.folded[strings.ToLower(name)]; ok {
-		p.makeOpaque(fmt.Sprintf("the import of %s, since %s differs from that name in case alone, and MSBuild imports it where the file system ignores case", name, other))
+	if other, ok := p.fs.files.Fold(name); ok {
+		p.makeOpaque(fmt.Sprintf("the import of %s, since %s differs from that name in case alone, and MSBuild imports it where the file system ignores case", name, other.Path))
 	}
 }
 
@@ -478,7 +480,8 @@ func unquote(s string) string {
 
 // join is the file of the repository text names, read from file's
 // directory unless text starts at the top, or why it is none: a wildcard,
-// an absolute path, or a path above the top.
+// a path that starts with a drive, or a path sent.Name finds outside the
+// repository.
 func join(file, text string) (string, string) {
 	text = strings.ReplaceAll(text, `\`, "/")
 	base := path.Dir(file)
@@ -488,27 +491,12 @@ func join(file, text string) (string, string) {
 	switch {
 	case strings.ContainsAny(text, "*?\x00;"):
 		return "", "a wildcard or a list, which errata does not expand"
-	case strings.HasPrefix(text, "/") || len(text) > 1 && text[1] == ':':
+	case len(text) > 1 && text[1] == ':':
 		return "", "an absolute path, outside the repository"
 	}
-	return clean(base + "/" + text)
-}
-
-// clean is the path p names with its . and .. resolved, or why it is none:
-// a path above the top.
-func clean(p string) (string, string) {
-	var parts []string
-	for _, s := range strings.Split(p, "/") {
-		switch s {
-		case "", ".":
-		case "..":
-			if len(parts) == 0 {
-				return "", "a path above the top of the repository"
-			}
-			parts = parts[:len(parts)-1]
-		default:
-			parts = append(parts, s)
-		}
+	name, err := sent.Name(base, text)
+	if err != nil {
+		return "", err.Error()
 	}
-	return path.Join(parts...), ""
+	return name, ""
 }

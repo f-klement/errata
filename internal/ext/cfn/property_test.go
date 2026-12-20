@@ -8,6 +8,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every value lies inside its file, on the line errata counts for where
@@ -31,14 +32,13 @@ func TestPropertyEveryValueLiesOnItsLine(t *testing.T) {
 			}
 		}
 		data := g.b.String()
-		got := shown(extractSpec(t, `{"resource": "*", "key": "Properties[*]"}`, file("t.yaml", data)))
+		got := shown(ext.Extract(t, `{"resource": "*", "key": "Properties[*]"}`, accepttest.File("t.yaml", data)))
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("got\n%s\nwant\n%s\nfrom %q", strings.Join(got, "\n"), strings.Join(want, "\n"), data)
 		}
-		last := len(lineend.Starts([]byte(data)))
-		for _, v := range extractSpec(t, `{"resource": "*", "key": "Properties[*]"}`, file("t.yaml", data)).Values {
-			if v.File != "t.yaml" || v.Line < 1 || v.Line > last {
-				t.Fatalf("the value %q is at %s:%d, outside the file of %d lines\n%q", *v.Text, v.File, v.Line, last, data)
+		for _, v := range ext.Extract(t, `{"resource": "*", "key": "Properties[*]"}`, accepttest.File("t.yaml", data)).Values {
+			if v.Line < 1 {
+				t.Fatalf("the value %q is at %s:%d, the file as a whole\n%q", *v.Text, v.File, v.Line, data)
 			}
 		}
 	})

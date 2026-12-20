@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"pgregory.net/rapid"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every rule record lies on the line its rule is written on, in the order
@@ -68,7 +70,7 @@ func TestPropertyEveryRuleLiesOnItsLine(t *testing.T) {
 		} else {
 			line("COMMIT")
 		}
-		reply := extractReply(t, spec, file("f", b.String()))
+		reply := ext.Extract(t, spec, accepttest.File("f", b.String()))
 		if reply.Error != nil {
 			t.Fatalf("%s\n%s", *reply.Error, b.String())
 		}

@@ -10,6 +10,8 @@ import (
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
 	"github.com/f-klement/errata/internal/plugin/wire"
+
+	"github.com/f-klement/errata/internal/plugin/sent"
 )
 
 // read is the values of the argument s names in each call of its function
@@ -17,7 +19,7 @@ import (
 // parser refuses is an error naming the file and the line. So is a value
 // past room, the values the request's earlier files left of
 // wire.MaxValues.
-func (s spec) read(f wire.File, files []wire.File, room int) ([]wire.Value, error) {
+func (s spec) read(f wire.File, files *sent.Files, room int) ([]wire.Value, error) {
 	if !utf8.Valid(f.Data) {
 		return nil, fmt.Errorf("%s: the file is not UTF-8, which Meson reads", f.Path)
 	}
@@ -52,7 +54,7 @@ func (s spec) read(f wire.File, files []wire.File, room int) ([]wire.Value, erro
 // Meson may refuse it (setupFails, buildFileWhy), and those of a
 // meson.build at or after the end of its reading with why it ended
 // there.
-func markRefusals(f wire.File, files []wire.File, calls []call) {
+func markRefusals(f wire.File, files *sent.Files, calls []call) {
 	if !strings.HasSuffix("/"+f.Path, "/meson.build") {
 		underAll(calls, cmp.Or(setupFails(f.Data, calls, len(f.Data)), buildFileWhy(f, files)))
 		return
@@ -437,7 +439,7 @@ func choices(data []byte, c call) []string {
 // value they declare: each when optionsWhy says the file is outside the
 // model; each that project()'s default_options set; and each that a
 // later option() of the same name replaces, as Meson keeps the last.
-func (s spec) options(f wire.File, files []wire.File, calls []call) {
+func (s spec) options(f wire.File, files *sent.Files, calls []call) {
 	fileWhy, named := optionsWhy(f, files, calls)
 	for i, c := range calls {
 		if c.name != "option" {

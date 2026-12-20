@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -20,13 +21,13 @@ func TestTheValuesAndTheWalkAreBounded(t *testing.T) {
 	for i := 0; i <= wire.MaxValues; i++ {
 		b.WriteString("  - 1\n")
 	}
-	failsWith(t, extractSpec(t, `{"key": "a[*]"}`, file("t.yaml", b.String())), "t.yaml:100002: the files hold more than 100000 values, the limit")
+	failsWith(t, ext.Extract(t, `{"key": "a[*]"}`, accepttest.File("t.yaml", b.String())), "t.yaml:100002: the files hold more than 100000 values, the limit")
 	long := "a: [" + strings.Repeat("x", 200) + "]\n"
-	if r := extractBounded(t, `{"key": "a[0]"}`, 201, file("t.yaml", long)); r.Error != nil {
+	if r := ext.Within(201).Extract(t, `{"key": "a[0]"}`, accepttest.File("t.yaml", long)); r.Error != nil {
 		t.Fatalf("200 bytes and the key a in 201: %s", *r.Error)
 	}
-	failsWith(t, extractBounded(t, `{"key": "a[0]"}`, 200, file("t.yaml", long)), "t.yaml:1: the values pass max_bytes in all")
-	failsWith(t, extractBounded(t, `{"key": "a[*]"}`, 209, file("t.yaml", "a: ["+strings.Repeat("x", 100)+", "+strings.Repeat("y", 100)+"]\n")), "t.yaml:1: the values pass max_bytes in all")
+	failsWith(t, ext.Within(200).Extract(t, `{"key": "a[0]"}`, accepttest.File("t.yaml", long)), "t.yaml:1: the values pass max_bytes in all")
+	failsWith(t, ext.Within(209).Extract(t, `{"key": "a[*]"}`, accepttest.File("t.yaml", "a: ["+strings.Repeat("x", 100)+", "+strings.Repeat("y", 100)+"]\n")), "t.yaml:1: the values pass max_bytes in all")
 	var tags []string
 	for i := range 200 {
 		tags = append(tags, "k"+strconv.Itoa(i)+": v")
@@ -36,9 +37,9 @@ func TestTheValuesAndTheWalkAreBounded(t *testing.T) {
 	for i := range 200 {
 		globals.WriteString("  F" + strconv.Itoa(i) + ":\n    Type: AWS::Serverless::Function\n")
 	}
-	f := file("t.yaml", globals.String())
-	same(t, extractSpec(t, `{"resource": "*", "key": "Properties.Tags[*].x"}`, f), `no value: nothing in t.yaml matches resource "*", key Properties.Tags[*].x`)
-	failsWith(t, extractBounded(t, `{"resource": "*", "key": "Properties.Tags[*].x"}`, yamlNodes.count(f.Data)*7, f), "the walk visits more nodes than max_bytes allows")
+	f := accepttest.File("t.yaml", globals.String())
+	same(t, ext.Extract(t, `{"resource": "*", "key": "Properties.Tags[*].x"}`, f), `no value: nothing in t.yaml matches resource "*", key Properties.Tags[*].x`)
+	failsWith(t, ext.Within(yamlNodes.count(f.Data)*7).Extract(t, `{"resource": "*", "key": "Properties.Tags[*].x"}`, f), "the walk visits more nodes than max_bytes allows")
 }
 
 // deepFan is a JSON file whose a is a list nested depth deep that holds
@@ -46,7 +47,7 @@ func TestTheValuesAndTheWalkAreBounded(t *testing.T) {
 // items, so the walk visits every node and finds no value.
 func deepFan(depth, n int) (spec string, f wire.File) {
 	data := `{"a": ` + strings.Repeat("[", depth) + strings.Repeat("1,", n-1) + "1" + strings.Repeat("]", depth) + "}"
-	return `{"key": "a` + strings.Repeat("[*]", depth) + `.x"}`, file("t.json", data)
+	return `{"key": "a` + strings.Repeat("[*]", depth) + `.x"}`, accepttest.File("t.json", data)
 }
 
 // A walk keeps its path as linked steps and writes it out only for a
@@ -60,7 +61,7 @@ func TestADeepFanCostsItsNodesNotItsDepth(t *testing.T) {
 	read := func(depth int) func() {
 		spec, f := deepFan(depth, 40000)
 		return func() {
-			if r := extractSpec(t, spec, f); r.NoValue == nil {
+			if r := ext.Extract(t, spec, f); r.NoValue == nil {
 				t.Fatalf("depth %d: got %.200s, want no value", depth, shown(r))
 			}
 		}
@@ -75,7 +76,7 @@ func BenchmarkADeepFan(b *testing.B) {
 	spec, f := deepFan(990, 1000000)
 	b.SetBytes(int64(len(f.Data)))
 	for b.Loop() {
-		if r := extractSpec(b, spec, f); r.NoValue == nil {
+		if r := ext.Extract(b, spec, f); r.NoValue == nil {
 			b.Fatalf("got %.200s, want no value", shown(r))
 		}
 	}

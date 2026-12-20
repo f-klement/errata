@@ -7,58 +7,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
+
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond, MaxBytes: 1 << 20}
 
 // tb is what the helpers need of a test, which a rapid.T has too.
 type tb interface {
 	Helper()
 	Fatal(args ...any)
 	Fatalf(format string, args ...any)
-}
-
-// respond answers req as Respond does, failing the test on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	data, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(data)
-	if err != nil {
-		t.Fatalf("Respond(%s): %v", data, err)
-	}
-	return out
-}
-
-// buildOne is the build reply's result for one entry of spec.
-func buildOne(t tb, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: wire.Protocol, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
-// file is a file of a request.
-func file(name, text string) wire.File { return wire.File{Path: name, Data: []byte(text)} }
-
-// extractReply is the reply to an extract request of spec, which must
-// build, over files.
-func extractReply(t tb, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("the spec %s does not build: %s", spec, *b.Error)
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: wire.Protocol, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the reply %s: %v", out, err)
-	}
-	return reply
 }
 
 // cells is a reply written out: each value as file:line=text, with
@@ -88,7 +48,7 @@ func cells(r wire.ExtractReply) []string {
 // read is the cells of spec over files.
 func read(t tb, spec string, files ...wire.File) string {
 	t.Helper()
-	return strings.Join(cells(extractReply(t, spec, files...)), "\n")
+	return strings.Join(cells(ext.Extract(t, spec, files...)), "\n")
 }
 
 // expectCells fails the test unless spec over files reads want, or, for a
@@ -115,14 +75,14 @@ func expectCells(t *testing.T, spec, want string, files ...wire.File) {
 // break: describe answering protocol 3.
 func TestDescribeChoosesProtocol1(t *testing.T) {
 	var reply wire.DescribeReply
-	if err := json.Unmarshal(respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3}}), &reply); err != nil {
+	if err := json.Unmarshal(ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3}}), &reply); err != nil {
 		t.Fatal(err)
 	}
 	if reply.Protocol != 1 || reply.Name != "taskrunner" || reply.Where != wire.WhereFiles || len(reply.Fields) != 6 || reply.Fields[0].Name != "format" || !reply.Fields[0].Required {
 		t.Fatalf("describe: %+v", reply)
 	}
 	var v wire.Version
-	if err := json.Unmarshal(respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2}}), &v); err != nil {
+	if err := json.Unmarshal(ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2}}), &v); err != nil {
 		t.Fatal(err)
 	}
 	if len(v.Protocols) != 1 || v.Protocols[0] != 1 {
@@ -167,12 +127,12 @@ func TestASpecIsRefusedForWhatItCannotRead(t *testing.T) {
 		`{"format":"just","var":"a","context":[""]}`:   "context holds",
 		`{"format":"just","var":"a","bogus":1}`:        "bogus",
 	} {
-		b := buildOne(t, spec)
+		b := ext.Build(t, spec)
 		if b.Error == nil || !strings.Contains(*b.Error, want) {
 			t.Errorf("%s: built %+v, want a refusal naming %q", spec, b, want)
 		}
 	}
-	b := buildOne(t, `{"format":"task","env":"GOOS","in":"build","context":["z.yml","a.yml"]}`)
+	b := ext.Build(t, `{"format":"task","env":"GOOS","in":"build","context":["z.yml","a.yml"]}`)
 	if b.Error != nil || string(b.Spec) != `{"context":["a.yml","z.yml"],"env":"GOOS","format":"task","in":"build"}` || !b.Description.NotLiteral {
 		t.Fatalf("built %s %+v", b.Spec, b.Description)
 	}
@@ -182,17 +142,17 @@ func TestASpecIsRefusedForWhatItCannotRead(t *testing.T) {
 // being context gives no value, saying why. Planted break: read skipping
 // the check of context.
 func TestContextNamesTheEntrysFiles(t *testing.T) {
-	expectCells(t, `{"format":"just","var":"a","context":["other.just"]}`, `error: context names "other.just"`, file("justfile", "a := 'x'\n"))
-	expectCells(t, `{"format":"just","var":"a","context":["justfile"]}`, "no value: every file of the entry is context", file("justfile", "a := 'x'\n"))
+	expectCells(t, `{"format":"just","var":"a","context":["other.just"]}`, `error: context names "other.just"`, accepttest.File("justfile", "a := 'x'\n"))
+	expectCells(t, `{"format":"just","var":"a","context":["justfile"]}`, "no value: every file of the entry is context", accepttest.File("justfile", "a := 'x'\n"))
 }
 
 // Each file the entry does not name as context gives its value, in the
 // files' order. Planted break: read stopping at the first file.
 func TestEachRootFileGivesItsValue(t *testing.T) {
 	expectCells(t, `{"format":"just","var":"v"}`, "a/justfile:1=1\nb/justfile:2=2",
-		file("a/justfile", "v := '1'\n"), file("b/justfile", "\nv := '2'\n"))
+		accepttest.File("a/justfile", "v := '1'\n"), accepttest.File("b/justfile", "\nv := '2'\n"))
 	expectCells(t, `{"format":"just","var":"w"}`, "no value: nothing in the 2 files sets the variable w",
-		file("a/justfile", "v := '1'\n"), file("b/justfile", "v := '2'\n"))
+		accepttest.File("a/justfile", "v := '1'\n"), accepttest.File("b/justfile", "v := '2'\n"))
 }
 
 // A file whose bytes errata and the tool could read apart is refused, in
@@ -200,7 +160,7 @@ func TestEachRootFileGivesItsValue(t *testing.T) {
 func TestAFileErrataAndTheToolCouldReadApartIsRefused(t *testing.T) {
 	for _, f := range []string{`{"format":"just","var":"a"}`, `{"format":"ninja","var":"a"}`, `{"format":"task","var":"a"}`} {
 		for data, want := range map[string]string{"a := 'x'\rb := 'y'\n": "a CR that ends no CRLF", "a = \x00\n": "a NUL byte", "a = \xff\n": "not UTF-8"} {
-			expectCells(t, f, "error: "+want, file("f", data))
+			expectCells(t, f, "error: "+want, accepttest.File("f", data))
 		}
 	}
 }
@@ -210,19 +170,19 @@ func TestAFileErrataAndTheToolCouldReadApartIsRefused(t *testing.T) {
 // Planted breaks: inside passing a path that climbs above the root;
 // inside passing a ~ path; includePath passing a templated path.
 func TestAnImportOutsideTheRepositoryOrNotSentIsRefused(t *testing.T) {
-	expectCells(t, `{"format":"just","var":"a"}`, "error: names a file outside the repository", file("justfile", "import '../x.just'\n"))
-	expectCells(t, `{"format":"just","var":"a"}`, "error: absolute, starts with ~", file("justfile", "import '/etc/x.just'\n"))
-	expectCells(t, `{"format":"just","var":"a"}`, "error: justfile:1: it reads x.just, which the entry does not send", file("justfile", "import 'x.just'\n"))
-	expectCells(t, `{"format":"ninja","var":"a"}`, "error: names a file outside the repository", file("sub/build.ninja", "include ../../x.ninja\n"))
-	expectCells(t, `{"format":"task","var":"A"}`, "error: names a file outside the repository", file("Taskfile.yml", "version: '3'\nincludes:\n  x: ../x.yml\n"))
+	expectCells(t, `{"format":"just","var":"a"}`, "error: names a file outside the repository", accepttest.File("justfile", "import '../x.just'\n"))
+	expectCells(t, `{"format":"just","var":"a"}`, "error: justfile:1: the path \"/etc/x.just\" names a file outside the repository", accepttest.File("justfile", "import '/etc/x.just'\n"))
+	expectCells(t, `{"format":"just","var":"a"}`, "error: justfile:1: it reads x.just, which the entry does not send", accepttest.File("justfile", "import 'x.just'\n"))
+	expectCells(t, `{"format":"ninja","var":"a"}`, "error: names a file outside the repository", accepttest.File("sub/build.ninja", "include ../../x.ninja\n"))
+	expectCells(t, `{"format":"task","var":"A"}`, "error: names a file outside the repository", accepttest.File("Taskfile.yml", "version: '3'\nincludes:\n  x: ../x.yml\n"))
 	// just expands a leading ~ to the home directory, so a file the entry
 	// sends at ~/x.just in the repository is not the one just opens.
-	expectCells(t, `{"format":"just","var":"a","context":["~/x.just"]}`, "error: absolute, starts with ~",
-		file("justfile", "import '~/x.just'\n"), file("~/x.just", "a := '1'\n"))
+	expectCells(t, `{"format":"just","var":"a","context":["~/x.just"]}`, "error: starts with ~",
+		accepttest.File("justfile", "import '~/x.just'\n"), accepttest.File("~/x.just", "a := '1'\n"))
 	// go-task renders a templated include path, so a file the entry sends
 	// at the path as written is not the one go-task opens.
 	expectCells(t, `{"format":"task","var":"A","context":["{{.D}}/x.yml"]}`, "error: is a template or a URL",
-		file("Taskfile.yml", "version: '3'\nincludes:\n  x: '{{.D}}/x.yml'\n"), file("{{.D}}/x.yml", "version: '3'\nvars:\n  A: '1'\n"))
+		accepttest.File("Taskfile.yml", "version: '3'\nincludes:\n  x: '{{.D}}/x.yml'\n"), accepttest.File("{{.D}}/x.yml", "version: '3'\nvars:\n  A: '1'\n"))
 }
 
 // Main writes the reply to a request it can answer and exits 0, and exits

@@ -1,6 +1,10 @@
 package taskrunner
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
+)
 
 // ninjaVar reads the variable name, at the top or with in for an edge.
 func ninjaVar(name, in string) string {
@@ -28,9 +32,9 @@ func TestNinjaReadsATopBinding(t *testing.T) {
 		"x = 1\nv = ${x}.o\n":    "build.ninja:2=${x}.o (not literal)",
 		"# c\n  # i\nv = 1\r\n":  "build.ninja:3=1",
 	} {
-		expectCells(t, ninjaVar("v", ""), want, file("build.ninja", text))
+		expectCells(t, ninjaVar("v", ""), want, accepttest.File("build.ninja", text))
 	}
-	expectCells(t, ninjaVar("w", ""), "no value: nothing in build.ninja sets the variable w", file("build.ninja", "v = 1\n"))
+	expectCells(t, ninjaVar("w", ""), "no value: nothing in build.ninja sets the variable w", accepttest.File("build.ninja", "v = 1\n"))
 }
 
 // An edge's view of a variable is its own binding, then its rule's, then
@@ -50,7 +54,7 @@ func TestNinjaReadsAnEdgesView(t *testing.T) {
 		ninjaVar("x", "own.o"):         "build.ninja:10=own",
 		ninjaVar("x", "2.o"):           "error: no build edge of the files has the output \"2.o\"",
 	} {
-		expectCells(t, spec, want, file("build.ninja", src))
+		expectCells(t, spec, want, accepttest.File("build.ninja", src))
 	}
 }
 
@@ -59,14 +63,14 @@ func TestNinjaReadsAnEdgesView(t *testing.T) {
 // ninja opens a path from where it runs. Planted break: parseInclude
 // opening a subninja in the scope it stands in.
 func TestNinjaIncludesAndSubninjas(t *testing.T) {
-	root := file("b/build.ninja", "x = 1\ninclude rules.ninja\nsubninja sub/sub.ninja\n")
-	rules := file("b/rules.ninja", "rule cc\n  command = cc\nx = inc\n")
-	sub := file("b/sub/sub.ninja", "x = sub\nbuild s.o: cc\n")
+	root := accepttest.File("b/build.ninja", "x = 1\ninclude rules.ninja\nsubninja sub/sub.ninja\n")
+	rules := accepttest.File("b/rules.ninja", "rule cc\n  command = cc\nx = inc\n")
+	sub := accepttest.File("b/sub/sub.ninja", "x = sub\nbuild s.o: cc\n")
 	ctx := `,"context":["b/rules.ninja","b/sub/sub.ninja"]}`
 	expectCells(t, `{"format":"ninja","var":"x"`+ctx, "b/rules.ninja:3=inc", root, rules, sub)
 	expectCells(t, `{"format":"ninja","var":"x","in":"s.o"`+ctx, "b/sub/sub.ninja:1=sub", root, rules, sub)
 	expectCells(t, ninjaVar("x", ""), "error: b/build.ninja:2: it reads b/rules.ninja, which the entry does not send", root)
-	expectCells(t, ninjaVar("x", ""), "error: the file includes itself", file("build.ninja", "include build.ninja\n"))
+	expectCells(t, ninjaVar("x", ""), "error: the file includes itself", accepttest.File("build.ninja", "include build.ninja\n"))
 }
 
 // A file ninja refuses makes the rule unknown, naming the line, and so does
@@ -89,14 +93,14 @@ func TestNinjaRefusesWhatNinjaRefuses(t *testing.T) {
 		"default nope\n":                                     "unknown target 'nope'",
 		"pool p\n  depth = -1\n":                             "invalid pool depth",
 	} {
-		expectCells(t, ninjaVar("v", ""), "error: "+want, file("build.ninja", text))
+		expectCells(t, ninjaVar("v", ""), "error: "+want, accepttest.File("build.ninja", text))
 	}
-	expectCells(t, ninjaVar("v", ""), "no value: ", file("build.ninja", "ninja_required_version = 1.13.9\nninja_required_version = 0.9\n"))
+	expectCells(t, ninjaVar("v", ""), "no value: ", accepttest.File("build.ninja", "ninja_required_version = 1.13.9\nninja_required_version = 0.9\n"))
 	cycle := "rule cc\n  command = cc\n  description = $depfile\n  depfile = x$description\nbuild a: cc\n"
-	expectCells(t, ninjaVar("description", "a"), "error: cycle in rule variables: description -> depfile -> description", file("build.ninja", cycle))
-	expectCells(t, ninjaVar("description", "a"), "build.ninja:3=$depfile (not literal)", file("build.ninja", cycle+"  depfile = y\n"))
+	expectCells(t, ninjaVar("description", "a"), "error: cycle in rule variables: description -> depfile -> description", accepttest.File("build.ninja", cycle))
+	expectCells(t, ninjaVar("description", "a"), "build.ninja:3=$depfile (not literal)", accepttest.File("build.ninja", cycle+"  depfile = y\n"))
 	chain := "rule cc\n  command = cc\n  description = $depfile\n  depfile = $out.d\nbuild a: cc\n"
-	expectCells(t, ninjaVar("description", "a"), "build.ninja:3=$depfile (not literal)", file("build.ninja", chain))
+	expectCells(t, ninjaVar("description", "a"), "build.ninja:3=$depfile (not literal)", accepttest.File("build.ninja", chain))
 }
 
 // canonicalizePath is ninja's CanonicalizePath. Planted break: a .. taken
@@ -126,7 +130,7 @@ func TestNinjaRefusesADefaultNinjaRefuses(t *testing.T) {
 		"default a $\n  b\n": "no value: ",
 		"default a\nbad":     "error: ",
 	} {
-		expectCells(t, ninjaVar("v", ""), want, file("build.ninja", head+line))
+		expectCells(t, ninjaVar("v", ""), want, accepttest.File("build.ninja", head+line))
 	}
 }
 
@@ -139,19 +143,19 @@ func TestNinjaAnEdgeWithNoBindingsSeesItsScopeFirst(t *testing.T) {
 	rule := "rule cc\n  command = @$description@\n  description = from-rule\n"
 	// n1: the top binds description, and so does the rule.
 	expectCells(t, ninjaVar("description", "out.o"), "build.ninja:1=top",
-		file("build.ninja", "description = top\n"+rule+"build out.o: cc\n"))
+		accepttest.File("build.ninja", "description = top\n"+rule+"build out.o: cc\n"))
 	// An edge with a binding of its own has its scope after the rule.
 	expectCells(t, ninjaVar("description", "out.o"), "build.ninja:4=from-rule",
-		file("build.ninja", "description = top\n"+rule+"build out.o: cc\n  x = 1\n"))
+		accepttest.File("build.ninja", "description = top\n"+rule+"build out.o: cc\n  x = 1\n"))
 	// n2: the edge stands in a subninja that binds description.
 	expectCells(t, `{"format":"ninja","var":"description","in":"out.o","context":["sub.ninja"]}`, "sub.ninja:1=sub",
-		file("build.ninja", rule+"subninja sub.ninja\n"),
-		file("sub.ninja", "description = sub\nbuild out.o: cc\n"))
+		accepttest.File("build.ninja", rule+"subninja sub.ninja\n"),
+		accepttest.File("sub.ninja", "description = sub\nbuild out.o: cc\n"))
 	// n4: only the parent scope binds it, so the rule's comes first.
 	expectCells(t, `{"format":"ninja","var":"description","in":"out.o","context":["sub.ninja"]}`, "build.ninja:4=from-rule",
-		file("build.ninja", "description = top\n"+rule+"subninja sub.ninja\n"),
-		file("sub.ninja", "build out.o: cc\n"))
+		accepttest.File("build.ninja", "description = top\n"+rule+"subninja sub.ninja\n"),
+		accepttest.File("sub.ninja", "build out.o: cc\n"))
 	// The dyndep ninja checks at parse time is looked up the same way.
 	expectCells(t, ninjaVar("description", "out.o"), "error: dyndep 'nope' is not an input",
-		file("build.ninja", "dyndep = nope\nrule cc\n  command = cc\n  dyndep = in.dd\nbuild out.o: cc in.dd\n"))
+		accepttest.File("build.ninja", "dyndep = nope\nrule cc\n  command = cc\n  dyndep = in.dd\nbuild out.o: cc in.dd\n"))
 }

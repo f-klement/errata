@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/sent"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -35,63 +36,74 @@ func (f found) wire() wire.Value {
 	return v
 }
 
-// tree is the files of one request by their clean paths, which a file's
-// import or include is looked up in.
-type tree map[string]wire.File
-
-// errNotSent is the error of an import or include the request does not
-// hold. Whether the file is there errata alone could say, and the entry
-// did not send it, so the rule is unknown.
-var errNotSent = errors.New("which the entry does not send; list it under files and context")
+// tree is the files of one request by their clean names (sent.Index),
+// which a file's import or include is looked up in.
+type tree struct{ *sent.Files }
 
 // file is the file a path names that a file at from imports or includes,
 // written relative to dir: an error for a path outside the repository,
 // such as an absolute one or one whose .. names climb above the root, and
-// for one the request does not hold.
+// for one the request does not hold, which makes the rule unknown.
 func (t tree) file(from string, line int, dir, written string) (wire.File, error) {
-	name, err := inside(dir, written)
-	if err != nil {
+	if err := expands(written); err != nil {
 		return wire.File{}, fmt.Errorf("%s:%d: %w", from, line, err)
 	}
-	f, ok := t[name]
-	if !ok {
-		return wire.File{}, fmt.Errorf("%s:%d: it reads %s, %w", from, line, name, errNotSent)
+	f, err := t.Resolve(dir, written)
+	var ns *sent.NotSent
+	switch {
+	case errors.As(err, &ns):
+		return wire.File{}, notSent(from, line, ns)
+	case err != nil:
+		return wire.File{}, fmt.Errorf("%s:%d: %w", from, line, err)
 	}
 	return f, nil
 }
 
-// inside is the clean path of written relative to dir, or an error when it
-// leaves the repository.
-func inside(dir, written string) (string, error) {
-	q := strconv.Quote(written)
-	if written == "" {
-		return "", errors.New("the path it reads is empty")
-	}
-	if strings.HasPrefix(written, "/") || strings.HasPrefix(written, "~") || strings.Contains(written, "\\") {
-		return "", fmt.Errorf("the path %s is absolute, starts with ~ or holds a \\, so it may name a file outside the repository, which errata never reads", q)
-	}
-	name := path.Join(dir, written)
-	if name == ".." || strings.HasPrefix(name, "../") {
-		return "", fmt.Errorf("the path %s names a file outside the repository, which errata never reads", q)
-	}
-	return name, nil
+// notSent wraps ns, the error of a file a file at from reads at line and
+// the request does not hold. Whether the file is there errata alone could
+// say, and the entry did not send it, so the rule is unknown.
+func notSent(from string, line int, ns *sent.NotSent) error {
+	return fmt.Errorf("%s:%d: it reads %w; list it under files and context", from, line, ns)
 }
 
-// read is the values s reads in each file of files that context does not
-// name, in the files' order.
-func (s spec) read(files []wire.File) ([]wire.Value, error) {
-	t := tree{}
-	for _, f := range files {
-		t[path.Clean(f.Path)] = f
+// inside is the clean name of written relative to dir, or an error when
+// expands refuses it or it leaves the repository (sent.Name).
+func inside(dir, written string) (string, error) {
+	if err := expands(written); err != nil {
+		return "", err
 	}
+	return sent.Name(dir, written)
+}
+
+// expands is the error of a path errata cannot name a file by: an empty
+// one, and one the tool may expand, as a leading ~ or a \.
+func expands(written string) error {
+	if written == "" {
+		return errors.New("the path it reads is empty")
+	}
+	if strings.HasPrefix(written, "~") || strings.Contains(written, "\\") {
+		return fmt.Errorf("the path %s starts with ~ or holds a \\, which the tool may read as a file outside the repository, which errata never reads", strconv.Quote(written))
+	}
+	return nil
+}
+
+// read is the values s reads in each file of files, the request's, that
+// context does not name, in the files' order.
+func (s spec) read(files []wire.File) ([]wire.Value, error) {
+	x, err := sent.Index(files)
+	if err != nil {
+		return nil, err
+	}
+	t := tree{x}
 	for _, c := range s.context {
-		if _, ok := t[c]; !ok {
+		if _, ok := t.File(c); !ok {
 			return nil, fmt.Errorf("context names %s, which is none of the entry's files; list it under file or files too", strconv.Quote(c))
 		}
 	}
 	values := []wire.Value{}
-	for _, f := range files {
-		if slices.Contains(s.context, path.Clean(f.Path)) {
+	names := x.Names()
+	for i, f := range files {
+		if slices.Contains(s.context, names[i]) {
 			continue
 		}
 		vs, err := s.readRoot(t, f)

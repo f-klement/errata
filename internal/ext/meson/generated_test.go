@@ -340,7 +340,7 @@ func TestGenerated(t *testing.T) {
 			t.Fatalf("%s is not the generator's case; run TestRegenerateOracle", c.name)
 		}
 		files, text := c.read(t)
-		reply := extractReply(t, c.spec, files...)
+		reply := ext.Extract(t, c.spec, files...)
 		got, texts := verdict(cells(reply), reply.Values)
 		seed, _, _ := strings.Cut(c.name, "-")
 		if counts[seed] == nil {

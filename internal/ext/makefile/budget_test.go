@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -30,7 +31,7 @@ func TestTheReadIsBounded(t *testing.T) {
 		for i := 1; i <= 25; i++ {
 			fmt.Fprintf(&b, "V%d := $(V%d)$(V%d)\n", i, i-1, i-1)
 		}
-		got := strings.Join(cells(extractReply(t, `{"variable":"V25"}`, file("Makefile", b.String()))), "")
+		got := strings.Join(cells(ext.Extract(t, `{"variable":"V25"}`, accepttest.File("Makefile", b.String()))), "")
 		if !strings.HasPrefix(got, "error: expanding a value passes 1048576 bytes") {
 			t.Errorf("doubling 25 times: %.200q", got)
 		}
@@ -42,7 +43,7 @@ func TestTheReadIsBounded(t *testing.T) {
 			fmt.Fprintf(&b, "C%d = $(info $(C%d)$(C%d))\n", i, i-1, i-1)
 		}
 		b.WriteString("V := $(C18)\n")
-		r := spec{variable: "V", dialect: &gnu}.resolve([]wire.File{file("Makefile", b.String())}, 4<<10)
+		r := spec{variable: "V", dialect: &gnu}.resolve([]wire.File{accepttest.File("Makefile", b.String())}, 4<<10)
 		if r.Error == nil || !strings.Contains(*r.Error, "for each byte of max_bytes") {
 			t.Errorf("2^18 expansions: %+v", r)
 		}
@@ -55,7 +56,7 @@ func TestTheReadIsBounded(t *testing.T) {
 				fmt.Fprintf(&c, "V%d := $(V%d)\nt%d: $(V%d)\n\techo $$x\n", i, i-1, i, i)
 			}
 			s := spec{variable: fmt.Sprintf("V%d", n-1), dialect: &gnu}
-			files := []wire.File{file("Makefile", c.String())}
+			files := []wire.File{accepttest.File("Makefile", c.String())}
 			return func() {
 				if r := s.resolve(files, 1<<26); len(r.Values) != 1 || *r.Values[0].Text != "x" {
 					t.Errorf("the chain of %d: %+v", n, r)
@@ -120,7 +121,7 @@ func TestHostileShapesReadInLinearTime(t *testing.T) {
 				if sh.recipe != "" {
 					s.recipe = anyLine
 				}
-				files := []wire.File{file("Makefile", sh.text(n))}
+				files := []wire.File{accepttest.File("Makefile", sh.text(n))}
 				return func() {
 					done := make(chan wire.ExtractReply, 1)
 					go func() { done <- s.resolve(files, 1<<20) }()
@@ -145,11 +146,11 @@ func TestHostileShapesReadInLinearTime(t *testing.T) {
 // the budget, so the read stops at it instead. Planted break: readFile
 // counting nothing.
 func TestEachReadCountsAgainstTheBudget(t *testing.T) {
-	files := []wire.File{file("Makefile", "include f0.mk\ninclude f0.mk\n")}
+	files := []wire.File{accepttest.File("Makefile", "include f0.mk\ninclude f0.mk\n")}
 	for i := range 20 {
-		files = append(files, file(fmt.Sprintf("f%d.mk", i), fmt.Sprintf("include f%d.mk\ninclude f%d.mk\n", i+1, i+1)))
+		files = append(files, accepttest.File(fmt.Sprintf("f%d.mk", i), fmt.Sprintf("include f%d.mk\ninclude f%d.mk\n", i+1, i+1)))
 	}
-	files = append(files, file("f20.mk", "V = 1\n"))
+	files = append(files, accepttest.File("f20.mk", "V = 1\n"))
 	r := spec{variable: "V", dialect: &gnu}.resolve(files, 1<<20)
 	if r.Error == nil || !strings.Contains(*r.Error, "for each byte of max_bytes") {
 		t.Fatalf("2^21 reads: %+v", r)

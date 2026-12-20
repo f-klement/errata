@@ -2,63 +2,23 @@ package makefile
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
+
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond, Protocol: 3, MaxBytes: 1 << 20}
 
 // tb is what the helpers need of a test, which a rapid.T has too.
 type tb interface {
 	Helper()
 	Fatalf(format string, args ...any)
 	Fatal(args ...any)
-}
-
-// respond runs one request through Respond and fails the test on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	data, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(data)
-	if err != nil {
-		t.Fatalf("Respond: %v", err)
-	}
-	return out
-}
-
-// buildOne builds the one entry whose spec is raw.
-func buildOne(t tb, raw string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: 3, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(raw)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
-// file is a file of a request.
-func file(name, text string) wire.File { return wire.File{Path: name, Data: []byte(text)} }
-
-// extractReply builds raw and extracts it from files, through the protocol.
-func extractReply(t tb, raw string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, raw)
-	if b.Error != nil {
-		t.Fatalf("the spec %s is refused: %s", raw, *b.Error)
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 3, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the reply %s: %v", out, err)
-	}
-	return reply
 }
 
 // cells are the values of a reply as text@line, with ! after a value that
@@ -88,7 +48,7 @@ func cells(r wire.ExtractReply) []string {
 // read is the cells of the value of variable in a Makefile of text.
 func read(t tb, text, variable string) []string {
 	t.Helper()
-	return cells(extractReply(t, `{"variable":"`+variable+`"}`, file("Makefile", text)))
+	return cells(ext.Extract(t, `{"variable":"`+variable+`"}`, accepttest.File("Makefile", text)))
 }
 
 // The protocol: describe offers protocol 3 and the kind's fields, an
@@ -97,13 +57,13 @@ func read(t tb, text, variable string) []string {
 // describe answering protocol 1, which errata reads with no searches.
 func TestDescribe(t *testing.T) {
 	var d wire.DescribeReply
-	if err := wire.Decode(respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: wire.Protocols}), &d); err != nil {
+	if err := wire.Decode(ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: wire.Protocols}), &d); err != nil {
 		t.Fatal(err)
 	}
 	if d.Protocol != 3 || d.Name != "make" || d.Where != wire.WhereFile || len(d.Fields) != 5 {
 		t.Fatalf("describe: %+v", d)
 	}
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2}})
 	if !bytes.Contains(out, []byte(`"protocols":[3]`)) {
 		t.Fatalf("an errata without protocol 3 hears %s", out)
 	}
@@ -141,12 +101,12 @@ func TestSpecs(t *testing.T) {
 		`{"variable":"A","includes":["a.mk","a.mk"]}`: "names \"a.mk\" twice",
 		`{"variable":"A","Variable":"B"}`:             "",
 	} {
-		b := buildOne(t, raw)
+		b := ext.Build(t, raw)
 		if b.Error == nil || !strings.Contains(*b.Error, want) {
 			t.Errorf("%s: %v, want an error holding %q", raw, b.Error, want)
 		}
 	}
-	b := buildOne(t, `{"target":"build","recipe":"go build","includes":["mk/a.mk","mk/*.mk"]}`)
+	b := ext.Build(t, `{"target":"build","recipe":"go build","includes":["mk/a.mk","mk/*.mk"]}`)
 	if b.Error != nil || string(b.Spec) != `{"target":"build","recipe":"go build","dialect":"gnu","includes":["mk/a.mk","mk/*.mk"]}` {
 		t.Fatalf("build: %v %s", b.Error, b.Spec)
 	}
@@ -156,7 +116,7 @@ func TestSpecs(t *testing.T) {
 		*d.Searches[1].Dir != "." || strings.Join(d.Searches[1].Names, ",") != "mk/a.mk" || strings.Join(d.Searches[1].Patterns, ",") != "mk/*.mk" {
 		t.Fatalf("description: %+v, %v", d, err)
 	}
-	if bsdSpec := buildOne(t, `{"variable":"A","dialect":"bsd"}`); len(bsdSpec.Description.Searches) != 2 || strings.Join(bsdSpec.Description.Searches[0].Names, ",") != "makefile,Makefile" ||
+	if bsdSpec := ext.Build(t, `{"variable":"A","dialect":"bsd"}`); len(bsdSpec.Description.Searches) != 2 || strings.Join(bsdSpec.Description.Searches[0].Names, ",") != "makefile,Makefile" ||
 		bsdSpec.Description.Searches[1].Dir != nil || strings.Join(bsdSpec.Description.Searches[1].Names, ",") != ".depend" {
 		t.Fatalf("bsd: %+v", bsdSpec.Description)
 	}
@@ -198,7 +158,7 @@ func (failing) Write([]byte) (int, error) { return 0, errBroken }
 // checkName and checkIncludes refusing at the bound; covers refusing a
 // pattern of the entry's fixed length, or subtracting the suffix's length.
 func TestSpecBounds(t *testing.T) {
-	ok := func(raw string) bool { return buildOne(t, raw).Error == nil }
+	ok := func(raw string) bool { return ext.Build(t, raw).Error == nil }
 	if !ok(`{"variable":"`+strings.Repeat("V", maxName)+`"}`) || ok(`{"variable":"`+strings.Repeat("V", maxName+1)+`"}`) {
 		t.Errorf("a name of %d bytes must be taken and one of %d refused", maxName, maxName+1)
 	}

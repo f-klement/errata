@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -13,9 +14,9 @@ func bsdRead(t *testing.T, variable string, files ...string) []string {
 	t.Helper()
 	var fs []wire.File
 	for i := 0; i < len(files); i += 2 {
-		fs = append(fs, file(files[i], files[i+1]))
+		fs = append(fs, accepttest.File(files[i], files[i+1]))
 	}
-	return cells(extractReply(t, `{"variable":"`+variable+`","dialect":"bsd","includes":["sub/*.mk"]}`, withDepend(fs)...))
+	return cells(ext.Extract(t, `{"variable":"`+variable+`","dialect":"bsd","includes":["sub/*.mk"]}`, withDepend(fs)...))
 }
 
 // withDepend is fs with an empty .depend beside the Makefile unless fs has
@@ -27,7 +28,7 @@ func withDepend(fs []wire.File) []wire.File {
 			return fs
 		}
 	}
-	return append(fs, file(dependFile, ""))
+	return append(fs, accepttest.File(dependFile, ""))
 }
 
 // BSD make, as bmake 20200710 read each of these: a value loses its
@@ -79,7 +80,7 @@ func TestBSDRules(t *testing.T) {
 		if c.recipe != "" {
 			spec += `,"recipe":"` + c.recipe + `"`
 		}
-		if got := strings.Join(cells(extractReply(t, spec+"}", withDepend([]wire.File{file("Makefile", text)})...)), " | "); got != c.want {
+		if got := strings.Join(cells(ext.Extract(t, spec+"}", withDepend([]wire.File{accepttest.File("Makefile", text)})...)), " | "); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.target, got, c.want)
 		}
 	}
@@ -149,6 +150,6 @@ func TestBSDReadsAsBmakeMore(t *testing.T) {
 		{b, []string{"Makefile", "V1 = 1\nV2${V3}+ = 1\n"}, opaque},
 		{b, []string{"Makefile", "V1 = 1\ninclude a:\n"}, "1@1"},
 		{b, []string{"Makefile", "V1 = 1\ninclude a: b\n"}, "1@1"},
-		{b, []string{"Makefile", "V1 = 1\ninclude a :b\n"}, "1@1! [Makefile:2 includes a, which errata does not send: add a to includes]"},
+		{b, []string{"Makefile", "V1 = 1\ninclude a :b\n"}, "1@1! [Makefile:2 includes a, which the entry does not send: add a to includes]"},
 	})
 }

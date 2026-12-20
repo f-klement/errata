@@ -3,12 +3,14 @@ package maven
 import (
 	"fmt"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 var sprintf = fmt.Sprintf
 
 // parentPOM is a parent at the top, named g:root:1.0.
-var parentPOM = file("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>1.0</version><packaging>pom</packaging>
+var parentPOM = accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>1.0</version><packaging>pom</packaging>
 <description>the root</description>
 <properties><lib.version>2.0</lib.version></properties>
 `))
@@ -28,7 +30,7 @@ func TestChainFindsTheParent(t *testing.T) {
 		{"a file", "<relativePath>../pom.xml</relativePath>"},
 		{"a directory", "<relativePath>..</relativePath>"},
 	} {
-		child := file("core/pom.xml", childOf(sprintf(ref, c.rel)))
+		child := accepttest.File("core/pom.xml", childOf(sprintf(ref, c.rel)))
 		check(t, c.name, inContext("properties.v", "pom.xml"), "2.0@pom.xml:4", parentPOM, child)
 		check(t, c.name, inContext("description", "pom.xml"), "the root@pom.xml:3", parentPOM, child)
 		check(t, c.name, inContext("version", "pom.xml"), "1.0@core/pom.xml:2", parentPOM, child)
@@ -44,26 +46,26 @@ func TestChainFindsTheParent(t *testing.T) {
 func TestChainStopsAtAParentErrataCannotRead(t *testing.T) {
 	for _, c := range []struct{ name, parent, want string }{
 		{"empty", `<relativePath/>`, "error: core/pom.xml: the parent g:root:1.0 has an empty relativePath, so Maven reads it from a repository..."},
-		{"outside", `<relativePath>../../pom.xml</relativePath>`, "error: core/pom.xml: the parent g:root:1.0 is outside the repository, at ../../pom.xml..."},
-		{"not sent", `<relativePath>../base/pom.xml</relativePath>`, "error: core/pom.xml: the parent g:root:1.0, at base/pom.xml, is not among the files errata was sent..."},
+		{"outside", `<relativePath>../../pom.xml</relativePath>`, `error: core/pom.xml: the parent g:root:1.0: the path "../../pom.xml" names a file outside the repository...`},
+		{"not sent", `<relativePath>../base/pom.xml</relativePath>`, "error: core/pom.xml: the parent g:root:1.0, at base/pom.xml, which the entry does not send..."},
 	} {
-		child := file("core/pom.xml", childOf(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1.0</version>`+c.parent+`</parent>`))
+		child := accepttest.File("core/pom.xml", childOf(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1.0</version>`+c.parent+`</parent>`))
 		check(t, c.name, inContext("properties.v", "pom.xml"), c.want, parentPOM, child)
 		check(t, c.name, inContext("artifactId", "pom.xml"), "core@core/pom.xml:3", parentPOM, child)
 	}
-	other := file("core/pom.xml", childOf(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>0.9</version></parent>`))
+	other := accepttest.File("core/pom.xml", childOf(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>0.9</version></parent>`))
 	check(t, "other version", inContext("properties.v", "pom.xml"), "error: core/pom.xml: the parent element names g:root:0.9, and pom.xml at its relativePath is g:root:1.0...", parentPOM, other)
-	ranged := file("core/pom.xml", childOf(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>[1.0,2.0)</version></parent>`))
+	ranged := accepttest.File("core/pom.xml", childOf(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>[1.0,2.0)</version></parent>`))
 	check(t, "range", inContext("properties.v", "pom.xml"), "error: core/pom.xml: the parent g:root:[1.0,2.0) names a version range...", parentPOM, ranged)
-	jar := file("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1.0</version>\n"))
-	child := file("core/pom.xml", childOf(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1.0</version></parent>`))
+	jar := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1.0</version>\n"))
+	child := accepttest.File("core/pom.xml", childOf(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1.0</version></parent>`))
 	check(t, "packaging", inContext("properties.v", "pom.xml"), "error: core/pom.xml: its parent pom.xml has packaging jar, and Maven takes only pom for a parent", jar, child)
 }
 
 // Parents that come back around are an error, as they are to Maven.
 func TestChainRefusesACycle(t *testing.T) {
-	a := file("a/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>b</artifactId><version>1</version><relativePath>../b</relativePath></parent>\n<artifactId>a</artifactId><packaging>pom</packaging>\n"))
-	b := file("b/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>a</artifactId><version>1</version><relativePath>../a</relativePath></parent>\n<artifactId>b</artifactId><packaging>pom</packaging>\n"))
+	a := accepttest.File("a/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>b</artifactId><version>1</version><relativePath>../b</relativePath></parent>\n<artifactId>a</artifactId><packaging>pom</packaging>\n"))
+	b := accepttest.File("b/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>a</artifactId><version>1</version><relativePath>../a</relativePath></parent>\n<artifactId>b</artifactId><packaging>pom</packaging>\n"))
 	check(t, "cycle", "description", "error: a/pom.xml: its parents come back to it through b/pom.xml...", a, b)
 }
 
@@ -72,10 +74,10 @@ func TestChainRefusesACycle(t *testing.T) {
 // ${project.*} is the child's own field. The planted breaks: the farthest
 // POM's property winning, in a path and in an expression.
 func TestChainChildOutranksParent(t *testing.T) {
-	root := file("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>1.0</version><packaging>pom</packaging>
+	root := accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>root</artifactId><version>1.0</version><packaging>pom</packaging>
 <properties><x>parent</x><name.of>${project.artifactId}</name.of></properties>
 `))
-	child := file("core/pom.xml", pomText(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1.0</version></parent>
+	child := accepttest.File("core/pom.xml", pomText(`<parent><groupId>g</groupId><artifactId>root</artifactId><version>1.0</version></parent>
 <artifactId>core</artifactId>
 <properties><x>child</x></properties>
 <name>${name.of}</name><description>${x}</description>

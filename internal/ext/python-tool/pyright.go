@@ -136,7 +136,8 @@ func pyrightSearchRefuse(s spec, l lookup) error {
 		return nil
 	}
 	for _, d := range s.dirs() {
-		if p := join(d, "pyrightconfig.json"); l.files[p] != nil {
+		p := join(d, "pyrightconfig.json")
+		if _, ok := l.files.File(p); ok {
 			return fmt.Errorf("pyright's command line takes %s, which it looks for up the tree before any pyproject.toml, and its language server takes this file; the plugin does not say which", p)
 		}
 	}

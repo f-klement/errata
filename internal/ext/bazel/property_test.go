@@ -8,6 +8,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every value lies inside its file, on the line errata counts for the
@@ -29,7 +30,7 @@ func TestPropertyEveryValueLiesOnItsExpressionsLine(t *testing.T) {
 			g.write("," + g.end() + ")" + g.end())
 		}
 		data := g.b.String()
-		got := shown(read(t, "f", "v", "", file("BUILD", data)))
+		got := shown(read(t, "f", "v", "", accepttest.File("BUILD", data)))
 		switch {
 		case len(want) > 0:
 		case calls == 0:
@@ -42,10 +43,9 @@ func TestPropertyEveryValueLiesOnItsExpressionsLine(t *testing.T) {
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("got\n%s\nwant\n%s\nfrom %q", strings.Join(got, "\n"), strings.Join(want, "\n"), data)
 		}
-		last := len(lineend.Starts([]byte(data)))
-		for _, v := range read(t, "f", "v", "n=1", file("BUILD", data)).Values {
-			if v.File != "BUILD" || v.Line < 1 || v.Line > last {
-				t.Fatalf("the value %q is at %s:%d, outside the file of %d lines\n%q", *v.Text, v.File, v.Line, last, data)
+		for _, v := range read(t, "f", "v", "n=1", accepttest.File("BUILD", data)).Values {
+			if v.Line < 1 {
+				t.Fatalf("the value %q is at %s:%d, the file as a whole\n%q", *v.Text, v.File, v.Line, data)
 			}
 		}
 	})

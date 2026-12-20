@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -39,15 +39,11 @@ func FuzzJSONL(f *testing.F) {
 		if err != nil {
 			return
 		}
-		b := buildOne(t, string(raw))
+		b := ext.Build(t, string(raw))
 		if b.Error != nil {
 			return
 		}
-		out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: []wire.File{{Path: "f.jsonl", Data: data}}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
-		var reply wire.ExtractReply
-		if err := wire.Decode(out, &reply); err != nil {
-			t.Fatalf("errata refuses the reply %s: %v", out, err)
-		}
+		reply := ext.ExtractBuilt(t, b, wire.File{Path: "f.jsonl", Data: data})
 		if reply.Error != nil {
 			return
 		}
@@ -60,14 +56,13 @@ func FuzzJSONL(f *testing.F) {
 				t.Fatalf("line %d, %q, is no JSON document encoding/json reads, and the file was read\n%q", i+1, l, data)
 			}
 		}
-		last := len(lineend.Starts(data))
 		for _, v := range reply.Values {
-			if v.File != "f.jsonl" || v.Line < 1 || v.Line > last || v.Line > len(lines) {
-				t.Fatalf("the value %s lies outside f.jsonl of %d lines\n%q", mustJSON(v), last, data)
+			if v.Line < 1 || v.Line > len(lines) {
+				t.Fatalf("the value %s lies on line 0, or past the %d lines the oracle reads\n%q", accepttest.JSON(v), len(lines), data)
 			}
 			if path == "$" && !whole {
 				if want := decoded(t, lines[v.Line-1]); v.Text == nil || *v.Text != want {
-					t.Fatalf("line %d gives %s, and encoding/json reads %q from it\n%q", v.Line, mustJSON(v), want, data)
+					t.Fatalf("line %d gives %s, and encoding/json reads %q from it\n%q", v.Line, accepttest.JSON(v), want, data)
 				}
 			}
 		}

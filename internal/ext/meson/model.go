@@ -8,6 +8,8 @@ import (
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
 	"github.com/f-klement/errata/internal/plugin/wire"
+
+	"github.com/f-klement/errata/internal/plugin/sent"
 )
 
 // The model is what the kind reads options from. An option() value is
@@ -61,14 +63,14 @@ var builtinValues = map[string][]string{
 // optionsWhy is why no option value of f, an options file, is literal, or
 // "", and the options the default_options beside it set, by name, each
 // with why.
-func optionsWhy(f wire.File, files []wire.File, calls []call) (string, map[string]string) {
+func optionsWhy(f wire.File, files *sent.Files, calls []call) (string, map[string]string) {
 	cut := strings.LastIndexByte(f.Path, '/') + 1
 	dir, base := f.Path[:cut], f.Path[cut:]
 	other := map[string]string{"meson_options.txt": "meson.options", "meson.options": "meson_options.txt"}[base]
 	switch {
 	case other == "":
 		return "an option() outside an options file, which Meson refuses", nil
-	case slices.ContainsFunc(files, func(g wire.File) bool { return g.Path == dir+other }):
+	case files.Has(dir + other):
 		return "both meson.options and meson_options.txt beside each other, which Meson refuses", nil
 	}
 	if why := optionsFileWhy(f.Data, calls); why != "" {
@@ -77,11 +79,11 @@ func optionsWhy(f wire.File, files []wire.File, calls []call) (string, map[strin
 	if why := parentWhy(f.Path, files); why != "" {
 		return why, nil
 	}
-	i := slices.IndexFunc(files, func(g wire.File) bool { return g.Path == dir+"meson.build" })
-	if i < 0 {
+	build, ok := files.File(dir + "meson.build")
+	if !ok {
 		return "the request carries no meson.build beside the file, whose project() default_options may set the option", nil
 	}
-	why, named := buildWhy(files[i].Data, f.Data, calls)
+	why, named := buildWhy(build.Data, f.Data, calls)
 	if why != "" {
 		return "the meson.build beside the file: " + why, nil
 	}
@@ -406,7 +408,7 @@ func ownEntryWhy(odata []byte, c call, value string) string {
 // buildFileWhy is why no value of f, a meson.build, is literal, or "":
 // a setup of it is outside the model, with the options file beside it
 // when the request carries one.
-func buildFileWhy(f wire.File, files []wire.File) string {
+func buildFileWhy(f wire.File, files *sent.Files) string {
 	cut := strings.LastIndexByte(f.Path, '/') + 1
 	if f.Path[cut:] != "meson.build" {
 		return ""
@@ -414,16 +416,16 @@ func buildFileWhy(f wire.File, files []wire.File) string {
 	var odata []byte
 	var ocalls []call
 	for _, base := range []string{"meson.options", "meson_options.txt"} {
-		i := slices.IndexFunc(files, func(g wire.File) bool { return g.Path == f.Path[:cut]+base })
-		if i < 0 {
+		o, ok := files.File(f.Path[:cut] + base)
+		if !ok {
 			continue
 		}
-		calls, err := parse(files[i].Data)
-		if why := optionsRefusedWhy(files[i].Data, calls, err); why != "" {
+		calls, err := parse(o.Data)
+		if why := optionsRefusedWhy(o.Data, calls, err); why != "" {
 			return "the options file " + base + " beside it, which project() reads: " + why
 		}
 		if odata == nil {
-			odata, ocalls = files[i].Data, calls
+			odata, ocalls = o.Data, calls
 		}
 	}
 	why, _ := buildWhy(f.Data, odata, ocalls)

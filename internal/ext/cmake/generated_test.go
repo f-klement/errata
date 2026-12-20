@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/rogpeppe/go-internal/txtar"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // testdata/generated.txtar holds files a seeded generator composed from
@@ -243,7 +245,7 @@ func TestGenerated(t *testing.T) {
 		if c.spec != want[i].spec || c.cmake != want[i].cmake {
 			t.Fatalf("%s is not the generator's case; run TestRegenerateOracle", c.name)
 		}
-		reply := extractReply(t, c.spec, file("CMakeLists.txt", c.cmake))
+		reply := ext.Extract(t, c.spec, accepttest.File("CMakeLists.txt", c.cmake))
 		got, texts := verdict(cells(reply), reply.Values)
 		seed, _, _ := strings.Cut(c.name, "-")
 		if counts[seed] == nil {

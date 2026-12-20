@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -47,7 +48,7 @@ Outputs:
 // Sub. Planted breaks: steps leaving out the section; along.into keeping
 // the key above; resolveRef taking no Default.
 func TestTheTicketsExamplesReadWhatTheyName(t *testing.T) {
-	f := file("template.yaml", template)
+	f := accepttest.File("template.yaml", template)
 	for spec, want := range map[string]string{
 		`{"resource": "Api", "key": "Properties.Runtime"}`:     "template.yaml:16=python3.12 key Runtime",
 		`{"resource": "Api", "key": "Properties.MemorySize"}`:  "template.yaml:17=512 key MemorySize",
@@ -62,7 +63,7 @@ func TestTheTicketsExamplesReadWhatTheyName(t *testing.T) {
 		`{"mapping": "Region", "key": "eu-west-1.Ami"}`:        "template.yaml:11=ami-1234 key Ami",
 		`{"key": "AWSTemplateFormatVersion"}`:                  "template.yaml:1=2010-09-09 key AWSTemplateFormatVersion",
 	} {
-		if got := strings.Join(shown(extractSpec(t, spec, f)), "\n"); got != want {
+		if got := strings.Join(shown(ext.Extract(t, spec, f)), "\n"); got != want {
 			t.Errorf("%s: got\n  %s\nwant\n  %s", spec, got, want)
 		}
 	}
@@ -72,11 +73,11 @@ func TestTheTicketsExamplesReadWhatTheyName(t *testing.T) {
 // the steps that reached it as its condition. Planted break: fans
 // ignoring a selector of "*".
 func TestEveryLogicalIDIsReadWithItsSteps(t *testing.T) {
-	f := file("template.yaml", template)
-	same(t, extractSpec(t, `{"resource": "*", "key": "Type"}`, f),
+	f := accepttest.File("template.yaml", template)
+	same(t, ext.Extract(t, `{"resource": "*", "key": "Type"}`, f),
 		"template.yaml:14=AWS::Lambda::Function key Type when Resources.Api.Type",
 		"template.yaml:23=AWS::DynamoDB::Table key Type when Resources.Table.Type")
-	same(t, extractSpec(t, `{"parameter": "Stage", "key": "[*]"}`, f),
+	same(t, ext.Extract(t, `{"parameter": "Stage", "key": "[*]"}`, f),
 		"template.yaml:4=String key Type when Parameters.Stage.Type",
 		"template.yaml:5=prod key Default when Parameters.Stage.Default")
 }
@@ -85,11 +86,11 @@ func TestEveryLogicalIDIsReadWithItsSteps(t *testing.T) {
 // value to compare, and one that selects nothing is no value. Planted
 // breaks: mapping returning nothing for no steps; sequence likewise.
 func TestAKeyThatSelectsNoValue(t *testing.T) {
-	f := file("template.yaml", template)
-	failsWith(t, extractSpec(t, `{"resource": "Api", "key": "Properties"}`, f), `template.yaml:16: resource "Api", key Properties selects a mapping`)
-	failsWith(t, extractSpec(t, `{"resource": "Api", "key": "DependsOn"}`, f), `template.yaml:21: resource "Api", key DependsOn selects a list`)
-	same(t, extractSpec(t, `{"resource": "Nope", "key": "Type"}`, f), `no value: nothing in template.yaml matches resource "Nope", key Type`)
-	same(t, extractSpec(t, `{"resource": "Api", "key": "DependsOn[1]"}`, f), `no value: nothing in template.yaml matches resource "Api", key DependsOn[1]`)
+	f := accepttest.File("template.yaml", template)
+	failsWith(t, ext.Extract(t, `{"resource": "Api", "key": "Properties"}`, f), `template.yaml:16: resource "Api", key Properties selects a mapping`)
+	failsWith(t, ext.Extract(t, `{"resource": "Api", "key": "DependsOn"}`, f), `template.yaml:21: resource "Api", key DependsOn selects a list`)
+	same(t, ext.Extract(t, `{"resource": "Nope", "key": "Type"}`, f), `no value: nothing in template.yaml matches resource "Nope", key Type`)
+	same(t, ext.Extract(t, `{"resource": "Api", "key": "DependsOn[1]"}`, f), `no value: nothing in template.yaml matches resource "Api", key DependsOn[1]`)
 }
 
 // sameValues fails the test unless a and b hold the same values, text,
@@ -130,15 +131,15 @@ func TestShortAndLongFormsReadTheSame(t *testing.T) {
 		`{"parameter": "*", "key": "Default"}`,
 		`{"names": "targets"}`,
 	} {
-		sameValues(t, spec, extractSpec(t, spec, yml), extractSpec(t, spec, jsn))
+		sameValues(t, spec, ext.Extract(t, spec, yml), ext.Extract(t, spec, jsn))
 	}
-	same(t, extractSpec(t, `{"resource": "EC2Instance", "key": "Properties.InstanceType"}`, jsn), "EIP_With_Association.json:55=t3.small key InstanceType")
-	same(t, extractSpec(t, `{"resource": "EC2Instance", "key": "Properties.ImageId"}`, yml), `EIP_With_Association.yaml:95={"Ref": "LatestAmiId"} (not literal) key ImageId`)
-	same(t, extractSpec(t, `{"resource": "EC2Instance", "key": "Properties.SubnetId"}`, yml), `EIP_With_Association.yaml:89={"Fn::Select": [0, {"Ref": "Subnets"}]} (not literal) key SubnetId`)
-	same(t, extractSpec(t, `{"resource": "IPAssoc", "key": "Properties.AllocationId"}`, jsn), `EIP_With_Association.json:146={"Fn::GetAtt": ["IPAddress", "AllocationId"]} (not literal) key AllocationId`)
+	same(t, ext.Extract(t, `{"resource": "EC2Instance", "key": "Properties.InstanceType"}`, jsn), "EIP_With_Association.json:55=t3.small key InstanceType")
+	same(t, ext.Extract(t, `{"resource": "EC2Instance", "key": "Properties.ImageId"}`, yml), `EIP_With_Association.yaml:95={"Ref": "LatestAmiId"} (not literal) key ImageId`)
+	same(t, ext.Extract(t, `{"resource": "EC2Instance", "key": "Properties.SubnetId"}`, yml), `EIP_With_Association.yaml:89={"Fn::Select": [0, {"Ref": "Subnets"}]} (not literal) key SubnetId`)
+	same(t, ext.Extract(t, `{"resource": "IPAssoc", "key": "Properties.AllocationId"}`, jsn), `EIP_With_Association.json:146={"Fn::GetAtt": ["IPAddress", "AllocationId"]} (not literal) key AllocationId`)
 	short, long := sample(t, "sam-hello.yaml"), sample(t, "sam-hello-long.yaml")
 	for _, spec := range []string{`{"output": "*", "key": "Value"}`, `{"names": "refs"}`, `{"resource": "*", "key": "Properties.Events[*][*][*]"}`} {
-		sameValues(t, spec, extractSpec(t, spec, short), extractSpec(t, spec, long))
+		sameValues(t, spec, ext.Extract(t, spec, short), ext.Extract(t, spec, long))
 	}
-	same(t, extractSpec(t, `{"output": "HelloWorldFunction", "key": "Value"}`, short), `sam-hello.yaml:38={"Fn::GetAtt": ["HelloWorldFunction", "Arn"]} (not literal) key Value`)
+	same(t, ext.Extract(t, `{"output": "HelloWorldFunction", "key": "Value"}`, short), `sam-hello.yaml:38={"Fn::GetAtt": ["HelloWorldFunction", "Arn"]} (not literal) key Value`)
 }

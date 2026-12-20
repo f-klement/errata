@@ -8,82 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
-// tb is what the helpers need of a test, so a property test's *rapid.T
-// can call them too.
-type tb interface {
-	Helper()
-	Fatalf(format string, args ...any)
-	Fatal(args ...any)
-}
-
-// respond sends req, marshalled, and returns the reply, failing the test
-// on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	in, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(in)
-	if err != nil {
-		t.Fatalf("%s: %v", in, err)
-	}
-	return out
-}
-
-// buildOne sends spec, a JSON object, in a build request of one entry and
-// returns its result, read as errata reads it.
-func buildOne(t tb, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: 3, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
-// refusal is the error a build of spec replies with, or "" when it builds.
-func refusal(t *testing.T, spec string) string {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error == nil {
-		return ""
-	}
-	return *b.Error
-}
-
-// file is a file of an extract request.
-func file(path, data string) wire.File { return wire.File{Path: path, Data: []byte(data)} }
-
-// extractReply sends spec, as a build writes it out, and files in an
-// extract request of protocol 3, and returns the reply, read as errata
-// reads it.
-func extractReply(t tb, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	return extractBounded(t, spec, 32<<20, files...)
-}
-
-// extractBounded is extractReply with a max_bytes of maxBytes.
-func extractBounded(t tb, spec string, maxBytes int64, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	if files == nil {
-		files = []wire.File{}
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 3, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: maxBytes})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
-}
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond, Protocol: 3}
 
 // specOf is the spec of path for forge as a config writes it.
 func specOf(forge, path string) string {
@@ -129,7 +59,7 @@ func sameCells(t *testing.T, got wire.ExtractReply, want ...string) {
 // order, path and forge required. Planted break: Where set to file, which
 // an entry whose search finds files in three directories could not use.
 func TestDescribeChoosesProtocol3(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3}})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -151,7 +81,7 @@ func TestDescribeChoosesProtocol3(t *testing.T) {
 // alone, and refuses it so: protocol 1 cannot show which of the three
 // places holds no CODEOWNERS.
 func TestDescribeOfOtherVersionsListsProtocol3(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2}})
 	var v wire.Version
 	if err := wire.Decode(out, &v); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -170,7 +100,7 @@ func TestBuildWritesTheSpecAndTheForgesSearch(t *testing.T) {
 		{specOf("github", "infra/main.tf"), `{"path":"infra/main.tf","forge":"github","required":false}`, ".github/CODEOWNERS CODEOWNERS docs/CODEOWNERS"},
 		{`{"path": "infra/", "forge": "gitlab", "required": true}`, `{"path":"infra/","forge":"gitlab","required":true}`, "CODEOWNERS docs/CODEOWNERS .gitlab/CODEOWNERS"},
 	} {
-		b := buildOne(t, c.spec)
+		b := ext.Build(t, c.spec)
 		if b.Error != nil {
 			t.Fatalf("%s: %s", c.spec, *b.Error)
 		}
@@ -208,12 +138,12 @@ func TestBuildRefusesASpecItCannotRead(t *testing.T) {
 		{`{"path": "a", "forge": "gitlab", "Path": "b"}`, `the member "Path" must be written "path"`},
 		{`{"path": "a", "forge": "gitlab", "owners": 1}`, `unknown field "owners"`},
 	} {
-		if got := refusal(t, c.spec); !strings.Contains(got, c.want) {
+		if got := ext.Refusal(t, c.spec); !strings.Contains(got, c.want) {
 			t.Errorf("%s: got %q, want it to say %q", c.spec, got, c.want)
 		}
 	}
 	for _, ok := range []string{specOf("gitlab", "infra/"), specOf("github", "a/b c/[x]*#"), `{"path": "a", "forge": "github", "required": false}`} {
-		if got := refusal(t, ok); got != "" {
+		if got := ext.Refusal(t, ok); got != "" {
 			t.Errorf("%s: refused: %s", ok, got)
 		}
 	}

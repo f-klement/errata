@@ -3,6 +3,8 @@ package cfn
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // buildspec is a CodeBuild buildspec.yml with variables, values from
@@ -48,7 +50,7 @@ phases:
 // runtime-versions; buildspecParts missing post_build; newDoc reading a
 // buildspec as a template.
 func TestABuildspecsPartsReadWhatTheyName(t *testing.T) {
-	f := file("buildspec.yml", buildspec)
+	f := accepttest.File("buildspec.yml", buildspec)
 	for spec, want := range map[string]string{
 		`{"buildspec": "variables", "key": "STAGE"}`:         "buildspec.yml:4=prod key STAGE",
 		`{"buildspec": "variables", "key": "REF"}`:           `buildspec.yml:5=!Ref "Stage" (not literal) key REF`,
@@ -64,7 +66,7 @@ func TestABuildspecsPartsReadWhatTheyName(t *testing.T) {
 		`{"buildspec": "post_build", "key": "commands[0]"}`:  "buildspec.yml:29=echo done key commands",
 		`{"key": "version"}`:                                 "buildspec.yml:1=0.2 key version",
 	} {
-		if got := strings.Join(shown(extractSpec(t, spec, f)), "|"); got != want {
+		if got := strings.Join(shown(ext.Extract(t, spec, f)), "|"); got != want {
 			t.Errorf("%s: got\n  %s\nwant\n  %s", spec, got, want)
 		}
 	}

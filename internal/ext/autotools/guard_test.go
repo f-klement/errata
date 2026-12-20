@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // A macro that can define, copy or call a macro by a name m4 computes is
@@ -31,7 +33,7 @@ func TestAMacroThatComputesNamesIsRefused(t *testing.T) {
 	} {
 		refusedWith(t, initVersion, data, want)
 	}
-	sameCells(t, extractReply(t, initVersion, file("c", "m4_ifdef([X], [m4_define([Y], [1])])\nAC_INIT([a], [1])\n")), "c:2=1 [version]")
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", "m4_ifdef([X], [m4_define([Y], [1])])\nAC_INIT([a], [1])\n")), "c:2=1 [version]")
 }
 
 // A definition of a name autoconf, automake, pkg.m4 or m4 defines is
@@ -74,7 +76,7 @@ func TestANameM4JoinsFromQuotedPiecesIsRefused(t *testing.T) {
 		"AS_IF([x], [sed 's/v[[0-9]]*//'])\nAC_INIT([a], [1])\n",
 		"AS_IF([x], [ac_[]foo])\n# [m4_]define\nAC_INIT([a], [1])\n",
 	} {
-		sameCells(t, extractReply(t, initVersion, file("c", data)), "c:"+strconv.Itoa(strings.Count(data, "\n"))+"=1 [version]")
+		sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", data)), "c:"+strconv.Itoa(strings.Count(data, "\n"))+"=1 [version]")
 	}
 }
 
@@ -95,7 +97,7 @@ func TestAParameterM4JoinsWithTextIsRefused(t *testing.T) {
 		refusedWith(t, initVersion, data, want)
 	}
 	data := "m4_define([X], [$1 $2, \"$@\" ($*) $# $0])\nAC_INIT([a], [1])\n"
-	sameCells(t, extractReply(t, initVersion, file("c", data)), "c:2=1 [version]")
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", data)), "c:2=1 [version]")
 }
 
 // Text m4 reads with a call's expansion right after its ) is refused: a
@@ -116,7 +118,7 @@ func TestTextAfterACallIsRefused(t *testing.T) {
 	} {
 		refusedWith(t, initVersion, data, want)
 	}
-	sameCells(t, extractReply(t, initVersion, file("c", "AC_INIT([a], [1])dnl  \nAS_IF([x], [y]),\n")), "c:1=1 [version]")
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", "AC_INIT([a], [1])dnl  \nAS_IF([x], [y]),\n")), "c:1=1 [version]")
 }
 
 // Inside quotes, $# is a parameter of a macro's body, not a comment, so a
@@ -126,8 +128,8 @@ func TestTextAfterACallIsRefused(t *testing.T) {
 // skip reading it as a comment inside quotes.
 func TestDollarHashIsAParameterInsideQuotes(t *testing.T) {
 	refusedWith(t, initVersion, "m4_define([X], [$# m4_define([AC_PACKAGE_VERSION], [9.9])])\n", "c:1: m4_define defines AC_PACKAGE_VERSION")
-	sameCells(t, extractReply(t, initVersion, file("c", "m4_define([X], [m4_if($#, 0, [yes])])\nAC_INIT([foo], [1.0])\n")), "c:2=1.0 [version]")
-	sameCells(t, extractReply(t, initVersion, file("c", "$# AC_INIT([a], [2])\nAC_INIT([a], [1])\n")), "c:2=1 [version]")
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", "m4_define([X], [m4_if($#, 0, [yes])])\nAC_INIT([foo], [1.0])\n")), "c:2=1.0 [version]")
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", "$# AC_INIT([a], [2])\nAC_INIT([a], [1])\n")), "c:2=1 [version]")
 }
 
 // Text errata never sees, handed to m4 inside a call of the read macro,
@@ -137,9 +139,9 @@ func TestDollarHashIsAParameterInsideQuotes(t *testing.T) {
 // callLiteral ignoring unseen; builtin not noting unseen text.
 func TestTextErrataCannotSeeMakesEveryCallNotLiteral(t *testing.T) {
 	data := "AC_CONFIG_FILES([1.0])\nAC_CONFIG_FILES([2.0], [m4_esyscmd([printf x])])\nAC_CONFIG_FILES([3.0], [m4_include([a])])\nAC_CONFIG_FILES([4.0])\n"
-	sameCells(t, extractReply(t, configFiles, file("c", data)),
+	sameCells(t, ext.Extract(t, configFiles, accepttest.File("c", data)),
 		"c:1=[1.0] [files] not literal", "c:2=[2.0] [files] not literal", "c:3=[3.0] [files] not literal", "c:4=[4.0] [files] not literal")
-	sameCells(t, extractReply(t, initVersion, file("c", "AC_INIT([a], [1.0], [AC_INIT([b], [2], [m4_esyscmd([x])])])\n")),
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", "AC_INIT([a], [1.0], [AC_INIT([b], [2], [m4_esyscmd([x])])])\n")),
 		"c:1=[1.0] [version] not literal", "c:1=[2] [version] (inside AC_INIT) not literal")
 }
 
@@ -163,9 +165,9 @@ func TestEachComputingMacroAndPrefixIsRefused(t *testing.T) {
 // autoconf keeps what the first AC_INIT defines, so a later one is not
 // literal. Planted break: callLiteral ignoring first.
 func TestAutoconfKeepsTheFirstACInit(t *testing.T) {
-	sameCells(t, extractReply(t, initVersion, file("c", "AC_INIT([a], [1.0])\nAC_INIT([a], [2.0])\n")),
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", "AC_INIT([a], [1.0])\nAC_INIT([a], [2.0])\n")),
 		"c:1=1.0 [version]", "c:2=[2.0] [version] not literal")
-	sameCells(t, extractReply(t, configFiles, file("c", "AC_CONFIG_FILES([1])\nAC_CONFIG_FILES([2])\n")),
+	sameCells(t, ext.Extract(t, configFiles, accepttest.File("c", "AC_CONFIG_FILES([1])\nAC_CONFIG_FILES([2])\n")),
 		"c:1=1 [files]", "c:2=2 [files]")
 }
 
@@ -175,9 +177,9 @@ func TestAutoconfKeepsTheFirstACInit(t *testing.T) {
 // configure script drops one at a line's end. Planted breaks: textLiteral
 // passing @; passing \ in a list.
 func TestQuadrigraphsAndLineEndsAreNotLiteral(t *testing.T) {
-	sameCells(t, extractReply(t, initVersion, file("c", "AC_INIT([a], [1.0@%:@2])\n")), "c:1=[1.0@%:@2] [version] not literal")
-	sameCells(t, extractReply(t, configFiles, file("c", "AC_CONFIG_FILES([1@<:@2])\n")), "c:1=[1@<:@2] [files] not literal")
-	sameCells(t, extractReply(t, configFiles, file("c", "AC_CONFIG_FILES([1.0 \\\n  2.0])\n")), "c:1=[1.0 \\\n  2.0] [files] not literal")
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", "AC_INIT([a], [1.0@%:@2])\n")), "c:1=[1.0@%:@2] [version] not literal")
+	sameCells(t, ext.Extract(t, configFiles, accepttest.File("c", "AC_CONFIG_FILES([1@<:@2])\n")), "c:1=[1@<:@2] [files] not literal")
+	sameCells(t, ext.Extract(t, configFiles, accepttest.File("c", "AC_CONFIG_FILES([1.0 \\\n  2.0])\n")), "c:1=[1.0 \\\n  2.0] [files] not literal")
 }
 
 // m4 drops a dnl and the rest of its line while it collects an argument,
@@ -185,5 +187,5 @@ func TestQuadrigraphsAndLineEndsAreNotLiteral(t *testing.T) {
 // breaks: skip keeping the line after dnl; unquoted keeping it in the
 // argument's text.
 func TestDnlInsideArgumentsDropsItsLine(t *testing.T) {
-	sameCells(t, extractReply(t, initVersion, file("c", "AC_INIT([foo], dnl a, b)\n[1.0])\n")), "c:2=1.0 [version]")
+	sameCells(t, ext.Extract(t, initVersion, accepttest.File("c", "AC_INIT([foo], dnl a, b)\n[1.0])\n")), "c:2=1.0 [version]")
 }

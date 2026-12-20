@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // A file may make max_bytes/16 tokens and comments, and is refused past
@@ -12,7 +14,7 @@ import (
 // Planted breaks: count taken with >=; comment not counted; the limit
 // max_bytes itself.
 func TestAFileTooDenseForMaxBytesIsAnError(t *testing.T) {
-	f := file("f.proto", "package a; // x\n")
+	f := accepttest.File("f.proto", "package a; // x\n")
 	same(t, extractBounded(t, "package", 4*bytesPerToken, f), "f.proto:1=a key package")
 	same(t, extractBounded(t, "package", 4*bytesPerToken-1, f),
 		"error: f.proto:1: the file makes more than 3 tokens and comments, the limit, one for every 16 bytes of max_bytes; raise max_bytes to read a file this dense")
@@ -25,8 +27,8 @@ func TestAFileNestedPastTheLimitIsAnError(t *testing.T) {
 	deep := func(n int) string {
 		return "package a;\noption (x) = " + strings.Repeat("{a", n-1) + "{" + strings.Repeat("}", n) + ";\n"
 	}
-	same(t, extractPath(t, "package", file("f.proto", deep(maxDepth))), "f.proto:1=a key package")
-	same(t, extractPath(t, "package", file("f.proto", deep(maxDepth+1))), "error: f.proto:2: nested more than 1000 brackets deep, the limit")
+	same(t, extractPath(t, "package", accepttest.File("f.proto", deep(maxDepth))), "f.proto:1=a key package")
+	same(t, extractPath(t, "package", accepttest.File("f.proto", deep(maxDepth+1))), "error: f.proto:2: nested more than 1000 brackets deep, the limit")
 }
 
 // What emicklei/proto spends joining the file's names and strings may be
@@ -66,8 +68,8 @@ func TestWhatJoiningCostsIsBounded(t *testing.T) {
 			t.Errorf("%s: costs %d, not past the limit %d", name, c, limit)
 			continue
 		}
-		same(t, extractBounded(t, "package", maxBytes, file("f.proto", src)), refused)
-		same(t, extractBounded(t, "package", maxBytes*2, file("f.proto", src)), "f.proto:1=a key package")
+		same(t, extractBounded(t, "package", maxBytes, accepttest.File("f.proto", src)), refused)
+		same(t, extractBounded(t, "package", maxBytes*2, accepttest.File("f.proto", src)), "f.proto:1=a key package")
 	}
 	// A file that costs the limit itself reads, and one byte of max_bytes
 	// less refuses it: the last string's length moves the cost by 43, so
@@ -75,8 +77,8 @@ func TestWhatJoiningCostsIsBounded(t *testing.T) {
 	for k := range 16 {
 		src := "package a;\noption b = " + strings.Repeat(`"aaaaaaa"`, 42) + `"` + strings.Repeat("a", k) + "\";\n"
 		if c := cost(src); c%16 == 0 {
-			same(t, extractBounded(t, "package", c>>joinShift, file("f.proto", src)), "f.proto:1=a key package")
-			got := shown(extractBounded(t, "package", c>>joinShift-1, file("f.proto", src)))
+			same(t, extractBounded(t, "package", c>>joinShift, accepttest.File("f.proto", src)), "f.proto:1=a key package")
+			got := shown(extractBounded(t, "package", c>>joinShift-1, accepttest.File("f.proto", src)))
 			if len(got) != 1 || !strings.HasPrefix(got[0], "error: f.proto:2: the names, strings and option values up to here cost more than") {
 				t.Errorf("a file that costs one past the limit: got %q", got)
 			}

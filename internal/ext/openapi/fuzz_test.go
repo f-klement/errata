@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/f-klement/errata/internal/extract/core/lineend"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -25,33 +24,24 @@ func FuzzOpenAPI(f *testing.F) {
 			spec = map[string]string{"select": selectors[which]}
 		}
 		raw, _ := json.Marshal(spec)
-		b := buildOne(t, string(raw))
+		b := ext.Build(t, string(raw))
 		if b.Error != nil {
 			return
 		}
 		files := []wire.File{{Path: "api/openapi.yaml", Data: doc}, {Path: "api/frag.yaml", Data: frag}}
-		out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 1 << 20})
-		var reply wire.ExtractReply
-		if err := wire.Decode(out, &reply); err != nil {
-			t.Fatalf("errata refuses the reply %s: %v", out, err)
-		}
+		reply := ext.Within(1<<20).ExtractBuilt(t, b, files...)
 		for _, v := range reply.Values {
-			checkInside(t, v, files)
+			checkOnALine(t, v)
 		}
 	})
 }
 
-// checkInside fails the test unless v has a text and lies on a line of one
-// of files.
-func checkInside(t tb, v wire.Value, files []wire.File) {
+// checkOnALine fails the test unless v lies on a line of its file and not
+// at line 0, the file as a whole. That the file is one of the request's
+// and has the line, errata's acceptance holds (ext).
+func checkOnALine(t tb, v wire.Value) {
 	t.Helper()
-	for _, f := range files {
-		if f.Path == v.File {
-			if v.Text == nil || v.Line < 1 || v.Line > len(lineend.Starts(f.Data)) || v.Data != nil {
-				t.Fatalf("the value %+v lies outside %s, of %d lines, or lacks its text", v, f.Path, len(lineend.Starts(f.Data)))
-			}
-			return
-		}
+	if v.Line < 1 {
+		t.Fatalf("the value %+v lies at line 0", v)
 	}
-	t.Fatalf("the value %+v names a file the request does not hold", v)
 }

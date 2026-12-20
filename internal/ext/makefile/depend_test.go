@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -13,9 +14,9 @@ func sent(t *testing.T, spec string, files ...string) string {
 	t.Helper()
 	var fs []wire.File
 	for i := 0; i < len(files); i += 2 {
-		fs = append(fs, file(files[i], files[i+1]))
+		fs = append(fs, accepttest.File(files[i], files[i+1]))
 	}
-	return strings.Join(cells(extractReply(t, spec, fs...)), " | ")
+	return strings.Join(cells(ext.Extract(t, spec, fs...)), " | ")
 }
 
 // bmake 20200710, run plainly, reads ${.MAKE.DEPENDFILE:T}, .depend unless
@@ -25,10 +26,12 @@ func sent(t *testing.T, spec string, files ...string) string {
 // the request, which make depend or mkdep writes and a repository seldom
 // holds, the kind reads none, as bmake skips one that is not there (the
 // owner's rule of 2026-12-19); every value is unknown when the variable is
-// not literal. Planted breaks: read skipping readDepend; readDepend reading
-// .depend whatever the variable says; readDepend taking the name whole
-// rather than its last name; readDepend passing over a value that is not
-// literal; readDepend keeping the makefiles' last rule open.
+// not literal, and when it names .., outside the repository. Planted
+// breaks: read skipping readDepend; readDepend reading .depend whatever
+// the variable says; readDepend taking the name whole rather than its
+// last name; readDepend passing over a value that is not literal;
+// readDepend keeping the makefiles' last rule open; readDepend reading ..
+// as a file not sent.
 func TestBSDReadsTheDependFile(t *testing.T) {
 	v := `{"variable":"V","dialect":"bsd","includes":["deps.mk","sub/deps.mk"]}`
 	for _, c := range []struct {
@@ -41,7 +44,8 @@ func TestBSDReadsTheDependFile(t *testing.T) {
 		{v, []string{"Makefile", ".MAKE.DEPENDFILE = sub/deps.mk\nV = 1\n", ".depend", "", "deps.mk", "V = 4\n", "sub/deps.mk", "V = 5\n"}, "1@2! [bmake 20200710 reads the depend file sub/deps.mk names by its last name, and later releases by the path as written]"},
 		{v, []string{"Makefile", "V = 1\n"}, "1@1"},
 		{v, []string{"Makefile", ".MAKE.DEPENDFILE = deps.mk\nV = 1\n", ".depend", "V = 2\n"}, "1@2"},
-		{v, []string{"Makefile", ".MAKE.DEPENDFILE = other.mk\nV = 1\n", ".depend", ""}, "1@2! [bmake reads other.mk once it has read the makefiles, which errata does not send: add other.mk to includes]"},
+		{v, []string{"Makefile", ".MAKE.DEPENDFILE = other.mk\nV = 1\n", ".depend", ""}, "1@2! [bmake reads other.mk, which the entry does not send, once it has read the makefiles: add other.mk to includes]"},
+		{v, []string{"Makefile", ".MAKE.DEPENDFILE = ..\nV = 1\n", ".depend", ""}, "1@2! [bmake reads the depend file once it has read the makefiles: the path \"..\" names a file outside the repository, which errata never reads]"},
 		{v, []string{"Makefile", ".MAKE.DEPENDFILE = ${D}\nV = 1\n", ".depend", ""}, "1@2! [bmake reads the file .MAKE.DEPENDFILE names once it has read the makefiles, and its value is not literal: as the environment or make's defaults set D, which no file read sets]"},
 		{v, []string{"Makefile", ".MAKE.DEPENDFILE = a b\nV = 1\n", ".depend", ""}, "1@2! [bmake reads the file .MAKE.DEPENDFILE names once it has read the makefiles, and it names 2]"},
 		{v, []string{"Makefile", ".MAKE.DEPENDFILE =\nV = 1\n"}, "1@2"},

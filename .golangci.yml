@@ -146,7 +146,7 @@ linters:
         # (docs/plugin-protocol.md, How errata runs a plugin). An allow list, as
         # above, so a package that reaches the disk or the network through a
         # path no deny list names is refused too. It holds the packages of
-        # errata's a plugin imports as well: wire, serve, core/lineend,
+        # errata's a plugin imports as well: wire, serve, sent, core/lineend,
         # core/xmlparse, core/clip, core/pathstep and repourl. Its main,
         # below, adds os for stdin, stdout and the exit status, and nothing
         # else. time gives wire the extract timeout and the hcl plugin its
@@ -173,6 +173,7 @@ linters:
             - "**/internal/ext/**/*.go"
             - "**/internal/plugin/wire/*.go"
             - "**/internal/plugin/serve/*.go"
+            - "**/internal/plugin/sent/*.go"
             - "**/internal/extract/core/lineend/*.go"
             - "**/internal/extract/core/xmlparse/*.go"
             - "**/internal/extract/core/clip/*.go"
@@ -209,6 +210,7 @@ linters:
             - unicode/utf8$
             - github.com/f-klement/errata/internal/plugin/wire$
             - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/plugin/sent$
             - github.com/f-klement/errata/internal/extract/core/lineend$
             - github.com/f-klement/errata/internal/extract/core/xmlparse$
             - github.com/f-klement/errata/internal/extract/core/clip$
@@ -430,6 +432,7 @@ linters:
             - strings$
             - github.com/f-klement/errata/internal/plugin/wire$
             - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/plugin/sent$
             - github.com/f-klement/errata/internal/check$
             - github.com/f-klement/errata/internal/extract/core$
             - github.com/f-klement/errata/internal/extract/core/workload$
@@ -499,6 +502,7 @@ linters:
             - unicode/utf8$
             - github.com/f-klement/errata/internal/plugin/wire$
             - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/plugin/sent$
             - github.com/f-klement/errata/internal/extract/core$
             - github.com/f-klement/errata/internal/extract/core/lineend$
             - github.com/f-klement/errata/internal/extract/yaml$

@@ -3,6 +3,8 @@ package cron
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // readCase is a crontab, the spec read over it and the cells the reply
@@ -68,7 +70,7 @@ func TestTheReaderReadsEachJobAsCronDoes(t *testing.T) {
 		{"an empty file", user, "", []string{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			sameCells(t, extractReply(t, c.spec, file("c", c.data)), c.want...)
+			sameCells(t, ext.Extract(t, c.spec, accepttest.File("c", c.data)), c.want...)
 		})
 	}
 }
@@ -128,7 +130,7 @@ func TestTheReaderRefusesWhatCronReadsOtherwise(t *testing.T) {
 		{"a user job only Debian's reading selects", `{"format": "user", "command": "a\\\\b"}`, "0 0 * * * a\\\\b\n", []string{"error: c:1: the command holds \\\\: Debian's cron"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			got := cells(extractReply(t, c.spec, file("c", c.data)))
+			got := cells(ext.Extract(t, c.spec, accepttest.File("c", c.data)))
 			if len(got) != 1 || !strings.HasPrefix(got[0], c.want[0]) {
 				t.Fatalf("got %q, want a reply starting %q", got, c.want[0])
 			}
@@ -144,11 +146,11 @@ func TestReadStopsAtTheLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.read(file("c", "0 0 * * * a\n0 1 * * * b\n"), 1)
+	_, err = s.read(accepttest.File("c", "0 0 * * * a\n0 1 * * * b\n"), 1)
 	if err == nil || err.Error() != "c:2: the files hold more than 100000 values, the limit; narrow command or the files" {
 		t.Fatalf("got %v", err)
 	}
-	if vs, err := s.read(file("c", "0 0 * * * a\n"), 1); err != nil || len(vs) != 1 {
+	if vs, err := s.read(accepttest.File("c", "0 0 * * * a\n"), 1); err != nil || len(vs) != 1 {
 		t.Fatalf("got %v, %v", vs, err)
 	}
 }
@@ -158,6 +160,6 @@ func TestReadStopsAtTheLimit(t *testing.T) {
 // the first file for every request.
 func TestFilesAreReadInOrder(t *testing.T) {
 	spec := `{"format": "user", "command": "x"}`
-	sameCells(t, extractReply(t, spec, file("a", "0 1 * * * x\n"), file("b", "0 2 * * * x\n")), "a:1=0 1 * * * [x]", "b:1=0 2 * * * [x]")
-	sameCells(t, extractReply(t, spec, file("a", ""), file("b", "")), `no value: no job of the 2 files runs a command matching "x"`)
+	sameCells(t, ext.Extract(t, spec, accepttest.File("a", "0 1 * * * x\n"), accepttest.File("b", "0 2 * * * x\n")), "a:1=0 1 * * * [x]", "b:1=0 2 * * * [x]")
+	sameCells(t, ext.Extract(t, spec, accepttest.File("a", ""), accepttest.File("b", "")), `no value: no job of the 2 files runs a command matching "x"`)
 }

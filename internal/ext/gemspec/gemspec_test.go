@@ -8,71 +8,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
-// tb is what the helpers need of a test, so a property test's *rapid.T
-// can call them too.
-type tb interface {
-	Helper()
-	Fatalf(format string, args ...any)
-	Fatal(args ...any)
-}
-
-// respond sends req, marshalled, and returns the reply, failing the test
-// on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	in, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(in)
-	if err != nil {
-		t.Fatalf("%s: %v", in, err)
-	}
-	return out
-}
-
-// buildOne sends spec, a JSON object, in a build request of one entry and
-// returns its result, read as errata reads it.
-func buildOne(t tb, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: 1, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond}
 
 // buildError is the error a build of spec replies with, or "" when it builds.
 func buildError(t *testing.T, spec string) string {
 	t.Helper()
-	b := buildOne(t, spec)
+	b := ext.Build(t, spec)
 	if b.Error == nil {
 		return ""
 	}
 	return *b.Error
-}
-
-// file is a file of an extract request.
-func file(path, data string) wire.File { return wire.File{Path: path, Data: []byte(data)} }
-
-// extractReply sends spec, as a build writes it out, and files in an
-// extract request, and returns the reply, read as errata reads it.
-func extractReply(t tb, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
 }
 
 // cells are the values of an extract reply, each as file:line=text, or the
@@ -105,7 +55,7 @@ func sameCells(t *testing.T, got wire.ExtractReply, want ...string) {
 // required, since an entry sets one or the other. Planted break: Where set
 // to file, which a files entry then could not use.
 func TestDescribeChoosesProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -127,7 +77,7 @@ func TestDescribeChoosesProtocol1(t *testing.T) {
 // does speak, which errata names in its message. Planted break: describe
 // choosing 1 whatever it was offered.
 func TestDescribeOfOtherVersionsListsProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
 	v, err := wire.ReadVersion(out)
 	if err != nil || v.Chose() || len(v.Protocols) != 1 || v.Protocols[0] != 1 || v.Name != "gemspec" {
 		t.Fatalf("got %s, %v", out, err)
@@ -144,7 +94,7 @@ func TestBuildWritesTheSpecBack(t *testing.T) {
 		`{"dependency": "rails"}`:                `{"dependency":"rails"}`,
 		`{"attribute": "required_ruby_version"}`: `{"attribute":"required_ruby_version"}`,
 	} {
-		b := buildOne(t, spec)
+		b := ext.Build(t, spec)
 		if b.Error != nil || string(b.Spec) != want {
 			t.Errorf("%s: got %s, %v, want %s", spec, b.Spec, b.Error, want)
 			continue
@@ -190,17 +140,17 @@ func TestBuildRefusesASpecItCannotRead(t *testing.T) {
 // no reason; read leaving the path out of a refusal.
 func TestAnExtractOfNothingSaysSo(t *testing.T) {
 	empty := "Gem::Specification.new do |s|\nend\n"
-	sameCells(t, extractReply(t, `{"attribute": "version"}`, file("a.gemspec", empty)), "no value: a.gemspec sets no version")
-	sameCells(t, extractReply(t, `{"dependency": "rails"}`, file("a.gemspec", empty), file("b.gemspec", empty)),
+	sameCells(t, ext.Extract(t, `{"attribute": "version"}`, accepttest.File("a.gemspec", empty)), "no value: a.gemspec sets no version")
+	sameCells(t, ext.Extract(t, `{"dependency": "rails"}`, accepttest.File("a.gemspec", empty), accepttest.File("b.gemspec", empty)),
 		`no value: none of the 2 files adds the dependency "rails"`)
-	sameCells(t, extractReply(t, `{"dependency": "rails"}`, file("a.gemspec", empty)), `no value: a.gemspec adds no dependency "rails"`)
-	sameCells(t, extractReply(t, `{"attribute": "version"}`, file("a.gemspec", "x = 1\n\n(")), "error: a.gemspec:3: ( is never closed")
+	sameCells(t, ext.Extract(t, `{"dependency": "rails"}`, accepttest.File("a.gemspec", empty)), `no value: a.gemspec adds no dependency "rails"`)
+	sameCells(t, ext.Extract(t, `{"attribute": "version"}`, accepttest.File("a.gemspec", "x = 1\n\n(")), "error: a.gemspec:3: ( is never closed")
 }
 
 // An extract of no files is an empty list of values, not a no value,
 // which names the files that set nothing.
 func TestAnExtractOfNoFilesIsEmpty(t *testing.T) {
-	sameCells(t, extractReply(t, `{"attribute": "version"}`, []wire.File{}...))
+	sameCells(t, ext.Extract(t, `{"attribute": "version"}`, []wire.File{}...))
 }
 
 // The files of one extract hold at most wire.MaxValues values together: a
@@ -214,11 +164,11 @@ func TestTheLimitCountsTheValuesOfEveryFile(t *testing.T) {
 		for i := range names {
 			names[i] = "a" + strconv.Itoa(i)
 		}
-		return file(path, "Gem::Specification.new do |s|\n  s.authors = %w[\n"+strings.Join(names, "\n")+"\n]\nend\n")
+		return accepttest.File(path, "Gem::Specification.new do |s|\n  s.authors = %w[\n"+strings.Join(names, "\n")+"\n]\nend\n")
 	}
-	b := buildOne(t, `{"attribute": "authors"}`)
+	b := ext.Build(t, `{"attribute": "authors"}`)
 	extract := func(files ...wire.File) (int, string) {
-		out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
+		out := ext.Send(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
 		var r struct {
 			Values []struct{} `json:"values"`
 			Error  *string    `json:"error"`

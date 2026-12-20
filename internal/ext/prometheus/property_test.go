@@ -8,6 +8,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every value lies inside its file, on the line errata counts for where
@@ -30,14 +31,13 @@ func TestPropertyEveryValueLiesOnItsLine(t *testing.T) {
 			}
 		}
 		data := g.b.String()
-		r := extractSpec(t, prom, `{"alert": "*", "key": "labels[*]"}`, file("r.yml", data))
+		r := prom.ext().Extract(t, `{"alert": "*", "key": "labels[*]"}`, accepttest.File("r.yml", data))
 		if got := shown(r); strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("got\n%s\nwant\n%s\nfrom %q", strings.Join(got, "\n"), strings.Join(want, "\n"), data)
 		}
-		last := len(lineend.Starts([]byte(data)))
 		for _, v := range r.Values {
-			if v.File != "r.yml" || v.Line < 1 || v.Line > last {
-				t.Fatalf("the value %q is at %s:%d, outside the file of %d lines\n%q", *v.Text, v.File, v.Line, last, data)
+			if v.Line < 1 {
+				t.Fatalf("the value %q is at %s:%d, the file as a whole\n%q", *v.Text, v.File, v.Line, data)
 			}
 		}
 	})

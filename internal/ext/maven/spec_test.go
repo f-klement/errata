@@ -3,6 +3,8 @@ package maven
 import (
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // A path names a project field, a property, the modules, or a field of
@@ -21,7 +23,7 @@ func TestPathSyntax(t *testing.T) {
 		`{"path": "build.plugins.plugin[artifactId=maven-surefire-plugin].version"}`:                                             `{"path":"build.plugins.plugin[artifactId=maven-surefire-plugin].version"}`,
 		`{"path": "build.pluginManagement.plugins.plugin.groupId"}`:                                                              `{"path":"build.pluginManagement.plugins.plugin.groupId"}`,
 	} {
-		b := buildOne(t, spec)
+		b := ext.Build(t, spec)
 		if b.Error != nil || string(b.Spec) != want || !b.Description.NotLiteral {
 			t.Errorf("%s: got %s, %v", spec, b.Spec, b.Error)
 		}
@@ -42,7 +44,7 @@ func TestPathSyntax(t *testing.T) {
 		`{"path": "version", "context": [""]}`:                         `context holds ""`,
 		`{"path": "version", "key": "a"}`:                              "unknown field",
 	} {
-		b := buildOne(t, spec)
+		b := ext.Build(t, spec)
 		if b.Error == nil || !strings.Contains(*b.Error, want) {
 			t.Errorf("%s: got %v, want %q", spec, b.Error, want)
 		}
@@ -69,19 +71,19 @@ func TestPOMRefusals(t *testing.T) {
 		pomText("<dependencies><dependency><groupId>g</groupId></dependency></dependencies>\n"):                        "pom.xml: line 2: <dependency> names no artifactId",
 		pomText("<profiles><profile><id>a</id></profile>\n<profile><id>a</id></profile></profiles>\n"):                 `pom.xml: line 3: the profile "a" is declared twice`,
 	} {
-		check(t, body, "artifactId", "error: "+want+"...", file("pom.xml", body))
+		check(t, body, "artifactId", "error: "+want+"...", accepttest.File("pom.xml", body))
 	}
-	check(t, "context not sent", `{"path": "version", "context": ["x.xml"]}`, `error: context names "x.xml", which is none of the entry's files...`, file("pom.xml", pomText("")))
+	check(t, "context not sent", `{"path": "version", "context": ["x.xml"]}`, `error: context names "x.xml", which is none of the entry's files...`, accepttest.File("pom.xml", pomText("")))
 }
 
 // A field a POM leaves out is its default where Maven has one: packaging
 // jar, at the project element, and a parent's relativePath ../pom.xml, at
 // the parent element; one with none gives no value.
 func TestFieldDefaults(t *testing.T) {
-	p := file("pom.xml", pomText("<parent><groupId>g</groupId><artifactId>r</artifactId><version>1</version><relativePath/></parent>\n<artifactId>a</artifactId>\n"))
+	p := accepttest.File("pom.xml", pomText("<parent><groupId>g</groupId><artifactId>r</artifactId><version>1</version><relativePath/></parent>\n<artifactId>a</artifactId>\n"))
 	check(t, "packaging", "packaging", "jar@pom.xml:1", p)
 	check(t, "empty relativePath", "parent.relativePath", "@pom.xml:2", p)
-	q := file("pom.xml", pomText("<parent><groupId>g</groupId><artifactId>r</artifactId><version>1</version></parent>\n<artifactId>a</artifactId>\n"))
+	q := accepttest.File("pom.xml", pomText("<parent><groupId>g</groupId><artifactId>r</artifactId><version>1</version></parent>\n<artifactId>a</artifactId>\n"))
 	check(t, "default relativePath", "parent.relativePath", "../pom.xml@pom.xml:2", q)
 	check(t, "parent groupId", "parent.groupId", "g@pom.xml:2", q)
 	check(t, "name", "name", "none: nothing in pom.xml matches name", q)
@@ -94,7 +96,7 @@ func TestFieldDefaults(t *testing.T) {
 // depends on where it runs. The planted breaks: -Dname without a value read
 // as empty, and ap/.mvn/maven.config applied to app/pom.xml.
 func TestMavenConfig(t *testing.T) {
-	p := file("app/pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId>\n<properties><x>pom</x></properties>\n<version>${x}</version>\n"))
+	p := accepttest.File("app/pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId>\n<properties><x>pom</x></properties>\n<version>${x}</version>\n"))
 	for cfg, want := range map[string]string{
 		"-Dx=1\n":                  "1@.mvn/maven.config:1",
 		"-Dx\n":                    "true@.mvn/maven.config:1",
@@ -105,9 +107,9 @@ func TestMavenConfig(t *testing.T) {
 		"--define=x=1\n":           `error: .mvn/maven.config: line 1: "--define=x=1" sets a property...`,
 		"-Dx=\"1\"\n":              `error: .mvn/maven.config: line 1: "-Dx=\"1\"" sets a property...`,
 	} {
-		check(t, cfg, "version", want, p, file(".mvn/maven.config", cfg))
+		check(t, cfg, "version", want, p, accepttest.File(".mvn/maven.config", cfg))
 	}
-	check(t, "below", "version", "pom@app/pom.xml:3", p, file("lib/.mvn/maven.config", "-Dx=1\n"))
-	check(t, "a sibling whose name it starts", "version", "pom@app/pom.xml:3", p, file("ap/.mvn/maven.config", "-Dx=1\n"))
-	check(t, "two", "version", "error: app/pom.xml: both .mvn/maven.config and app/.mvn/maven.config apply to it...", p, file(".mvn/maven.config", "-Dx=1\n"), file("app/.mvn/maven.config", "-Dx=2\n"))
+	check(t, "below", "version", "pom@app/pom.xml:3", p, accepttest.File("lib/.mvn/maven.config", "-Dx=1\n"))
+	check(t, "a sibling whose name it starts", "version", "pom@app/pom.xml:3", p, accepttest.File("ap/.mvn/maven.config", "-Dx=1\n"))
+	check(t, "two", "version", "error: app/pom.xml: both .mvn/maven.config and app/.mvn/maven.config apply to it...", p, accepttest.File(".mvn/maven.config", "-Dx=1\n"), accepttest.File("app/.mvn/maven.config", "-Dx=2\n"))
 }

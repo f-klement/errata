@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -21,8 +22,8 @@ func TestAnExtractPastTheDeadlineIsAnErrorReply(t *testing.T) {
 	was := deadline
 	deadline = time.Nanosecond
 	t.Cleanup(func() { deadline = was })
-	spec := buildOne(t, `{"property": "A"}`).Spec
-	req, err := json.Marshal(wire.ExtractRequest{Protocol: 3, Op: wire.OpExtract, Spec: spec, Files: []wire.File{file("f.csproj", "<Project><PropertyGroup>"+strings.Repeat("<A>1</A>", 20000)+"</PropertyGroup></Project>")}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
+	spec := ext.Build(t, `{"property": "A"}`).Spec
+	req, err := json.Marshal(wire.ExtractRequest{Protocol: 3, Op: wire.OpExtract, Spec: spec, Files: []wire.File{accepttest.File("f.csproj", "<Project><PropertyGroup>"+strings.Repeat("<A>1</A>", 20000)+"</PropertyGroup></Project>")}, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +65,7 @@ func TestAReadPastTheDeadlineEndsWithoutAWaiter(t *testing.T) {
 	release := make(chan struct{})
 	got := make(chan error, 1)
 	go func() {
-		_, err := within(expired, []wire.File{file("f.csproj", "")}, func() ([]wire.Value, error) { <-release; return nil, nil })
+		_, err := within(expired, []wire.File{accepttest.File("f.csproj", "")}, func() ([]wire.Value, error) { <-release; return nil, nil })
 		got <- err
 	}()
 	select {
@@ -90,7 +91,7 @@ func readsRunning() bool { return serve.Reads() > 0 }
 // A message names the one file of a request by its path, and more by how
 // many. Planted break: filesText naming the first of many.
 func TestFilesTextNamesTheFiles(t *testing.T) {
-	if got := filesText([]wire.File{file("a.csproj", ""), file("b.csproj", "")}); got != "the 2 files" {
+	if got := filesText([]wire.File{accepttest.File("a.csproj", ""), accepttest.File("b.csproj", "")}); got != "the 2 files" {
 		t.Errorf("got %q", got)
 	}
 }

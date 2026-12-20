@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -52,9 +54,21 @@ func parseSpec(raw json.RawMessage) (spec, error) {
 		if *r.Name == "" {
 			return spec{}, errors.New(`name is ""; write the first positional argument of the calls to read, such as a dependency's name`)
 		}
+		if strings.ContainsFunc(*r.Name, actedOn) {
+			return spec{}, fmt.Errorf("name %s holds a control character, a direction control or a line or paragraph separator", strconv.Quote(*r.Name))
+		}
 		s.name = *r.Name
 	}
 	return s, nil
+}
+
+// actedOn reports whether r is a rune errata refuses in a build reply's
+// label (check.ActedOn there): a control character, a direction control,
+// or a line or paragraph separator. The label names the name, so a spec whose
+// name holds one is refused here; otherwise errata refuses the whole build
+// reply, and every entry of the plugin's kind is unknown.
+func actedOn(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || unicode.In(r, unicode.Zl, unicode.Zp)
 }
 
 // argumentFrom sets the argument the spec r names, a keyword or a place.

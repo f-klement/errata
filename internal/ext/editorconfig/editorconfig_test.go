@@ -8,76 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
-// tb is what the helpers need of a test, so a property test's *rapid.T
-// can call them too.
-type tb interface {
-	Helper()
-	Fatalf(format string, args ...any)
-	Fatal(args ...any)
-}
-
-// respond sends req, marshalled, and returns the reply, failing the test
-// on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	in, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(in)
-	if err != nil {
-		t.Fatalf("%s: %v", in, err)
-	}
-	return out
-}
-
-// buildOne sends spec, a JSON object, in a build request of one entry and
-// returns its result, read as errata reads it.
-func buildOne(t tb, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: 3, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
-// refusal is the error a build of spec replies with, or "" when it builds.
-func refusal(t *testing.T, spec string) string {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error == nil {
-		return ""
-	}
-	return *b.Error
-}
-
-// file is a file of an extract request.
-func file(path, data string) wire.File { return wire.File{Path: path, Data: []byte(data)} }
-
-// extractReply sends spec, as a build writes it out, and files in an
-// extract request of protocol 3, and returns the reply, read as errata
-// reads it.
-func extractReply(t tb, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	if files == nil {
-		files = []wire.File{}
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 3, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: 32 << 20})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
-}
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond, Protocol: 3}
 
 // spec is the spec of path and key as a config writes it.
 func specOf(path, key string) string {
@@ -120,7 +56,7 @@ func sameCells(t *testing.T, got wire.ExtractReply, want ...string) {
 // order, both required. Planted break: Where set to file, which an entry
 // whose search finds the files of several directories could not use.
 func TestDescribeChoosesProtocol3(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2, 3}})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -143,7 +79,7 @@ func TestDescribeChoosesProtocol3(t *testing.T) {
 // 1 cannot show that a .editorconfig is not there. Planted break: describe
 // choosing 3 whatever it was offered.
 func TestDescribeOfOtherVersionsListsProtocol3(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1, 2}})
 	v, err := wire.ReadVersion(out)
 	if err != nil || v.Chose() || len(v.Protocols) != 1 || v.Protocols[0] != 3 || v.Name != "editorconfig" {
 		t.Fatalf("got %s, %v", out, err)
@@ -155,7 +91,7 @@ func TestDescribeOfOtherVersionsListsProtocol3(t *testing.T) {
 // extractor. Planted breaks: written keeping the key's case; built
 // describing NotLiteral true.
 func TestBuildWritesTheSpecOut(t *testing.T) {
-	b := buildOne(t, `{"path": "src/main.go", "key": "Indent_Style"}`)
+	b := ext.Build(t, `{"path": "src/main.go", "key": "Indent_Style"}`)
 	if b.Error != nil || string(b.Spec) != `{"path":"src/main.go","key":"indent_style"}` || b.Description.Label != "editorconfig" ||
 		b.Description.NotLiteral || b.Description.Shape != wire.ShapeFlat || len(b.Description.Reads) != 0 {
 		t.Fatalf("got %s, %+v, %v", b.Spec, b.Description, b.Error)
@@ -169,7 +105,7 @@ func TestBuildWritesTheSpecOut(t *testing.T) {
 // built searching from the path itself.
 func TestBuildSearchesUpFromThePathsDirectory(t *testing.T) {
 	for p, dir := range map[string]string{"src/pkg/main.go": "src/pkg", "main.go": "."} {
-		d := buildOne(t, specOf(p, "k")).Description
+		d := ext.Build(t, specOf(p, "k")).Description
 		if err := d.CheckSearches(wire.Protocol3); err != nil {
 			t.Fatalf("%s: errata refuses the searches: %v", p, err)
 		}
@@ -201,6 +137,8 @@ func TestBuildRefusesASpecItCannotRead(t *testing.T) {
 		`{"path": "a/./b", "key": "x"}`:               "is not names joined by /",
 		`{"path": "a\\b", "key": "x"}`:                `holds a \ or a control character`,
 		`{"path": "a\nb", "key": "x"}`:                `holds a \ or a control character`,
+		`{"path": "\u0080/a", "key": "x"}`:            `path "\u0080/a" holds a \ or a control character`,
+		`{"path": "\u009f/a", "key": "x"}`:            `path "\u009f/a" holds a \ or a control character`,
 		`{"path": "` + long + `", "key": "x"}`:        "longer than 4096",
 		`{"path": "a", "key": ""}`:                    "key is empty",
 		`{"path": "a", "key": " x"}`:                  "has blanks at an end",
@@ -214,11 +152,11 @@ func TestBuildRefusesASpecItCannotRead(t *testing.T) {
 		`[1]`:                     "an object is required",
 		`{"path": 1, "key": "x"}`: "cannot unmarshal",
 	} {
-		if got := refusal(t, spec); !strings.Contains(got, want) {
+		if got := ext.Refusal(t, spec); !strings.Contains(got, want) {
 			t.Errorf("%.80s: got %q, want it refused with %q", spec, got, want)
 		}
 	}
-	if got := refusal(t, `{"path": "a", "key": "`+long[:1024]+`"}`); got != "" {
+	if got := ext.Refusal(t, `{"path": "a", "key": "`+long[:1024]+`"}`); got != "" {
 		t.Errorf("a key of 1024 bytes: %s", got)
 	}
 }

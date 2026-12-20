@@ -5,13 +5,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
 // read is the reply to spec over the mesh fixture.
 func read(t *testing.T, spec string) []string {
 	t.Helper()
-	return shown(extractReply(t, spec, file("m.yaml", meshYAML)))
+	return shown(ext.Extract(t, spec, accepttest.File("m.yaml", meshYAML)))
 }
 
 // A selector reads its key in each object it selects: from the spec, or
@@ -51,23 +52,23 @@ func TestASelectorReadsItsKey(t *testing.T) {
 // values literal; readRoots or marks.computed passing over {{.
 func TestAComputedValueIsNotLiteral(t *testing.T) {
 	vs := "apiVersion: networking.istio.io/v1\nkind: VirtualService\nmetadata: {name: !Ref n, namespace: shop}\nspec:\n  hosts: [a, b]\n"
-	if got := shown(extractReply(t, `{"virtualservice": [{"key": "name", "value": "x"}], "key": "hosts[*]"}`, file("vs.yaml", vs))); strings.Join(got, " ") != "vs.yaml:5=a ! vs.yaml:5=b !" {
+	if got := shown(ext.Extract(t, `{"virtualservice": [{"key": "name", "value": "x"}], "key": "hosts[*]"}`, accepttest.File("vs.yaml", vs))); strings.Join(got, " ") != "vs.yaml:5=a ! vs.yaml:5=b !" {
 		t.Errorf("a computed name: got %q", got)
 	}
 	tmpl := "apiVersion: networking.istio.io/v1\nkind: VirtualService\nmetadata: {name: r, namespace: shop}\nspec:\n  hosts: [\"{{ host }}\", b]\n"
-	if got := shown(extractReply(t, `{"virtualservice": [], "key": "hosts[*]"}`, file("vs.yaml.j2", tmpl))); strings.Join(got, " ") != "vs.yaml.j2:5={{ host }} ! vs.yaml.j2:5=b" {
+	if got := shown(ext.Extract(t, `{"virtualservice": [], "key": "hosts[*]"}`, accepttest.File("vs.yaml.j2", tmpl))); strings.Join(got, " ") != "vs.yaml.j2:5={{ host }} ! vs.yaml.j2:5=b" {
 		t.Errorf("a template: got %q", got)
 	}
 	chart := "apiVersion: networking.istio.io/v1\nkind: VirtualService\nmetadata: {name: r, namespace: shop}\nspec:\n  http:\n  - route:\n    - destination: {host: a, subset: \"{{ .Values.s }}\"}\n    - destination: {host: a, subset: v1}\n"
-	if got := shown(extractReply(t, `{"virtualservice": [], "route": "*", "key": "destination.subset"}`, file("templates/vs.yaml", chart))); strings.Join(got, " ") != "templates/vs.yaml:7={{ .Values.s }} ! templates/vs.yaml:8=v1" {
+	if got := shown(ext.Extract(t, `{"virtualservice": [], "route": "*", "key": "destination.subset"}`, accepttest.File("templates/vs.yaml", chart))); strings.Join(got, " ") != "templates/vs.yaml:7={{ .Values.s }} ! templates/vs.yaml:8=v1" {
 		t.Errorf("a Helm template by a key: got %q", got)
 	}
 	vsCond := ` {VirtualService "shop/r"}`
-	if got := shown(extractReply(t, `{"names": "route_subsets"}`, file("templates/vs.yaml", chart))); strings.Join(got, " ") != "templates/vs.yaml:7=shop/a.shop.svc.cluster.local subset {{ .Values.s }} !"+vsCond+" templates/vs.yaml:8=shop/a.shop.svc.cluster.local subset v1"+vsCond {
+	if got := shown(ext.Extract(t, `{"names": "route_subsets"}`, accepttest.File("templates/vs.yaml", chart))); strings.Join(got, " ") != "templates/vs.yaml:7=shop/a.shop.svc.cluster.local subset {{ .Values.s }} !"+vsCond+" templates/vs.yaml:8=shop/a.shop.svc.cluster.local subset v1"+vsCond {
 		t.Errorf("a Helm template in a list: got %q", got)
 	}
 	block := "apiVersion: networking.istio.io/v1\nkind: VirtualService\nmetadata: {name: r, namespace: shop}\nspec:\n  hosts:\n  - b\n  # {% if prod %}\n  - c\n  # {% endif %}\n"
-	if got := shown(extractReply(t, `{"virtualservice": [], "key": "hosts[*]"}`, file("vs.yaml.j2", block))); strings.Join(got, " ") != "vs.yaml.j2:6=b vs.yaml.j2:8=c !" {
+	if got := shown(ext.Extract(t, `{"virtualservice": [], "key": "hosts[*]"}`, accepttest.File("vs.yaml.j2", block))); strings.Join(got, " ") != "vs.yaml.j2:6=b vs.yaml.j2:8=c !" {
 		t.Errorf("a template's block: got %q", got)
 	}
 }
@@ -83,27 +84,27 @@ func TestAComputedValueIsNotLiteral(t *testing.T) {
 // none in place of maybe; newIndex indexing a computed Service; portOf
 // reading only port.number.
 func TestAComputedReferenceOrTargetIsNotLiteral(t *testing.T) {
-	got := shown(extractReply(t, `{"names": "route_hosts"}`, file("vs.yaml", vsTo("shop", "!Ref h", ""))))
+	got := shown(ext.Extract(t, `{"names": "route_hosts"}`, accepttest.File("vs.yaml", vsTo("shop", "!Ref h", ""))))
 	if strings.Join(got, "") != `vs.yaml:8=shop/h.shop.svc.cluster.local ! {VirtualService "shop/r"}` {
 		t.Errorf("a computed host: got %q", got)
 	}
 	port := vsTo("shop", "a", "") + "        port: !Ref p\n"
-	got = shown(extractReply(t, `{"names": "route_ports"}`, file("vs.yaml", port)))
+	got = shown(ext.Extract(t, `{"names": "route_ports"}`, accepttest.File("vs.yaml", port)))
 	if strings.Join(got, "") != `vs.yaml:9=shop/a.shop.svc.cluster.local port p ! {VirtualService "shop/r"}` {
 		t.Errorf("a computed port: got %q", got)
 	}
 	svc := "apiVersion: v1\nkind: Service\nmetadata: {name: \"{{ name }}\", namespace: shop}\n"
-	got = shown(extractReply(t, `{"names": "resolved_hosts"}`, file("vs.yaml", vsTo("shop", "a", "")), file("svc.yaml.j2", svc)))
+	got = shown(ext.Extract(t, `{"names": "resolved_hosts"}`, accepttest.File("vs.yaml", vsTo("shop", "a", "")), accepttest.File("svc.yaml.j2", svc)))
 	if strings.Join(got, "") != `svc.yaml.j2:3=shop/a.shop.svc.cluster.local ! {Service "shop/{{ name }}"}` {
 		t.Errorf("a computed Service: got %q", got)
 	}
 	annotated := "apiVersion: v1\nkind: Service\nmetadata: {name: a, namespace: shop, annotations: !Ref x}\n"
-	got = shown(extractReply(t, `{"names": "resolved_hosts"}`, file("vs.yaml", vsTo("shop", "a", "")), file("svc.yaml", annotated)))
+	got = shown(ext.Extract(t, `{"names": "resolved_hosts"}`, accepttest.File("vs.yaml", vsTo("shop", "a", "")), accepttest.File("svc.yaml", annotated)))
 	if strings.Join(got, "") != `svc.yaml:3=shop/a.shop.svc.cluster.local ! {Service "shop/a"}` {
 		t.Errorf("a Service of computed annotations: got %q", got)
 	}
 	tagged := "apiVersion: networking.istio.io/v1\nkind: !Ref k\nmetadata: {name: d, namespace: shop}\nspec: {host: a, subsets: [{name: v1}]}\n"
-	got = shown(extractReply(t, `{"names": "resolved_subsets"}`, file("vs.yaml", vsTo("shop", "a", "v1")), file("dr.yaml", tagged)))
+	got = shown(ext.Extract(t, `{"names": "resolved_subsets"}`, accepttest.File("vs.yaml", vsTo("shop", "a", "v1")), accepttest.File("dr.yaml", tagged)))
 	if strings.Join(got, "") != `dr.yaml:3=shop/a.shop.svc.cluster.local subset v1 ! {object "shop/d"}` {
 		t.Errorf("an object of a computed kind: got %q", got)
 	}
@@ -129,7 +130,7 @@ func TestARouteSelectorRefusesTheRoutesAFileComputes(t *testing.T) {
 		{`"route": "canary"`, "  http:\n  - name: canary\n    route: !Ref d\n", fmt.Sprintf("m.yaml:7: "+refused, "d")},
 		{`"route": "canary"`, "  http:\n  - name: !Ref n\n    route: [{destination: {host: a, subset: v1}}]\n  - name: stable\n    route: [{destination: {host: a, subset: v2}}]\n", "m.yaml:7=v1 !"},
 	} {
-		got := shown(extractReply(t, `{"virtualservice": [], `+c.spec+`, "key": "destination.subset"}`, file("m.yaml", head+c.http)))
+		got := shown(ext.Extract(t, `{"virtualservice": [], `+c.spec+`, "key": "destination.subset"}`, accepttest.File("m.yaml", head+c.http)))
 		if strings.Join(got, "\n") != c.want && (len(got) != 1 || !strings.HasPrefix(got[0], "error: "+c.want)) {
 			t.Errorf("%s %q:\ngot  %q\nwant %q", c.spec, c.http, got, c.want)
 		}
@@ -154,7 +155,7 @@ func TestWhatErrataCannotReadMakesTheRuleUnknown(t *testing.T) {
 		"apiVersion: networking.istio.io/v1\nkind: VirtualService\nmetadata: {name: r}\nspec:\n  http:\n  - route: !Ref r\n":           `m.yaml:6: VirtualService "default/r" holds the value "r"`,
 		"apiVersion: networking.istio.io/v1\nkind: VirtualService\nmetadata: {name: r}\nspec:\n  tls:\n  - route: [!Include d.yaml]\n": `m.yaml:6: VirtualService "default/r" holds the value "d.yaml"`,
 	} {
-		got := shown(extractReply(t, `{"names": "route_hosts"}`, file("m.yaml", data)))
+		got := shown(ext.Extract(t, `{"names": "route_hosts"}`, accepttest.File("m.yaml", data)))
 		if len(got) != 1 || !strings.HasPrefix(got[0], "error: ") || !strings.Contains(got[0], want) {
 			t.Errorf("%q: got %q, want an error with %q", data, got, want)
 		}
@@ -189,7 +190,7 @@ func TestAComputedSpecIsRefusedInEveryMode(t *testing.T) {
 		{`{"names": "bound_gateways"}`, vs + "spec:\n  tcp: [!Ref t]\n", `m.yaml:5: VirtualService "shop/r" holds the value "t"`},
 		{`{"names": "bound_gateways"}`, vs + "spec:\n  http:\n  - match: [!Ref m]\n", `m.yaml:6: VirtualService "shop/r" holds the value "m"`},
 	} {
-		got := shown(extractReply(t, c.spec, file("m.yaml", c.data)))
+		got := shown(ext.Extract(t, c.spec, accepttest.File("m.yaml", c.data)))
 		if len(got) != 1 || !strings.HasPrefix(got[0], "error: ") || !strings.Contains(got[0], c.want) {
 			t.Errorf("%s %q:\ngot  %q\nwant an error with %q", c.spec, c.data, got, c.want)
 		}
@@ -212,7 +213,7 @@ func TestAMatchItemIsNoGateway(t *testing.T) {
 // refusing on bytes; charge never refusing.
 func TestTheWorkIsBound(t *testing.T) {
 	long := vsTo("shop", strings.Repeat("a", 3000)+".com", "")
-	got := shown(extractWith(t, `{"names": "route_hosts"}`, 2500, file("m.yaml", long)))
+	got := shown(ext.Within(2500).Extract(t, `{"names": "route_hosts"}`, accepttest.File("m.yaml", long)))
 	if len(got) != 1 || !strings.Contains(got[0], "more than 2500 bytes in all") {
 		t.Errorf("max_bytes: got %q", got)
 	}
@@ -221,7 +222,7 @@ func TestTheWorkIsBound(t *testing.T) {
 		b.WriteString("- a\n")
 	}
 	vs := "apiVersion: networking.istio.io/v1\nkind: VirtualService\nspec:\n  hosts:\n" + strings.ReplaceAll(b.String(), "- ", "  - ")
-	got = shown(extractReply(t, `{"virtualservice": [], "key": "hosts[*]"}`, file("m.yaml", vs)))
+	got = shown(ext.Extract(t, `{"virtualservice": [], "key": "hosts[*]"}`, accepttest.File("m.yaml", vs)))
 	if len(got) != 1 || !strings.Contains(got[0], "more than 100000 values") {
 		t.Errorf("max values: got %.200q", got)
 	}
@@ -230,7 +231,7 @@ func TestTheWorkIsBound(t *testing.T) {
 	// whose nodes max_bytes allows.
 	routes := "apiVersion: networking.istio.io/v1\nkind: VirtualService\nspec:\n  http:\n  - route:\n" + strings.Repeat("    - destination: {host: '*.a'}\n", 300)
 	entries := "---\napiVersion: networking.istio.io/v1\nkind: ServiceEntry\nspec:\n  hosts:\n" + strings.Repeat("  - '*x.example'\n", 300)
-	got = shown(extractWith(t, `{"names": "resolved_hosts"}`, 50000, file("m.yaml", routes+entries)))
+	got = shown(ext.Within(50000).Extract(t, `{"names": "resolved_hosts"}`, accepttest.File("m.yaml", routes+entries)))
 	if len(got) != 1 || !strings.Contains(got[0], "comparisons max_bytes allows") {
 		t.Errorf("comparisons: got %.300q", got)
 	}

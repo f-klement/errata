@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -92,7 +93,7 @@ func TestAFileMesonRefusesIsAnError(t *testing.T) {
 // optionsWhy passing a request without the meson.build;
 // defaultsModelWhy passing default_options that name the option.
 func TestOptionDefaults(t *testing.T) {
-	options := file("sub/meson_options.txt", "option('o', type: 'string', value: 'x')\n")
+	options := accepttest.File("sub/meson_options.txt", "option('o', type: 'string', value: 'x')\n")
 	for name, r := range map[string]struct {
 		build string
 		want  string
@@ -106,9 +107,9 @@ func TestOptionDefaults(t *testing.T) {
 	} {
 		files := []wire.File{options}
 		if r.build != "" {
-			files = append(files, file("sub/meson.build", r.build))
+			files = append(files, accepttest.File("sub/meson.build", r.build))
 		}
-		got := cells(extractReply(t, optO, files...))
+		got := cells(ext.Extract(t, optO, files...))
 		if strings.Join(got, "\n") != r.want {
 			t.Errorf("%s: got %q, want %q", name, got, r.want)
 		}

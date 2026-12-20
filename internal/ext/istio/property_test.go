@@ -8,6 +8,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/f-klement/errata/internal/extract/core/lineend"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every value lies inside its file, on the line its node is written on,
@@ -43,7 +44,7 @@ func TestPropertyEveryValueLiesOnItsLine(t *testing.T) {
 		data := b.String()
 		text := "shop/a.shop.svc.cluster.local subset " + subset
 		for list, line := range map[string]int{routeSubsets: ref, resolvedSubsets: def} {
-			got := extractReply(t, `{"names": "`+list+`"}`, file("m.yaml", data))
+			got := ext.Extract(t, `{"names": "`+list+`"}`, accepttest.File("m.yaml", data))
 			if len(got.Values) != 1 || got.Values[0].Line != line || *got.Values[0].Text != text {
 				t.Fatalf("%s: got %q, want the value %q at line %s\n%q", list, shown(got), text, strconv.Itoa(line), data)
 			}

@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/types/descriptorpb"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -76,7 +77,7 @@ func readsAsTheCompiler(t *testing.T, dir string, files int) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f := file(fd.GetName(), string(src))
+		f := accepttest.File(fd.GetName(), string(src))
 		model, sc, err := parse(f, 32<<20)
 		if err != nil {
 			t.Fatalf("errata reads nothing of %s: %v", fd.GetName(), err)

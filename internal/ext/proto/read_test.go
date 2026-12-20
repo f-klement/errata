@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	eproto "github.com/emicklei/proto"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // orders is a proto3 schema with a package, options, a message that
@@ -60,7 +62,7 @@ service Orders {
 // message; member returning the name for a field; enumValue setting the
 // line of the name; add setting the condition on every path.
 func TestAPathSelectsWhatTheFileDeclares(t *testing.T) {
-	f := file("api/v1/shop.proto", orders)
+	f := accepttest.File("api/v1/shop.proto", orders)
 	for path, want := range map[string][]string{
 		"package":                                           {"api/v1/shop.proto:3=shop.v1 key package"},
 		"syntax":                                            {"api/v1/shop.proto:1=proto3 key syntax"},
@@ -94,7 +96,7 @@ func TestAPathSelectsWhatTheFileDeclares(t *testing.T) {
 // condition left with [*]; services matching every service whatever the
 // name; enums reading values of an enum the step does not name.
 func TestASplatSelectsEveryOneAndNamesIt(t *testing.T) {
-	f := file("s.proto", orders)
+	f := accepttest.File("s.proto", orders)
 	same(t, extractPath(t, "message[*].field[*]", f),
 		"s.proto:12=1 key id when message.Order.field.id",
 		"s.proto:13=3 key items when message.Order.field.items",
@@ -121,7 +123,7 @@ func TestASplatSelectsEveryOneAndNamesIt(t *testing.T) {
 // matches nothing in any file says so, naming how many files it read.
 // Planted break: extract returning only the last file's values.
 func TestValuesComeFileByFile(t *testing.T) {
-	a, b := file("a.proto", "package a;\n"), file("b.proto", "\npackage b;\n")
+	a, b := accepttest.File("a.proto", "package a;\n"), accepttest.File("b.proto", "\npackage b;\n")
 	same(t, extractPath(t, "package", a, b), "a.proto:1=a key package", "b.proto:2=b key package")
 	same(t, extractPath(t, "edition", a, b), "no value: nothing in the 2 files matches the path edition")
 }
@@ -136,7 +138,7 @@ func TestNumbersAreReadAsProtocReadsThem(t *testing.T) {
 		"  optional double c = 3 [default = -1.5e3];\n  optional float d = 4 [default = inf];\n  optional int64 e = 5 [default = 0X7fffffffffffffff];\n" +
 		"  optional sint32 g = 6 [default = -2147483648];\n  optional uint64 h = 7 [default = 18446744073709551615];\n}\n" +
 		"enum E { Z = 0; N = -0x10; O = 017; }\n"
-	f := file("n.proto", src)
+	f := accepttest.File("n.proto", src)
 	same(t, extractPath(t, "message.M.field[*]", f),
 		"n.proto:3=8 key a when message.M.field.a",
 		"n.proto:4=31 key b when message.M.field.b",
@@ -174,7 +176,7 @@ option d = "\xff\xfe";
 option e = "";
 option f = "\ud83d\ude00\U0000D83D\uDE00";
 `
-	same(t, extractPath(t, "option[*]", file("s.proto", src)),
+	same(t, extractPath(t, "option[*]", accepttest.File("s.proto", src)),
 		"s.proto:1=onetwothree key a when option.a",
 		"s.proto:2=a b key b when option.b",
 		"s.proto:3=\tAAé😀?'\"\\ key c when option.c",
@@ -201,7 +203,7 @@ message M {
   optional int32 n = 2 [(rules).int32 = { gt: 0 }, deprecated = true];
 }
 `
-	f := file("i.proto", src)
+	f := accepttest.File("i.proto", src)
 	same(t, extractPath(t, "option[*]", f),
 		"i.proto:3=5 (not literal) key (my.ext) when option.(my.ext)",
 		`i.proto:4="x" (not literal) key (my.ext).size when option.(my.ext).size`,
@@ -235,7 +237,7 @@ message M {
 }
 extend M { optional int32 ext = 150; }
 `
-	f := file("g.proto", src)
+	f := accepttest.File("g.proto", src)
 	same(t, extractPath(t, "message.M.field[*]", f),
 		"g.proto:3=1 key result when message.M.field.result",
 		"g.proto:8=3 key a when message.M.field.a",
@@ -244,7 +246,7 @@ extend M { optional int32 ext = 150; }
 		"g.proto:4=2 key url when message.M.message.Result.field.url",
 		"g.proto:9=1 key x when message.M.message.Inner.field.x")
 	same(t, extractPath(t, "message[*].field.ext", f), "no value: nothing in g.proto matches the path message[*].field.ext")
-	same(t, extractPath(t, "package", file("g.proto", "syntax = \"proto2\";\nmessage M { extensions 100 to 199; }\nextend M {\n  optional group EG = 150 { optional int32 a = 1; }\n}\n")),
+	same(t, extractPath(t, "package", accepttest.File("g.proto", "syntax = \"proto2\";\nmessage M { extensions 100 to 199; }\nextend M {\n  optional group EG = 150 { optional int32 a = 1; }\n}\n")),
 		"error: g.proto:4: a group in an extend, whose message protoc declares beside the extend and errata does not read")
 }
 
@@ -265,7 +267,7 @@ message M {
   extensions 100 to 199 [declaration = { number: 100 }, declaration = { number: 101 }];
 }
 `
-	same(t, extractPath(t, "message.M.field.a.option[*]", file("r.proto", src)),
+	same(t, extractPath(t, "message.M.field.a.option[*]", accepttest.File("r.proto", src)),
 		"r.proto:4=TARGET_TYPE_FIELD key targets when message.M.field.a.option.targets",
 		"r.proto:5=TARGET_TYPE_FILE key targets when message.M.field.a.option.targets",
 		`r.proto:6={ edition: EDITION_LEGACY, value: "1" } (not literal) key edition_defaults when message.M.field.a.option.edition_defaults`,
@@ -287,7 +289,7 @@ message M {
   int32 b = 2;
 }
 `
-	f := file("e.proto", src)
+	f := accepttest.File("e.proto", src)
 	same(t, extractPath(t, "edition", f), "e.proto:1=2023 key edition")
 	same(t, extractPath(t, "option.features.field_presence", f), "e.proto:2=IMPLICIT key features.field_presence")
 	same(t, extractPath(t, "message.M.reserved.name", f), "e.proto:4=foo key reserved", "e.proto:4=bar key reserved")
@@ -354,7 +356,7 @@ func TestAFileProtocRefusesIsAnError(t *testing.T) {
 		"option a = --1;": "f.proto:1: two minus signs in a row, which protoc refuses",
 		"message M { optional optional optional int32 a = 1; }": "f.proto:1: three labels in a row, which protoc refuses",
 	} {
-		got := shown(extractPath(t, "package", file("f.proto", src)))
+		got := shown(extractPath(t, "package", accepttest.File("f.proto", src)))
 		if len(got) != 1 || !strings.HasPrefix(got[0], "error: ") || !strings.Contains(got[0], want) {
 			t.Errorf("%q: got %q, want an error with %q", src, got, want)
 		}
@@ -384,7 +386,7 @@ func TestAStatementReadDifferentlyIsAnError(t *testing.T) {
 		"message M {\n  extensions 5 to 9 [verification = UNVERIFIED] optional int32 a = 1;\n}": "2",
 		"option java_package = \"a\"\noption go_package = \"b\";":                               "1",
 	} {
-		got := shown(extractPath(t, "package", file("f.proto", src)))
+		got := shown(extractPath(t, "package", accepttest.File("f.proto", src)))
 		if len(got) != 1 || got[0] != "error: f.proto:"+line+": "+want {
 			t.Errorf("%q: got %q, want the error at line %s", src, got, line)
 		}
@@ -397,9 +399,9 @@ func TestAStatementReadDifferentlyIsAnError(t *testing.T) {
 // may take the file. Planted breaks: parseError taking
 // emicklei/proto's line as errata's; offset counting bytes for columns.
 func TestAFileThatDoesNotParseIsAnError(t *testing.T) {
-	same(t, extractPath(t, "package", file("f.proto", "// a\r// b\nmessage M {\n  int32 a = ;\n}")),
+	same(t, extractPath(t, "package", accepttest.File("f.proto", "// a\r// b\nmessage M {\n  int32 a = ;\n}")),
 		`error: f.proto:4: emicklei/proto does not parse it: found ";" but expected [field sequence number]`)
-	same(t, extractPath(t, "package", file("f.proto", "option a = \"é\"; message M { int32 a = ; }")),
+	same(t, extractPath(t, "package", accepttest.File("f.proto", "option a = \"é\"; message M { int32 a = ; }")),
 		`error: f.proto:1: emicklei/proto does not parse it: found ";" but expected [field sequence number]`)
 }
 
@@ -411,9 +413,9 @@ func TestAParserThatPanicsOrNamesNoPlaceIsAnError(t *testing.T) {
 	was := parseWith
 	t.Cleanup(func() { parseWith = was })
 	parseWith = func(io.Reader) (*eproto.Proto, error) { panic("index out of range") }
-	same(t, extractPath(t, "package", file("f.proto", "package a;")), "error: f.proto:1: emicklei/proto stops reading the file: index out of range")
+	same(t, extractPath(t, "package", accepttest.File("f.proto", "package a;")), "error: f.proto:1: emicklei/proto stops reading the file: index out of range")
 	parseWith = func(io.Reader) (*eproto.Proto, error) { return nil, errors.New("broken") }
-	same(t, extractPath(t, "package", file("f.proto", "package a;")), "error: f.proto:1: emicklei/proto does not parse it: broken")
+	same(t, extractPath(t, "package", accepttest.File("f.proto", "package a;")), "error: f.proto:1: emicklei/proto does not parse it: broken")
 }
 
 // A file's values stop at room, what the request's earlier files left of
@@ -424,7 +426,7 @@ func TestValuesPastTheLimitAreAnError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.read(file("f.proto", "enum E {\n  A = 0;\n  B = 1;\n}"), 1, 32<<20)
+	_, err = s.read(accepttest.File("f.proto", "enum E {\n  A = 0;\n  B = 1;\n}"), 1, 32<<20)
 	if err == nil || err.Error() != "f.proto:3: the files hold more than 100000 values, the limit; narrow the path or the files" {
 		t.Fatalf("got %v", err)
 	}

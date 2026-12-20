@@ -7,7 +7,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"github.com/f-klement/errata/internal/extract/core/lineend"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -51,20 +50,14 @@ func TestPropertyTheLastAssignmentWins(t *testing.T) {
 	})
 }
 
-// checkInside fails the test unless every value of reply lies inside a
-// file of files, on a line from 1 to its last as errata counts lines.
-func checkInside(t *testing.T, reply wire.ExtractReply, files []wire.File) {
+// checkOnALine fails the test unless every value of reply lies on a line
+// of its file and not at line 0, the file as a whole. That the file is one
+// of the request's and has the line, errata's acceptance holds (ext).
+func checkOnALine(t *testing.T, reply wire.ExtractReply) {
 	t.Helper()
 	for _, v := range reply.Values {
-		var data []byte
-		found := false
-		for _, f := range files {
-			if f.Path == v.File {
-				data, found = f.Data, true
-			}
-		}
-		if !found || v.Line < 1 || v.Line > len(lineend.Starts(data)) || v.Text == nil {
-			t.Fatalf("the value %+v lies outside the files", v)
+		if v.Line < 1 {
+			t.Fatalf("the value %+v lies at line 0", v)
 		}
 	}
 }

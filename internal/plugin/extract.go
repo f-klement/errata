@@ -312,21 +312,31 @@ func atLine0(d *check.Data) {
 // that sent files, or its error or no_value, and the refusal of a reply
 // errata does not take, with stderr, what the plugin wrote there.
 func (x *extractor) answer(out, stderr []byte, files []wire.File) ([]check.Value, error) {
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		return nil, x.s.plugin.refuse("extract", err, stderr)
-	}
+	reply, got, err := x.reply(out, files)
 	switch {
+	case err != nil:
+		return nil, x.s.plugin.refuse("extract", err, stderr)
 	case reply.Error != nil:
 		return nil, fmt.Errorf("plugin %s could not read its files: %s", x.s.plugin.exe.label, strconv.Quote(*reply.Error))
 	case reply.NoValue != nil:
 		return nil, &check.NoValue{Reason: "plugin " + x.s.plugin.exe.label + " says " + strconv.Quote(*reply.NoValue)}
 	}
-	got, err := x.check(reply.Values, files)
-	if err != nil {
-		return nil, x.s.plugin.refuse("extract", err, stderr)
-	}
 	return got, nil
+}
+
+// reply reads out, an extract reply to a request that sent files, and
+// returns it with its values as check holds them, or why errata does not
+// take it. A reply that holds an error or no_value has no values to check.
+func (x *extractor) reply(out []byte, files []wire.File) (wire.ExtractReply, []check.Value, error) {
+	var reply wire.ExtractReply
+	if err := wire.Decode(out, &reply); err != nil {
+		return reply, nil, err
+	}
+	if reply.Error != nil || reply.NoValue != nil {
+		return reply, nil, nil
+	}
+	got, err := x.check(reply.Values, files)
+	return reply, got, err
 }
 
 // stdoutBound is the most of an extract reply's stdout errata holds: 6

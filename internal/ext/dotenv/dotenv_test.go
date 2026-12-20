@@ -9,79 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
-// tb is what the helpers need of a test, so a property test's *rapid.T
-// can call them too.
-type tb interface {
-	Helper()
-	Fatalf(format string, args ...any)
-	Fatal(args ...any)
-}
-
-// respond sends req, marshalled, and returns the reply, failing the test
-// on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	in, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(in)
-	if err != nil {
-		t.Fatalf("%s: %v", in, err)
-	}
-	return out
-}
-
-// buildOne sends spec, a JSON object, in a build request of one entry and
-// returns its result, read as errata reads it.
-func buildOne(t tb, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: 1, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
-// refusal is the error a build of spec replies with, or "" when it builds.
-func refusal(t *testing.T, spec string) string {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error == nil {
-		return ""
-	}
-	return *b.Error
-}
-
-// file is a file of an extract request.
-func file(path, data string) wire.File { return wire.File{Path: path, Data: []byte(data)} }
-
-// extractWith sends spec, as a build writes it out, and files in an
-// extract request of maxBytes, and returns the reply, read as errata reads
-// it.
-func extractWith(t tb, spec string, maxBytes int64, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: maxBytes})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
-}
-
-// extractReply is extractWith at errata's default max_bytes.
-func extractReply(t tb, spec string, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	return extractWith(t, spec, 32<<20, files...)
-}
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond}
 
 // values are the values of an extract reply, each as file:line:key=text,
 // with a ~ before the = when it is not literal, or the reply's error or
@@ -118,7 +51,7 @@ func sameValues(t *testing.T, got wire.ExtractReply, want ...string) {
 // and the message.
 func read(t *testing.T, spec, data string) []string {
 	t.Helper()
-	got := values(extractReply(t, spec, file("f", data)))
+	got := values(ext.Extract(t, spec, accepttest.File("f", data)))
 	for i, g := range got {
 		got[i] = strings.TrimPrefix(g, "f:")
 	}
@@ -129,7 +62,7 @@ func read(t *testing.T, spec, data string) []string {
 // dotenv at its version, with its fields in order and dialect required.
 // Planted break: Where set to file, which a files entry then could not use.
 func TestDescribeChoosesProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
 	var d wire.DescribeReply
 	if err := wire.Decode(out, &d); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -150,7 +83,7 @@ func TestDescribeChoosesProtocol1(t *testing.T) {
 // A describe that offers no version the plugin speaks gets the versions it
 // does speak. Planted break: describe choosing 1 whatever it was offered.
 func TestDescribeOfOtherVersionsListsProtocol1(t *testing.T) {
-	out := respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
+	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{2, 3}})
 	v, err := wire.ReadVersion(out)
 	if err != nil || v.Chose() || len(v.Protocols) != 1 || v.Protocols[0] != 1 || v.Name != "dotenv" {
 		t.Fatalf("got %s, %v", out, err)
@@ -171,7 +104,7 @@ func TestBuildWritesTheDefaultsOut(t *testing.T) {
 		`{"dialect": "ruby", "name": "API_URL"}`:             `{"dialect":"ruby","name":"API_URL","expand":true}`,
 		`{"dialect": "vite", "expand": true, "name": "a-b"}`: `{"dialect":"vite","name":"a-b","expand":true}`,
 	} {
-		if got := buildOne(t, spec); got.Error != nil || string(got.Spec) != want {
+		if got := ext.Build(t, spec); got.Error != nil || string(got.Spec) != want {
 			t.Errorf("%s: got %s, %v, want %s", spec, got.Spec, got.Error, want)
 		}
 	}
@@ -190,7 +123,7 @@ func TestTheLabelNamesTheDialect(t *testing.T) {
 		`{"dialect": "ruby"}`:                    "dotenv, ruby dialect",
 		`{"dialect": "vite"}`:                    "dotenv, vite dialect",
 	} {
-		b := buildOne(t, spec)
+		b := ext.Build(t, spec)
 		if b.Error != nil || b.Description.Label != want || b.Description.Shape != wire.ShapeFlat || !b.Description.NotLiteral || len(b.Description.Reads) != 0 {
 			t.Errorf("%s: got %+v, %v, want the label %s", spec, b.Description, b.Error, want)
 		}
@@ -224,7 +157,7 @@ func TestBuildRefusesASpecItCannotRead(t *testing.T) {
 		`[1]`:                                      "an object is required",
 		`{"dialect": 1}`:                           "cannot unmarshal",
 	} {
-		if got := refusal(t, spec); !strings.Contains(got, want) {
+		if got := ext.Refusal(t, spec); !strings.Contains(got, want) {
 			t.Errorf("%s: got %q, want it refused with %q", spec, got, want)
 		}
 	}
@@ -234,7 +167,7 @@ func TestBuildRefusesASpecItCannotRead(t *testing.T) {
 		`{"dialect": "python", "name": "a b"}`, `{"dialect": "python", "name": "a=b#c"}`, `{"dialect": "python", "name": "é"}`,
 		`{"dialect": "python", "name": "a'b"}`,
 	} {
-		if got := refusal(t, spec); got != "" {
+		if got := ext.Refusal(t, spec); got != "" {
 			t.Errorf("%s: refused, %s", spec, got)
 		}
 	}
@@ -303,15 +236,15 @@ var errBroken = errors.New("broken")
 // whatever the name; extract replying values when none was found; keep
 // keeping the first value of a key.
 func TestExtractRepliesWithEachKeyAtItsLine(t *testing.T) {
-	sameValues(t, extractReply(t, `{"dialect": "node"}`, file(".env", "# c\nB=2\nA=1\n\nB=3\n")),
+	sameValues(t, ext.Extract(t, `{"dialect": "node"}`, accepttest.File(".env", "# c\nB=2\nA=1\n\nB=3\n")),
 		".env:3:A=1", ".env:5:B=3")
-	sameValues(t, extractReply(t, `{"dialect": "ruby", "name": "B"}`, file("a/.env", "A=1\nB=2\n"), file("b/.env", "B=4\n")),
+	sameValues(t, ext.Extract(t, `{"dialect": "ruby", "name": "B"}`, accepttest.File("a/.env", "A=1\nB=2\n"), accepttest.File("b/.env", "B=4\n")),
 		"a/.env:2:B=2", "b/.env:1:B=4")
-	sameValues(t, extractReply(t, `{"dialect": "python", "name": "C"}`, file(".env", "A=1\n")),
+	sameValues(t, ext.Extract(t, `{"dialect": "python", "name": "C"}`, accepttest.File(".env", "A=1\n")),
 		`no value: .env sets no key "C"`)
-	sameValues(t, extractReply(t, `{"dialect": "python", "name": "C"}`, file("a", "A=1\n"), file("b", "")),
+	sameValues(t, ext.Extract(t, `{"dialect": "python", "name": "C"}`, accepttest.File("a", "A=1\n"), accepttest.File("b", "")),
 		`no value: none of the 2 files sets key "C"`)
-	sameValues(t, extractReply(t, `{"dialect": "vite"}`, file(".env", "")))
+	sameValues(t, ext.Extract(t, `{"dialect": "vite"}`, accepttest.File(".env", "")))
 }
 
 // A file the loader refuses, or skips a line of, makes the rule unknown,
@@ -346,7 +279,7 @@ func TestAFileTheLoaderSkipsALineOfIsRefused(t *testing.T) {
 		{`{"dialect": "ruby"}`, "A=1\nB=$" + strings.Repeat("(", 1002) + strings.Repeat(")", 1002) + "\n", "error: .env:2: a $( with parentheses nested more than 1000 deep"},
 		{`{"dialect": "vite"}`, "\u2028A=1\n", "error: .env:1: a line or paragraph separator"},
 	} {
-		got := values(extractReply(t, c.spec, file(".env", c.data)))
+		got := values(ext.Extract(t, c.spec, accepttest.File(".env", c.data)))
 		if len(got) != 1 || !strings.HasPrefix(got[0], c.want) {
 			t.Errorf("%s %q: got %q, want %q", c.spec, c.data, got, c.want)
 		}
@@ -391,7 +324,7 @@ func TestWorkIsBoundByMaxBytes(t *testing.T) {
 		{`{"dialect": "node", "expand": true}`, doubling(20), 4096, "error: .env: reading the file costs more than 16 times max_bytes of work"},
 		{`{"dialect": "vite"}`, "A=$B$B\nB=$A$A\nC=${A}${B}\n", 64, "error: .env"},
 	} {
-		got := values(extractWith(t, c.spec, c.maxBytes, file(".env", c.data)))
+		got := values(ext.Within(c.maxBytes).Extract(t, c.spec, accepttest.File(".env", c.data)))
 		if len(got) != 1 || !strings.HasPrefix(got[0], c.want) {
 			t.Errorf("%s %.40q: got %.200q, want %q", c.spec, c.data, got, c.want)
 		}
@@ -414,21 +347,26 @@ func doubling(n int) string {
 // read passing room.
 func TestTheValuesAreBounded(t *testing.T) {
 	s, _ := parseSpec(json.RawMessage(`{"dialect": "ruby"}`))
-	if _, err := s.read(file("a", "A=1\nB=2\n"), 1<<20, 1); err == nil || !strings.Contains(err.Error(), "a:2: the files hold more than 100000 values") {
+	if _, err := s.read(accepttest.File("a", "A=1\nB=2\n"), 1<<20, 1); err == nil || !strings.Contains(err.Error(), "a:2: the files hold more than 100000 values") {
 		t.Fatalf("got %v", err)
 	}
 }
 
 // A bound refuses past its limit, never at it: a file of as many lines as
-// max_bytes allows and a value exactly max_bytes long are read. Planted
+// max_bytes allows and a value exactly max_bytes long are read. The value
+// is read by the plugin's read and not through a reply: errata counts each
+// value's bytes and key to max_bytes in all, so it refuses a reply whose
+// one value is max_bytes long, past the plugin's own bound. Planted
 // breaks: prepare and budget.value refusing at the limit.
 func TestTheBoundsHoldAtTheirLimit(t *testing.T) {
-	if got := values(extractWith(t, `{"dialect": "node"}`, 1024, file(".env", strings.Repeat("\n", 63)+"A=1"))); strings.Join(got, "|") != ".env:64:A=1" {
+	if got := values(ext.Within(1024).Extract(t, `{"dialect": "node"}`, accepttest.File(".env", strings.Repeat("\n", 63)+"A=1"))); strings.Join(got, "|") != ".env:64:A=1" {
 		t.Errorf("64 lines at max_bytes 1024: got %q", got)
 	}
-	got := values(extractWith(t, `{"dialect": "ruby"}`, 1024, file(".env", "A="+strings.Repeat("x", 256)+"\nB=$A$A$A$A\n")))
-	if len(got) != 2 || got[1] != ".env:2:B="+strings.Repeat("x", 1024) {
-		t.Errorf("a value of max_bytes: got %.80q", got)
+	s, _ := parseSpec(json.RawMessage(`{"dialect": "ruby"}`))
+	read, err := s.read(accepttest.File(".env", "A="+strings.Repeat("x", 256)+"\nB=$A$A$A$A\n"), 1024, wire.MaxValues)
+	got := values(wire.ExtractReply{Values: read})
+	if err != nil || len(got) != 2 || got[1] != ".env:2:B="+strings.Repeat("x", 1024) {
+		t.Errorf("a value of max_bytes: got %.80q, %v", got, err)
 	}
 }
 
@@ -464,7 +402,7 @@ func TestAReferenceCycleThatReadsTheEnvironmentIsRefused(t *testing.T) {
 		"E=$D\nD=$E$A\nA=$B\nB=$A$X\n": 1,
 	} {
 		want := fmt.Sprintf("error: .env:%d: ", line)
-		got := values(extractReply(t, `{"dialect": "node", "expand": true}`, file(".env", in)))
+		got := values(ext.Extract(t, `{"dialect": "node", "expand": true}`, accepttest.File(".env", in)))
 		if len(got) != 1 || !strings.HasPrefix(got[0], want) || !strings.Contains(got[0], "reference cycle that reads the environment") {
 			t.Errorf("%q: got %q, want a refusal at %s", in, got, want)
 		}
@@ -499,7 +437,7 @@ func TestEveryNameObjectPrototypeAnswersIsRefused(t *testing.T) {
 			{`{"dialect": "node", "expand": true}`, "A=$" + name + "\n", "Object.prototype"},
 			{`{"dialect": "vite"}`, "A=$" + name + "\n", "Object.prototype"},
 		} {
-			if got := values(extractReply(t, c.spec, file(".env", c.data))); len(got) != 1 || !strings.Contains(got[0], c.reason) {
+			if got := values(ext.Extract(t, c.spec, accepttest.File(".env", c.data))); len(got) != 1 || !strings.Contains(got[0], c.reason) {
 				t.Errorf("%s %q: got %q, want a refusal naming %q", c.spec, c.data, got, c.reason)
 			}
 		}
@@ -534,10 +472,10 @@ func chain(n int) string {
 // hundred times larger.
 func TestTheDepthBoundComesBeforeTheBudget(t *testing.T) {
 	spec := `{"dialect": "node", "expand": true}`
-	if got := values(extractWith(t, spec, 1<<16, file(".env", chain(201)))); len(got) != 202 || got[201] != ".env:202:K201=x" {
+	if got := values(ext.Within(1<<16).Extract(t, spec, accepttest.File(".env", chain(201)))); len(got) != 202 || got[201] != ".env:202:K201=x" {
 		t.Errorf("200 levels: got %.200q", got)
 	}
-	got := values(extractWith(t, spec, 1<<16, file(".env", chain(202))))
+	got := values(ext.Within(1<<16).Extract(t, spec, accepttest.File(".env", chain(202))))
 	if len(got) != 1 || !strings.HasPrefix(got[0], "error: .env:203: the references expand more than 200 levels deep") {
 		t.Errorf("201 levels: got %.200q", got)
 	}
@@ -551,7 +489,7 @@ func TestTheValueBoundHoldsAcrossFiles(t *testing.T) {
 	for i := range wire.MaxValues / 2 {
 		fmt.Fprintf(&half, "K%d=1\n", i)
 	}
-	r := extractReply(t, `{"dialect": "node"}`, file("a", half.String()), file("b", half.String()), file("c", "B=1\n"))
+	r := ext.Extract(t, `{"dialect": "node"}`, accepttest.File("a", half.String()), accepttest.File("b", half.String()), accepttest.File("c", "B=1\n"))
 	if r.Error == nil || !strings.HasPrefix(*r.Error, "c:1: the files hold more than 100000 values") {
 		t.Errorf("got %d values, error %v", len(r.Values), r.Error)
 	}

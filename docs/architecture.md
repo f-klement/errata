@@ -137,7 +137,13 @@ of errata. An extractor plugin answers through `internal/plugin/serve`, the serv
 protocol, which imports only `wire`: it reads the request, chooses the version, refuses a request
 in another, builds each entry and keeps the count of values across the files, and the plugin's
 own package holds only its fields, its spec, an entry's description and its read. A plugin moves
-to a new version by one change to `serve` and the version added to the plugin's own list.
+to a new version by one change to `serve` and the version added to the plugin's own list. A
+plugin that looks up a file another file names, or that its tool finds by walking upward, does it
+in `internal/plugin/sent`, the index of the files errata sent: each by its clean name, one rule for
+a path relative to a file, refused when it leaves the repository, and a path the request lacks
+named not sent, which makes the value unknown or not literal
+([ADR 0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)). It
+imports only `wire`.
 The host speaks protocol 2 too, whose render, read and predict requests make a plugin a provider:
 `plugin.Set.Providers` gives `config` a `provider.Provider` for each plugin a check names
 ([ADR 0023](adr/0023-a-provider-is-a-plugin-that-speaks-protocol-2.md)).
@@ -245,8 +251,8 @@ read the literal arguments of `project()`, `option()`, `find_package()`, `depend
 like in a `CMakeLists.txt` or a `meson.build`, each with a lexer of its own, and run neither tool; a
 value the tool could compute otherwise is not literal, as measured against CMake 3.31.6 and 4.5.1
 and Meson 1.7.0 and 1.12.1. A plugin package imports
-`wire` and `serve`, and `core/lineend` when it numbers lines, so that it numbers them by errata's
-rule, and no other package of errata's, but for `cfn`, `prometheus` and `hcl`, which read their key
+`wire` and `serve`, `sent` when it looks up a file another names, and `core/lineend` when it
+numbers lines, so that it numbers them by errata's rule, and no other package of errata's, but for `cfn`, `prometheus` and `hcl`, which read their key
 or path with `core/pathstep`, `maven`, which imports `core/xmlparse`, itself importing only
 `core/clip` and `core/lineend`, and `jsonl`, which reads each line with errata's own JSON reader:
 the json kind's parser in `extract/json` and the path, map and record reading of `extract/core`,
@@ -259,7 +265,7 @@ reads YAML and JSON with the yaml and json kinds' parsers, a manifest's objects 
 its own rule, `encrypted-is-offline`.
 `taskrunner` reads a Taskfile with the yaml kind's parser and `core`'s nodes, under its own rule,
 `taskrunner-is-offline`. The depguard rule `plugin-is-offline` in `.golangci.yml` holds the other
-plugins' packages, `wire`, `serve` and `core/lineend` to imports that open no file, start no program and use
+plugins' packages, `wire`, `serve`, `sent` and `core/lineend` to imports that open no file, start no program and use
 no network.
 
 depguard reads only this repository's files, so one guard holds every plugin's executable offline:
@@ -278,7 +284,11 @@ call through `core` that reaches out fails the function check. A raw system call
 `syscall.Syscall` or `unix.Syscall` links nothing new, so forbidigo refuses that call in every
 package, under any import name. A test of `plugintest` fails a `cmd/errata-ext-*` that does not
 call the guard. The same package builds each plugin for its end to end tests as its release
-builds it, makes repositories that vendor and pin it, and runs `errata check` in them. A test of `internal/plugin/install` holds the modules each plugin links
+builds it, makes repositories that vendor and pin it, and runs `errata check` in them. A plugin's
+unit tests and fuzz oracles send their requests through `internal/plugin/accepttest` instead, which
+reads each reply through the host's own acceptance (`plugin.AcceptBuilt`, `plugin.AcceptExtract`),
+so a reply errata refuses fails them and not only the end to end test; only test files import it,
+so no plugin links `internal/plugin`. A test of `internal/plugin/install` holds the modules each plugin links
 to the reviewed licence rows of its `licences.txt`, from which the release writes its notices; a
 plugin without the file has no rows, so it may link no module besides errata's.
 
@@ -476,6 +486,7 @@ flowchart TB
     plugin["internal/plugin"]
     wire["internal/plugin/wire"]
     serve["internal/plugin/serve"]
+    sent["internal/plugin/sent"]
     install["internal/plugin/install"]
     treecopy["internal/treecopy"]
     provider["internal/provider"]
@@ -489,6 +500,7 @@ flowchart TB
         heapcap["internal/heapcap"]
         clustertest["internal/ext/kubernetes/cluster/clustertest"]
         plugintest["internal/plugin/plugintest"]
+        accepttest["internal/plugin/accepttest"]
     end
     cmd_errata --> cli
     cli --> config
@@ -503,6 +515,9 @@ flowchart TB
     install --> semver
     plugintest --> cli
     plugintest --> plugin
+    accepttest --> plugin
+    accepttest --> check
+    accepttest --> wire
     config --> extract
     config --> rule
     config --> core
@@ -529,6 +544,7 @@ flowchart TB
     plugin --> check
     plugin --> provider
     serve --> wire
+    sent --> wire
     cmd_errata_ext_autotools --> extautotools
     extautotools --> wire
     extautotools --> serve
@@ -556,16 +572,19 @@ flowchart TB
     cmd_errata_ext_msbuild --> extmsbuild
     extmsbuild --> wire
     extmsbuild --> serve
+    extmsbuild --> sent
     extmsbuild --> lineend
     cmd_errata_ext_editorconfig --> exteditorconfig
     exteditorconfig --> wire
     exteditorconfig --> serve
+    exteditorconfig --> sent
     cmd_errata_ext_codeowners --> extcodeowners
     extcodeowners --> wire
     extcodeowners --> serve
     cmd_errata_ext_make --> extmakefile
     extmakefile --> wire
     extmakefile --> serve
+    extmakefile --> sent
     cmd_errata_ext_gemspec --> extgemspec
     extgemspec --> wire
     extgemspec --> serve
@@ -578,6 +597,7 @@ flowchart TB
     cmd_errata_ext_maven --> extmaven
     extmaven --> wire
     extmaven --> serve
+    extmaven --> sent
     extmaven --> lineend
     extmaven --> xmlparse
     cmd_errata_ext_dotenv --> extdotenv
@@ -595,6 +615,7 @@ flowchart TB
     cmd_errata_ext_python_tool --> extpythontool
     extpythontool --> wire
     extpythontool --> serve
+    extpythontool --> sent
     extpythontool --> lineend
     cmd_errata_ext_proto --> extproto
     extproto --> wire
@@ -609,6 +630,7 @@ flowchart TB
     cmd_errata_ext_istio --> extistio
     extistio --> wire
     extistio --> serve
+    extistio --> sent
     extistio --> json
     extistio --> yaml
     extistio --> core
@@ -624,6 +646,7 @@ flowchart TB
     cmd_errata_ext_taskrunner --> exttaskrunner
     exttaskrunner --> wire
     exttaskrunner --> serve
+    exttaskrunner --> sent
     exttaskrunner --> yaml
     exttaskrunner --> lineend
     exttaskrunner --> core
@@ -634,6 +657,7 @@ flowchart TB
     cmd_errata_ext_meson --> extmeson
     extmeson --> wire
     extmeson --> serve
+    extmeson --> sent
     extmeson --> lineend
     cmd_errata_ext_encrypted --> extencrypted
     extencrypted --> wire
@@ -869,6 +893,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/plugin` | the plugin host: `errata.lock` and its writing, where a build sits and the check of its sha256, the describe, build and extract requests, render, read and predict, and the spec request with the root paths it declares, the check of each reply against the protocol and the rule's bounds, a plugin's extractor kind, an entry that reads a render, a plugin as a `provider.Provider`, the variables read and predict get | the plugin's format; fetching a build or the network; which rules need it |
 | `internal/plugin/install` | `errata plugin install`: the plugin source and its mirrors, the releases API, the checksums file, every download and its 256 MiB bound, the trust of a first pin, a file or a URL with its sum, the cache's and the vendored directory's files and the order they are written in | how a run finds and runs a build; the protocol beyond describe; which rules need a plugin |
 | `internal/plugin/plugintest` | a plugin's end to end test setup: its build as its release builds it, a repository that vendors and pins it, `errata check` run in it; and the one guard that holds each plugin's executable offline, by import and by function, to the rows of its `testdata/beyond-offline.txt`, against a baseline program | what a plugin reads or replies |
+| `internal/plugin/accepttest` | a plugin's unit test harness: its requests sent to its `Respond` in the test's process, and each reply read through the host's own acceptance (`plugin.AcceptBuilt`, `plugin.AcceptExtract`), so a reply errata would refuse fails the plugin's unit tests and fuzz oracles, which then restate none of errata's checks; a package apart from `plugintest`, which links the whole command line | what a plugin reads or replies; building or running its executable |
 | `internal/ext/autotools` | the autotools kind of plugin protocol 1: its fields and specs, the macros and arguments it reads, an m4 scanner of `configure.ac` with autoconf's quotes and comments, which text m4 could change and so is not literal, what makes m4 read the file otherwise and so is refused, and each argument's line | errata's other packages but `wire`, `serve` and `core/lineend`; m4, autoconf and the files `configure.ac` includes; files, programs and the network |
 | `internal/ext/cron` | the cron kind of plugin protocol 1: its fields and specs, the user and system formats, the lines, settings and time fields of a crontab as Vixie cron, cronie and busybox crond read them, which of them they read differently and so refuse, and each job's line | errata's other packages but `wire`, `serve` and `core/lineend`; what a schedule's interval is (`rule`'s `cron_interval`); files, programs and the network |
 | `internal/ext/firewall` | the firewall kind of plugin protocol 1: its fields and specs, the record of a rule and of a chain, an iptables-restore file read as iptables-restore and iptables-save read it, an nftables config with its defines, sets, includes and file order read as nft -f reads it, the rulesets the tools refuse that it knows of, which it refuses, what the host decides and so is not literal, and each record's line | errata's other packages but `wire` and `serve`; the kernel's ruleset, iptables and nft themselves; files, programs and the network |
@@ -899,6 +924,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/alertmanager` | the alertmanager plugin's release, which its release sets, and its `Main`, which answers through `internal/ext/prometheus` at that release | the kind itself, which is `internal/ext/prometheus`'s |
 | `internal/ext/taskrunner` | the taskrunner kind of plugin protocol 1: its spec, the lexers and parsers of just 1.43.1 and ninja 1.13.2, ported, the checks just's analyzer and resolvers and ninja's parser make before they run, which value each tool keeps for a variable, a recipe's parameter, a setting, a task or a build edge, go-task 3.45.5's order of vars and env across included Taskfiles, which values are literal, and each value's line as errata counts it | parsing YAML, which is `extract/yaml`'s; running just, go-task or ninja; files, programs and the network |
 | `internal/plugin/wire` | the messages of plugin protocols 1 and 2 and their strict decoding | errata's other packages: it imports only the standard library, so a plugin can import it |
+| `internal/plugin/sent` | the index of the files errata sent in one request: each file by its clean name, the refusal of a path that starts at / or of two that clean to one name, the clean name of a path relative to a file and its refusal when it leaves the repository, a lookup in any case, the directories of an upward walk, and the errors of a path outside the repository and of one not sent | what a plugin makes of a file not sent; which files errata sends; providers; errata's other packages but `wire` |
 | `internal/plugin/serve` | the server half of every extractor plugin: the request loop, the dispatch of describe, build and extract, the choice of a protocol version and the refusal of a request in another, the versions it answers (1, 3 and 5), each entry of a build in order, the count of values across an extract's files and the plugin's own deadline | each kind's spec, description and read, which the plugin hands it; providers; errata's other packages but `wire` |
 | `internal/program` | starting a program and waiting for it: argv, working directory, environment, stdin, timeout, a bound on each output stream, the kill of the process group | what its exit or its output means; checks, config, output |
 | `internal/program/pipewait` | starting an `exec.Cmd` with pipes of its own and waiting for it and for its output's end; whether a process still holds an output open once the program has exited, which it asks the kernel; the error a run ends with | timeouts, bounds and process groups, which are its callers'; errata's other packages: it imports only the standard library and `golang.org/x/sys`, so the bare metal plugin can import it |

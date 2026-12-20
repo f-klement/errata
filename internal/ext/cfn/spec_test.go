@@ -30,7 +30,7 @@ func TestBuildWritesTheSpecOneWay(t *testing.T) {
 		`{"key": "a", "parameters": ["./b.json", "a/../a.toml"]}`:      `{"key":"a","parameters":["a.toml","b.json"],"config_env":"default"}`,
 		`{"key": "a", "parameters": ["s.toml"], "config_env": "prod"}`: `{"key":"a","parameters":["s.toml"],"config_env":"prod"}`,
 	} {
-		got := buildOne(t, spec)
+		got := ext.Build(t, spec)
 		if got.Error != nil || string(got.Spec) != want {
 			t.Errorf("%s: got %s, %v, want %s", spec, got.Spec, got.Error, want)
 			continue
@@ -83,7 +83,7 @@ func TestBuildRefusesASpecItCannotRead(t *testing.T) {
 		`{"key": "a[\"b\\n\"]"}`:   `column 5: in a quoted name a backslash is written \\ and the quote \"`,
 		`{"key": "é"}`:             `key "é": column 1: a name is letters`,
 	} {
-		if got := refusal(t, spec); !strings.Contains(got, want) {
+		if got := ext.Refusal(t, spec); !strings.Contains(got, want) {
 			t.Errorf("%s: got %q, want it refused with %q", spec, got, want)
 		}
 	}

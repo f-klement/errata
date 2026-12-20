@@ -5,6 +5,9 @@ import (
 	"path"
 	"strconv"
 	"strings"
+
+	// The tests name a helper sent.
+	sentfiles "github.com/f-klement/errata/internal/plugin/sent"
 )
 
 // bsdLine reads lines[i] as BSD make (bmake) reads it, and returns the
@@ -574,7 +577,7 @@ func (r *reader) bsdGmakeExport(p string) bool {
 func (r *reader) bsdIncludeName(name string, optional bool) {
 	if !strings.HasPrefix(name, "/") {
 		here := path.Join(path.Dir(r.file), name)
-		_, ok := r.files[here]
+		_, ok := r.files.File(here)
 		switch {
 		case ok || r.s.listed(here):
 			name = strings.TrimPrefix(here, r.dir+"/")
@@ -769,9 +772,12 @@ func (r *reader) readDepend() {
 	if !ok {
 		return
 	}
-	p := path.Join(r.dir, name)
-	data, ok := r.files[p]
+	p, err := sentfiles.Name(r.dir, name)
+	f, ok := r.files.File(p)
+	data := f.Data
 	switch {
+	case err != nil:
+		r.makeOpaque(fmt.Sprintf("bmake reads the depend file once it has read the makefiles: %v", err))
 	case r.wrote != "":
 		r.makeOpaque(r.rewritten("bmake, once it has read the makefiles,", p))
 	case ok:
@@ -782,7 +788,7 @@ func (r *reader) readDepend() {
 	case path.Base(p) == dependFile || r.s.listed(p):
 		r.noDepend = p
 	default:
-		r.makeOpaque(fmt.Sprintf("bmake reads %s once it has read the makefiles, which errata does not send: add %s to includes", p, p))
+		r.makeOpaque(fmt.Sprintf("bmake reads %v, once it has read the makefiles: add %s to includes", &sentfiles.NotSent{Name: p}, p))
 	}
 }
 

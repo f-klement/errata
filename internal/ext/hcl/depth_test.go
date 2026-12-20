@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 
 	"github.com/f-klement/errata/internal/extract/extracttest"
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // tooDeep is the error of a file nested too deeply, after its file and line.
@@ -70,17 +71,17 @@ func TestAFileNestedTooDeeplyIsAnError(t *testing.T) {
 		"a for in braces":                 {func(n int) string { return "x = {for k, v in m : k => " + rep("-\n", n) + "1}" }, 1000},
 		"a for after a comment":           {func(n int) string { return "x = {# c\nfor k, v in m : k => " + rep("!\n", n) + "a}" }, 1001},
 	} {
-		got := shown(extractPath(t, "x", file("f.tf", n.file(5000)+"\n")))
+		got := shown(extractPath(t, "x", accepttest.File("f.tf", n.file(5000)+"\n")))
 		if want := "error: f.tf:" + strconv.Itoa(n.line) + ": " + tooDeep; len(got) != 1 || got[0] != want {
 			t.Errorf("%s 5000 deep: got %q, want %q", name, got, want)
 		}
 	}
-	same(t, extractPath(t, "b", file("f.tf", strings.Repeat("b {\n", 1001)+strings.Repeat("}\n", 1001))),
+	same(t, extractPath(t, "b", accepttest.File("f.tf", strings.Repeat("b {\n", 1001)+strings.Repeat("}\n", 1001))),
 		"error: f.tf:1001: "+tooDeep)
-	same(t, extractPath(t, "x", file("f.tf", "x = \""+strings.Repeat("%{endif}", 5)+"${"+strings.Repeat("[", 999)+strings.Repeat("]", 999)+"}\"\n")),
+	same(t, extractPath(t, "x", accepttest.File("f.tf", "x = \""+strings.Repeat("%{endif}", 5)+"${"+strings.Repeat("[", 999)+strings.Repeat("]", 999)+"}\"\n")),
 		"error: f.tf:1: "+tooDeep)
 	deep := "x = " + strings.Repeat("[", 999) + "1" + strings.Repeat("]", 999) + "\n"
-	same(t, extractPath(t, "x"+strings.Repeat("[0]", 999), file("f.tf", deep)), "f.tf:1=1 key x")
+	same(t, extractPath(t, "x"+strings.Repeat("[0]", 999), accepttest.File("f.tf", deep)), "f.tf:1=1 key x")
 }
 
 // A chain ends with its expression, at a comma or at a line end at the
@@ -110,11 +111,11 @@ func TestDepthCountsOnlyWhatNests(t *testing.T) {
 	}
 	b.WriteString("}\n")
 	nest := func(n int) string { return "w = " + strings.Repeat("[", n) + strings.Repeat("]", n) + "\n" }
-	r := extractPath(t, "x[*]", file("f.tf", b.String()+nest(1000)))
+	r := extractPath(t, "x[*]", accepttest.File("f.tf", b.String()+nest(1000)))
 	if r.Error != nil || len(r.Values) != 1001 {
 		t.Fatalf("got %d values and the error %v, want 1001 values", len(r.Values), shown(r))
 	}
-	same(t, extractPath(t, "x[*]", file("f.tf", b.String()+nest(1001))),
+	same(t, extractPath(t, "x[*]", accepttest.File("f.tf", b.String()+nest(1001))),
 		"error: f.tf:"+strconv.Itoa(strings.Count(b.String(), "\n")+1)+": "+tooDeep)
 }
 

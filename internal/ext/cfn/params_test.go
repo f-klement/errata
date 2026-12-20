@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -38,7 +39,7 @@ func withParams(t *testing.T, env string, files ...wire.File) []string {
 	if env != "" {
 		spec += `, "config_env": "` + env + `"`
 	}
-	return shown(extractSpec(t, spec+"}", append([]wire.File{file("template.yaml", stack)}, files...)...))
+	return shown(ext.Extract(t, spec+"}", append([]wire.File{accepttest.File("template.yaml", stack)}, files...)...))
 }
 
 // A parameter file the rule names sets the value a Ref of a parameter
@@ -51,7 +52,7 @@ func withParams(t *testing.T, env string, files ...wire.File) []string {
 // a value; samconfigParams reading no global table; unvouched checked
 // after the override.
 func TestAParameterFileSetsWhatARefGives(t *testing.T) {
-	cli := file("params.json", `[
+	cli := accepttest.File("params.json", `[
   {"ParameterKey": "Size", "ParameterValue": "large"},
   {"ParameterKey": "Name", "ParameterValue": "logs"},
   {"ParameterKey": "Ami", "ParameterValue": "ami-1"}
@@ -63,11 +64,11 @@ func TestAParameterFileSetsWhatARefGives(t *testing.T) {
 	}; strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the CLI's list: got\n  %s", strings.Join(got, "\n  "))
 	}
-	previous := file("params.json", `[{"ParameterKey": "Size", "UsePreviousValue": true}]`)
+	previous := accepttest.File("params.json", `[{"ParameterKey": "Size", "UsePreviousValue": true}]`)
 	if got := withParams(t, "", previous); got[0] != `template.yaml:13={"Ref": "Size"} (not literal) key Size when Resources.R.Properties.Size` {
 		t.Errorf("UsePreviousValue: got %s", got[0])
 	}
-	sam := file("samconfig.toml", `version = 0.1
+	sam := accepttest.File("samconfig.toml", `version = 0.1
 [default.deploy.parameters]
 stack_name = "app"
 parameter_overrides = "Size=medium Name=\"my logs\""
@@ -124,16 +125,16 @@ func TestAParameterFileErrataCannotReadIsRefused(t *testing.T) {
 		{"samconfig.toml", "[default.deploy.parameters]\nparameter_overrides = \"Size=a\"\nparameter_overrides = \"Size=b\"\n", "samconfig.toml:3: the key"},
 		{"samconfig.toml", "[default.deploy.parameters\n", "samconfig.toml: "},
 	} {
-		got := withParams(t, "", file(c.name, c.data))
+		got := withParams(t, "", accepttest.File(c.name, c.data))
 		if len(got) != 1 || !strings.HasPrefix(got[0], "error: ") || !strings.Contains(got[0], c.want) {
 			t.Errorf("%s %q: got %q, want an error with %q", c.name, c.data, got, c.want)
 		}
 	}
-	two := withParams(t, "", file("a.json", `[{"ParameterKey": "Size", "ParameterValue": "x"}]`), file("b.json", `[{"ParameterKey": "Size", "ParameterValue": "y"}]`))
+	two := withParams(t, "", accepttest.File("a.json", `[{"ParameterKey": "Size", "ParameterValue": "x"}]`), accepttest.File("b.json", `[{"ParameterKey": "Size", "ParameterValue": "y"}]`))
 	if len(two) != 1 || !strings.Contains(two[0], `b.json:1: sets the parameter "Size", which a.json sets too`) {
 		t.Errorf("two files: got %q", two)
 	}
-	failsWith(t, extractSpec(t, `{"resource": "R", "key": "Type", "parameters": ["./missing.json"]}`, file("template.yaml", stack)),
+	failsWith(t, ext.Extract(t, `{"resource": "R", "key": "Type", "parameters": ["./missing.json"]}`, accepttest.File("template.yaml", stack)),
 		`parameters names "missing.json", which is none of the entry's files`)
 }
 
@@ -141,7 +142,7 @@ func TestAParameterFileErrataCannotReadIsRefused(t *testing.T) {
 // is read from are read as TOML reads them; only one that may hold it is
 // refused. Planted break: covers taking every inline table.
 func TestASamconfigReadsDottedKeys(t *testing.T) {
-	sam := file("samconfig.toml", "[default]\ndeploy.parameters.parameter_overrides = \"Size=dotted\"\ntags = {a = \"b\"}\n")
+	sam := accepttest.File("samconfig.toml", "[default]\ndeploy.parameters.parameter_overrides = \"Size=dotted\"\ntags = {a = \"b\"}\n")
 	if got := withParams(t, "", sam); got[0] != "samconfig.toml:2=dotted key Size when Resources.R.Properties.Size" {
 		t.Errorf("got %q", got)
 	}

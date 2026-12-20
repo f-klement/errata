@@ -8,8 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
+
+// ext is the plugin under test, each reply read as errata reads it.
+var ext = accepttest.Plugin{Respond: Respond}
 
 // tb is what the helpers need of a test, so a property test's *rapid.T
 // can call them too.
@@ -19,61 +23,14 @@ type tb interface {
 	Fatal(args ...any)
 }
 
-// respond sends req, marshalled, and returns the reply, failing the test
-// on an error.
-func respond(t tb, req any) []byte {
-	t.Helper()
-	in, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := Respond(in)
-	if err != nil {
-		t.Fatalf("%s: %v", in, err)
-	}
-	return out
-}
-
-// buildOne sends spec, a JSON object, in a build request of one entry and
-// returns its result, read as errata reads it.
-func buildOne(t tb, spec string) wire.Built {
-	t.Helper()
-	out := respond(t, wire.BuildRequest{Protocol: 1, Op: wire.OpBuild, Entries: []wire.Entry{{Rule: "r", Spec: json.RawMessage(spec)}}})
-	var reply wire.BuildReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the build reply %s: %v", out, err)
-	}
-	return reply.Built[0]
-}
-
 // buildError is the error a build of spec replies with, or "" when it builds.
 func buildError(t *testing.T, spec string) string {
 	t.Helper()
-	b := buildOne(t, spec)
+	b := ext.Build(t, spec)
 	if b.Error == nil {
 		return ""
 	}
 	return *b.Error
-}
-
-// file is a file of an extract request.
-func file(path, data string) wire.File { return wire.File{Path: path, Data: []byte(data)} }
-
-// extractSpec builds spec, a JSON object, and sends it with files in an
-// extract request of max_bytes maxBytes, and returns the reply, read as
-// errata reads it.
-func extractSpec(t tb, spec string, maxBytes int64, files ...wire.File) wire.ExtractReply {
-	t.Helper()
-	b := buildOne(t, spec)
-	if b.Error != nil {
-		t.Fatalf("build %s: %s", spec, *b.Error)
-	}
-	out := respond(t, wire.ExtractRequest{Protocol: 1, Op: wire.OpExtract, Spec: b.Spec, Files: append([]wire.File{}, files...), Values: map[string][]wire.Value{}, MaxBytes: maxBytes})
-	var reply wire.ExtractReply
-	if err := wire.Decode(out, &reply); err != nil {
-		t.Fatalf("errata refuses the extract reply %s: %v", out, err)
-	}
-	return reply
 }
 
 // read reads arg of the calls of call in files, each call passing the
@@ -81,7 +38,7 @@ func extractSpec(t tb, spec string, maxBytes int64, files ...wire.File) wire.Ext
 // max_bytes of 32 MiB.
 func read(t tb, call, arg, where string, files ...wire.File) wire.ExtractReply {
 	t.Helper()
-	return extractSpec(t, specOf(t, call, arg, where), 32<<20, files...)
+	return ext.Extract(t, specOf(t, call, arg, where), files...)
 }
 
 // specOf is the JSON spec of call, arg and where, written k=v with a
@@ -142,7 +99,7 @@ func same(t *testing.T, got wire.ExtractReply, want ...string) {
 // declaring call not required.
 func TestDescribeNamesTheKindAndItsFields(t *testing.T) {
 	var reply wire.DescribeReply
-	if err := wire.Decode(respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}}), &reply); err != nil {
+	if err := wire.Decode(ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}}), &reply); err != nil {
 		t.Fatal(err)
 	}
 	if err := reply.Check(); err != nil {
@@ -153,7 +110,7 @@ func TestDescribeNamesTheKindAndItsFields(t *testing.T) {
 	if string(got) != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
-	if out := string(respond(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{9}})); out != `{"protocols":[1],"name":"bazel","version":"0.0.0-dev"}` {
+	if out := string(ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{9}})); out != `{"protocols":[1],"name":"bazel","version":"0.0.0-dev"}` {
 		t.Errorf("for protocol 9 alone: %s", out)
 	}
 }
@@ -194,11 +151,11 @@ func (failing) Read([]byte) (int, error) { return 0, errors.New("broken") }
 // and a where key that is the arg. Planted breaks: isIdent taking a digit
 // first; isIdent taking a keyword; check skipping the where keys.
 func TestABuildWritesTheSpecAndRefusesWhatNoCallHas(t *testing.T) {
-	b := buildOne(t, `{"call":"maven.install","arg":"artifacts","where":[]}`)
+	b := ext.Build(t, `{"call":"maven.install","arg":"artifacts","where":[]}`)
 	if b.Error != nil || string(b.Spec) != `{"call":"maven.install","arg":"artifacts"}` || !b.Description.NotLiteral {
 		t.Fatalf("got %s %+v", b.Spec, b)
 	}
-	b = buildOne(t, `{"call":"bazel_dep","arg":"version","where":[{"key":"name","value":"rules_go"}]}`)
+	b = ext.Build(t, `{"call":"bazel_dep","arg":"version","where":[{"key":"name","value":"rules_go"}]}`)
 	if string(b.Spec) != `{"call":"bazel_dep","arg":"version","where":[{"key":"name","value":"rules_go"}]}` {
 		t.Fatalf("got %s", b.Spec)
 	}
