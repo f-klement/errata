@@ -4,8 +4,9 @@ import (
 	"context"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
+
+	"github.com/f-klement/errata/internal/check/acted"
 )
 
 // Location is a place in a file of the repository: a path relative to the
@@ -107,10 +108,12 @@ func isDrive(n string) bool {
 // direction control (U+061C, U+200E, U+200F, U+202A to U+202E and U+2066
 // to U+2069); or the line or paragraph separator, U+2028 and U+2029. It is
 // the one set errata refuses in a path (HoldsControl) and in a version
-// (core.CheckVersion), and that the reports escape (report.QuoteControls),
-// so the guard and the escape cannot drift apart.
+// (core.CheckVersion), in a plugin entry's label (wire.CheckLabel), and
+// that the reports escape (report.QuoteControls), so the guard and the
+// escape cannot drift apart. The set is acted.On, which wire imports
+// without check.
 func ActedOn(r rune) bool {
-	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || unicode.In(r, unicode.Zl, unicode.Zp)
+	return acted.On(r)
 }
 
 // HoldsControl reports whether s holds a rune ActedOn names. A path that

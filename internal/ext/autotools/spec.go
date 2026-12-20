@@ -133,8 +133,8 @@ func checkModule(m string) error {
 // actedOn reports whether r is a rune errata refuses in a build reply's
 // label (check.ActedOn there): a control character, a direction control,
 // or a line or paragraph separator. The label names the module, so a spec whose
-// module holds one is refused here; otherwise errata refuses the whole build
-// reply, and every entry of the plugin's kind is unknown.
+// module holds one is refused here, saying what to write; serve would
+// refuse the entry too, with errata's reason alone.
 func actedOn(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || unicode.In(r, unicode.Zl, unicode.Zp)
 }

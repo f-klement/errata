@@ -185,13 +185,27 @@ func TestALoneCREndsALine(t *testing.T) {
 // keyword's name taken as the file's binding of include.
 func TestAnIncludedFileNotSentIsAnError(t *testing.T) {
 	m := accepttest.File("MODULE.bazel", "include(\"//deps:go.MODULE.bazel\")\ninclude(\"//:py.MODULE.bazel\")\ninclude(\"//t.MODULE.bazel\")\n")
-	same(t, read(t, "bazel_dep", "version", "", m), "error: MODULE.bazel includes deps/go.MODULE.bazel, py.MODULE.bazel, t.MODULE.bazel/t.MODULE.bazel, which the request's files do not hold, and calls of bazel_dep there would go unread; add them to files")
+	same(t, read(t, "bazel_dep", "version", "", m), "error: MODULE.bazel includes deps/go.MODULE.bazel, py.MODULE.bazel, t.MODULE.bazel/t.MODULE.bazel, which the entry does not send, and calls of bazel_dep there would go unread; add them to files")
 	some := accepttest.File("MODULE.bazel", "bazel_dep(name = \"a\", version = \"1\")\ninclude(\"//deps:go.MODULE.bazel\")\n")
-	same(t, read(t, "bazel_dep", "version", "name=a", some), `error: MODULE.bazel includes deps/go.MODULE.bazel, which the request's files do not hold, and calls of bazel_dep where name = "a" there would go unread; add them to files`)
+	same(t, read(t, "bazel_dep", "version", "name=a", some), `error: MODULE.bazel includes deps/go.MODULE.bazel, which the entry does not send, and calls of bazel_dep where name = "a" there would go unread; add them to files`)
 	keyword := accepttest.File("MODULE.bazel", "bazel_dep(name = \"a\", version = \"1\", include = None)\ninclude(\"//deps:go.MODULE.bazel\")\n")
-	same(t, read(t, "bazel_dep", "version", "", keyword), "error: MODULE.bazel includes deps/go.MODULE.bazel, which the request's files do not hold, and calls of bazel_dep there would go unread; add them to files")
+	same(t, read(t, "bazel_dep", "version", "", keyword), "error: MODULE.bazel includes deps/go.MODULE.bazel, which the entry does not send, and calls of bazel_dep there would go unread; add them to files")
 	sent := accepttest.File("MODULE.bazel", "include(\"//deps:go.MODULE.bazel\")\n")
 	same(t, read(t, "bazel_dep", "version", "", sent, accepttest.File("deps/go.MODULE.bazel", "bazel_dep(name = \"x\", version = \"1\")\n")), "deps/go.MODULE.bazel:1=1 key version")
+}
+
+// An include is looked up by its clean name (sent.Index), so a file sent
+// as ./deps/go.MODULE.bazel is the one //deps:go.MODULE.bazel names; a
+// request that sends two paths of one clean name is refused, since a
+// lookup could not tell which one the include names. errata sends
+// neither. Planted breaks: unsent matching each file's path as sent;
+// unsent dropping Index's error.
+func TestAnIncludeIsLookedUpByItsCleanName(t *testing.T) {
+	m := accepttest.File("MODULE.bazel", "include(\"//deps:go.MODULE.bazel\")\n")
+	dot := accepttest.File("./deps/go.MODULE.bazel", "bazel_dep(name = \"x\", version = \"1\")\n")
+	same(t, read(t, "bazel_dep", "version", "", m, dot), "./deps/go.MODULE.bazel:1=1 key version")
+	again := accepttest.File("deps/go.MODULE.bazel", "bazel_dep(name = \"x\", version = \"2\")\n")
+	same(t, read(t, "bazel_dep", "version", "", m, dot, again), "error: ./deps/go.MODULE.bazel and deps/go.MODULE.bazel name one file, deps/go.MODULE.bazel, and errata sends each file once")
 }
 
 // An include in parentheses is a statement at the top of the file all the
@@ -203,7 +217,7 @@ func TestAnIncludeInParenthesesIsRead(t *testing.T) {
 	deps := accepttest.File("deps/go.MODULE.bazel", "bazel_dep(name = \"x\", version = \"1\")\n")
 	for _, data := range []string{"(include(\"//deps:go.MODULE.bazel\"))\n", "((include(\"//deps:go.MODULE.bazel\")))\n"} {
 		same(t, read(t, "bazel_dep", "version", "", accepttest.File("MODULE.bazel", data), deps), "deps/go.MODULE.bazel:1=1 key version")
-		same(t, read(t, "bazel_dep", "version", "", accepttest.File("MODULE.bazel", data)), "error: MODULE.bazel includes deps/go.MODULE.bazel, which the request's files do not hold, and calls of bazel_dep there would go unread; add them to files")
+		same(t, read(t, "bazel_dep", "version", "", accepttest.File("MODULE.bazel", data)), "error: MODULE.bazel includes deps/go.MODULE.bazel, which the entry does not send, and calls of bazel_dep there would go unread; add them to files")
 	}
 }
 
@@ -230,7 +244,7 @@ func TestAnIncludeIsReadFromTheRepositorysRoot(t *testing.T) {
 	}
 	shadow := accepttest.File("MODULE.bazel", "include(\"//sub:a.MODULE.bazel\")\ninclude(\"//sub:b.MODULE.bazel\")\n")
 	a := accepttest.File("sub/a.MODULE.bazel", "include(\"//:b.MODULE.bazel\")\n")
-	same(t, read(t, "p.s", "a", "", shadow, a, accepttest.File("sub/b.MODULE.bazel", tag("sub"))), "error: sub/a.MODULE.bazel includes b.MODULE.bazel, which the request's files do not hold, and calls of p.s there would go unread; add them to files")
+	same(t, read(t, "p.s", "a", "", shadow, a, accepttest.File("sub/b.MODULE.bazel", tag("sub"))), "error: sub/a.MODULE.bazel includes b.MODULE.bazel, which the entry does not send, and calls of p.s there would go unread; add them to files")
 	same(t, read(t, "p.s", "a", "", shadow, a, accepttest.File("sub/b.MODULE.bazel", tag("sub")), accepttest.File("b.MODULE.bazel", tag("root"))), "sub/b.MODULE.bazel:1=sub key a", "b.MODULE.bazel:1=root key a")
 }
 

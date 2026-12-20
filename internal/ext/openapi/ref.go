@@ -6,6 +6,8 @@ import (
 	"path"
 	"strconv"
 	"strings"
+
+	"github.com/f-klement/errata/internal/plugin/sent"
 )
 
 // version is the OpenAPI version a document declares: 2.0 for Swagger,
@@ -264,6 +266,12 @@ func (rd *reader) fail(from *source, ref *node, format string, args ...any) erro
 	return fmt.Errorf("%s:%d: the $ref %s %s", from.path, ref.line, strconv.Quote(ref.text), fmt.Sprintf(format, args...))
 }
 
+// failWith is the error err at the $ref ref of from, which err follows
+// whole, such as a *sent.Outside.
+func (rd *reader) failWith(from *source, ref *node, err error) error {
+	return fmt.Errorf("%s:%d: the $ref %s: %w", from.path, ref.line, strconv.Quote(ref.text), err)
+}
+
 // follow is the file and the node the $ref ref of from names, and whether
 // the way to it in its file passes a 3.1 schema's $id. ref is a URI
 // reference, resolved against from's path as RFC 3986 resolves a relative
@@ -337,35 +345,34 @@ func (rd *reader) target(from *source, ref *node, target string) (*source, error
 		return nil, rd.fail(from, ref, `holds a ? or a \, which tools read apart as a query, a path separator or a character`)
 	}
 	name, ok := unescape(target)
-	switch {
-	case !ok:
+	if !ok {
 		return nil, rd.fail(from, ref, "holds a %% that starts no escape of two hex digits")
-	case strings.HasPrefix(name, "/"):
-		return nil, rd.fail(from, ref, "names an absolute path, outside the repository")
+	}
+	joined, err := joinRef(from.path, name)
+	switch {
+	case strings.HasPrefix(name, "/"): // outside, and refused before the checks below
+		return nil, rd.failWith(from, ref, err)
 	case namesDirectory(name):
 		return nil, rd.fail(from, ref, "names a directory, since its last segment is empty, . or .., and a loader cannot open one as a file")
 	case selfBased(from):
 		return nil, rd.fail(from, ref, "names another file, which OpenAPI 3.2 resolves against the document's $self, set in %s, and the plugin does not", from.path)
-	}
-	joined, inside := joinRef(from.path, name)
-	if !inside {
-		return nil, rd.fail(from, ref, "names %s, outside the repository", joined)
+	case err != nil:
+		return nil, rd.failWith(from, ref, err)
 	}
 	f, ok := rd.files[joined]
 	if !ok {
-		return nil, rd.fail(from, ref, "names %s, which the entry's files do not hold; add it to files", joined)
+		return nil, rd.fail(from, ref, "names %s; add it to files", &sent.NotSent{Name: joined})
 	}
 	return f, nil
 }
 
-// joinRef is the path name, a relative path a $ref names, leads to from
-// the directory of the file from, and whether it stays inside the
-// repository: RFC 3986's resolution of a relative path against a base
-// path, which drops each . and takes each .. back one name, as a file
-// system does.
-func joinRef(from, name string) (string, bool) {
-	joined := path.Join(path.Dir(from), name)
-	return joined, joined != ".." && !strings.HasPrefix(joined, "../")
+// joinRef is the clean name the path name, a relative path a $ref names,
+// leads to from the directory of the file from, or a *sent.Outside error
+// when it leaves the repository: RFC 3986's resolution of a relative path
+// against a base path, which drops each . and takes each .. back one name,
+// as a file system does, and as sent.Name joins a path.
+func joinRef(from, name string) (string, error) {
+	return sent.Name(path.Dir(from), name)
 }
 
 // namesDirectory reports whether the relative path name ends in a

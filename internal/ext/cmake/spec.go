@@ -107,8 +107,8 @@ func (s spec) withName(c command, name *string) (spec, error) {
 // actedOn reports whether r is a rune errata refuses in a build reply's
 // label (check.ActedOn there): a control character, a direction control,
 // or a line or paragraph separator. The label names the name, so a spec whose
-// name holds one is refused here; otherwise errata refuses the whole build
-// reply, and every entry of the plugin's kind is unknown.
+// name holds one is refused here, saying what to write; serve would
+// refuse the entry too, with errata's reason alone.
 func actedOn(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || unicode.In(r, unicode.Zl, unicode.Zp)
 }

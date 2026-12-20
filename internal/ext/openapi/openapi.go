@@ -28,6 +28,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/f-klement/errata/internal/plugin/sent"
 	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -156,19 +157,26 @@ func (s spec) read(files []wire.File, maxBytes int64) ([]wire.Value, error) {
 	return out, nil
 }
 
-// parseAll parses each file of files, by its path, and lists the
-// documents among them in their order.
+// parseAll parses each file of files, by its clean name (sent.Index),
+// which a $ref is looked up by, and lists the documents among them in
+// their order.
 func parseAll(files []wire.File, maxBytes int64) (map[string]*source, []*source, error) {
+	x, err := sent.Index(files)
+	if err != nil {
+		return nil, nil, err
+	}
+	names := x.Names()
 	parsed := make(map[string]*source, len(files))
 	var docs []*source
-	for _, f := range files {
+	for i, f := range files {
 		root, err := parseFile(f.Path, f.Data, maxBytes)
 		if err != nil {
 			return nil, nil, err
 		}
-		parsed[f.Path] = &source{path: f.Path, root: root}
+		src := &source{path: f.Path, root: root}
+		parsed[names[i]] = src
 		if root.kind == mappingNode && (root.member("openapi") != nil || root.member("swagger") != nil) {
-			docs = append(docs, parsed[f.Path])
+			docs = append(docs, src)
 		}
 	}
 	return parsed, docs, nil

@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/f-klement/errata/internal/plugin/sent"
 	"github.com/f-klement/errata/internal/plugin/serve"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -72,9 +73,10 @@ func describe(spec) wire.Description {
 // in each file, in the files' order and each file's order; with an error
 // when a file cannot be read as Bazel reads it, or not within deadline;
 // and with no value, saying why, when no call passes the arg. When a
-// MODULE.bazel includes a file the request does not carry, the reply is
-// an error naming it, values found or not, since calls there would go
-// unread and a rule over many calls would pass on a part of them.
+// MODULE.bazel includes a file the entry does not send (sent.NotSent),
+// the reply is an error naming it, values found or not, since calls
+// there would go unread and a rule over many calls would pass on a part
+// of them.
 func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
 	all := found{values: []wire.Value{}}
 	expired := time.NewTimer(deadline)
@@ -90,8 +92,13 @@ func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
 		all.calls += got.calls
 		all.includes = append(all.includes, got.includes...)
 	}
-	if missing := unsent(all.includes, req.Files); len(missing) > 0 {
-		return serve.Failed(errors.New(missing[0].from + " includes " + strings.Join(paths(missing), ", ") + ", which the request's files do not hold, and calls of " + s.callText() + " there would go unread; add them to files"))
+	missing, err := unsent(all.includes, req.Files)
+	if err != nil {
+		return serve.Failed(err)
+	}
+	if len(missing) > 0 {
+		notSent := &sent.NotSent{Name: strings.Join(paths(missing), ", ")}
+		return serve.Failed(errors.New(missing[0].from + " includes " + notSent.Error() + ", and calls of " + s.callText() + " there would go unread; add them to files"))
 	}
 	if len(all.values) > 0 || len(req.Files) == 0 {
 		return wire.ExtractReply{Values: all.values}
@@ -111,21 +118,23 @@ func within(expired <-chan time.Time, path string, read func() (found, error)) (
 // before errata kills it. Tests set it shorter.
 var deadline = 20 * time.Second
 
-// unsent are the includes of files that files does not hold, each file
-// once, in order.
-func unsent(includes []include, files []wire.File) []include {
-	seen := make(map[string]bool, len(files)+len(includes))
-	for _, f := range files {
-		seen[f.Path] = true
+// unsent are the includes of files the request does not hold, as
+// sent.Index finds them, each file once, in order; or Index's error for
+// files errata never sends.
+func unsent(includes []include, files []wire.File) ([]include, error) {
+	x, err := sent.Index(files)
+	if err != nil {
+		return nil, err
 	}
+	seen := make(map[string]bool, len(includes))
 	var out []include
 	for _, inc := range includes {
-		if !seen[inc.path] {
+		if !x.Has(inc.path) && !seen[inc.path] {
 			seen[inc.path] = true
 			out = append(out, inc)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // paths are the included paths of includes.

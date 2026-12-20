@@ -147,3 +147,14 @@ func TestASamconfigReadsDottedKeys(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// A parameter file is found by its clean name (sent.Index), however the
+// request spells its path, as the spec's parameters are cleaned. errata
+// sends clean paths alone, so this pins the lookup, not a reply users
+// see. Planted breaks: split checking parameters against each path as it
+// is sent; split parting the files by the path as it is sent.
+func TestAParameterFileIsFoundByItsCleanName(t *testing.T) {
+	spec := `{"resource": "R", "key": "Properties.Size", "parameters": ["p.json"]}`
+	same(t, ext.Extract(t, spec, accepttest.File("template.yaml", stack), accepttest.File("./p.json", `[{"ParameterKey": "Size", "ParameterValue": "large"}]`)),
+		"./p.json:1=large key Size")
+}

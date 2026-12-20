@@ -80,7 +80,7 @@ func TestARefTheEntryDoesNotListMakesTheRuleUnknown(t *testing.T) {
 	f := files()
 	f["errata.yaml"] = strings.ReplaceAll(config, "files: [api/openapi.yaml, api/paths/pets.yaml]", "file: api/openapi.yaml")
 	code, out := plug.Check(t, plug.Repo(t, f))
-	if code != cli.ExitErrata || !strings.Contains(out, "unknown") || !strings.Contains(out, `api/openapi.yaml:9: the $ref \"paths/pets.yaml\" names api/paths/pets.yaml, which the entry's files do not hold; add it to files`) {
+	if code != cli.ExitErrata || !strings.Contains(out, "unknown") || !strings.Contains(out, `api/openapi.yaml:9: the $ref \"paths/pets.yaml\" names api/paths/pets.yaml, which the entry does not send; add it to files`) {
 		t.Fatalf("exit %d, want 1 with the rule unknown at api/openapi.yaml:9:\n%s", code, out)
 	}
 	f = files()

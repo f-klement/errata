@@ -567,11 +567,11 @@ func (p *Plugin) builtFields(spec json.RawMessage) ([]fieldValue, error) {
 	return out, nil
 }
 
-// description is d as check holds it, refusing a label that holds a
-// character a terminal acts on and a shape the protocol does not have.
+// description is d as check holds it, refusing a label wire.CheckLabel
+// refuses and a shape the protocol does not have.
 func description(d wire.Description) (check.Description, error) {
-	if check.HoldsControl(d.Label) || d.Label == "" {
-		return check.Description{}, fmt.Errorf("the label %s is empty or holds a control character, a direction control or a line or paragraph separator", strconv.Quote(d.Label))
+	if err := wire.CheckLabel(d.Label); err != nil {
+		return check.Description{}, err
 	}
 	shapes := map[string]check.Shape{wire.ShapeFlat: check.ShapeFlat, wire.ShapeMap: check.ShapeMap, wire.ShapeRecord: check.ShapeRecord}
 	shape, ok := shapes[d.Shape]

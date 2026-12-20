@@ -131,11 +131,13 @@ plugin's build in the repository's `.errata/plugins` or the user's cache, refuse
 sha256 is not the lock's, and speaks the [plugin protocol](plugin-protocol.md) to it, one process
 a request through `program.Run`. To `config` a plugin is one more extractor kind, which it learns
 when the plugin describes itself; `internal/plugin/wire` holds the protocol's messages, their
-strict decoding and the check of a describe reply, which a plugin built from this repository
-imports too, with `internal/extract/core/lineend` to count lines as errata does and nothing else
-of errata. An extractor plugin answers through `internal/plugin/serve`, the server half of the
-protocol, which imports only `wire`: it reads the request, chooses the version, refuses a request
-in another, builds each entry and keeps the count of values across the files, and the plugin's
+strict decoding, the check of a describe reply and the checks of a label and a search's paths,
+which a plugin built from this repository imports too; of errata `wire` imports only
+`internal/check/acted`, the one set of runes errata refuses where a terminal would act on them,
+which `check` holds too. An extractor plugin answers through `internal/plugin/serve`, the server
+half of the protocol, which imports only `wire`: it reads the request, chooses the version,
+refuses a request in another, builds each entry, refusing alone one whose label or searches errata
+would refuse with errata's own checks, and keeps the count of values across the files, and the plugin's
 own package holds only its fields, its spec, an entry's description and its read. A plugin moves
 to a new version by one change to `serve` and the version added to the plugin's own list. A
 plugin that looks up a file another file names, or that its tool finds by walking upward, does it
@@ -265,7 +267,7 @@ reads YAML and JSON with the yaml and json kinds' parsers, a manifest's objects 
 its own rule, `encrypted-is-offline`.
 `taskrunner` reads a Taskfile with the yaml kind's parser and `core`'s nodes, under its own rule,
 `taskrunner-is-offline`. The depguard rule `plugin-is-offline` in `.golangci.yml` holds the other
-plugins' packages, `wire`, `serve`, `sent` and `core/lineend` to imports that open no file, start no program and use
+plugins' packages, `wire`, `serve`, `sent`, `check/acted` and `core/lineend` to imports that open no file, start no program and use
 no network.
 
 depguard reads only this repository's files, so one guard holds every plugin's executable offline:
@@ -374,7 +376,7 @@ text or JSON.
 
 **check** (`internal/check`) holds the domain types that cross every seam above: `Check`, its
 `Kind`, `Rule`, `Extractor`, `Value`, `Location`, `Assertion`, `Result` and `Report`. It imports
-nothing from errata, so any package can read them.
+nothing from errata but `check/acted`, which imports only `unicode`, so any package can read them.
 
 **provider** (`internal/provider`) is the interface a live system plugs into. It declares
 capabilities, which `provider.Reach` reads to skip a `live` or `applied` check whose provider
@@ -496,6 +498,7 @@ flowchart TB
     extract["internal/extract"]
     core["internal/extract/core"]
     check["internal/check"]
+    acted["internal/check/acted"]
     subgraph testonly ["imported only by test files"]
         heapcap["internal/heapcap"]
         clustertest["internal/ext/kubernetes/cluster/clustertest"]
@@ -545,6 +548,8 @@ flowchart TB
     plugin --> provider
     serve --> wire
     sent --> wire
+    wire --> acted
+    check --> acted
     cmd_errata_ext_autotools --> extautotools
     extautotools --> wire
     extautotools --> serve
@@ -569,6 +574,7 @@ flowchart TB
     extbazel --> wire
     extbazel --> serve
     extbazel --> lineend
+    extbazel --> sent
     cmd_errata_ext_msbuild --> extmsbuild
     extmsbuild --> wire
     extmsbuild --> serve
@@ -592,6 +598,7 @@ flowchart TB
     cmd_errata_ext_cfn --> extcfn
     extcfn --> wire
     extcfn --> serve
+    extcfn --> sent
     extcfn --> lineend
     extcfn --> pathstep
     cmd_errata_ext_maven --> extmaven
@@ -671,6 +678,7 @@ flowchart TB
     cmd_errata_ext_openapi --> extopenapi
     extopenapi --> wire
     extopenapi --> serve
+    extopenapi --> sent
     extopenapi --> lineend
     engine --> protocol
     engine --> rule
@@ -907,7 +915,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/encrypted` | the encrypted kind of plugin protocol 1: its fields and specs, each file's format by its name as sops chooses it, sops 3.13.3's dotenv and INI readers and its unflattening of their metadata, what sops refuses in a file's metadata, which values sops holds encrypted, the master keys as sops names them, a SealedSecret's keys, scope and template as sealed-secrets unseals them, and the Secret keys a Secret source makes and a workload reads | parsing YAML and JSON, walking a manifest's objects to their pod specs and reading a path, which are `extract/yaml`'s, `extract/json`'s, `core/workload`'s and `core`'s; decrypting, keys, sops and kubeseal; files, programs and the network |
 | `internal/ext/openapi` | the openapi kind of plugin protocol 1: its path and selectors, the parse of a document or a file a `$ref` names in YAML or JSON, each version's rules, the resolution of a local `$ref` as a URI reference and a JSON Pointer, where the tools read a `$ref` apart and so refuse, the paths, operationIds and server URLs the selectors read, and each value's line in the file that writes it | errata's other packages but `wire`, `serve` and `core/lineend`; a remote `$ref`; files, programs and the network |
 | `internal/ext/hcl` | the hcl kind of plugin protocol 1: its path and the one way it is written, the parse of a file with `hclsyntax`, the walk of a path through blocks, attributes, objects and lists, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; evaluating an expression; files, programs and the network |
-| `internal/ext/bazel` | the bazel kind of plugin protocol 1: its spec of a call, an arg and where, the parse of a file with buildtools' `build`, the checks of what Bazel refuses that buildtools reads, the calls that match and run once, which arguments are literal as Bazel reads them, a MODULE.bazel's includes, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; evaluating Starlark; files, programs and the network |
+| `internal/ext/bazel` | the bazel kind of plugin protocol 1: its spec of a call, an arg and where, the parse of a file with buildtools' `build`, the checks of what Bazel refuses that buildtools reads, the calls that match and run once, which arguments are literal as Bazel reads them, a MODULE.bazel's includes, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `sent` and `core/lineend`; evaluating Starlark; files, programs and the network |
 | `internal/ext/msbuild` | the msbuild kind of plugin protocol 3: its property and package fields, the searches for the files MSBuild reads beside a project without its naming them, the parse of a project, props or targets file with `encoding/xml`, the evaluation of each project's properties through its imports, `Directory.Build.props`, `Directory.Build.targets` and `Directory.Packages.props` in MSBuild's order, which conditions it decides, the items pass of package references and central versions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running MSBuild, an SDK or NuGet; files, programs and the network |
 | `internal/ext/editorconfig` | the editorconfig kind of plugin protocol 3: its spec, the search for `.editorconfig` from a path's directory up, the files up to `root = true` as editorconfig-core-c, -py and -js read them, their globs, the keys the cores derive, what the cores read differently and so refuse, and the value's line | errata's other packages but `wire` and `serve`; files, programs and the network |
 | `internal/ext/makefile` | the make kind of plugin protocol 3: its spec and dialects, the searches for the default makefile names and the listed includes, logical lines, comments and continuations as GNU make 4.4's `read.c` reads them and as BSD make does, assignments, `define`, conditionals, includes and rules, the expansion of references and the functions it computes, `$(if ...)`, `$(or ...)` and `$(and ...)` expanded as far as make expands them, which values the shell, `eval` or the environment can change and so are not literal, the command line and `-e` being out of scope, and each value's line | errata's other packages but `wire` and `serve`; running make or a shell; files, programs and the network |
@@ -923,7 +931,8 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/prometheus` | the prometheus and alertmanager kinds of plugin protocol 1, prometheus of 5 too, in which it reads a render: their selectors, key and names, the parse of a configuration, a rule file or a manifest with `yaml.v3`, which values are literal and which are templates, a job's scrape interval and timeout from `global`, the rule groups of a rule file and of a `PrometheusRule`, Alertmanager's route tree, its matchers and what a route inherits, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; running Prometheus, Alertmanager or PromQL; files, programs and the network |
 | `internal/ext/alertmanager` | the alertmanager plugin's release, which its release sets, and its `Main`, which answers through `internal/ext/prometheus` at that release | the kind itself, which is `internal/ext/prometheus`'s |
 | `internal/ext/taskrunner` | the taskrunner kind of plugin protocol 1: its spec, the lexers and parsers of just 1.43.1 and ninja 1.13.2, ported, the checks just's analyzer and resolvers and ninja's parser make before they run, which value each tool keeps for a variable, a recipe's parameter, a setting, a task or a build edge, go-task 3.45.5's order of vars and env across included Taskfiles, which values are literal, and each value's line as errata counts it | parsing YAML, which is `extract/yaml`'s; running just, go-task or ninja; files, programs and the network |
-| `internal/plugin/wire` | the messages of plugin protocols 1 and 2 and their strict decoding | errata's other packages: it imports only the standard library, so a plugin can import it |
+| `internal/plugin/wire` | the messages of plugin protocols 1 and 2 and their strict decoding, and the checks of an entry's label and a search's paths, which errata and `serve` both apply | errata's other packages: it imports only the standard library and `check/acted`, so a plugin can import it |
+| `internal/check/acted` | the one set of runes errata refuses where a terminal or a viewer would act on them: C0 and C1 controls, direction controls, the line and paragraph separators; `check` hands it on as `ActedOn`, and it is kept apart so `wire`, and so every plugin, refuses a label by it without linking `check` | everything else: it imports only `unicode` |
 | `internal/plugin/sent` | the index of the files errata sent in one request: each file by its clean name, the refusal of a path that starts at / or of two that clean to one name, the clean name of a path relative to a file and its refusal when it leaves the repository, a lookup in any case, the directories of an upward walk, and the errors of a path outside the repository and of one not sent | what a plugin makes of a file not sent; which files errata sends; providers; errata's other packages but `wire` |
 | `internal/plugin/serve` | the server half of every extractor plugin: the request loop, the dispatch of describe, build and extract, the choice of a protocol version and the refusal of a request in another, the versions it answers (1, 3 and 5), each entry of a build in order, the count of values across an extract's files and the plugin's own deadline | each kind's spec, description and read, which the plugin hands it; providers; errata's other packages but `wire` |
 | `internal/program` | starting a program and waiting for it: argv, working directory, environment, stdin, timeout, a bound on each output stream, the kill of the process group | what its exit or its output means; checks, config, output |
@@ -994,7 +1003,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/live` | the live kind: an entry's selector handed to a provider's read, a path read in the objects with the `k8s` reader, each value at its object's reply path, a provider not reached as `check.Unreached`, no object as an error, the reconciler model's verdict table over the facts the read reports, against the checked commit and the remotes git gives, with `pinned` each running container's digest against its manifest's pin, and with `orphans` each object an Argo CD Application tracks that the checked commit no longer holds, read only when the Application compared the checked commit; on a witness the reply its fixture records in place of the provider's, and on a record each reply handed to the run's recorder | reaching the system, which the provider does; the plugin protocol |
 | `internal/report` | output formats: `text`, `junit` and `sarif` for a run, `text` and `json` for `errata list` | where the results came from |
 | `internal/heapcap` | the heap watchdog that every package's tests link under the `mutation` tag only | errata's own code: only test files built with the tag import it |
-| `internal/check` | the domain types: `Check`, `Rule`, `Extractor`, `Assertion`, `Value`, `Location`, `Extracted`, `Scope`, `Verdict`, `Result`, `Report`, and `ExtractorKind` with the `Description` and `Shape` it gives of what an extractor returns | every other package |
+| `internal/check` | the domain types: `Check`, `Rule`, `Extractor`, `Assertion`, `Value`, `Location`, `Extracted`, `Scope`, `Verdict`, `Result`, `Report`, and `ExtractorKind` with the `Description` and `Shape` it gives of what an extractor returns | every other package but `check/acted` |
 
 `scripts/casecover`, `scripts/slowtests`, `scripts/clidoc`, `scripts/loccensus`, `scripts/crap`
 and `scripts/weakened` are tools of the build, run by `make mutation`, `make slow`,

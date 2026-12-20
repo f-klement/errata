@@ -104,6 +104,9 @@
 # with case expressions covered. It had the floor 72 at 72.73% (9 of 33 not
 # covered, case expressions in Validate and LeftOutCount) until then.
 internal/check                     85        85      5
+# check/acted: new for #393, the runes errata refuses, split from check so
+# wire and every plugin refuse a label by the same set.
+internal/check/acted               85        85      5
 internal/cli                       85        85      5
 internal/config                    85        85      5
 internal/engine                    85        85      5

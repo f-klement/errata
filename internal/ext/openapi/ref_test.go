@@ -118,7 +118,8 @@ func TestARelativeRefResolvesAsRFC3986Does(t *testing.T) {
 		if namesDirectory(name) {
 			return
 		}
-		got, inside := joinRef(from, name)
+		got, err := joinRef(from, name)
+		inside := err == nil
 		wantInside := strings.HasPrefix(resolved, root) && resolved != root
 		if inside != wantInside {
 			t.Fatalf("joinRef(%q, %q) = %q inside %v, RFC 3986 gives %q", from, name, got, inside, resolved)
@@ -143,4 +144,14 @@ func TestADocumentsSelfStopsARefToAnotherFile(t *testing.T) {
 	o := "openapi: 3.2.0\ninfo: {title: t, version: v}\nx:\n  $ref: 'b.yaml#/components/pathItems/P'\n"
 	b := "openapi: 3.2.0\n$self: https://other.example/x/b.yaml\ncomponents:\n  pathItems:\n    P:\n      $ref: 'c.yaml'\n"
 	failsWith(t, ext.Extract(t, `{"path": "x.get.operationId"}`, accepttest.File("o.yaml", o), accepttest.File("b.yaml", b), accepttest.File("c.yaml", "get: {operationId: c}\n")), "resolves against the document's $self, set in b.yaml")
+}
+
+// A $ref finds the file it names by its clean name (sent.Index), however
+// the request spells the file's path. errata sends clean paths alone, so
+// this pins the lookup, not a reply users see. Planted break: parseAll
+// keying each file by its path as it is sent.
+func TestARefFindsAFileByItsCleanName(t *testing.T) {
+	d := "openapi: 3.1.0\ninfo: {title: t, version: v}\npaths:\n  /a:\n    $ref: 'a.yaml'\n"
+	same(t, ext.Extract(t, `{"select": "operation_ids"}`, accepttest.File("api/o.yaml", d), accepttest.File("./api/a.yaml", "get: {operationId: a}\n")),
+		`./api/a.yaml:1=a key paths["/a"].get`)
 }

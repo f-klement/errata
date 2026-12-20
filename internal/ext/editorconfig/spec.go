@@ -62,7 +62,8 @@ func parseSpec(raw json.RawMessage) (spec, error) {
 // empty, . or .., or that holds a \ or a control character: a core walks
 // up from the path's directory, which such a path does not name. A control
 // character is one of C0, DEL and C1, as wire.CheckPath has it: errata
-// refuses a search whose dir holds one, and so the whole build reply.
+// refuses a search whose dir holds one, and serve would refuse the entry
+// with errata's reason alone, where this says what to write.
 func checkPath(p string) error {
 	q := strconv.Quote(p)
 	if len(p) > maxPathLen {

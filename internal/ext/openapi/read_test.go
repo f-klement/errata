@@ -143,23 +143,27 @@ func doc(body string) string {
 }
 
 // A $ref the plugin cannot follow makes the rule unknown, naming the
-// $ref and why: remote, outside the repository, a file the entry's files
-// do not hold, a pointer to nothing, an anchor, a loop, one the tools
-// read apart, an empty one, which json-schema-ref-parser and kin-openapi
-// read as no $ref, and one that names a directory, whose trailing / or
-// dot segment RFC 3986 keeps. Planted breaks: remote passing a scheme;
-// target passing a path with ..; mayFollow passing a $ref beside other
-// keys; point passing through a $ref on its way; follow passing an empty
-// $ref; namesDirectory passing a last segment that is a dot.
+// $ref and why: remote, outside the repository (an absolute path before
+// one that names a directory), a file the entry does not send, a pointer
+// to nothing, an anchor, a loop, one the tools read apart, an empty one,
+// which json-schema-ref-parser and kin-openapi read as no $ref, and one
+// that names a directory, whose trailing / or dot segment RFC 3986 keeps.
+// Planted breaks: remote passing a scheme; target passing a path with ..;
+// target taking an absolute path that names a directory for a directory;
+// mayFollow passing a $ref beside other keys; point passing through a
+// $ref on its way; follow passing an empty $ref; namesDirectory passing a
+// last segment that is a dot.
 func TestARefThePluginCannotFollowIsUnknown(t *testing.T) {
 	path := `{"path": "paths['/a'].get.operationId"}`
 	for ref, want := range map[string]string{
 		"https://example.com/a.yaml":     `openapi.yaml:5: the $ref "https://example.com/a.yaml" is remote; the plugin reads no network`,
 		"//example.com/a.yaml":           "is remote",
 		"urn:uuid:1#/x":                  "is remote",
-		"../outside.yaml":                `names ../outside.yaml, outside the repository`,
-		"/etc/a.yaml":                    "names an absolute path, outside the repository",
-		"other.yaml#/a":                  "names other.yaml, which the entry's files do not hold; add it to files",
+		"../outside.yaml":                `openapi.yaml:5: the $ref "../outside.yaml": the path "../outside.yaml" names a file outside the repository, which errata never reads`,
+		"sub/../../outside.yaml":         `the path "sub/../../outside.yaml" names a file outside the repository`,
+		"/etc/a.yaml":                    `the $ref "/etc/a.yaml": the path "/etc/a.yaml" names a file outside the repository, which errata never reads`,
+		"/etc/":                          `the path "/etc/" names a file outside the repository`,
+		"other.yaml#/a":                  `openapi.yaml:5: the $ref "other.yaml#/a" names other.yaml, which the entry does not send; add it to files`,
 		"#/components/pathItems/missing": `names nothing: no "missing" at line 8 in openapi.yaml`,
 		"#/components/pathItems/A/get/0": `names nothing: no "0" at line 10 in openapi.yaml`,
 		"#Pet":                           "names an anchor, which the plugin does not resolve",

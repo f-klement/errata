@@ -120,6 +120,24 @@ func TestCheckPathBoundsTheLength(t *testing.T) {
 	}
 }
 
+// CheckLabel refuses an empty label and one holding a C0 or C1 control,
+// a direction control or a line or paragraph separator, naming the label,
+// and takes text outside ASCII. Planted breaks: the empty label taken;
+// the runes checked by unicode.IsControl alone.
+func TestCheckLabelRefusesWhatATerminalActsOn(t *testing.T) {
+	for _, label := range []string{"", "a\nb", "\u0085", "x\u202e", "\u2028"} {
+		want := "the label " + strconv.Quote(label) + " is empty or holds a control character, a direction control or a line or paragraph separator"
+		if err := CheckLabel(label); err == nil || err.Error() != want {
+			t.Errorf("%q: %v, want %s", label, err, want)
+		}
+	}
+	for _, label := range []string{"a", "é", "\u00a0", `a\nb`} {
+		if err := CheckLabel(label); err != nil {
+			t.Errorf("%q: %v", label, err)
+		}
+	}
+}
+
 // A search's patterns and fold decode as optional members, and in
 // protocol 3 a search may name patterns alone. CheckSearches refuses a
 // pattern twice, a pattern with a * before its last name, a pattern that

@@ -2,10 +2,10 @@ package cfn
 
 import (
 	"fmt"
-	"path"
 	"slices"
 	"strconv"
 
+	"github.com/f-klement/errata/internal/plugin/sent"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
@@ -40,15 +40,21 @@ func (s spec) read(files []wire.File, maxBytes int64) ([]wire.Value, error) {
 }
 
 // split is files parted into the documents s reads values from and the
-// parameter files it names, refusing a name that is none of files.
+// parameter files it names, refusing a name that is none of files. Each
+// file is known by its clean name (sent.Index), as s.params are written.
 func (s spec) split(files []wire.File) (docs, params []wire.File, err error) {
+	x, err := sent.Index(files)
+	if err != nil {
+		return nil, nil, err
+	}
 	for _, p := range s.params {
-		if !slices.ContainsFunc(files, func(f wire.File) bool { return path.Clean(f.Path) == p }) {
+		if !x.Has(p) {
 			return nil, nil, fmt.Errorf("parameters names %s, which is none of the entry's files; list it under file or files too", strconv.Quote(p))
 		}
 	}
-	for _, f := range files {
-		if slices.Contains(s.params, path.Clean(f.Path)) {
+	names := x.Names()
+	for i, f := range files {
+		if slices.Contains(s.params, names[i]) {
 			params = append(params, f)
 		} else {
 			docs = append(docs, f)

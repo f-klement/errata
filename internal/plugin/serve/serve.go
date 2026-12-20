@@ -1,12 +1,13 @@
 // Package serve is the server half of an extractor plugin built from this
 // repository: it reads the one request a run gets, dispatches describe,
 // build and extract, chooses the protocol version and refuses a request
-// written in another, builds each entry of a build request in order, and
+// written in another, builds each entry of a build request in order,
+// refusing alone an entry whose label or searches errata would refuse, and
 // keeps an extract's count of values across its files. A plugin hands it a
 // Kind, which holds only what differs between plugins, and its own package
 // keeps its spec, its description of an entry and its read of the files.
 //
-// Like wire, it imports nothing of errata's but wire, and from the standard
+// It imports nothing of errata's but wire, and from the standard
 // library only packages that open no file, start no program and use no
 // network, so a plugin that imports it stays inside plugin-is-offline
 // (ADR 0024).
@@ -189,14 +190,17 @@ func (k Kind[S]) build(request []byte) ([]byte, error) {
 	}
 	out := wire.BuildReply{Built: make([]wire.Built, len(req.Entries))}
 	for i, e := range req.Entries {
-		out.Built[i] = k.built(e.Spec)
+		out.Built[i] = k.built(e, req.Protocol)
 	}
 	return json.Marshal(out)
 }
 
-// built is the result of one entry's spec.
-func (k Kind[S]) built(raw json.RawMessage) wire.Built {
-	s, err := k.Parse(raw)
+// built is the result of one entry of a build request in protocol. An
+// entry whose description holds a label or searches errata would refuse
+// is refused alone, naming its rule: errata refuses a reply that holds
+// one, and every entry of the kind would be unknown.
+func (k Kind[S]) built(e wire.Entry, protocol int) wire.Built {
+	s, err := k.Parse(e.Spec)
 	if err != nil {
 		msg := err.Error()
 		return wire.Built{Error: &msg}
@@ -211,7 +215,22 @@ func (k Kind[S]) built(raw json.RawMessage) wire.Built {
 	if d.Reads == nil {
 		d.Reads = []string{}
 	}
+	if err := checkDescription(d, protocol); err != nil {
+		msg := fmt.Sprintf("errata-ext-%s describes the entry of rule %s with what errata refuses: %v", k.Name, strconv.Quote(e.Rule), err)
+		return wire.Built{Error: &msg}
+	}
 	return wire.Built{Spec: k.Written(s), Description: &d}
+}
+
+// checkDescription refuses d, a description in protocol, by the rules
+// errata reads a build reply with: its label (wire.CheckLabel) and its
+// searches (wire.Description.CheckSearches), whose paths wire.CheckPath
+// checks.
+func checkDescription(d wire.Description, protocol int) error {
+	if err := wire.CheckLabel(d.Label); err != nil {
+		return err
+	}
+	return d.CheckSearches(protocol)
 }
 
 // extract replies to an extract request with what Extract makes of its

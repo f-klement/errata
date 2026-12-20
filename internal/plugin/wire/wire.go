@@ -2,8 +2,9 @@
 // (docs/plugin-protocol.md) as Go types, and the strict decode both sides
 // read them with. errata's plugin host writes requests and reads replies
 // with it, and a plugin built from this repository imports it to read
-// requests and write replies, so the two cannot drift apart. It imports
-// nothing but the standard library. A plugin built from this repository
+// requests and write replies, so the two cannot drift apart. Of errata it
+// imports only internal/check/acted, the runes errata refuses in a label,
+// which imports only unicode. A plugin built from this repository
 // imports this package, and internal/extract/core/lineend to count lines as
 // errata does, which imports only bytes; it imports nothing else of errata.
 //
@@ -31,6 +32,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/f-klement/errata/internal/check/acted"
 )
 
 // Protocol is version 1 of the protocol, which an extractor plugin speaks;
@@ -835,6 +838,17 @@ func CheckPath(path string) error {
 		if name == "" || name == "." || name == ".." {
 			return fmt.Errorf("the path %s is not names joined by /, with no name empty, . or .. alone", strconv.Quote(path))
 		}
+	}
+	return nil
+}
+
+// CheckLabel refuses a label errata refuses in an entry's description: an
+// empty one, and one holding a rune acted.On names, which a terminal or a
+// viewer would act on where errata prints the label. errata checks every
+// build reply with it, and serve every description it writes.
+func CheckLabel(label string) error {
+	if label == "" || strings.ContainsFunc(label, acted.On) {
+		return fmt.Errorf("the label %s is empty or holds a control character, a direction control or a line or paragraph separator", strconv.Quote(label))
 	}
 	return nil
 }
