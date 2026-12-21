@@ -10998,7 +10998,7 @@ calls one read method of a TrueNAS host's middleware, through the JSON-RPC 2.0 A
 serves over a websocket at `/api/current` from TrueNAS 25.04 on, and replies the method's result as
 one JSON file, `<method>.json`, which `json` reads. It has no render and no predict, and reports no
 reconciler: a host's settings are true or false as they stand. Its `object` takes four keys, each
-required:
+required, and two more for a query method:
 
 | Key | What it is |
 |---|---|
@@ -11006,6 +11006,8 @@ required:
 | `user` | the user the API key is bound to, which the login names beside the key |
 | `method` | a method of the plugin's read list (below) |
 | `pin` | `sha256:` and the 64 lower case hex digits of the sha256 of the host's TLS certificate in DER ([The pin](#the-pin)) |
+| `filters` | a query method's query filters, which the read sends as the method's first param ([Query filters and options](#query-filters-and-options)); `[]` when left out |
+| `options` | a query method's query options, sent as its second param; `{}` when left out |
 
 This rule holds while the host runs a release whose API a storage driver's login still supports:
 
@@ -11028,11 +11030,60 @@ document whatever the host holds.
 The plugin calls only the methods of its list, each of which returns state and changes none. An
 object that names another method does not load: the refusal names the list. The list belongs to
 the plugin, not to the protocol, so a method joins it in a release of the plugin, and a repository
-calls it once its lock pins that release. This release lists one method:
+calls it once its lock pins that release. A method joins only when TrueNAS's published API
+documents it with a required role that ends in `_READ`, which the Read-Only Administrator holds.
+This release lists eight methods, each documented for TrueNAS 27.1 at
+[api.truenas.com](https://api.truenas.com/v27.1/):
 
-| Method | Its result |
-|---|---|
-| `system.version` | the release the host runs, as a JSON string |
+| Method | Its result | Role |
+|---|---|---|
+| `system.version` | the release the host runs, as a JSON string | |
+| `system.advanced.config` | the advanced settings, an object; `syslogservers` lists the remote syslog targets, each with `host` and `transport` | `SYSTEM_ADVANCED_READ` |
+| `tunable.query` | the tunables, each with `type` (`SYSCTL`, `UDEV` or `ZFS`), `var`, `value` and `enabled` | `SYSTEM_TUNABLE_READ` |
+| `initshutdownscript.query` | the init and shutdown tasks, each with `type`, `command` or `script`, `when` (`PREINIT`, `POSTINIT` or `SHUTDOWN`) and `enabled` | `SYSTEM_CRON_READ` |
+| `cronjob.query` | the cron jobs, each with `command`, `user`, `enabled` and `schedule` (`minute`, `hour`, `dom`, `month`, `dow`) | `SYSTEM_CRON_READ` |
+| `sharing.nfs.query` | the NFS shares, each with `path`, `hosts`, `networks` and `enabled` | `SHARING_NFS_READ` |
+| `container.query` | the containers, each with `name`, `autostart`, `status` and its `devices` | `CONTAINER_READ` |
+| `container.device.query` | the containers' devices, each with `container` and `attributes`, whose `dtype` is `FILESYSTEM` (a bind mount, with `source` and `target`), `NIC` (with `nic_attach`), `GPU` or `USB` | `CONTAINER_DEVICE_READ` |
+
+A query method's result is a list, and a filter that matches nothing makes it `[]`. The
+`container` methods serve TrueNAS 27.0 and later, whose containers replaced the virt (Incus)
+instances of 25.04 and 25.10; the virt methods are not on the list.
+
+#### Query filters and options
+
+A query method takes its filters and options as data in the object, and the read sends them to the
+middleware as the method's two params, as written. They never go into the method's name: the read
+calls the object's `method` and nothing else. The load applies the checks the middleware's own
+validators apply before a [query method](https://api.truenas.com/v27.1/query_methods.html) runs
+(`validate_filters` and `validate_options` of TrueNAS 27.0.1), so a filter the host would refuse
+does not load, naming where it goes wrong:
+
+- `filters` is a list of filters that must all hold. A filter is `[field, operator, value]`, or
+  `[OR, [branch, ...]]`, where a branch is a filter or a list of filters that must all hold. ORs
+  nest at most 3 deep.
+- A field is a name that is not empty; a dot reaches a key below, as in `attributes.dtype`.
+- An operator is one of `=`, `!=`, `>`, `>=`, `<`, `<=`, `~`, `in`, `nin`, `rin`, `rnin`, `^`,
+  `!^`, `$` and `!$`, or one of them after `C`, which compares without case. `C~` does not load.
+- A field or value that ends in `.$date` is a timestamp's: it takes only `=`, `!=`, `>`, `>=`,
+  `<` and `<=`, and the other side must be an ISO 8601 timestamp. Of that the load checks only
+  that it is a string of seven characters or more whose first four are digits; the host decides
+  the rest.
+- `options` takes `select` (a list of fields, each a name or a `[name, new name]` pair),
+  `order_by` (a list of fields), `count` and `get` (true or false), `offset` (0 or more) and
+  `limit` (0 to 10000). With `get: true`, `limit` is at most 1 and `offset` is 0. The
+  middleware's other options do not load: `extend` names a method the middleware calls for each
+  row, which would call a method off the list.
+
+The load is stricter than the middleware in these places, which do not load: an empty field or
+selected name; a negative `offset` or `limit`; an `offset` above 2^53; a field that is not a
+string, such as `[5, "=", 1]`; and a filter written as a string, such as `"a=b"`. It is looser in
+one: the middleware holds each name in `select` and `order_by` to 1024 characters, and a longer
+name loads, then the host refuses the query and the rule is unknown.
+
+`system.version` and `system.advanced.config` take no params, and an object that gives them
+`filters` or `options` does not load. `get: true` makes a query that matches nothing fail on the
+host, which leaves the rule unknown; filter without it and assert on the list.
 
 #### The API key
 
@@ -11090,8 +11141,86 @@ certificate and write its pin.
 | the certificate does not match the pin | unknown, naming the sha256 the host served |
 | the host serves no websocket at `/api/current`, as TrueNAS before 25.04 does | unknown |
 | the middleware fails the method, or its result with the file's path is larger than the read's `max_bytes` | unknown |
+| `method` is off the read list, or `filters` or `options` are not of the forms above | the config does not load |
 
 The whole read finishes within 50 s, inside errata's 60 s for a read.
+
+#### A recovery runbook
+
+A NAS that runs a Kubernetes node as a container keeps settings that a vendor update can revert.
+These rules check them after each update; the addresses are the documentation range's. Each entry
+reads one method, filtered to what the rule needs, and the extractors read the result with `json`:
+
+```yaml
+- id: nas-node-settings
+  reason: an update of the NAS reverts these, and the node container fails without them
+  scope: live
+  provider: truenas
+  extract:
+    # tunables that must be set on every boot, not only on this one
+    sysctls:
+      live:
+        provider: truenas
+        object: {host: nas1.example.org, user: errata, method: tunable.query, pin: 'sha256:<64 hex digits>',
+                 filters: [[type, '=', SYSCTL], [enabled, '=', true]]}
+        read: {json: {path: '$[*]', as: record, fields: {name: var, value: value}}}
+    # the pre-init command that loads the node's kernel modules
+    preinit:
+      live:
+        provider: truenas
+        object: {host: nas1.example.org, user: errata, method: initshutdownscript.query, pin: 'sha256:<64 hex digits>',
+                 filters: [[when, '=', PREINIT], [enabled, '=', true]]}
+        read: {json: {path: '$[*].command'}}
+    # the fan control script, every minute
+    fans:
+      live:
+        provider: truenas
+        object: {host: nas1.example.org, user: errata, method: cronjob.query, pin: 'sha256:<64 hex digits>',
+                 filters: [[command, '$', fan_control.sh], [enabled, '=', true]]}
+        read: {json: {path: '$[*].schedule.minute'}}
+    # the hosts each NFS share admits
+    shares:
+      live:
+        provider: truenas
+        object: {host: nas1.example.org, user: errata, method: sharing.nfs.query, pin: 'sha256:<64 hex digits>',
+                 filters: [[enabled, '=', true]]}
+        read: {json: {path: '$[*]', as: map}}
+    # the remote syslog targets
+    syslog:
+      live:
+        provider: truenas
+        object: {host: nas1.example.org, user: errata, method: system.advanced.config, pin: 'sha256:<64 hex digits>'}
+        read: {json: {path: 'syslogservers[*].host'}}
+    # the node container starts on boot
+    autostart:
+      live:
+        provider: truenas
+        object: {host: nas1.example.org, user: errata, method: container.query, pin: 'sha256:<64 hex digits>',
+                 filters: [[name, '=', node1]], options: {select: [autostart]}}
+        read: {json: {path: '$[*].autostart'}}
+    # the node container's bind mounts and NIC, found by its name
+    devices:
+      live:
+        provider: truenas
+        object: {host: nas1.example.org, user: errata, method: container.query, pin: 'sha256:<64 hex digits>',
+                 filters: [[name, '=', node1]], options: {select: [devices]}}
+        read: {json: {path: '$[*].devices[*].attributes', as: record, fields: {dtype: dtype, source: source, nic: nic_attach}}}
+  allow_empty: [preinit, fans]
+  assert: >
+    sysctls.exists(t, t.name == 'vm.overcommit_memory' && t.value == '1') &&
+    preinit.exists(c, c.contains('modprobe br_netfilter')) &&
+    fans == ['*'] &&
+    shares.all(s, ['192.0.2.11', '192.0.2.12', '192.0.2.13'].all(n, n in s.hosts)) &&
+    syslog.exists(h, h.startsWith('192.0.2.40')) &&
+    autostart == ['true'] &&
+    devices.exists(d, d.dtype == 'FILESYSTEM' && d.source == '/mnt/tank/k3s') &&
+    devices.exists(d, d.dtype == 'NIC' && d.nic == 'br0')
+```
+
+`preinit` and `fans` may be empty, so a missing task makes the rule false rather than unknown.
+`devices` reads the devices of the container named `node1` from `container.query`, so a bind
+mount or NIC of another container does not make it hold. `container.device.query` names a
+device's container only by its `id`, which changes when the container is created again.
 
 ### The `kubernetes` plugin
 

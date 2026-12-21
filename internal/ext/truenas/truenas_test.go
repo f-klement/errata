@@ -89,7 +89,7 @@ func TestParseSpecRefusesWhatTheReadWouldNotUse(t *testing.T) {
 		}
 	}
 	for spec, want := range map[string]string{
-		object("nas1", "pool.dataset.delete", pin):                                                 `method "pool.dataset.delete" is not on errata-ext-truenas's list of read methods, which is system.version;`,
+		object("nas1", "pool.dataset.delete", pin):                                                 `method "pool.dataset.delete" is not on errata-ext-truenas's list of read methods, which is ` + readList + `;`,
 		object("", "system.version", pin):                                                          "host names no TrueNAS host",
 		object("https://nas1", "system.version", pin):                                              `host "https://nas1" is no host name`,
 		object("admin@nas1", "system.version", pin):                                                `host "admin@nas1" is no host name`,
@@ -130,7 +130,7 @@ func TestASpecRequestRefusesAMethodOffTheListAndEveryReaderButJSON(t *testing.T)
 	if err := wire.Decode([]byte(respond(t, req)), &reply); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"", `method "system.reboot" is not on errata-ext-truenas's list of read methods, which is system.version`, "which exists would not read", "which regex would not read"}
+	want := []string{"", `method "system.reboot" is not on errata-ext-truenas's list of read methods, which is ` + readList, "which exists would not read", "which regex would not read"}
 	if len(reply.Specs) != len(want) {
 		t.Fatalf("%d results for %d entries", len(reply.Specs), len(want))
 	}

@@ -104,3 +104,54 @@ func FuzzAnswer(f *testing.F) {
 		}
 	})
 }
+
+// Whatever filters and options an object writes, one ParseSpec accepts
+// sends its method params the middleware reads as a query's: none for a
+// method that is no query, and for a query a list of filters and an
+// object of options, the options' keys among those a read takes.
+func FuzzQueryParams(f *testing.F) {
+	f.Add("tunable.query", `[["var","=","vm.swappiness"]]`, `{"select":["var"]}`)
+	f.Add("cronjob.query", `[["OR",[["a","C^","b"],[["c","=",1],["d","!$","e"]]]]]`, `{"limit":5}`)
+	f.Add("system.version", `[]`, ``)
+	f.Add("container.query", `["OR",[]]`, `{"extend":"x"}`)
+	f.Fuzz(func(t *testing.T, method, filters, opts string) {
+		more := ""
+		if filters != "" {
+			more = `"filters":` + filters
+		}
+		if opts != "" {
+			if more != "" {
+				more += ","
+			}
+			more += `"options":` + opts
+		}
+		s, err := ParseSpec(json.RawMessage(queryObject("nas1", method, pin, more)))
+		if err != nil {
+			return
+		}
+		b, err := json.Marshal(s.params())
+		if err != nil {
+			t.Fatalf("the params of %s do not marshal: %v", more, err)
+		}
+		var params []json.RawMessage
+		if err := json.Unmarshal(b, &params); err != nil {
+			t.Fatalf("the params %s are no list: %v", b, err)
+		}
+		if !isQuery(s.Method) {
+			if len(params) != 0 {
+				t.Errorf("%s with %s is sent the params %s", s.Method, more, b)
+			}
+			return
+		}
+		var list []json.RawMessage
+		var obj map[string]json.RawMessage
+		if len(params) != 2 || json.Unmarshal(params[0], &list) != nil || json.Unmarshal(params[1], &obj) != nil || obj == nil {
+			t.Fatalf("%s with %s is sent the params %s, no filter list and options", s.Method, more, b)
+		}
+		for k := range obj {
+			if _, ok := options[k]; !ok {
+				t.Errorf("%s with %s is sent the option %q", s.Method, more, k)
+			}
+		}
+	})
+}

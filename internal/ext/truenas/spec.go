@@ -18,13 +18,17 @@ import (
 // read reaches at wss://<Host>/api/current; User, the user the API key is
 // bound to, which auth.login_ex takes beside the key; Method, a method of
 // the read list (methods.go); and Pin, sha256: and the 64 lower case hex
-// digits of the sha256 of the host's leaf certificate in DER. Every key
-// is required.
+// digits of the sha256 of the host's leaf certificate in DER. Those four
+// are required. A query method also takes Filters and Options, its query
+// filters and options as JSON, which the read sends as the method's
+// params (query.go).
 type Spec struct {
-	Host   string `json:"host"`
-	User   string `json:"user"`
-	Method string `json:"method"`
-	Pin    string `json:"pin"`
+	Host    string          `json:"host"`
+	User    string          `json:"user"`
+	Method  string          `json:"method"`
+	Pin     string          `json:"pin"`
+	Filters json.RawMessage `json:"filters,omitempty"`
+	Options json.RawMessage `json:"options,omitempty"`
 
 	// pin is Pin's digest, 32 bytes.
 	pin []byte
@@ -47,8 +51,8 @@ var (
 const maxHost = 253 + len(":65535")
 
 // ParseSpec reads raw, a live entry's object, strictly: a JSON object of
-// the four keys of Spec, each a string, and no other key. It refuses a
-// host, user, method or pin it would not use, before any connection opens.
+// the keys of Spec, and no other key. It refuses a host, user, method,
+// pin, filters or options it would not use, before any connection opens.
 func ParseSpec(raw json.RawMessage) (Spec, error) {
 	var s Spec
 	d := json.NewDecoder(bytes.NewReader(raw))
@@ -59,7 +63,7 @@ func ParseSpec(raw json.RawMessage) (Spec, error) {
 	if _, err := d.Token(); !errors.Is(err, io.EOF) {
 		return Spec{}, errors.New("the object is no TrueNAS read: more follows the object")
 	}
-	for _, check := range []func(*Spec) error{checkHost, checkUser, checkMethod, checkPin} {
+	for _, check := range []func(*Spec) error{checkHost, checkUser, checkMethod, checkQuery, checkPin} {
 		if err := check(&s); err != nil {
 			return Spec{}, err
 		}

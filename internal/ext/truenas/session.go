@@ -102,11 +102,11 @@ func open(ctx context.Context, s Spec, raw net.Conn) (*websocket.Conn, error) {
 	return ws, nil
 }
 
-// fetch calls s.Method on a session that has logged in, and returns its
-// result, at most maxBytes with the file's path; a method the middleware
-// fails is an error.
+// fetch calls s.Method with its params on a session that has logged in,
+// and returns its result, at most maxBytes with the file's path; a method
+// the middleware fails is an error.
 func (c *session) fetch(s Spec, maxBytes int64) (json.RawMessage, string, error) {
-	result, rpcErr, err := c.call(s.Method, []any{})
+	result, rpcErr, err := c.call(s.Method, s.params())
 	switch {
 	case err != nil:
 		return nil, "", err
