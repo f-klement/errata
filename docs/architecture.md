@@ -253,10 +253,13 @@ release sets the version of a package of the plugin's name, and it imports
 read the literal arguments of `project()`, `option()`, `find_package()`, `dependency()` and their
 like in a `CMakeLists.txt` or a `meson.build`, each with a lexer of its own, and run neither tool; a
 value the tool could compute otherwise is not literal, as measured against CMake 3.31.6 and 4.5.1
-and Meson 1.7.0 and 1.12.1. A plugin package imports
+and Meson 1.7.0 and 1.12.1. `webserver` reads nginx, Caddyfile and HAProxy configurations into one
+tree of directives with a lexer of each server's own, follows nginx's includes and Caddy's imports
+through the files its searches send, and applies HAProxy's defaults to the proxies that inherit
+them. A plugin package imports
 `wire` and `serve`, `sent` when it looks up a file another names, and `core/lineend` when it
 numbers lines, so that it numbers them by errata's rule, and no other package of errata's, but for `cfn`, `prometheus` and `hcl`, which read their key
-or path with `core/pathstep`, `maven`, which imports `core/xmlparse`, itself importing only
+or path with `core/pathstep`, `webserver`, which takes the rule for a path's characters from it, `maven`, which imports `core/xmlparse`, itself importing only
 `core/clip` and `core/lineend`, and `jsonl`, which reads each line with errata's own JSON reader:
 the json kind's parser in `extract/json` and the path, map and record reading of `extract/core`,
 with `check` for the values they return. Its depguard rule, `jsonl-is-offline`, allows those three.
@@ -476,6 +479,8 @@ flowchart TB
     extcmake["internal/ext/cmake"]
     cmd_errata_ext_meson["cmd/errata-ext-meson"]
     extmeson["internal/ext/meson"]
+    cmd_errata_ext_webserver["cmd/errata-ext-webserver"]
+    extwebserver["internal/ext/webserver"]
     cmd_errata_ext_encrypted["cmd/errata-ext-encrypted"]
     extencrypted["internal/ext/encrypted"]
     cmd_errata_ext_openapi["cmd/errata-ext-openapi"]
@@ -681,6 +686,12 @@ flowchart TB
     extmeson --> serve
     extmeson --> sent
     extmeson --> lineend
+    cmd_errata_ext_webserver --> extwebserver
+    extwebserver --> wire
+    extwebserver --> serve
+    extwebserver --> sent
+    extwebserver --> lineend
+    extwebserver --> pathstep
     cmd_errata_ext_encrypted --> extencrypted
     extencrypted --> wire
     extencrypted --> serve
@@ -907,6 +918,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-prometheus` | the Prometheus plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/prometheus` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, as `cmd/errata-ext-cfn`'s does | anything else |
 | `cmd/errata-ext-cmake` | the CMake plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/cmake` and exits with its status | anything else |
 | `cmd/errata-ext-meson` | the Meson plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/meson` and exits with its status | anything else |
+| `cmd/errata-ext-webserver` | the web server plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/webserver` and exits with its status | anything else |
 | `cmd/errata-ext-alertmanager` | the Alertmanager plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/alertmanager` and exits with its status; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
 | `cmd/errata-ext-taskrunner` | the task runner plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/taskrunner` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, as `cmd/errata-ext-encrypted`'s do, and run a rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `internal/cli` | flags, wiring, the exit code contract (0 clean, 1 errata, 2 usage) | how a check runs or how output looks |
@@ -946,6 +958,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/proto` | the proto kind of plugin protocol 1: its path and the one way it is written, a lexer that reads a file as protoc's tokenizer does, the parse with emicklei/proto, the model read from both and checked against each other, the numbers and names protoc refuses, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; an imported file; files, programs and the network |
 | `internal/ext/cmake` | the cmake kind of plugin protocol 1: its command, argument and name, a lexer of CMake's command invocations with quoted, unquoted and bracket arguments and comments, the model of the commands and forms whose calls the walk follows, with the reason for each, which ends the reading at any other call and makes every value of a file not literal at a call either CMake may refuse, a walk of the file that resolves `${NAME}` from a literal `set()` before it and tracks blocks, `return()`, the policy version and definitions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running CMake; included files and subdirectories; files, programs and the network |
 | `internal/ext/meson` | the meson kind of plugin protocol 1: its call, argument and name, a lexer and a recursive descent parser of Meson's grammar after its `mparser.py`, which calls stand under `if`, `foreach`, `?:`, `and`, `or` or after `subdir_done()`, the model of options files and the `meson.build` a request carries beside one, outside which no option value is literal, the setups both Mesons refuse, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running Meson; subdirectories; files, programs and the network |
+| `internal/ext/webserver` | the webserver kind of plugin protocol 3: its spec, path grammar and searches, one tree of directives and the selection over it, ports of nginx's `ngx_conf_read_token` and include handling, Caddy's caddyfile lexer and parser with snippets, imports and placeholders, and HAProxy's `parse_line`, sections, `.if` blocks and defaults inheritance, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `core/pathstep`; running nginx, Caddy or HAProxy; files, programs and the network |
 | `internal/ext/prometheus` | the prometheus and alertmanager kinds of plugin protocol 1, prometheus of 5 too, in which it reads a render: their selectors, key and names, the parse of a configuration, a rule file or a manifest with `yaml.v3`, which values are literal and which are templates, a job's scrape interval and timeout from `global`, the rule groups of a rule file and of a `PrometheusRule`, Alertmanager's route tree, its matchers and what a route inherits, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; running Prometheus, Alertmanager or PromQL; files, programs and the network |
 | `internal/ext/alertmanager` | the alertmanager plugin's release, which its release sets, and its `Main`, which answers through `internal/ext/prometheus` at that release | the kind itself, which is `internal/ext/prometheus`'s |
 | `internal/ext/taskrunner` | the taskrunner kind of plugin protocol 1: its spec, the lexers and parsers of just 1.43.1 and ninja 1.13.2, ported, the checks just's analyzer and resolvers and ninja's parser make before they run, which value each tool keeps for a variable, a recipe's parameter, a setting, a task or a build edge, go-task 3.45.5's order of vars and env across included Taskfiles, which values are literal, and each value's line as errata counts it | parsing YAML, which is `extract/yaml`'s; running just, go-task or ninja; files, programs and the network |

@@ -104,8 +104,9 @@ the variables, prerequisites and recipe lines of a Makefile as GNU make or BSD m
 `$ref`s, `msbuild` the properties and package versions of .NET projects, `prometheus` and
 `alertmanager` the scrape jobs, rules, receivers and routes of Prometheus and Alertmanager,
 `taskrunner` the variables of a justfile, a Taskfile and a build.ninja as just, go-task and ninja
-resolve them, and `cmake` and `meson` the literal versions, options and dependencies a
-`CMakeLists.txt` or a `meson.build` names ([Plugins](docs/reference.md#plugins)). Install one
+resolve them, `cmake` and `meson` the literal versions, options and dependencies a
+`CMakeLists.txt` or a `meson.build` names, and `webserver` the hosts, ports, upstreams and paths of
+an nginx configuration, a Caddyfile or an HAProxy configuration ([Plugins](docs/reference.md#plugins)). Install one
 before the first check that reads with it:
 
 ```bash

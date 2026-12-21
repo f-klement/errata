@@ -110,6 +110,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `taskrunner` plugin](#the-taskrunner-plugin)
   - [The `cmake` plugin](#the-cmake-plugin)
   - [The `meson` plugin](#the-meson-plugin)
+  - [The `webserver` plugin](#the-webserver-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -13645,6 +13646,190 @@ it literal, though that setup fails.
 A file Meson's parser refuses, such as a double quote, an unclosed call, a nested `?:`, a
 positional argument after a keyword one, or bytes that are not UTF-8, is refused, which makes the
 rule unknown.
+
+### The `webserver` plugin
+
+`errata-ext-webserver` provides the kind `webserver`, which reads the arguments of directives in
+an nginx configuration, a Caddyfile or an HAProxy configuration. Hosts, ports, upstreams and paths
+are written in these files and again in docs and manifests. Each server's file is read with a port
+of its own lexer: nginx's `ngx_conf_read_token`, Caddy 2.11's `caddyfile` lexer and parser, and
+HAProxy's `parse_line` with the section and `.if` handling of its `cfgparse.c`. The plugin runs no
+server.
+
+```yaml
+extract:
+  api_listen:
+    webserver:
+      file: deploy/nginx.conf
+      format: nginx
+      path: "http.server[?@.server_name == 'api.example.com'].listen[0]"
+      includes: [deploy/conf.d/*.conf]
+      mounts: {/etc/nginx: deploy}
+  api_upstream:
+    webserver: {file: Caddyfile, format: caddy, path: "site('api.example.com').reverse_proxy[0]"}
+  api_server:
+    webserver: {file: haproxy.cfg, format: haproxy, path: "backend('api').server('web1')[1]"}
+  api_timeout:
+    webserver: {file: haproxy.cfg, format: haproxy, path: "backend('api').timeout('connect')[1]"}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `max_bytes` | | errata's, as for any kind: the server's main configuration file |
+| `format` | string, required | `nginx`, `caddy` or `haproxy` |
+| `path` | string, required | the directives to read and the arguments to take, below |
+| `includes` | list of strings | the files nginx's `include` or Caddy's `import` reads, from the top of the repository: a path such as `deploy/mime.types`, or one with a `*` in its last name such as `deploy/conf.d/*.conf`. errata sends each one that exists |
+| `mounts` | mapping | an absolute directory the files name, such as `/etc/nginx`, to the repository's directory that holds its files, such as `deploy`, or `.` for the top |
+
+An `haproxy` entry takes no `includes` and no `mounts`, since HAProxy reads no other file from its
+configuration.
+
+#### Paths
+
+The three files are read into one tree. A directive has a name, arguments and, in braces or under
+a section, a block of directives. A path names directives block by block from the top of the file
+and ends at the arguments to take:
+
+| Step | Selects | Example |
+|---|---|---|
+| `name` | the directives of that name in the block | `http.server`, `global.maxconn` |
+| `['name']` or `["name"]` | the same, for a name `name` cannot spell; it follows the step before it without a dot | `http.types['text/html']`, `global['tune.ssl.default-dh-param']`, `site['@api']` |
+| `*` | every directive in the block | `http.*` |
+| `name('a', 'b')` | the directives of that name whose first arguments are these, in order | `http.server.location('/api')`, `backend('api')`, `timeout('connect')` |
+| `name[?@.child == 'v']` | the directives of that name whose block holds a directive `child` with an argument `v`; `@['child']` names a child `.child` cannot | `http.server[?@.server_name == 'api.example.com']` |
+| `[n]` | argument `n` of each directive the path reaches, from 0, or from the end when negative; the path's last part | `listen[0]`, `server[-1]` |
+| `[*]` | every argument of each directive, each its own value; the path's last part | `server_name[*]` |
+
+A name after a dot starts with a letter or `_` and goes on with letters, digits, `_` and `-`. A
+quoted string takes `\\` for a backslash and a backslash before its own quote for that quote. Blanks
+may stand inside `( )` and a filter, and nowhere else. Names and arguments compare as the server
+reads them, case and all. A path that ends without `[n]` or `[*]` takes the one argument of each
+directive it reaches; a directive with no argument or several makes the rule unknown, naming it, so
+add `[n]` or `[*]`. An index past the last argument selects nothing.
+
+Each value is at the line its word starts on, as errata counts lines, in the file it is written
+in: an included or imported file, a snippet, or a defaults section. Values come in the order the
+server reads them. A path that selects nothing gives no value and says so, so `allow_empty`
+decides.
+
+#### nginx
+
+The top of the file holds its directives: `user`, `events`, `http` and the rest. An `include` is
+read where it stands, so `http.server` finds the servers of `conf.d/*.conf`. A relative path
+starts from the directory of the entry's file, as nginx's own starts from its configuration's
+directory, not the including file's. An absolute one is read through the mount of the longest
+directory that holds it: with `mounts: {/etc/nginx: deploy}`, `include /etc/nginx/mime.types;` reads
+`deploy/mime.types`. A pattern is expanded as glob(3) expands it, over the files errata sends, in
+byte order, its `*` matching no name that starts with a dot unless the pattern's name does; one
+that matches nothing adds nothing.
+
+Each file an include reads must be one `includes` names, by its path or by a pattern that covers
+it, so errata sends it: an include errata was not sent, a pattern with `?` or `[` or a `*` before
+its last name, an absolute path no mount maps, or one that leaves the repository leaves its block
+unread. A path that looks in that block is unknown, naming the include and what to add; a path
+elsewhere in the file is read. An include of a path `includes` names that is not in the repository
+makes the rule unknown, as nginx refuses it.
+
+A word with a variable, a `$` before a letter, a digit, `_` or `{`, is returned as written and
+marked not literal (see [Values a file only computes](#values-a-file-only-computes)): `listen
+$port;` gives `$port`. A word in quotes is read without them, with nginx's escapes. A `$` before
+anything else, such as a regular expression's `$`, is literal.
+
+#### Caddyfile
+
+The top of the file holds a directive `global` for the global options block, if there is one, and
+a directive `site` for each site block, whose arguments are its addresses as written:
+`site('api.example.com')` takes the site block that names that address among its addresses. A
+named route `&(name)` is a directive of that name. A file with one site and no braces is that site.
+Matchers such as `@api` are directives of the site: `site['@api']`.
+
+`import` of a snippet reads the snippet where it stands, with `{args[n]}`, `{args.n}` and
+`{args[i:j]}` replaced by the import's arguments. A value an argument gives is at the import's
+line. `import` of a file or a pattern reads it from the directory of the importing file, through
+`includes` and `mounts` as nginx's include does, and a snippet the file defines serves the files
+after it. An import errata was not sent makes the rule unknown, since its tokens may change every
+block after it; so do an import with a block, a cycle of imports, and imports that expand past 4
+million tokens.
+
+An environment placeholder `{$NAME}` or `{$NAME:default}` is returned as written and marked not
+literal, and so is a word with a runtime placeholder such as `{host}` or `{http.request.host}`.
+Outside quotes, Caddy reads the environment's value as no argument when it is empty, so an index at
+or past such a placeholder, or counted from the end, makes the rule unknown. A placeholder that
+holds a blank, a quote, a `\`, a `#`, a `{` or a `<` makes the rule unknown, since replacing it may
+change where tokens end. errata reads an environment value as one argument: a value that holds a
+blank or a line end splits differently when Caddy runs.
+
+#### HAProxy
+
+The top of the file holds its sections, `global`, `defaults`, `frontend`, `backend`, `listen` and
+the others HAProxy 3.3 knows, each a directive whose arguments are its name and any `from`; the
+lines up to the next section are its block, each line a directive of its first word:
+`timeout connect 5s` is `timeout` with the arguments `connect` and `5s`, read by
+`backend('api').timeout('connect')[1]`.
+
+A path into a `frontend`, `backend`, `listen` or a `defaults` with `from` reads what the section
+takes from its defaults: the section `from` names, else the last `defaults` before it. For `mode`,
+`balance`, `maxconn`, `retries`, `backlog`, `fullconn`, `hash-type`, `default_backend`,
+`log-format`, `log-tag`, `unique-id-format`, `unique-id-header`, `http-reuse`, `monitor-uri`,
+`cookie`, and for each `timeout`, `option`, `errorfile`, `errorloc`, `errorloc302`, `errorloc303`
+and `rate-limit` by its first argument, a section that does not set the setting takes the last line
+of its defaults chain that does, unless that line is a `no` or a `default`. So `no option redispatch`
+in a backend keeps the defaults' `option redispatch` from it. An inherited value is at the defaults'
+line. Some settings share one field in HAProxy, and a line of any of them replaces the others: the
+log format (`option httplog`, `option tcplog`, `option httpslog` and `log-format`), the HTTP mode
+(`option httpclose`, `option http-server-close` and `option http-keep-alive`), the health check type
+(`option httpchk`, `ssl-hello-chk`, `smtpchk`, `pgsql-check`, `redis-check`, `mysql-check`,
+`ldap-check`, `spop-check`, `tcp-check` and `external-check`), each of
+`option accept-invalid-http-request` and `option accept-unsafe-violations-in-http-request` and their
+`response` pair, and the reply for one status code (`errorfile`, `errorloc`, `errorloc302` and
+`errorloc303` with the same code). So a frontend's `option tcplog` drops the defaults'
+`option httplog`, and `option[*]` returns `tcplog` alone. A `no` of an HTTP mode drops only that
+mode, as HAProxy clears the mode only when it is the one named. An inherited reply is unknown when
+the section or its defaults chain sets replies with `errorfiles` or `http-error`. `option tcpka`
+sets what `option clitcpka` and `option srvtcpka` set, and each `accept-invalid` option is another
+name of its `accept-unsafe-violations` one; errata does not model what they share, so a path
+through one of these names is unknown where the section or its defaults chain names another of the
+same group, with or without `no`, and the message names that line. errata returns
+`option httplog` as written; HAProxy logs with the TCP format in a section whose mode is not `http`. `server`,
+`server-template`, `bind`, `use_backend`, `use-server` and `acl` are the section's own alone. For
+any other keyword the defaults chain sets, such as `http-request` or `log`, the rule is unknown, and
+so is `*` in a section that inherits. A defaults section under a `.if` makes what later sections
+inherit unknown.
+
+A line under `.if`, `.elif` or `.else` carries the branch as its condition, as written, such as
+`.if defined(PROD) .else`. A setting a section makes only under `.if` is inherited from the
+defaults too, with the condition `unless` that branch holds.
+
+A word in double quotes with an environment variable, `$NAME`, `${NAME}` or `${NAME-default}`, is
+returned as written and marked not literal; `${NAME[*]}` may stand for several words, so an index at
+or past it makes the rule unknown. A `$` outside double quotes is the character, as HAProxy reads
+it. Quotes, `\` escapes and `#` comments are read as `parse_line` reads them.
+
+#### When the file cannot be read
+
+What the server refuses makes the rule unknown, naming the file and the line: in nginx, a `}` with
+no block open, a file that ends inside a block or a directive, an `include` with a block or not one
+argument, a word or a comment longer than nginx's 4096 byte buffer; in Caddy, Caddy's parse
+errors, such as a `{` on a line of its own, a matcher outside a site or a snippet declared twice; in
+HAProxy, an unmatched quote, an empty argument, a keyword before any section, an unbalanced `.if`,
+a `no` or `default` before a keyword other than `option`, `log`, `busy-polling`, `set-dumpable`,
+`strict-limits`, `insecure-fork-wanted` and `numa-cpu-mapping`, a `no` or `default` before an option
+HAProxy does not take it for (it takes both before the options of its option tables, such as
+`dontlognull` and `clitcpka`, and `redispatch`, and `no` alone before `httpclose`,
+`http-server-close`, `http-keep-alive` and `forwarded`), a `frontend`, `backend` or `listen`
+line that is not a name or a name, `from` and a defaults name, a `from` naming two defaults
+sections, a defaults section taking a name a `from` before it named, two proxies of one name, a
+proxy and a defaults section whose first word is its name (even the `from` of `defaults from
+NAME`), a `log-forward` line that is not one name, a `log-forward` section and a proxy or another
+`log-forward` section of one name, a `log-forward` section and a later defaults section of its
+name, and a `defaults from NAME` line after a defaults section named `from` (also where HAProxy
+loads the file).
+So do a file that is not UTF-8, that holds a NUL or a CR that ends no CRLF, and, for nginx and
+HAProxy, one that starts with a byte order mark. errata does not read Lua (an nginx
+`*_by_lua_block`), an HAProxy `[scope]` line, or an escaped brace in an imported Caddy token, and
+makes the rule unknown on them. nginx's includes nest at most 64 deep, blocks at most 1000 deep, and
+the files hold at most 1048576 directives once read; past any, the rule is unknown. A directive nginx or Caddy
+does not know is read like any other, since checking directives would mean knowing every module.
 
 ## Limits
 

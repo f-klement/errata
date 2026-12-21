@@ -169,6 +169,8 @@ internal/ext/taskrunner            85        85      5
 internal/ext/openapi               85        85      5
 # ext/truenas: new with the TrueNAS plugin (#394), held to the same floor.
 internal/ext/truenas               85        85      5
+# ext/webserver: new with the web server plugin (#42), held to the same floor.
+internal/ext/webserver             85        85      5
 # The facade: 100%, efficacy 100%, 22 of 22 covered since tool_version (#46) on
 # 2026-10-23. It read 65.00% before, 7 of its 20 mutants after the first func
 # literal of the kinds table, with a floor of 64, until the comparisons that say
