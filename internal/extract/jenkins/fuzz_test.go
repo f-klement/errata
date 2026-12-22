@@ -8,9 +8,7 @@ import (
 	"github.com/f-klement/errata/internal/extract/core"
 )
 
-// The lexer reads any file into tokens in file order, each inside the file
-// and on the line it starts on, or refuses it; the reader reads any file
-// into values at lines inside it, or refuses it, and never panics. A value
+// The reader reads any file into values at lines inside it, or refuses it, and never panics. A value
 // marked not literal is text the file holds, as written. Two reads give
 // the same values.
 func FuzzJenkins(f *testing.F) {
@@ -44,7 +42,6 @@ func FuzzJenkins(f *testing.F) {
 	f.Add("a = "+strings.Repeat(`"${X++ + `, 499)+"1"+strings.Repeat(`}"`, 499)+"\n", "X", "")
 	f.Add("a = "+strings.Repeat(`"${env.X = `, 501), "X", "")
 	f.Fuzz(func(t *testing.T, data, name, stage string) {
-		checkTokens(t, []byte(data))
 		e, err := Build(Spec{File: "Jenkinsfile", Variable: name, Stage: stage, MaxBytes: 16 << 10})
 		if err != nil {
 			return
@@ -76,42 +73,4 @@ func FuzzJenkins(f *testing.F) {
 			}
 		}
 	})
-}
-
-// checkTokens fails unless the lexer's tokens of data come in file order,
-// each inside the file and at the line its start is on, a string starting
-// and ending with its delimiters, until the end or an error.
-func checkTokens(t *testing.T, data []byte) {
-	t.Helper()
-	l := newLexer(data, nil)
-	end := 0
-	for {
-		tok, err := l.next()
-		if err != nil {
-			return
-		}
-		if tok.start < end || tok.end < tok.start || tok.end > len(data) {
-			t.Fatalf("token %+v after offset %d, in %d bytes", tok, end, len(data))
-		}
-		if want := core.LineOf(data, tok.start); tok.line != want {
-			t.Fatalf("token %+v at line %d, want %d", tok, tok.line, want)
-		}
-		if tok.kind == tokEOF {
-			if tok.start != len(data) {
-				t.Fatalf("end of file at %d of %d", tok.start, len(data))
-			}
-			return
-		}
-		if tok.kind == tokString {
-			text := tok.text(data)
-			if !bytes.HasPrefix(text, []byte(opening[tok.quote])) || !bytes.HasSuffix(text, []byte(closing[tok.quote])) ||
-				len(text) < len(opening[tok.quote])+len(closing[tok.quote]) {
-				t.Fatalf("string %q of form %d", text, tok.quote)
-			}
-		}
-		if tok.end == tok.start {
-			t.Fatalf("empty token %+v", tok)
-		}
-		end = tok.end
-	}
 }

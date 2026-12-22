@@ -171,6 +171,9 @@ internal/ext/openapi               85        85      5
 internal/ext/truenas               85        85      5
 # ext/webserver: new with the web server plugin (#42), held to the same floor.
 internal/ext/webserver             85        85      5
+# ext/evaltree and ext/jsonnet: new with the Jsonnet plugin (#404), held to the same floor.
+internal/ext/evaltree              85        85      5
+internal/ext/jsonnet               85        85      5
 # The facade: 100%, efficacy 100%, 22 of 22 covered since tool_version (#46) on
 # 2026-10-23. It read 65.00% before, 7 of its 20 mutants after the first func
 # literal of the kinds table, with a floor of 64, until the comparisons that say
@@ -219,6 +222,15 @@ internal/extract/core/mdparse      85        85      5      from internal/extrac
 # pathstep: new (#384), the path step grammar the cfn, prometheus and hcl
 # plugins copied, and the characters a path holds, which core refuses by too.
 internal/extract/core/pathstep     85        85      5
+# groovylex: new with the Gradle readers (#401), the Groovy lexer moved out of
+# jenkins, which Gradle's scan reads too.
+internal/extract/core/groovylex    85        85      5      from internal/extract/jenkins
+# kotlinlex: new with the Gradle readers (#401), the Kotlin lexer of the
+# .gradle.kts scan.
+internal/extract/core/kotlinlex    85        85      5
+# gradlescan: new with the Gradle readers (#401), the one scan of a build
+# script in either DSL that the gradle plugin and the dependency reader share.
+internal/extract/core/gradlescan   85        85      5
 # xmlparse: new with the Maven plugin (#63), the XML parse the xml reader,
 # the dependency reader and the maven plugin share, moved out of xml.
 internal/extract/core/xmlparse     85        85      5      from internal/extract/xml

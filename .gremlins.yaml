@@ -80,6 +80,7 @@ unleash:
     - cmd/errata-ext-truenas/main.go
     # The web server plugin (#42).
     - cmd/errata-ext-webserver/main.go
+    - cmd/errata-ext-jsonnet/main.go
     # The heap watchdog every test binary links under the mutation tag: a
     # mutant of it would only change when other mutants stop.
     - ^internal/heapcap/

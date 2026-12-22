@@ -141,9 +141,9 @@ func TestADocumentsSelfStopsARefToAnotherFile(t *testing.T) {
 	failsWith(t, ext.Extract(t, `{"select": "operation_ids"}`, accepttest.File("o.yaml", d), accepttest.File("a.yaml", "get: {operationId: a}\n")), "resolves against the document's $self")
 	same(t, ext.Extract(t, `{"path": "paths['/b'].get.operationId"}`, accepttest.File("o.yaml", d), accepttest.File("a.yaml", "get: {operationId: a}\n")), "o.yaml:11=b key operationId")
 	same(t, ext.Extract(t, `{"path": "paths['/a'].get.operationId"}`, accepttest.File("o.yaml", strings.Replace(d, "3.2.0", "3.1.0", 1)), accepttest.File("a.yaml", "get: {operationId: a}\n")), "a.yaml:1=a key operationId")
-	o := "openapi: 3.2.0\ninfo: {title: t, version: v}\nx:\n  $ref: 'b.yaml#/components/pathItems/P'\n"
+	o := "openapi: 3.2.0\ninfo: {title: t, version: v}\npaths:\n  /x:\n    $ref: 'b.yaml#/components/pathItems/P'\n"
 	b := "openapi: 3.2.0\n$self: https://other.example/x/b.yaml\ncomponents:\n  pathItems:\n    P:\n      $ref: 'c.yaml'\n"
-	failsWith(t, ext.Extract(t, `{"path": "x.get.operationId"}`, accepttest.File("o.yaml", o), accepttest.File("b.yaml", b), accepttest.File("c.yaml", "get: {operationId: c}\n")), "resolves against the document's $self, set in b.yaml")
+	failsWith(t, ext.Extract(t, `{"path": "paths['/x'].get.operationId"}`, accepttest.File("o.yaml", o), accepttest.File("b.yaml", b), accepttest.File("c.yaml", "get: {operationId: c}\n")), "resolves against the document's $self, set in b.yaml")
 }
 
 // A $ref finds the file it names by its clean name (sent.Index), however

@@ -179,6 +179,9 @@ linters:
             - "**/internal/extract/core/xmlparse/*.go"
             - "**/internal/extract/core/clip/*.go"
             - "**/internal/extract/core/pathstep/*.go"
+            - "**/internal/extract/core/groovylex/*.go"
+            - "**/internal/extract/core/kotlinlex/*.go"
+            - "**/internal/extract/core/gradlescan/*.go"
             - "**/internal/repourl/*.go"
             - "!**/internal/ext/jsonl/*.go"
             - "!**/internal/ext/istio/*.go"
@@ -190,6 +193,7 @@ linters:
             - "!**/internal/ext/kubernetes/*.go"
             - "!**/internal/ext/kubernetes/cluster/*.go"
             - "!**/internal/ext/kubernetes/cluster/**/*.go"
+            - "!**/internal/ext/jsonnet/*.go"
             - "!$test"
           allow:
             - bytes$
@@ -219,6 +223,9 @@ linters:
             - github.com/f-klement/errata/internal/extract/core/xmlparse$
             - github.com/f-klement/errata/internal/extract/core/clip$
             - github.com/f-klement/errata/internal/extract/core/pathstep$
+            - github.com/f-klement/errata/internal/extract/core/groovylex$
+            - github.com/f-klement/errata/internal/extract/core/kotlinlex$
+            - github.com/f-klement/errata/internal/extract/core/gradlescan$
             # internal/ext/alertmanager holds only the alertmanager plugin's release and main;
             # its kind lives here, beside the prometheus kind, which this same rule holds.
             - github.com/f-klement/errata/internal/ext/prometheus$
@@ -230,6 +237,41 @@ linters:
             - github.com/emicklei/proto$
             # internal/ext/bazel parses with buildtools' build package (#44).
             - github.com/bazel-contrib/buildtools/v10/build$
+        # errata-ext-jsonnet evaluates with go-jsonnet, whose own package imports os and
+        # path/filepath for its FileImporter, so it cannot be held to plugin-is-offline (ADR
+        # 0042). This rule names every import of its package; the package stays offline by what
+        # it puts in place of the FileImporter and by what it refuses, each tested, and a test of
+        # cmd/errata-ext-jsonnet holds every package it links to testdata/beyond-offline.txt.
+        # runtime and runtime/debug bound an evaluation's memory and stack; reflect walks
+        # go-jsonnet's syntax.
+        jsonnet-evaluates:
+          list-mode: strict
+          files:
+            - "**/internal/ext/jsonnet/*.go"
+            - "!$test"
+          allow:
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - path$
+            - reflect$
+            - regexp$
+            - runtime$
+            - runtime/debug$
+            - slices$
+            - strconv$
+            - strings$
+            - sync$
+            - time$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/plugin/sent$
+            - github.com/f-klement/errata/internal/extract/core/lineend$
+            - github.com/f-klement/errata/internal/ext/evaltree$
+            - github.com/google/go-jsonnet$
+            - github.com/google/go-jsonnet/ast$
+            - github.com/google/go-jsonnet/formatter$
         # errata-ext-kubernetes renders with Helm's and Kustomize's libraries,
         # which link packages that open files, start programs and use the
         # network, so it cannot be held to plugin-is-offline (ADR 0024). This

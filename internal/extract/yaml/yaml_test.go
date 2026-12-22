@@ -702,6 +702,75 @@ plain: p
 	}
 }
 
+// yaml.v3 merges what a merge value names whatever tag the value carries
+// (decoder.merge never reads it), and a merged key keeps the first value it
+// gets, its own mapping's before any merged one. A loader that gives the tag
+// a meaning may make the mapping something else, so a key merged from under a
+// tag errata does not know is not literal, and one under a tag of YAML's own
+// schema, the non-specific ! among them, reads as the file writes it. A key
+// the mapping sets itself, or that an untagged source gives first, is the
+// file's. FuzzYAML's seed 2b4959b50c1c16c3 is the local tag !: (#406).
+// Planted break: convert not marking below a merge value's unknown tag.
+func TestYAMLTaggedMergeValue(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{"f.yaml": `colon: {<<: !: {a: 1}}
+open: {<<: ! {a: 1}}
+verbatim: {<<: !<!> {a: 1}}
+map: {<<: !!map {a: 1}}
+str: {<<: !!str {a: 1}}
+local: {<<: !x {a: 1, n: {b: 2}, s: [3]}}
+set: {<<: !!set {a: 1}}
+own: {a: 2, <<: !x {a: 1}}
+seq: {<<: [{a: 1}, !x {a: 2, b: 3}]}
+seqfirst: {<<: [!x {a: 1}, {a: 2, b: 3}]}
+seqtag: {<<: !x [{a: 1}]}
+anchor: &t !x {a: 1}
+alias: {<<: *t}
+key: {<<: {!x k: 1, j: 2}}
+nested: {<<: {<<: !x {a: 1}, b: 2}}
+outer: {<<: !x {<<: {a: 1}}}
+`})
+	for path, want := range map[string]bool{
+		"colon.a": true, "local.a": true, "local.n.b": true, "local.s[0]": true, "set.a": true,
+		"seq.b": true, "seqfirst.a": true, "seqtag.a": true, "alias.a": true, "key.k": true,
+		"nested.a": true, "outer.a": true,
+		"open.a": false, "verbatim.a": false, "map.a": false, "str.a": false, "own.a": false,
+		"seq.a": false, "seqfirst.b": false, "key.j": false, "nested.b": false,
+	} {
+		if vs := mustRun(t, yamlSpec(path), root); len(vs) != 1 || vs[0].NotLiteral != want {
+			t.Errorf("%s: %+v, want not literal %t", path, vs, want)
+		}
+	}
+	if vs := mustRun(t, yamlSpec("own.a"), root); len(vs) != 1 || vs[0].Text != "2" {
+		t.Errorf("own.a: %+v, want the mapping's own 2", vs)
+	}
+}
+
+// A merge key tagged !!merge, written short, verbatim or through a %TAG
+// handle, is the merge key yaml.v3 reads as a bare one (isMerge), so its tag
+// marks nothing: not the keys it merges, nor an anchor it aliases, which
+// every other use of the anchor would read not literal too. Planted break:
+// mapping marking a merge key's value under its own tag.
+func TestYAMLMergeKeyTagMarksNothing(t *testing.T) {
+	root := extracttest.Repo(t, map[string]string{
+		"f.yaml": `short: {!!merge <<: {a: 1}}
+verbatim: {!<tag:yaml.org,2002:merge> <<: {a: 1}}
+own: {a: 1, !!merge <<: {b: 2}}
+anchor: &m {a: 1}
+alias: {!!merge <<: *m}
+inner: {<<: {!!merge <<: {a: 1}, b: 2}}
+`,
+		"g.yaml": "%TAG !e! tag:yaml.org,2002:\n---\nhandle: {!e!merge <<: {a: 1}}\n",
+	})
+	for _, path := range []string{"short.a", "verbatim.a", "own.a", "own.b", "anchor.a", "alias.a", "inner.a", "inner.b"} {
+		if vs := mustRun(t, yamlSpec(path), root); len(vs) != 1 || vs[0].NotLiteral {
+			t.Errorf("%s: %+v, want one literal value", path, vs)
+		}
+	}
+	if vs := mustRun(t, Spec{File: "g.yaml", Path: "handle.a"}, root); len(vs) != 1 || vs[0].NotLiteral || vs[0].Text != "1" {
+		t.Errorf("handle.a: %+v, want the literal 1", vs)
+	}
+}
+
 // A mapping or a sequence errata cannot vouch for is not literal even when
 // no marked scalar sits below it: one under a tag errata does not know, one
 // below such a node, a mapping that holds a key under one, and a mapping

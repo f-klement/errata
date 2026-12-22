@@ -524,7 +524,8 @@ func (w *yamlWalker) sequence(y *yaml.Node, depth int, merged, marked bool) (con
 // it, not on its own, so a refusal its own merge makes waits until an alias
 // decodes it on its own, and is not made if none does. marked is convert's;
 // a value under a key whose tag errata does not know is marked too, and
-// so is the mapping (setOwn).
+// so is the mapping (setOwn). A merge key's own tag (!!merge, in any of its
+// forms) marks nothing: it gives the key the meaning errata reads it by.
 func (w *yamlWalker) mapping(y *yaml.Node, depth int, merged, marked bool) (converted, error) {
 	c := converted{core.NewMapping(w.line(y)), 1}
 	var own mergeable
@@ -537,7 +538,7 @@ func (w *yamlWalker) mapping(y *yaml.Node, depth int, merged, marked bool) (conv
 		if err != nil {
 			return c, err
 		}
-		val, size, err := w.convert(v, depth+1, isMerge(k), marked || w.unknownKeyTag(keyScalar(k)))
+		val, size, err := w.convert(v, depth+1, isMerge(k), marked || !isMerge(k) && w.unknownKeyTag(keyScalar(k)))
 		if err != nil {
 			return c, err
 		}

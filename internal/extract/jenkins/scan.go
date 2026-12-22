@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/core/groovylex"
 )
 
 // The scan reads the lexer's tokens into the few statements the reader
@@ -298,7 +299,7 @@ var conditions = map[string]bool{"if": true, "while": true, "for": true}
 // isValue reports whether t ends a value: it is no operator, or it is a
 // closing bracket or a postfix ++ or --.
 func isValue(t token) bool {
-	return t.kind != tokOp || valueEnds[t.op]
+	return t.kind != tokOp || groovylex.EndsValue(t.op)
 }
 
 // feed reads one token in the innermost block.

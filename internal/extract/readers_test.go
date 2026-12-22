@@ -25,11 +25,12 @@ var shared = []string{"core", "extracttest", "coretest"}
 // and html; go.mod, for tool_version and dependency; the literal data of a
 // programming language, for literal and code; the walk from a Kubernetes
 // object to its containers, for the Kubernetes readers; the fields of Argo CD
-// and Flux resources, for gitops and dependency) and the targets every reader of a document markup reads
+// and Flux resources, for gitops and dependency; the Groovy lexer, for
+// jenkins and the Gradle scan) and the targets every reader of a document markup reads
 // (markup), which no reader can own, since no reader imports another (#30,
 // #86). Each must be below core (notBelowCore), so that the list cannot
 // excuse a reader importing a reader.
-var belowCore = []string{"core/mdparse", "core/markup", "core/htmlparse", "core/gomod", "core/litparse", "core/workload", "core/helmvalues", "core/gitopsres", "core/xmlparse", "core/yaml11"}
+var belowCore = []string{"core/mdparse", "core/markup", "core/htmlparse", "core/gomod", "core/litparse", "core/workload", "core/helmvalues", "core/gitopsres", "core/xmlparse", "core/yaml11", "core/groovylex"}
 
 // Each kind is a reader of its own, and no reader imports another: a reader
 // imports core and nothing else of internal/extract, and core imports no

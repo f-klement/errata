@@ -184,7 +184,7 @@ func parseAll(files []wire.File, maxBytes int64) (map[string]*source, []*source,
 
 // readDocument is the values the spec selects in the document d.
 func (s spec) readDocument(rd *reader, d *source, limit int) ([]wire.Value, error) {
-	root, err := rd.arrive(place{f: d, n: d.root, r: role{at: kindDocument}})
+	root, err := rd.arrive(place{f: d, n: d.root, r: role{at: rd.inVersion(kindDocument)}})
 	if err != nil {
 		return nil, err
 	}

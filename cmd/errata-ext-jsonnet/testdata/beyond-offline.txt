@@ -1,0 +1,64 @@
+# What the plugin links beyond the offline set and the baseline program
+# (internal/plugin/plugintest): "<package> <standard import>", "* <standard import>" for any
+# package, or "<package> assembly" or "<package> cgo", for an import of a linked package;
+# "links <function>" or "links <package>" for a function of a package that can reach out of a
+# request, linked beyond what the baseline links. A row joins only after a person has read why.
+# go test -run TestNoLinkedPackageReachesBeyondTheList -update rewrites the file for that
+# reading.
+#
+# go-jsonnet's own package imports os and path/filepath for its FileImporter, which reads any path
+# of the machine, and links os.ReadFile and the file functions below it for that importer alone.
+# The plugin puts an importer of the files errata sent in place of it before anything evaluates,
+# and a test of the package's source holds every VM to that (ADR 0042). The crypto imports are
+# std.md5, std.sha1, std.sha256, std.sha512 and std.sha3; unsafe and utf16 convert strings.
+# golang.org/x/sys/cpu, which x/crypto's sha3 imports, reads GODEBUG with os.Getenv and, on Linux,
+# /proc/self/auxv for the processor's features when the program starts; it reads nothing of a
+# request.
+github.com/google/go-jsonnet crypto/md5
+github.com/google/go-jsonnet crypto/sha1
+github.com/google/go-jsonnet crypto/sha256
+github.com/google/go-jsonnet crypto/sha512
+github.com/google/go-jsonnet encoding/hex
+github.com/google/go-jsonnet os
+github.com/google/go-jsonnet path/filepath
+github.com/google/go-jsonnet unsafe
+github.com/google/go-jsonnet/internal/parser encoding/hex
+github.com/google/go-jsonnet/internal/parser unicode/utf16
+golang.org/x/crypto/sha3 crypto/sha3
+golang.org/x/crypto/sha3 crypto/subtle
+golang.org/x/crypto/sha3 hash
+golang.org/x/crypto/sha3 math/bits
+golang.org/x/crypto/sha3 unsafe
+golang.org/x/sys/cpu assembly
+golang.org/x/sys/cpu os
+golang.org/x/sys/cpu syscall
+golang.org/x/sys/cpu unsafe
+links golang.org/x/sys/cpu.archInit
+links golang.org/x/sys/cpu.cpuid.abi0
+links golang.org/x/sys/cpu.init.0
+links golang.org/x/sys/cpu.init.1
+links golang.org/x/sys/cpu.initOptions
+links golang.org/x/sys/cpu.processOptions
+links golang.org/x/sys/cpu.xgetbv.abi0
+links internal/poll.(*FD).Fstat
+links internal/poll.(*FD).Fstat.deferwrap1
+links io/fs.(*FileMode).String
+links io/fs.FileMode.String
+links os.(*File).Close
+links os.(*File).Read-fm
+links os.(*File).Stat
+links os.(*fileStat).Name
+links os.(*fileStat).Size
+links os.Getenv
+links os.OpenFile
+links os.ReadFile
+links os.ReadFile.deferwrap1
+links os.fillFileStatFromSys
+links os.open
+links os.openFileNolog
+links os.readFileContents
+links os.statOrZero
+links os.underlyingErrorIs
+links path/filepath.init
+links path/filepath.join
+links syscall.Fstat

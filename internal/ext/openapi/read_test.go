@@ -323,6 +323,182 @@ func TestThePathRefusesARefWhereTheSelectorsDo(t *testing.T) {
 	failsWith(t, ext.Extract(t, `{"path": "paths['/a'].put.operationId"}`, accepttest.File("s.yaml", sw), x), "stands where OpenAPI allows no $ref")
 }
 
+// The table names the positions where the types allow no $ref and the
+// walk once followed one: the top's security, a Media Type's encoding,
+// 3.2's prefixEncoding and itemEncoding, a Security Scheme's flows, the
+// webhooks and pathItems of 3.0, which defines neither, the members of
+// 3.2's additionalOperations before 3.2, and in Swagger a Response's
+// headers, securityDefinitions, a Parameter's items, also where the top's
+// parameters and responses hold them, and the OpenAPI 3 fields servers,
+// requestBody, callbacks and additionalOperations. Beside them a Header,
+// a Security Scheme, a Swagger Response, 3.1's Path Items and 3.2's
+// additional operations may still be a $ref. Planted breaks, twelve:
+// the top's security left unknown; childKind leaving encoding unknown;
+// the Encoding Object not closed; childKind giving a member its kind
+// before the version that defines it; the Swagger Response's headers left
+// unknown; inVersion keeping OpenAPI 3's kinds in Swagger; the Security
+// Scheme not closed; the Swagger top's parameters left unknown;
+// additionalOperations with no since; and swaggerKinds leaving each of
+// servers, requestBody and callbacks unknown.
+func TestTheTableRefusesARefWhereTheSpecAllowsNone(t *testing.T) {
+	x := accepttest.File("x.yaml", "title: t\n")
+	media := "paths:\n  /a:\n    post:\n      requestBody:\n        content:\n          multipart/form-data:\n"
+	at := "paths['/a'].post.requestBody.content['multipart/form-data']."
+	op := "paths:\n  /a:\n    get:\n"
+	extra := "paths:\n  /a:\n    additionalOperations:\n      X:\n"
+	for _, c := range []struct{ doc, path string }{
+		{"openapi: 3.0.3\nsecurity:\n  - $ref: 'x.yaml'\n", "security[0].title"},
+		{"openapi: 3.1.0\nsecurity:\n  - $ref: 'x.yaml'\n", "security[0].title"},
+		{"openapi: 3.0.3\n" + media + "            encoding:\n              f:\n                $ref: 'x.yaml'\n", at + "encoding.f.title"},
+		{"openapi: 3.1.0\n" + media + "            encoding:\n              f:\n                headers:\n                  $ref: 'x.yaml'\n", at + "encoding.f.headers.title"},
+		{"openapi: 3.1.0\n" + media + "            encoding:\n              f:\n                contentType:\n                  $ref: 'x.yaml'\n", at + "encoding.f.contentType.title"},
+		{"openapi: 3.2.0\n" + media + "            prefixEncoding:\n              - $ref: 'x.yaml'\n", at + "prefixEncoding[0].title"},
+		{"openapi: 3.2.0\n" + media + "            itemEncoding:\n              $ref: 'x.yaml'\n", at + "itemEncoding.title"},
+		{"openapi: 3.2.0\n" + media + "            itemEncoding:\n              style: form\n              encoding:\n                g:\n                  $ref: 'x.yaml'\n", at + "itemEncoding.encoding.g.title"},
+		{"openapi: 3.1.0\ncomponents:\n  securitySchemes:\n    S:\n      type: oauth2\n      flows:\n        $ref: 'x.yaml'\n", "components.securitySchemes.S.flows.title"},
+		{"openapi: 3.0.3\ncomponents:\n  securitySchemes:\n    S:\n      type: oauth2\n      flows:\n        implicit:\n          $ref: 'x.yaml'\n", "components.securitySchemes.S.flows.implicit.title"},
+		{"openapi: 3.0.3\nwebhooks:\n  w:\n    $ref: 'x.yaml'\n", "webhooks.w.title"},
+		{"openapi: 3.0.3\ncomponents:\n  pathItems:\n    P:\n      $ref: 'x.yaml'\n", "components.pathItems.P.title"},
+		{"swagger: '2.0'\nsecurity:\n  - $ref: 'x.yaml'\n", "security[0].title"},
+		{"swagger: '2.0'\n" + op + "      responses:\n        '200':\n          description: d\n          headers:\n            H:\n              $ref: 'x.yaml'\n", "paths['/a'].get.responses['200'].headers.H.title"},
+		{"swagger: '2.0'\nresponses:\n  R:\n    description: d\n    headers:\n      H:\n        $ref: 'x.yaml'\n", "responses.R.headers.H.title"},
+		{"swagger: '2.0'\nsecurityDefinitions:\n  S:\n    $ref: 'x.yaml'\n", "securityDefinitions.S.title"},
+		{"swagger: '2.0'\n" + op + "      parameters:\n        - in: query\n          name: q\n          type: array\n          items:\n            $ref: 'x.yaml'\n", "paths['/a'].get.parameters[0].items.title"},
+		{"swagger: '2.0'\nparameters:\n  P:\n    in: query\n    name: q\n    type: array\n    items:\n      $ref: 'x.yaml'\n", "parameters.P.items.title"},
+		{"swagger: '2.0'\n" + op + "      servers:\n        - $ref: 'x.yaml'\n", "paths['/a'].get.servers[0].title"},
+		{"swagger: '2.0'\n" + op + "      requestBody:\n        $ref: 'x.yaml'\n", "paths['/a'].get.requestBody.title"},
+		{"swagger: '2.0'\n" + op + "      callbacks:\n        c:\n          $ref: 'x.yaml'\n", "paths['/a'].get.callbacks.c.title"},
+		{"swagger: '2.0'\n" + extra + "          requestBody:\n            $ref: 'x.yaml'\n", "paths['/a'].additionalOperations.X.requestBody.title"},
+		{"openapi: 3.1.0\n" + extra + "          requestBody:\n            $ref: 'x.yaml'\n", "paths['/a'].additionalOperations.X.requestBody.title"},
+	} {
+		t.Run(c.doc[:strings.IndexByte(c.doc, '\n')]+" "+c.path, func(t *testing.T) {
+			failsWith(t, ext.Extract(t, `{"path": "`+c.path+`"}`, accepttest.File("o.yaml", c.doc), x), "stands where OpenAPI allows no $ref")
+		})
+	}
+	for _, c := range []struct{ doc, path string }{
+		{"openapi: 3.0.3\n" + media + "            encoding:\n              f:\n                headers:\n                  H:\n                    $ref: 'x.yaml'\n", at + "encoding.f.headers.H.title"},
+		{"openapi: 3.1.0\ncomponents:\n  securitySchemes:\n    S:\n      $ref: 'x.yaml'\n", "components.securitySchemes.S.title"},
+		{"openapi: 3.1.0\nwebhooks:\n  w:\n    $ref: 'x.yaml'\n", "webhooks.w.title"},
+		{"openapi: 3.1.0\ncomponents:\n  pathItems:\n    P:\n      $ref: 'x.yaml'\n", "components.pathItems.P.title"},
+		{"swagger: '2.0'\n" + op + "      responses:\n        '200':\n          $ref: 'x.yaml'\n", "paths['/a'].get.responses['200'].title"},
+		{"swagger: '2.0'\n" + op + "      parameters:\n        - in: body\n          name: b\n          schema:\n            $ref: 'x.yaml'\n", "paths['/a'].get.parameters[0].schema.title"},
+		{"openapi: 3.2.0\n" + extra + "          requestBody:\n            $ref: 'x.yaml'\n", "paths['/a'].additionalOperations.X.requestBody.title"},
+	} {
+		same(t, ext.Extract(t, `{"path": "`+c.path+`"}`, accepttest.File("o.yaml", c.doc), x), "x.yaml:1=t key title")
+	}
+}
+
+// closedObject is an object of OpenAPI's types at one position, and the
+// members below it where the versions allow a $ref and where they allow
+// none, each written as the keys that reach it, such as examples.E.
+type closedObject struct {
+	versions []string // the versions the rows hold in
+	doc, at  string   // the document up to the object's members, and the path to the object
+	refused  []string // the members where a $ref is refused
+	followed []string // the members where a $ref is followed
+}
+
+// refAt is the document c.doc with a $ref at the member m of its object,
+// in the version v, and the path to the title the $ref names.
+func (c closedObject) refAt(v, m string) (doc, path string) {
+	ind := strings.Repeat(" ", len(c.doc)-len(strings.TrimRight(c.doc, " ")))
+	doc = "openapi: " + v + "\n"
+	if v == "2.0" {
+		doc = "swagger: '2.0'\n"
+	}
+	doc += strings.TrimRight(c.doc, " ")
+	path = c.at
+	for i, k := range strings.Split(m, ".") {
+		doc += ind + strings.Repeat("  ", i) + k + ":\n"
+		if strings.Contains(k, "/") {
+			path = strings.TrimSuffix(path, ".") + "['" + k + "']."
+		} else {
+			path += k + "."
+		}
+	}
+	return doc + ind + strings.Repeat("  ", strings.Count(m, ".")+1) + "$ref: 'x.yaml'\n", path + "title"
+}
+
+// Each object the table knows is closed: a field it does not name for a
+// $ref is plain, so a $ref in it is refused, whether the version defines
+// the field as a string, a list or a map of no Reference Objects, or does
+// not define it. That holds for the top of OpenAPI 3 and of Swagger,
+// components, a Response, a Header, a Parameter, a Request Body, a Media
+// Type, an Encoding, a Link and an Example in OpenAPI 3.0.4, 3.1 and 3.2,
+// and Swagger 2.0's Parameter and Response. The fields only a later
+// version defines (webhooks and components.pathItems from 3.1; $self,
+// components.mediaTypes, a Media Type's itemSchema, prefixEncoding and
+// itemEncoding and an Encoding's encoding and itemEncoding from 3.2) are
+// plain before it. The fields that hold a Reference Object, a schema or a
+// Path Item are still followed. Planted breaks: the top, components, the
+// Swagger top, Response, Header, Link, Parameter, Request Body, Media
+// Type, Example, Swagger Parameter and Swagger Response each not closed;
+// defines passing every member in every version; childKind giving a
+// member its kind before its version.
+func TestEachObjectIsClosedToARef(t *testing.T) {
+	v3, v30, v31, v32, sw := []string{"3.0.4", "3.1.1", "3.2.0"}, []string{"3.0.4"}, []string{"3.1.1"}, []string{"3.2.0"}, []string{"2.0"}
+	before31, before32, from31 := []string{"3.0.4"}, []string{"3.0.4", "3.1.1"}, []string{"3.1.1", "3.2.0"}
+	media := "components:\n  requestBodies:\n    B:\n      content:\n        text/plain:\n          "
+	mediaAt := "components.requestBodies.B.content['text/plain']."
+	content := "content.text/plain.schema"
+	cases := []closedObject{
+		{versions: v3, doc: "", refused: []string{"info", "security", "tags", "externalDocs", "x"}, followed: []string{"paths./a", "components.schemas.S"}},
+		{versions: before31, doc: "", refused: []string{"jsonSchemaDialect", "webhooks.w"}},
+		{versions: from31, doc: "", refused: []string{"jsonSchemaDialect"}, followed: []string{"webhooks.w"}},
+		{versions: v3, doc: "components:\n  ", at: "components.", refused: []string{"schemas", "examples", "x"},
+			followed: []string{"schemas.S", "responses.R", "parameters.P", "examples.E", "requestBodies.B", "headers.H", "securitySchemes.S", "links.L", "callbacks.C"}},
+		{versions: v30, doc: "components:\n  ", at: "components.", refused: []string{"pathItems.P", "mediaTypes.M.schema"}},
+		{versions: v31, doc: "components:\n  ", at: "components.", refused: []string{"mediaTypes.M.schema"}, followed: []string{"pathItems.P"}},
+		{versions: v32, doc: "components:\n  ", at: "components.", followed: []string{"pathItems.P", "mediaTypes.M", "mediaTypes.M.schema"}},
+		{versions: v3, doc: "components:\n  responses:\n    R:\n      ", at: "components.responses.R.",
+			refused: []string{"description", "summary", "x"}, followed: []string{"headers.H", "links.L", content}},
+		{versions: v3, doc: "components:\n  headers:\n    H:\n      ", at: "components.headers.H.",
+			refused:  []string{"description", "required", "deprecated", "style", "explode", "examples", "x"},
+			followed: []string{"schema", "examples.E", content}},
+		{versions: v3, doc: "components:\n  parameters:\n    P:\n      ", at: "components.parameters.P.",
+			refused:  []string{"name", "in", "description", "required", "deprecated", "allowEmptyValue", "style", "explode", "allowReserved", "x"},
+			followed: []string{"schema", "examples.E", content}},
+		{versions: v3, doc: "components:\n  requestBodies:\n    B:\n      ", at: "components.requestBodies.B.",
+			refused: []string{"description", "required", "x"}, followed: []string{content}},
+		{versions: v3, doc: media, at: mediaAt, refused: []string{"x"}, followed: []string{"schema", "examples.E", "encoding.f.headers.H"}},
+		{versions: before32, doc: media, at: mediaAt, refused: []string{"itemSchema", "prefixEncoding", "itemEncoding.headers.H"}},
+		{versions: v32, doc: media, at: mediaAt, followed: []string{"itemSchema", "itemEncoding.headers.H"}},
+		{versions: v3, doc: media + "encoding:\n            f:\n              ", at: mediaAt + "encoding.f.",
+			refused: []string{"contentType", "style", "explode", "allowReserved", "x"}, followed: []string{"headers.H"}},
+		{versions: before32, doc: media + "encoding:\n            f:\n              ", at: mediaAt + "encoding.f.",
+			refused: []string{"encoding.g.headers.H", "itemEncoding.headers.H"}},
+		{versions: v32, doc: media + "encoding:\n            f:\n              ", at: mediaAt + "encoding.f.",
+			followed: []string{"encoding.g.headers.H", "itemEncoding.headers.H"}},
+		{versions: v3, doc: "components:\n  links:\n    L:\n      ", at: "components.links.L.",
+			refused: []string{"operationRef", "operationId", "description", "server", "x"}},
+		{versions: v3, doc: "components:\n  examples:\n    E:\n      ", at: "components.examples.E.",
+			refused: []string{"summary", "description", "externalValue", "serializedValue", "x"}},
+		{versions: sw, doc: "", refused: []string{"info", "host", "basePath", "schemes", "consumes", "produces", "securityDefinitions", "security", "tags", "externalDocs", "servers", "components", "definitions", "x"},
+			followed: []string{"paths./a", "definitions.D", "parameters.P", "responses.R"}},
+		{versions: sw, doc: "parameters:\n  P:\n    ", at: "parameters.P.",
+			refused:  []string{"name", "in", "description", "required", "type", "format", "allowEmptyValue", "items", "collectionFormat", "maximum", "minLength", "pattern", "uniqueItems", "multipleOf", "x"},
+			followed: []string{"schema"}},
+		{versions: sw, doc: "responses:\n  R:\n    ", at: "responses.R.", refused: []string{"description", "headers", "x"}, followed: []string{"schema"}},
+	}
+	x := accepttest.File("x.yaml", "title: t\n")
+	for _, c := range cases {
+		for _, v := range c.versions {
+			for _, m := range c.refused {
+				doc, path := c.refAt(v, m)
+				t.Run(v+" refuses "+path, func(t *testing.T) {
+					failsWith(t, ext.Extract(t, `{"path": "`+path+`"}`, accepttest.File("o.yaml", doc), x), "stands where OpenAPI allows no $ref")
+				})
+			}
+			for _, m := range c.followed {
+				doc, path := c.refAt(v, m)
+				t.Run(v+" follows "+path, func(t *testing.T) {
+					same(t, ext.Extract(t, `{"path": "`+path+`"}`, accepttest.File("o.yaml", doc), x), "x.yaml:1=t key title")
+				})
+			}
+		}
+	}
+}
+
 // A Server Object's url that holds a {variable} is not literal wherever
 // the Server Object stands, a Link's server as well as a list of servers;
 // a url of another object is as the file writes it. Planted break: add

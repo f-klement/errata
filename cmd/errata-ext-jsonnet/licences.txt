@@ -1,0 +1,11 @@
+# The licence of each module errata-ext-jsonnet links besides errata's, by SPDX identifier, as the
+# module's licence file reads. A module comes in only after a person has read its licence and
+# written its row here. The release writes errata-ext-jsonnet_NOTICES.txt from these rows and the
+# module cache (ci/plugin-notices.sh). TestEveryLinkedModuleHasALicenceRow, in
+# internal/plugin/install, and the release refuse a linked module with no row and a row for a
+# module the plugin no longer links.
+github.com/google/go-jsonnet Apache-2.0
+go.yaml.in/yaml/v2           Apache-2.0 AND MIT
+golang.org/x/crypto          BSD-3-Clause
+golang.org/x/sys             BSD-3-Clause
+sigs.k8s.io/yaml             MIT AND BSD-3-Clause AND Apache-2.0

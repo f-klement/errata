@@ -1,0 +1,794 @@
+Build scripts in both DSLs, some with a gradle.properties and a catalog
+beside them, the scan's readings of each (want) and what Gradle 9.9.4 made
+of it (oracle). See oracle_test.go.
+-- g-version/build.gradle --
+version = '1.2.3'
+group = 'com.example'
+-- g-version/want --
+group "com.example"
+version "1.2.3"
+-- g-version/oracle --
+group "com.example"
+version "1.2.3"
+-- g-version-command/build.gradle --
+version '2.0'
+group 'g'
+-- g-version-command/want --
+group "g"
+version "2.0"
+-- g-version-command/oracle --
+group "g"
+version "2.0"
+-- g-project-version/build.gradle --
+project.version = "1.0"
+-- g-project-version/want --
+version "1.0"
+-- g-project-version/oracle --
+group ""
+version "1.0"
+-- g-reassign/build.gradle --
+version = '1'
+version = '2'
+-- g-reassign/want --
+version "2"
+-- g-reassign/oracle --
+group ""
+version "2"
+-- g-escapes/build.gradle --
+version = 'a\tb\u0041\101\60'
+-- g-escapes/want --
+version "a\tbAA0"
+-- g-escapes/oracle --
+group ""
+version "a\tbAA0"
+-- g-s-escape/build.gradle --
+version = 'a\sb'
+group = "c\sd"
+-- g-s-escape/want --
+group "c d"
+version "a b"
+-- g-s-escape/oracle --
+group "c d"
+version "a b"
+-- g-dollar-single/build.gradle --
+version = '$x'
+-- g-dollar-single/want --
+version "$x"
+-- g-dollar-single/oracle --
+group ""
+version "$x"
+-- g-gstring-escape/build.gradle --
+version = "a\$b"
+-- g-gstring-escape/want --
+version "a$b"
+-- g-gstring-escape/oracle --
+group ""
+version "a$b"
+-- g-triple/build.gradle --
+version = '''line1
+line2'''
+group = """x
+y"""
+-- g-triple/want --
+group "x\ny"
+version "line1\nline2"
+-- g-triple/oracle --
+group "x\ny"
+version "line1\nline2"
+-- g-slashy/build.gradle --
+version = /a\/b\d/
+-- g-slashy/want --
+-- g-slashy/oracle --
+group ""
+version "a/b\\d"
+-- g-dollar-slashy/build.gradle --
+version = $/a$$b$/c\d/$
+-- g-dollar-slashy/want --
+version "a$b/c\\d"
+-- g-dollar-slashy/oracle --
+group ""
+version "a$b/c\\d"
+-- g-quote-runs/build.gradle --
+version = '''a''''
+group = """b"""""
+-- g-quote-runs/want --
+group "b\"\""
+version "a'"
+-- g-quote-runs/oracle --
+group "b\"\""
+version "a'"
+-- g-ext-dot/build.gradle --
+ext.a = '1'
+ext.b = true
+ext.c = 10
+ext.d = null
+-- g-ext-dot/want --
+ext a "1"
+ext b "true"
+ext c "10"
+ext d "null"
+-- g-ext-dot/oracle --
+ext a "1"
+ext b "true"
+ext c "10"
+ext d "null"
+group ""
+version "unspecified"
+-- g-ext-block/build.gradle --
+ext {
+  a = '1'
+  set('b', '2')
+}
+-- g-ext-block/want --
+ext a "1"
+ext b "2"
+-- g-ext-block/oracle --
+ext a "1"
+ext b "2"
+group ""
+version "unspecified"
+-- g-ext-index/build.gradle --
+ext['a'] = 'x'
+project.ext.b = 'y'
+ext.set('c', 'z')
+-- g-ext-index/want --
+ext a "x"
+ext b "y"
+ext c "z"
+-- g-ext-index/oracle --
+ext a "x"
+ext b "y"
+ext c "z"
+group ""
+version "unspecified"
+-- g-ext-cond/build.gradle --
+if (true) { ext.a = '1' }
+ext.b = '2'
+-- g-ext-cond/want --
+ext b "2"
+-- g-ext-cond/oracle --
+ext a "1"
+ext b "2"
+group ""
+version "unspecified"
+-- g-deps/build.gradle --
+plugins { id 'java' }
+dependencies {
+  implementation 'g:a:1'
+  testImplementation group: 'g', name: 'b', version: '2'
+  compileOnly('g:c:3')
+  runtimeOnly 'g:d:4', 'g:e:5'
+  add('implementation', 'g:f:6')
+}
+-- g-deps/want --
+dep compileOnly "g:c:3"
+dep implementation "g:a:1"
+dep implementation "g:f:6"
+dep runtimeOnly "g:d:4"
+dep runtimeOnly "g:e:5"
+dep testImplementation "g:b:2"
+plugin java "null"
+-- g-deps/oracle --
+dep compileOnly "g:c:3"
+dep implementation "g:a:1"
+dep implementation "g:f:6"
+dep runtimeOnly "g:d:4"
+dep runtimeOnly "g:e:5"
+dep testImplementation "g:b:2"
+group ""
+plugin java "null"
+version "unspecified"
+-- g-deps-rich/build.gradle --
+plugins { id 'java' }
+dependencies {
+  implementation('g:c:1') {
+    version { strictly '1.0' }
+  }
+  testImplementation 'g:x:1'
+}
+-- g-deps-rich/want --
+dep testImplementation "g:x:1"
+plugin java "null"
+-- g-deps-rich/oracle --
+dep implementation "g:c:1.0"
+dep testImplementation "g:x:1"
+group ""
+plugin java "null"
+version "unspecified"
+-- g-deps-constraints/build.gradle --
+plugins { id 'java' }
+dependencies {
+  constraints {
+    implementation 'g:a:1'
+  }
+  implementation 'g:b:2'
+}
+-- g-deps-constraints/want --
+dep implementation "g:b:2"
+plugin java "null"
+-- g-deps-constraints/oracle --
+dep implementation "g:b:2"
+group ""
+plugin java "null"
+version "unspecified"
+-- g-plugins/build.gradle --
+plugins {
+  id 'org.example.a' version '1.0' apply false
+}
+-- g-plugins/want --
+plugin org.example.a "1.0"
+-- g-plugins/oracle --
+group ""
+plugin org.example.a "1.0"
+version "unspecified"
+failed Plugin [id: 'org.example.a', version: '1.0', apply: false] was not found in any of the following sources:
+-- g-plugins/fails --
+Plugin [id: 'org.example.a', version: '1.0', apply: false] was not found in any of the following sources:
+Offline, no repository answers the request for org.example.a, so Gradle stops after asking the resolution strategy about it, which prints the request.
+-- g-comments/build.gradle --
+/* version = '9' */
+version = '1' // '2'
+// group = 'x'
+-- g-comments/want --
+version "1"
+-- g-comments/oracle --
+group ""
+version "1"
+-- g-semicolons/build.gradle --
+version = '1'; group = 'g'
+-- g-semicolons/want --
+group "g"
+version "1"
+-- g-semicolons/oracle --
+group "g"
+version "1"
+-- g-continuation/build.gradle --
+version = '1' +
+  '2'
+group = 'g'
+-- g-continuation/want --
+group "g"
+-- g-continuation/oracle --
+group "g"
+version "12"
+-- g-leading-dot/build.gradle --
+version = 'x'
+  .toUpperCase()
+group = 'g'
+-- g-leading-dot/want --
+group "g"
+-- g-leading-dot/oracle --
+group "g"
+version "X"
+-- g-after-evaluate/build.gradle --
+afterEvaluate {
+  version = '9'
+}
+group = 'g'
+-- g-after-evaluate/want --
+group "g"
+-- g-after-evaluate/oracle --
+group "g"
+version "unspecified"
+-- g-local/build.gradle --
+def v = '1'
+version = v
+String w = '2'
+group = w
+-- g-local/want --
+group "2"
+version "1"
+-- g-local/oracle --
+group "2"
+version "1"
+-- g-shebang/build.gradle --
+#!/usr/bin/env groovy
+version = '1'
+-- g-shebang/want --
+version "1"
+-- g-shebang/oracle --
+group ""
+version "1"
+-- k-version/build.gradle.kts --
+version = "1.2.3"
+group = "com.example"
+-- k-version/want --
+group "com.example"
+version "1.2.3"
+-- k-version/oracle --
+group "com.example"
+version "1.2.3"
+-- k-escapes/build.gradle.kts --
+version = "a\tb\u0041\$x"
+-- k-escapes/want --
+version "a\tbA$x"
+-- k-escapes/oracle --
+group ""
+version "a\tbA$x"
+-- k-raw/build.gradle.kts --
+version = """line1
+line2"""
+group = """a\tb"""""
+-- k-raw/want --
+group "a\\tb\"\""
+version "line1\nline2"
+-- k-raw/oracle --
+group "a\\tb\"\""
+version "line1\nline2"
+-- k-lone-dollar/build.gradle.kts --
+version = "a$ b$"
+-- k-lone-dollar/want --
+version "a$ b$"
+-- k-lone-dollar/oracle --
+group ""
+version "a$ b$"
+-- k-multidollar/build.gradle.kts --
+version = $$"$x"
+-- k-multidollar/want --
+version "$x"
+-- k-multidollar/oracle --
+group ""
+version "$x"
+-- k-ext/build.gradle.kts --
+extra["a"] = "1"
+extra.set("b", "2")
+val c by extra("3")
+project.extra["d"] = "4"
+-- k-ext/want --
+ext a "1"
+ext b "2"
+ext c "3"
+ext d "4"
+-- k-ext/oracle --
+ext a "1"
+ext b "2"
+ext c "3"
+ext d "4"
+group ""
+version "unspecified"
+-- k-deps/build.gradle.kts --
+plugins { java }
+dependencies {
+  implementation("g:a:1")
+  "testImplementation"("g:b:2")
+  compileOnly(group = "g", name = "c", version = "3")
+}
+-- k-deps/want --
+dep compileOnly "g:c:3"
+dep implementation "g:a:1"
+dep testImplementation "g:b:2"
+-- k-deps/oracle --
+dep compileOnly "g:c:3"
+dep implementation "g:a:1"
+dep testImplementation "g:b:2"
+group ""
+plugin org.gradle.java "null"
+version "unspecified"
+-- k-plugins/build.gradle.kts --
+plugins {
+  id("org.example.a") version "1.0" apply false
+}
+-- k-plugins/want --
+plugin org.example.a "1.0"
+-- k-plugins/oracle --
+group ""
+plugin org.example.a "1.0"
+version "unspecified"
+failed Plugin [id: 'org.example.a', version: '1.0', apply: false] was not found in any of the following sources:
+-- k-plugins/fails --
+Plugin [id: 'org.example.a', version: '1.0', apply: false] was not found in any of the following sources:
+Offline, no repository answers the request for org.example.a, so Gradle stops after asking the resolution strategy about it, which prints the request.
+-- k-comments/build.gradle.kts --
+/* a /* nested */ version = "9" */
+version = "1" // "2"
+-- k-comments/want --
+version "1"
+-- k-comments/oracle --
+group ""
+version "1"
+-- k-cond/build.gradle.kts --
+if (true) {
+  version = "9"
+}
+group = "g"
+-- k-cond/want --
+group "g"
+-- k-cond/oracle --
+group "g"
+version "9"
+-- k-local/build.gradle.kts --
+val v = "1"
+version = v
+-- k-local/want --
+version "1"
+-- k-local/oracle --
+group ""
+version "1"
+-- k-template-code/build.gradle.kts --
+version = "${"a"}"
+group = "g"
+-- k-template-code/want --
+group "g"
+version "a"
+-- k-template-code/oracle --
+group "g"
+version "a"
+-- k-semicolons/build.gradle.kts --
+version = "1"; group = "g"
+-- k-semicolons/want --
+group "g"
+version "1"
+-- k-semicolons/oracle --
+group "g"
+version "1"
+-- g-nl-ternary/build.gradle --
+version = 'a'
+  ? 'b'
+  : 'c'
+-- g-nl-ternary/want --
+-- g-nl-ternary/oracle --
+group ""
+version "b"
+-- g-nl-equality/build.gradle --
+version = 'a'
+  == 'a'
+-- g-nl-equality/want --
+-- g-nl-equality/oracle --
+group ""
+version "true"
+-- g-nl-multiply/build.gradle --
+version = '1'
+  * 2
+-- g-nl-multiply/want --
+-- g-nl-multiply/oracle --
+group ""
+version "11"
+-- g-nl-in/build.gradle --
+group = 'a'
+  in ['a']
+-- g-nl-in/want --
+-- g-nl-in/oracle --
+group "true"
+version "unspecified"
+-- g-dollar-space/build.gradle --
+version = "a$ b"
+-- g-dollar-space/want --
+error line 1: a $ that neither a name nor { follows, in a string in ": Groovy 4 reads every $ there as the start of a template; write \$ for a dollar
+-- g-dollar-space/oracle --
+group ""
+version "unspecified"
+failed Script compilation failed Could not compile build file '/tmp/TestRegenerateOracle1646248998/001/g-dollar-space/build.gradle'.
+-- g-dollar-space/fails --
+Script compilation failed
+Groovy 4 reads every $ in a string in double quotes as a template, and refuses one that a space follows.
+-- g-dollar-end/build.gradle --
+version = "US$"
+-- g-dollar-end/want --
+error line 1: a $ that neither a name nor { follows, in a string in ": Groovy 4 reads every $ there as the start of a template; write \$ for a dollar
+-- g-dollar-end/oracle --
+group ""
+version "unspecified"
+failed Script compilation failed Could not compile build file '/tmp/TestRegenerateOracle1646248998/001/g-dollar-end/build.gradle'.
+-- g-dollar-end/fails --
+Script compilation failed
+Groovy 4 reads every $ in a string in double quotes as a template, and refuses one that the closing quote follows.
+-- g-dollar-dollar/build.gradle --
+version = "a$$b"
+-- g-dollar-dollar/want --
+error line 1: a $ that neither a name nor { follows, in a string in ": Groovy 4 reads every $ there as the start of a template; write \$ for a dollar
+-- g-dollar-dollar/oracle --
+group ""
+version "unspecified"
+failed Script compilation failed Could not compile build file '/tmp/TestRegenerateOracle1646248998/001/g-dollar-dollar/build.gradle'.
+-- g-dollar-dollar/fails --
+Script compilation failed
+Groovy 4 reads every $ in a string in double quotes as a template, and refuses one that another $ follows.
+-- g-slashy-dollar-digit/build.gradle --
+version = /a$1/
+-- g-slashy-dollar-digit/want --
+version "a$1"
+-- g-slashy-dollar-digit/oracle --
+group ""
+version "a$1"
+-- g-dollar-slashy-digit/build.gradle --
+version = $/a$1/$
+-- g-dollar-slashy-digit/want --
+version "a$1"
+-- g-dollar-slashy-digit/oracle --
+group ""
+version "a$1"
+-- g-formfeed/build.gradle --
+version = 'a'
+-- g-formfeed/want --
+error line 1: a form feed outside a string or a comment, which Groovy 4 refuses (it reads a space or a tab as a blank)
+-- g-formfeed/oracle --
+group ""
+version "unspecified"
+failed Script compilation failed Could not compile build file '/tmp/TestRegenerateOracle1646248998/001/g-formfeed/build.gradle'.
+-- g-formfeed/fails --
+Script compilation failed
+Groovy 4 reads a space or a tab as a blank, and a form feed as no token it knows.
+-- g-buildscript-ext/build.gradle --
+buildscript {
+  ext.a = '1'
+}
+-- g-buildscript-ext/want --
+ext a "1"
+-- g-buildscript-ext/oracle --
+ext a "1"
+group ""
+version "unspecified"
+-- g-provider-template/build.gradle --
+version = "${providers.gradleProperty('x')}"
+group = 'g'
+-- g-provider-template/want --
+group "g"
+-- g-provider-template/oracle --
+group "g"
+version "provider(?)"
+-- k-provider-template/build.gradle.kts --
+version = "${providers.gradleProperty("x")}"
+group = "g"
+-- k-provider-template/want --
+group "g"
+-- k-provider-template/oracle --
+group "g"
+version "provider(?)"
+-- k-nl-as/build.gradle.kts --
+version = "a"
+  as String
+-- k-nl-as/want --
+version "a"
+-- k-nl-as/oracle --
+group ""
+version "a"
+-- g-ref-property/build.gradle --
+version = property('v')
+group = findProperty('g')
+-- g-ref-property/gradle.properties --
+v=1.0
+g=com.example
+-- g-ref-property/want --
+group "com.example"
+version "1.0"
+-- g-ref-property/oracle --
+ext g "com.example"
+ext v "1.0"
+group "com.example"
+version "1.0"
+-- g-ref-project/build.gradle --
+version = project.property('v')
+group = project.findProperty('g')
+-- g-ref-project/gradle.properties --
+v=1.0
+g=com.example
+-- g-ref-project/want --
+group "com.example"
+version "1.0"
+-- g-ref-project/oracle --
+ext g "com.example"
+ext v "1.0"
+group "com.example"
+version "1.0"
+-- g-ref-gradle-property/build.gradle --
+version = providers.gradleProperty('v').get()
+-- g-ref-gradle-property/gradle.properties --
+v=1.0
+-- g-ref-gradle-property/want --
+version "1.0"
+-- g-ref-gradle-property/oracle --
+ext v "1.0"
+group ""
+version "1.0"
+-- k-ref-gradle-property/build.gradle.kts --
+version = providers.gradleProperty("v").get()
+-- k-ref-gradle-property/gradle.properties --
+v=1.0
+-- k-ref-gradle-property/want --
+version "1.0"
+-- k-ref-gradle-property/oracle --
+ext v "1.0"
+group ""
+version "1.0"
+-- g-ref-bare/build.gradle --
+version = v
+group = project.g
+-- g-ref-bare/gradle.properties --
+v=1.0
+g=com.example
+-- g-ref-bare/want --
+group "com.example"
+version "1.0"
+-- g-ref-bare/oracle --
+ext g "com.example"
+ext v "1.0"
+group "com.example"
+version "1.0"
+-- g-ref-ext/build.gradle --
+ext.a = '1'
+version = ext.a
+group = project.ext['a']
+ext.b = rootProject.ext.a
+-- g-ref-ext/want --
+ext a "1"
+ext b "1"
+group "1"
+version "1"
+-- g-ref-ext/oracle --
+ext a "1"
+ext b "1"
+group "1"
+version "1"
+-- g-ref-order/build.gradle --
+ext.v = '2'
+version = property('v')
+group = v
+-- g-ref-order/gradle.properties --
+v=1
+-- g-ref-order/want --
+ext v "2"
+group "2"
+version "2"
+-- g-ref-order/oracle --
+ext v "2"
+group "2"
+version "2"
+-- k-ref-by-project/build.gradle.kts --
+val v: String by project
+version = v
+-- k-ref-by-project/gradle.properties --
+v=1.0
+-- k-ref-by-project/want --
+version "1.0"
+-- k-ref-by-project/oracle --
+ext v "1.0"
+group ""
+version "1.0"
+-- k-ref-by-extra/build.gradle.kts --
+val a by extra("1")
+version = a
+group = extra["a"] as String
+-- k-ref-by-extra/want --
+ext a "1"
+group "1"
+version "1"
+-- k-ref-by-extra/oracle --
+ext a "1"
+group "1"
+version "1"
+-- k-ref-cast/build.gradle.kts --
+version = property("v") as String
+-- k-ref-cast/gradle.properties --
+v=1.0
+-- k-ref-cast/want --
+version "1.0"
+-- k-ref-cast/oracle --
+ext v "1.0"
+group ""
+version "1.0"
+-- g-ref-catalog/build.gradle --
+version = libs.versions.xyz.get()
+-- g-ref-catalog/gradle/libs.versions.toml --
+[versions]
+xyz = "2.0"
+-- g-ref-catalog/want --
+version "2.0"
+-- g-ref-catalog/oracle --
+group ""
+version "2.0"
+-- k-ref-catalog/build.gradle.kts --
+version = libs.versions.xyz.get()
+-- k-ref-catalog/gradle/libs.versions.toml --
+[versions]
+xyz = "2.0"
+-- k-ref-catalog/want --
+version "2.0"
+-- k-ref-catalog/oracle --
+group ""
+version "2.0"
+-- g-ref-catalog-find/build.gradle --
+version = libs.findVersion('xyz').get()
+-- g-ref-catalog-find/gradle/libs.versions.toml --
+[versions]
+xyz = "2.0"
+-- g-ref-catalog-find/want --
+-- g-ref-catalog-find/oracle --
+group ""
+version "unspecified"
+failed A problem occurred evaluating root project 'g-ref-catalog-find'. > Could not find method findVersion() for arguments [xyz] on extension 'libs' of type org.gradle.accessors.dm.LibrariesForLibs.
+-- g-ref-catalog-find/fails --
+A problem occurred evaluating root project 'g-ref-catalog-find'. > Could not find method findVersion() for arguments [xyz] on extension 'libs'
+The generated libs accessor has no find methods; versionCatalogs.named("libs") has them.
+-- g-catalog-template/build.gradle --
+version = "${libs.versions.xyz}"
+group = 'g'
+-- g-catalog-template/gradle/libs.versions.toml --
+[versions]
+xyz = "2.0"
+-- g-catalog-template/want --
+group "g"
+-- g-catalog-template/oracle --
+group "g"
+version "provider(?)"
+-- g-ref-template/build.gradle --
+ext.a = 'b'
+version = "${v}-$a"
+group = "${project.ext.a}.${property('v')}"
+-- g-ref-template/gradle.properties --
+v=1.0
+-- g-ref-template/want --
+ext a "b"
+group "b.1.0"
+version "1.0-b"
+-- g-ref-template/oracle --
+ext a "b"
+ext v "1.0"
+group "b.1.0"
+version "1.0-b"
+-- k-ref-template/build.gradle.kts --
+val a = "b"
+version = "${property("v")}-$a"
+-- k-ref-template/gradle.properties --
+v=1.0
+-- k-ref-template/want --
+version "1.0-b"
+-- k-ref-template/oracle --
+ext v "1.0"
+group ""
+version "1.0-b"
+-- k-buildscript-ext/build.gradle.kts --
+buildscript {
+  extra["a"] = "1"
+}
+-- k-buildscript-ext/want --
+ext a "1"
+-- k-buildscript-ext/oracle --
+ext a "1"
+group ""
+version "unspecified"
+-- g-nl-as/build.gradle --
+version = '1'
+  as String
+-- g-nl-as/want --
+version "1"
+-- g-nl-as/oracle --
+group ""
+version "1"
+-- k-cast-nullable/build.gradle.kts --
+version = "a" as String?
+-- k-cast-nullable/want --
+-- k-cast-nullable/oracle --
+group ""
+version "unspecified"
+failed Script compilation error:
+-- k-cast-nullable/fails --
+Script compilation error:
+Project.version is not nullable, so Kotlin refuses a String? set on it.
+-- g-ref-gradle-property-ext/build.gradle --
+ext.v = '2'
+version = providers.gradleProperty('v').get()
+group = property('v')
+-- g-ref-gradle-property-ext/gradle.properties --
+v=1
+-- g-ref-gradle-property-ext/want --
+ext v "2"
+group "2"
+version "1"
+-- g-ref-gradle-property-ext/oracle --
+ext v "2"
+group "2"
+version "1"
+-- k-ref-gradle-property-ext/build.gradle.kts --
+extra["v"] = "2"
+version = providers.gradleProperty("v").get()
+group = property("v") as String
+-- k-ref-gradle-property-ext/gradle.properties --
+v=1
+-- k-ref-gradle-property-ext/want --
+ext v "2"
+group "2"
+version "1"
+-- k-ref-gradle-property-ext/oracle --
+ext v "2"
+group "2"
+version "1"

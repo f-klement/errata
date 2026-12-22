@@ -86,6 +86,8 @@ func FuzzYAML(f *testing.F) {
 	f.Add([]byte("%TAG !e! tag:example.com,2000:\n---\na: !e!foo y\nb: !<!Ref> z\nc: !!python/str w\n"))
 	f.Add([]byte("a: !If [c, x, {y: 1}]\nb: !!seq [s]\n!Ref k: {v: 1}\n!!binary aGk=: d\nc: !!set {e: ~}\n"))
 	f.Add([]byte("x: &x {a: 1}\ny: !Join [*x]\nz: !Foo {<<: *x}\n"))
+	f.Add([]byte("x: {a: 2, <<: [!x {a: 1, b: 3}, {b: 4, c: 5}]}\nz: {<<: !!str {a: 1}}\nw: {<<: !x [{d: 1}]}\nv: {<<: {<<: !!set {e: 1}}}\n"))
+	f.Add([]byte("y: {<<: {!x k: 1, j: 2}}\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		docs, err := Parse(data)
 		derr := decodeYAML(data)
@@ -715,63 +717,90 @@ func decodedKey(k *yaml.Node, stringKeys bool) (key any, null bool) {
 
 // clashLine is the line of the value of m's merge key when the merge adds a
 // key that yaml.v3 tells apart from a key of the same text, at any merge
-// depth, which the walk refuses at that line; or 0. It merges as yamlReplay
-// does, keys decoded as m's map decodes them, and names keys as the walk
-// does.
+// depth, which the walk refuses at that line; or 0. It names keys as the
+// walk does.
 func clashLine(m *yaml.Node) int {
 	merge := mergeValue(m)
 	if merge == nil {
 		return 0
 	}
-	stringKeys := yamlStringKeys(m)
-	seen := map[any]bool{}
 	names := map[string]bool{}
 	for i := 0; i+1 < len(m.Content); i += 2 {
-		k := m.Content[i]
-		if resolved(k).Kind != yaml.ScalarNode {
-			continue
-		}
-		key, _ := decodedKey(k, false)
-		seen[key] = true
-		if !isMerge(k) {
+		if k := m.Content[i]; resolved(k).Kind == yaml.ScalarNode && !isMerge(k) {
 			names[keyText(k)] = true
 		}
 	}
-	top, clash := merge.Line, 0
-	var into func(merge *yaml.Node, depth int)
-	into = func(merge *yaml.Node, depth int) {
-		sources := []*yaml.Node{merge}
-		if merge.Kind == yaml.SequenceNode {
-			sources = merge.Content
+	clash := 0
+	eachMerged(m, yamlStringKeys(m), func(k *yaml.Node, _ bool) {
+		if name := keyText(k); names[name] && clash == 0 {
+			clash = merge.Line
+		} else {
+			names[name] = true
 		}
-		for _, src := range sources {
-			x := resolved(src)
-			if depth > 100 || x.Kind != yaml.MappingNode {
-				continue
-			}
-			for i := 0; i+1 < len(x.Content); i += 2 {
-				k := x.Content[i]
-				if isMerge(k) || resolved(k).Kind != yaml.ScalarNode {
-					continue
-				}
-				key, null := decodedKey(k, stringKeys)
-				if stringKeys && null || seen[key] {
-					continue
-				}
-				seen[key] = true
-				if name := keyText(k); names[name] && clash == 0 {
-					clash = top
-				} else {
-					names[name] = true
-				}
-			}
-			if inner := mergeValue(x); inner != nil {
-				into(inner, depth+1)
-			}
+	})
+	return clash
+}
+
+// eachMerged calls add with each key the merge key of m adds to m's map, in
+// the order yaml.v3 adds them, as yamlReplay merges: keys decoded as m's map
+// decodes them, the first of a key kept. tagged is whether a merge value
+// the key came through, a mapping or a sequence of them, carries a tag
+// outside the schema. yaml.v3 decodes a merged mapping straight into m's
+// map, so that tag is never seen by an UnmarshalYAML.
+func eachMerged(m *yaml.Node, stringKeys bool, add func(k *yaml.Node, tagged bool)) {
+	merge := mergeValue(m)
+	if merge == nil {
+		return
+	}
+	w := &mergeWalk{stringKeys: stringKeys, seen: map[any]bool{}, add: add}
+	for i := 0; i < len(m.Content); i += 2 {
+		if k := m.Content[i]; resolved(k).Kind == yaml.ScalarNode {
+			key, _ := decodedKey(k, false)
+			w.seen[key] = true
 		}
 	}
-	into(merge, 0)
-	return clash
+	w.into(merge, 0, false)
+}
+
+// mergeWalk is eachMerged's state: the keys m's map holds so far.
+type mergeWalk struct {
+	stringKeys bool
+	seen       map[any]bool
+	add        func(k *yaml.Node, tagged bool)
+}
+
+// into adds the keys of the mappings the merge value merge names.
+func (w *mergeWalk) into(merge *yaml.Node, depth int, tagged bool) {
+	sources := []*yaml.Node{merge}
+	if merge.Kind == yaml.SequenceNode {
+		sources = merge.Content
+		tagged = tagged || outsideSchema(merge)
+	}
+	for _, src := range sources {
+		if x := resolved(src); depth <= 100 && x.Kind == yaml.MappingNode {
+			w.source(x, depth, tagged || outsideSchema(x))
+		}
+	}
+}
+
+// source adds the keys of the merged mapping x, then what its own merge key
+// names.
+func (w *mergeWalk) source(x *yaml.Node, depth int, tagged bool) {
+	for i := 0; i+1 < len(x.Content); i += 2 {
+		k := x.Content[i]
+		if isMerge(k) || resolved(k).Kind != yaml.ScalarNode {
+			continue
+		}
+		key, null := decodedKey(k, w.stringKeys)
+		if w.stringKeys && null || w.seen[key] {
+			continue
+		}
+		w.seen[key] = true
+		w.add(k, tagged)
+	}
+	if inner := mergeValue(x); inner != nil {
+		w.into(inner, depth+1, tagged)
+	}
 }
 
 // mergeValue is the value of m's merge key, or nil.
@@ -801,8 +830,9 @@ type yamlText struct {
 	text  string
 	// computed is whether the scalar carries a tag outside YAML's core
 	// schema and !!timestamp, or sits below a mapping, a sequence or a key
-	// that carries one (but a !!binary key), which the walk marks not
-	// literal.
+	// that carries one (but a !!binary key), or was merged from under a
+	// merge value or a merged key that carries one (markTaggedMerges),
+	// which the walk marks not literal.
 	computed bool
 	keys     map[string]*yamlText
 	items    []*yamlText
@@ -815,6 +845,7 @@ func (v *yamlText) UnmarshalYAML(n *yaml.Node) error {
 		v.shape = core.Mapping
 		if err = n.Decode(&v.keys); err == nil {
 			v.markTaggedKeys(n)
+			v.markTaggedMerges(n)
 		}
 	case yaml.SequenceNode:
 		v.shape = core.Sequence
@@ -842,6 +873,24 @@ func (v *yamlText) markTaggedKeys(n *yaml.Node) {
 			val.markAll()
 		}
 	}
+}
+
+// markTaggedMerges marks all of each value of v that the merge key of the
+// mapping n adds from under a tag outside the schema. The tag may sit on a
+// merge value (a mapping, a sequence of them, or an item of that sequence),
+// on a mapping merged from deeper down, or on the merged key itself, but
+// not a !!binary key, as markTaggedKeys has it. Keys are read as strings
+// (stringKeys true, and key.(string) below), which holds only because
+// compareYAML skips a file with a merge into a map of any keys
+// (mergeIntoAnyKeys).
+func (v *yamlText) markTaggedMerges(n *yaml.Node) {
+	eachMerged(n, true, func(k *yaml.Node, tagged bool) {
+		key, _ := decodedKey(k, true)
+		r := resolved(k)
+		if val := v.keys[key.(string)]; val != nil && (tagged || outsideSchema(r) && r.ShortTag() != "!!binary") {
+			val.markAll()
+		}
+	})
 }
 
 // markAll marks v and every value below it computed.
@@ -898,6 +947,18 @@ func mergeIntoAnyKeys(n *yaml.Node) bool {
 	return false
 }
 
+// nullCollection reports whether n or a node below it is a mapping or a
+// sequence tagged !!null. yaml.v3 decodes one into any as the collection it
+// is, as the walk reads it, but into a *yamlText it refuses one: prepare
+// takes the tag for a null and calls no UnmarshalYAML, and the mapping or
+// sequence then has no map or slice to fill.
+func nullCollection(n *yaml.Node) bool {
+	if n.Kind != yaml.ScalarNode && n.Kind != yaml.AliasNode && n.ShortTag() == nullTag {
+		return true
+	}
+	return slices.ContainsFunc(n.Content, nullCollection)
+}
+
 // isNullText reports whether a plain scalar of text s is null.
 func isNullText(s string) bool {
 	switch s {
@@ -912,13 +973,14 @@ func isNullText(s string) bool {
 // decode, or returns "" when they agree. A merge decides which keys it
 // adds by the keys as yaml.v3 decodes them into any. Into a map of string
 // keys that is as yamlText decodes them, but a merge into a map of any keys
-// is not, so a file with one is not compared. In a file with an alias,
+// is not, so a file with one is not compared. Nor is a file with a mapping
+// or a sequence tagged !!null (nullCollection). In a file with an alias,
 // the walk may mark more scalars not literal than their place shows
 // (hasAlias), never fewer.
 func compareYAML(data []byte, docs []*core.Node) string {
 	yamlDocs := yamlDocs(data)
 	for _, d := range yamlDocs {
-		if mergeIntoAnyKeys(d) {
+		if mergeIntoAnyKeys(d) || nullCollection(d) {
 			return ""
 		}
 	}

@@ -111,6 +111,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `cmake` plugin](#the-cmake-plugin)
   - [The `meson` plugin](#the-meson-plugin)
   - [The `webserver` plugin](#the-webserver-plugin)
+  - [The `jsonnet` plugin](#the-jsonnet-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -12390,14 +12391,23 @@ its line:
 - a `$ref` that is a key among names, such as `properties: {$ref: ...}`, which one kind of tool
   reads as a property named `$ref`;
 - a `$ref` where OpenAPI's types allow none, for `path` and the selectors alike, from one table
-  of positions. In OpenAPI 3 these are the document's top, `info`, `externalDocs`, `tags`, a
-  `servers` list, a Server Object and its fields, `variables` and each variable, `paths`,
-  `webhooks`, `components` and its maps of names, a Path Item's fields, an operation's fields,
-  `additionalOperations`, and a Media Type Object before 3.2. In Swagger they are the top, `info`,
-  `externalDocs`, `tags`, `paths`, a Path Item's fields and an operation's fields. In each version
-  a Path Item, a callback, an element of `parameters`, a request body, a response, a header, a link
-  and a 3.2 Media Type Object may be a `$ref`, and so may a schema and what the table does not
-  name;
+  of positions. Each object of the table is closed: a `$ref` is refused in each of its fields that
+  the document's version does not type as a Reference Object, a schema or a Path Item, and in a
+  field the version does not define. In OpenAPI 3 the objects are the document's top,
+  `components`, a Server Object, a Path Item, an operation, a parameter, a request body, a
+  response, a header, a Media Type Object, an Encoding Object, a link, an Example Object and a
+  Security Scheme; in Swagger they are the top, a Path Item, an operation, a parameter and a
+  response. So a `$ref` is refused in `info`, `security`, `tags`, `jsonSchemaDialect`, a
+  response's `description` or Swagger's `consumes`, and in a `servers` list, `variables`, `paths`
+  and the maps of `components`, which hold the objects but are none. A field is refused before the
+  version that defines it: `webhooks` and `components.pathItems` in 3.0; `components.mediaTypes`,
+  `additionalOperations`, a Media Type's `itemSchema`, `prefixEncoding` and `itemEncoding`, and an
+  Encoding Object's `encoding`, `prefixEncoding` and `itemEncoding` before 3.2; and OpenAPI 3's
+  `servers`, `requestBody` and `callbacks` in Swagger. A Media Type Object itself is refused
+  before 3.2. In each version a Path Item, an element of `parameters`, a response and a schema
+  may be a `$ref`, and in OpenAPI 3 so may a callback, a request body, a header, a link, an
+  Example Object, a Security Scheme and a 3.2 Media Type Object. The table names nothing below a
+  schema, where the other cases of this list decide;
 - in 3.1 and later, a `$ref` below a schema's `$id`, which changes what it resolves against, and
   in 3.2 a `$ref` to another file when the document it stands in sets `$self`, whether that is the
   entry's document or one a `$ref` reaches.
@@ -13830,6 +13840,105 @@ HAProxy, one that starts with a byte order mark. errata does not read Lua (an ng
 makes the rule unknown on them. nginx's includes nest at most 64 deep, blocks at most 1000 deep, and
 the files hold at most 1048576 directives once read; past any, the rule is unknown. A directive nginx or Caddy
 does not know is read like any other, since checking directives would mean knowing every module.
+
+### The `jsonnet` plugin
+
+`errata-ext-jsonnet` provides the kind `jsonnet`, which evaluates a Jsonnet file with go-jsonnet
+0.22.0, the library the `jsonnet` command is built on, and reads the values a path selects in
+what the file evaluates to: what `jsonnet -J <jpath> --tla-str ... --ext-str ... <file>` prints at
+that path. It speaks plugin protocol 3 alone, so errata sends the files an import could name
+([ADR 0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)).
+
+```yaml
+extract:
+  replicas:
+    jsonnet:
+      file: environments/prod/main.jsonnet
+      path: deployment.spec.replicas
+      jpath: [vendor, lib]
+      tla: {cluster: prod}
+      ext_vars: {region: eu}
+  api_image:
+    jsonnet:
+      file: environments/prod/main.jsonnet
+      path: "deployment.spec.containers[?@.name == 'api'].image"
+      jpath: [vendor, lib]
+      tla: {cluster: prod}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file` | | errata's: the entry file, as given to the `jsonnet` command |
+| `path` | string, required | the steps to the value in what the file evaluates to, below |
+| `jpath` | list of strings | the `-J` directories, from the top of the repository, in the command's order; `.` is the top |
+| `imports` | list of strings | further files an import may name, from the top: a path, or a pattern with `*` in its last name, such as `config/*.json` |
+| `tla` | map of strings | the top-level arguments, each as `--tla-str`; `tla: {}` for a top-level function whose parameters all have defaults |
+| `ext_vars` | map of strings | the external variables, each as `--ext-str` |
+
+A path is steps after one another, the first without a dot, as for the `webserver` plugin: `.name`
+or `["name"]` (`['name']`) for a field, `[n]` for an element of a list from 0, `[*]` for every
+field of an object or element of a list, and `[?@.field == literal]` for every object of a list,
+or every field's value of an object, whose `field` equals the literal. The filter compares by
+type, as [Filters](#filters) do: a quoted literal such as `'80'` equals a string alone, a number
+such as `80` or `8e1` equals a number jsonnet reads as the same double, as jsonnet's own `==`
+compares, so `0.1` selects `p: 0.1` and `123456789012345678` selects the integer written that way,
+and `true`, `false` and `null` equal themselves, so `[?@.port == '80']` does not select `port: 80`.
+A number literal past a double's range, such as `1e400`, equals nothing. A hidden field
+(`::`) is not printed, so a path does not reach it. When the path holds `[*]` or a filter, each
+value's key is the path it matched, such as `deployment.spec.containers[0].image`. A path that
+selects nothing finds no value, so `allow_empty` decides; a path that ends at an object or a list
+makes the rule unknown, saying to add a step.
+
+Selection is lazy: the plugin evaluates only what the path passes through. A field the path does
+not reach, such as one that needs an external variable the entry does not give or one that fails,
+does not stop the read, where the `jsonnet` command, which prints the whole file, would fail.
+
+**Every value is literal**: it is what the tool prints, as a number, `true`, `false`, `null`, or
+the string's text. Its line says how exact it is. The plugin walks the files' syntax along the
+path, through locals, imports, `+` and a top-level function's body. When the walk lands on a
+literal that writes the same value, the value is at that literal's line, in the file that holds
+it, as errata counts lines. Otherwise the value is at the line of the deepest field the walk
+reached: `replicas: if cluster == 'prod' then 3 else 1` is at the line of `replicas`, and the walk
+does not follow a function call, so `app: k.make('api:1')` places every value under `app` at the
+line of `app`. When the walk reaches no field, as for `function(p={}) { v: 1 } + p`, whose right
+side it cannot read, the value is at line 1 of the entry's file. A field name or a string written
+with a backslash escape, such as `'a\u0062'`, counts as computed to the walk, so a value is never
+placed at a field another one overrides. (#404
+had a placed value marked not literal; the orchestrator decided on 2026-12-21 that it is literal,
+[ADR 0042](adr/0042-an-evaluator-plugin-stays-offline-by-guards.md#what-a-value-is).)
+
+What errata cannot evaluate as the tool would makes the rule unknown, never a value:
+
+- An entry that evaluates to a function, without `tla`, or with a parameter `tla` does not give
+  that has no default. A `tla` the function does not take is refused as the command refuses it.
+- An external variable the path reaches that `ext_vars` does not give.
+- An import whose candidate errata did not look for: the plugin resolves an import as the command
+  does, beside the importing file and then in each `-J` directory from the right-most, and the
+  first candidate that exists is read. errata sends the `.jsonnet`, `.libsonnet` and `.json` files
+  beside the entry and in each `jpath` directory; a candidate anywhere else, such as a
+  subdirectory, needs its path or a pattern in `imports`, and the message names both. A
+  candidate errata looked for and the repository lacks is passed over, as the command passes over
+  a missing file. A candidate that is a directory, or whose path runs through a file, fails the
+  import, as it fails the command. An absolute import is refused, and so is a candidate outside
+  the repository once the command would reach it.
+- An import whose candidate the repository holds in another case alone, such as `K.libsonnet`
+  where `k.libsonnet` is: the command opens that file where the file system ignores case, as
+  macOS's does by default, and errata cannot tell which file system it runs on. errata's searches
+  fold case, so it sends such a file and the message names it. The same holds for a candidate that
+  is a directory in another case, or that runs through a file in another case, among the
+  directories of the files errata sent: the command fails on it where the file system ignores
+  case.
+- A file imported as code that names `std` as anything but `std.name`, names `std.thisFile`, or
+  takes `std.native` other than as a call `std.native('name')(...)`, which fails since errata
+  registers no native function. Each file is refused before it evaluates, naming its line. The
+  check does not follow scopes, so a file that names a variable or a parameter `std` of its own,
+  such as `function(std='d')`, is refused too, and a `tla` named `std` cannot be passed to it. A
+  file read only by `importstr` or `importbin` is text, and is not checked.
+- An evaluation past 20 s, or past 512 MiB of heap and stack, or past the command's 500 stack
+  frames. `std.trace` prints nothing.
+
+The error of an evaluation names the file and line go-jsonnet gives, which counts only line feeds
+as line ends.
 
 ## Limits
 
