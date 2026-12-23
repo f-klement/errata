@@ -33,10 +33,10 @@ const cellWork = 16
 // each member of a group's user list.
 const cSpace = " \t\n\v\f\r"
 
-// eachLine calls f with each line of data, without its line end, and its
-// number, charging m for each. Lines end where core says they do: at a LF,
-// a CRLF and a lone CR.
-func eachLine(data []byte, m *core.Meter, f func(n int, line []byte) error) error {
+// eachLine calls f with each line of data, without its line end, its
+// number, and whether a line end follows it, charging m for each. Lines
+// end where core says they do: at a LF, a CRLF and a lone CR.
+func eachLine(data []byte, m *core.Meter, f func(n int, line []byte, ended bool) error) error {
 	for off, n := 0, 1; off < len(data); n++ {
 		next := core.NextLine(data, off)
 		if err := m.Charge(core.LineWork + next - off); err != nil {
@@ -45,7 +45,7 @@ func eachLine(data []byte, m *core.Meter, f func(n int, line []byte) error) erro
 		line := data[off:next]
 		line = bytes.TrimSuffix(line, []byte("\n"))
 		line = bytes.TrimSuffix(line, []byte("\r"))
-		if err := f(n, line); err != nil {
+		if err := f(n, line, len(line) < next-off); err != nil {
 			return err
 		}
 		off = next
@@ -54,8 +54,54 @@ func eachLine(data []byte, m *core.Meter, f func(n int, line []byte) error) erro
 }
 
 // isSpace reports a space or a tab, the white space between the fields of
-// the tables that split at white space.
+// fstab, which libmount splits at those alone.
 func isSpace(r rune) bool { return r == ' ' || r == '\t' }
+
+// isCSpace reports the white space of C's isspace, at which glibc splits a
+// hosts line, sscanf a crypttab line and nfs-utils the words of exports.
+func isCSpace(r rune) bool { return r < 0x80 && strings.ContainsRune(cSpace, r) }
+
+// lineRule is how a tool reads a line of its file, without its line end
+// and followed by one (ended) or not: into the text f reads for each line
+// the tool reads from it, none for a line it refuses.
+type lineRule func(line []byte, ended bool, f func(text []byte) error) error
+
+// libmountLine reads line as libmount's getline does: a NUL ends the text
+// on the last line, which no line end follows, and on any other line
+// leaves the line unended, which libmount refuses; a CR before the end
+// goes, as before a LF.
+func libmountLine(line []byte, ended bool, f func([]byte) error) error {
+	before, _, nul := bytes.Cut(line, []byte{0})
+	if nul && ended {
+		return nil
+	}
+	return f(bytes.TrimSuffix(before, []byte("\r")))
+}
+
+// glibcLine reads line as glibc's __nss_readline does: its text ends at a
+// NUL, and the white space before it goes by a memmove of the text without
+// its NUL, so on a line no LF ends, as the last line or one a NUL cuts, the
+// text is followed by as many of its last bytes as white space went.
+func glibcLine(line []byte, ended bool, f func([]byte) error) error {
+	text, _, nul := bytes.Cut(line, []byte{0})
+	trimmed := bytes.TrimLeft(text, cSpace)
+	k := len(text) - len(trimmed)
+	if k == 0 || ended && !nul {
+		return f(trimmed)
+	}
+	return f(append(slices.Clip(trimmed), text[len(text)-k:]...))
+}
+
+// systemdLine reads line as systemd's read_line does, which ends a line at
+// a NUL too: each part between NULs is a line.
+func systemdLine(line []byte, _ bool, f func([]byte) error) error {
+	for part := range bytes.SplitSeq(line, []byte{0}) {
+		if err := f(part); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // cutAt is b up to the first c, or b.
 func cutAt(b []byte, c byte) []byte {
@@ -67,42 +113,64 @@ func cutAt(b []byte, c byte) []byte {
 type layout struct {
 	// colon splits at :, the last column taking the rest of the line, as
 	// glibc's nss_files reads passwd and group; otherwise fields are runs
-	// of anything but spaces and tabs.
+	// of anything but blank.
 	colon bool
+	// blank is the white space between fields when they are not split at
+	// colons.
+	blank func(rune) bool
 	// hashAnywhere ends a line at any #, as glibc reads hosts; otherwise
-	// only a line whose first field starts with # is a comment.
+	// only a line whose first byte but spaces and tabs is # is a comment.
 	hashAnywhere bool
 	// required is the fields a row has at least; a line with fewer is
-	// passed over, as the tool passes it over.
+	// passed over, as the tool passes it over, but for compat's.
 	required int
+	// compat is the fields after the name of a row glibc reads from a line
+	// of nss compat's, a name that starts with + or - and nothing after it
+	// but a colon; nil for a table without them.
+	compat []string
 }
 
 // fields are the fields of line in l, nil for a comment or a blank line.
-// In a template, tagged is set, and a field runs on through an expression
-// of the engine, whose spaces and colons split nothing.
-func (l layout) fields(line []byte, columns int, tagged bool) [][]byte {
+// In a template, kinds are the kinds of tags its engine renders
+// (renderedTags), and a field runs on through such an expression, whose
+// spaces and colons split nothing.
+func (l layout) fields(line []byte, columns int, kinds [][2]string) [][]byte {
 	if l.colon {
 		s := bytes.TrimLeft(line, " \t\v\f")
 		if len(s) == 0 || s[0] == '#' {
 			return nil
 		}
-		return splitColons(s, columns, tagged)
+		return splitColons(s, columns, kinds)
 	}
 	if l.hashAnywhere {
 		line = cutAt(line, '#')
 	}
-	f := splitSpaces(line, tagged)
-	if len(f) > 0 && f[0][0] == '#' {
+	if s := bytes.TrimLeft(line, " \t"); len(s) > 0 && s[0] == '#' {
 		return nil
 	}
-	return f
+	return splitSpaces(line, l.blank, kinds)
 }
 
-// splitColons is s split at :, into at most most fields.
-func splitColons(s []byte, most int, tagged bool) [][]byte {
-	if !tagged {
+// compatRow is f, the fields of a line of l, with the fields glibc gives a
+// line of nss compat's that names a row alone, or f.
+func (l layout) compatRow(f [][]byte) [][]byte {
+	if l.compat == nil || !compatAlone(f) {
+		return f
+	}
+	out := [][]byte{f[0]}
+	for _, v := range l.compat {
+		out = append(out, []byte(v))
+	}
+	return out
+}
+
+// splitColons is s split at :, into at most most fields, running on
+// through a tag of kinds.
+func splitColons(s []byte, most int, kinds [][2]string) [][]byte {
+	if kinds == nil {
 		return bytes.SplitN(s, []byte(":"), most)
 	}
+	sk := newTagSkipper(s, kinds)
 	var out [][]byte
 	start := 0
 	for i := 0; i < len(s) && len(out) < most-1; {
@@ -110,20 +178,30 @@ func splitColons(s []byte, most int, tagged bool) [][]byte {
 			out = append(out, s[start:i])
 			start = i + 1
 		}
-		i = skipTag(s, i)
+		i = sk.skip(i)
 	}
 	return append(out, s[start:])
 }
 
-// splitSpaces is the runs of s between spaces and tabs.
-func splitSpaces(s []byte, tagged bool) [][]byte {
-	if !tagged {
-		return bytes.FieldsFunc(s, isSpace)
+// compatAlone reports f, the fields of a line, writing a name of nss
+// compat's alone: one that starts with + or -, with nothing after it but a
+// colon.
+func compatAlone(f [][]byte) bool {
+	named := bytes.HasPrefix(f[0], []byte("+")) || bytes.HasPrefix(f[0], []byte("-"))
+	return named && (len(f) == 1 || len(f) == 2 && len(f[1]) == 0)
+}
+
+// splitSpaces is the runs of s between bytes blank reports, running on
+// through a tag of kinds.
+func splitSpaces(s []byte, blank func(rune) bool, kinds [][2]string) [][]byte {
+	if kinds == nil {
+		return bytes.FieldsFunc(s, blank)
 	}
+	sk := newTagSkipper(s, kinds)
 	var out [][]byte
 	start := -1
 	for i := 0; i <= len(s); {
-		if i == len(s) || isSpace(rune(s[i])) {
+		if i == len(s) || blank(rune(s[i])) {
 			if start >= 0 {
 				out = append(out, s[start:i])
 			}
@@ -134,25 +212,66 @@ func splitSpaces(s []byte, tagged bool) [][]byte {
 		if start < 0 {
 			start = i
 		}
-		i = skipTag(s, i)
+		i = sk.skip(i)
 	}
 	return out
 }
 
 // tags are the start of each template engine's expressions and the end
 // that closes it: Jinja's and Go's, ERB's and Terraform's.
-var tags = [][2]string{{"{{", "}}"}, {"{%", "%}"}, {"{#", "#}"}, {"<%", "%>"}, {"${", "}"}, {"%{", "}"}}
+var tags = [...][2]string{{"{{", "}}"}, {"{%", "%}"}, {"{#", "#}"}, {"<%", "%>"}, {"${", "}"}, {"%{", "}"}}
 
-// skipTag is the offset past the expression that starts at i of s and the
-// end that closes it, or past the byte at i when none starts there.
-func skipTag(s []byte, i int) int {
+// renderedTags are the kinds of tags that test, a template's engine,
+// renders, each tested once as an empty expression of its kind: a Jinja
+// file writes ${ } as it stands. They are nil for a file that is no
+// template, whose test is nil, and a split with no kind is the plain one.
+func renderedTags(test func(*core.Entry) bool) [][2]string {
+	if test == nil {
+		return nil
+	}
+	var out [][2]string
 	for _, t := range tags {
-		if !bytes.HasPrefix(s[i:], []byte(t[0])) {
+		if test(&core.Entry{Value: []byte(t[0] + t[1])}) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// tagSkipper skips the expressions of a template line, s, of the tag kinds
+// its engine renders. noEnd holds for each kind the offset from which no
+// end of that kind follows on the line, past s until a scan finds none, so
+// a run of openers no end closes is scanned once, not once for each.
+type tagSkipper struct {
+	s     []byte
+	kinds [][2]string
+	noEnd [len(tags)]int
+}
+
+// newTagSkipper is the skipper of line s for kinds.
+func newTagSkipper(s []byte, kinds [][2]string) *tagSkipper {
+	sk := &tagSkipper{s: s, kinds: kinds}
+	for k := range sk.noEnd {
+		sk.noEnd[k] = len(s) + 1
+	}
+	return sk
+}
+
+// skip is the offset past the expression that starts at i and the end
+// that closes it, or past the byte at i when none of a kind starts there.
+func (sk *tagSkipper) skip(i int) int {
+	for k, t := range sk.kinds {
+		if !bytes.HasPrefix(sk.s[i:], []byte(t[0])) {
 			continue
 		}
-		if body, _, closed := bytes.Cut(s[i+len(t[0]):], []byte(t[1])); closed {
-			return i + len(t[0]) + len(body) + len(t[1])
+		from := i + len(t[0])
+		if from >= sk.noEnd[k] {
+			continue
 		}
+		if n := bytes.Index(sk.s[from:], []byte(t[1])); n >= 0 {
+			return from + n + len(t[1])
+		}
+		sk.noEnd[k] = from
 	}
 	return i + 1
 }
@@ -164,22 +283,27 @@ func (d *dialect) read(data []byte, m *core.Meter, mk *marker, visit func(row) e
 	if d.own != nil {
 		return d.own(data, m, mk, visit)
 	}
-	return eachLine(data, m, func(n int, line []byte) error {
-		f := d.layout.fields(line, len(d.columns), mk.test != nil)
-		if len(f) == 0 || len(f) < d.layout.required {
-			return nil
-		}
+	return eachLine(data, m, func(n int, line []byte, ended bool) error {
 		if err := mk.line(n, line); err != nil {
 			return err
 		}
-		r := rowOf(d.columns, f, n, mk)
-		if err := m.Charge(cellWork * cellCount(r)); err != nil {
-			return err
-		}
-		if d.drops != nil && d.drops(r, len(f)) {
-			return nil
-		}
-		return visit(r)
+		return d.line(line, ended, func(text []byte) error {
+			f := d.layout.fields(text, len(d.columns), mk.tags)
+			if len(f) == 0 {
+				return nil
+			}
+			if f = d.layout.compatRow(f); len(f) < d.layout.required {
+				return nil
+			}
+			r := rowOf(d.columns, f, n, mk)
+			if err := m.Charge(cellWork * cellCount(r)); err != nil {
+				return err
+			}
+			if d.drops != nil && d.drops(r, len(f), text) {
+				return nil
+			}
+			return visit(r)
+		})
 	})
 }
 
@@ -204,7 +328,7 @@ func cellsOf(c column, i int, fields [][]byte, r row, n int, mk *marker) []cell 
 		return wordsOf(fields[i:], n, mk)
 	case c.list != listNone:
 		text := c.read(fields[i])
-		return listItems(mk.cell(text, n), text, c.list)
+		return c.meant(listItems(mk.cell(text, n), text, c.list))
 	}
 	return []cell{mk.cell(c.read(fields[i]), n)}
 }
@@ -220,6 +344,20 @@ func (c column) read(field []byte) []byte {
 		return []byte(v)
 	}
 	return field
+}
+
+// meant is items, the items of a list of c, or none when they are one item
+// c reads as no item, as crypttab's options of -, or none, with commas
+// around: systemd's generator drops the empty items before
+// systemd-cryptsetup reads the word.
+func (c column) meant(items []cell) []cell {
+	if len(items) != 1 {
+		return items
+	}
+	if v, ok := c.means[string(items[0].text)]; ok && v == "" {
+		return nil
+	}
+	return items
 }
 
 // unionOf is the cells of the columns cols of r, in order.
@@ -309,19 +447,24 @@ func octal(b []byte) (byte, bool) {
 func isOctal(c byte) bool { return '0' <= c && c <= '7' }
 
 // unmangle is b with each \ooo decoded, as libmount decodes a field of
-// fstab: \040 is a space.
+// fstab: \040 is a space, and \000 ends the field, which libmount decodes
+// into a C string.
 func unmangle(b []byte) []byte {
 	if bytes.IndexByte(b, '\\') < 0 {
 		return b
 	}
 	out := make([]byte, 0, len(b))
 	for i := 0; i < len(b); i++ {
-		if v, ok := octal(b[i+1:]); b[i] == '\\' && ok {
+		v, ok := octal(b[i+1:])
+		switch {
+		case b[i] == '\\' && ok && v == 0:
+			return out
+		case b[i] == '\\' && ok:
 			out = append(out, v)
 			i += 3
-			continue
+		default:
+			out = append(out, b[i])
 		}
-		out = append(out, b[i])
 	}
 	return out
 }
@@ -331,400 +474,6 @@ func sub(in cell, text []byte) cell {
 	in.text = text
 	return in
 }
-
-// The exports dialect, as nfs-utils reads /etc/exports and the .exports
-// files of /etc/exports.d (support/nfs/exports.c and xio.c): a # that
-// starts a word starts a comment to the end of the line, and a \ right
-// before the line end joins the next line to it, as one space, a quote
-// left open going on across it. A word runs to white space outside double
-// quotes; its quotes are dropped and each \ooo is the byte it writes. A
-// line is a path and clients, each a host, a network, a wildcard or an
-// @netgroup with its options in parentheses. A word that starts with -
-// where a client would start adds to the default options, and the word
-// after it is the client whatever it starts with, or, at the end of the
-// line, the client *. Each client is one row of path, client and options,
-// the defaults then its own; a client written as (options) alone, and a
-// path with no client, are the client * too, every host. nfs-utils stops
-// reading the file at an empty path, an option list without its ) at the
-// end of the word, and an option it does not know, and so does errata,
-// unless the engine of a template writes the word.
-
-// readExports reads an exports file into rows.
-func readExports(data []byte, m *core.Meter, mk *marker, visit func(row) error) error {
-	x := exportLexer{mk: mk}
-	err := eachLine(data, m, func(n int, line []byte) error {
-		if err := mk.line(n, line); err != nil {
-			return err
-		}
-		joined, err := x.line(n, line)
-		if joined || err != nil {
-			return err
-		}
-		return x.flush(m, visit)
-	})
-	if err == nil && x.open != nil {
-		err = core.LineError(x.openAt, "a double quote is left open at the end of the file")
-	}
-	if err != nil {
-		return err
-	}
-	return x.flush(m, visit)
-}
-
-// exportLexer gathers the words of one export, over the lines a \ joins.
-type exportLexer struct {
-	mk    *marker
-	words []cell
-	// open is a word a join left inside double quotes, as written so far,
-	// which starts at line openAt; nil when there is none.
-	open   []byte
-	openAt int
-}
-
-// line takes the words of line n, and reports whether a \ joins the next
-// line to it. A quote left open at a line end that does not join is
-// refused: nfs-utils would read on over the line end, in a file it then
-// reads as one its author did not write.
-func (x *exportLexer) line(n int, line []byte) (bool, error) {
-	body, joined := bytes.CutSuffix(line, []byte(`\`))
-	raws, comment, open := exportWords(body, x.open != nil)
-	joined = joined && !comment
-	for k, w := range raws {
-		if err := x.word(n, w, k == 0, k == len(raws)-1 && open, joined); err != nil {
-			return false, err
-		}
-	}
-	return joined, nil
-}
-
-// word takes w, a word of line n. The first word of a line goes on with
-// a word a join left inside quotes; a word left inside quotes itself
-// (open) waits for the next line when the line joins it, and is refused
-// when it does not, unless the engine of a template writes the line.
-func (x *exportLexer) word(n int, w []byte, first, open, joined bool) error {
-	at := n
-	if first && x.open != nil {
-		w, at, x.open = append(append(x.open, ' '), w...), x.openAt, nil
-	}
-	switch {
-	case open && joined:
-		x.open, x.openAt = slices.Clone(w), at
-		return nil
-	case open && !x.mk.varies:
-		return core.LineError(n, "a double quote is left open at the line end, where nfs-utils reads on into the next line")
-	}
-	x.words = append(x.words, x.mk.cell(xdecode(w), at))
-	return nil
-}
-
-// flush visits the rows of the words gathered, and starts the next
-// export.
-func (x *exportLexer) flush(m *core.Meter, visit func(row) error) error {
-	err := exportRows(x.words, m, visit)
-	x.words = x.words[:0]
-	return err
-}
-
-// exportWords are the words of b as written, whether a comment ended them,
-// and whether the last is left inside double quotes: a word runs to a
-// space or a tab outside double quotes, and a # where a word would start
-// begins a comment. With cont set, b goes on with a word a join left
-// inside quotes, from its first byte that is no space or tab.
-func exportWords(b []byte, cont bool) (words [][]byte, comment, open bool) {
-	i := 0
-	if cont {
-		for i < len(b) && isSpace(rune(b[i])) {
-			i++
-		}
-		end, q := wordEnd(b, i, true)
-		words, i, open = append(words, b[i:end]), end, q
-	}
-	for i < len(b) {
-		switch {
-		case isSpace(rune(b[i])):
-			i++
-		case b[i] == '#':
-			return words, true, false
-		default:
-			end, q := wordEnd(b, i, false)
-			words, i, open = append(words, b[i:end]), end, q
-		}
-	}
-	return words, false, open
-}
-
-// wordEnd is where the word of b that starts at i ends, at a space or a
-// tab outside double quotes, the word starting inside them when quoted is
-// set, and whether it ends inside them.
-func wordEnd(b []byte, i int, quoted bool) (int, bool) {
-	for ; i < len(b); i++ {
-		if b[i] == '"' {
-			quoted = !quoted
-		}
-		if !quoted && isSpace(rune(b[i])) {
-			return i, false
-		}
-	}
-	return i, quoted
-}
-
-// xdecode is the word w as nfs-utils' xgettok reads it: without its double
-// quotes, and each \ooo of a value below 256 the byte it writes.
-func xdecode(w []byte) []byte {
-	if !bytes.ContainsAny(w, "\"\\") {
-		return w
-	}
-	out := make([]byte, 0, len(w))
-	for _, c := range w {
-		if c == '"' {
-			continue
-		}
-		out = append(out, c)
-		if n := len(out); n >= 4 && out[n-4] == '\\' && out[n-3] <= '3' {
-			if v, ok := octal(out[n-3:]); ok {
-				out = append(out[:n-4], v)
-			}
-		}
-	}
-	return out
-}
-
-// exportRows visits the rows of one export, the words of a line and the
-// lines joined to it.
-func exportRows(words []cell, m *core.Meter, visit func(row) error) error {
-	if len(words) == 0 {
-		return nil
-	}
-	e := export{m: m, visit: visit, path: words[0]}
-	if len(e.path.text) == 0 && !e.path.varies {
-		return core.LineError(e.path.line, "the path is empty, at which nfs-utils stops reading the file")
-	}
-	if len(words) == 1 {
-		return e.emit(anyHost(e.path), nil)
-	}
-	for i := 1; i < len(words); i++ {
-		var err error
-		if i, err = e.client(words, i); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// export is one export's path and the default options its words set so
-// far, and where its rows go.
-type export struct {
-	m        *core.Meter
-	visit    func(row) error
-	path     cell
-	defaults []cell
-}
-
-// client visits the row of the client whose words start at words[i]: a
-// word that starts with -, whose options add to the defaults, and then
-// the client, or the client * when the line ends there. It returns the
-// index of the client's word.
-func (e *export) client(words []cell, i int) (int, error) {
-	if w := words[i]; bytes.HasPrefix(w.text, []byte("-")) {
-		opts, err := options(w, w.text[1:])
-		if err != nil {
-			return i, err
-		}
-		// Each row copies the defaults (emit), so they grow in place.
-		e.defaults = append(e.defaults, opts...)
-		if i++; i == len(words) {
-			return i, e.emit(anyHost(w), nil)
-		}
-	}
-	name, own, err := client(words[i])
-	if err != nil {
-		return i, err
-	}
-	return i, e.emit(name, own)
-}
-
-// emit visits the row of one client of the export, whose options are the
-// defaults and then its own, charging the meter for its cells before it
-// makes them: the defaults are copied for each client.
-func (e *export) emit(name cell, own []cell) error {
-	if err := e.m.Charge(cellWork * (2 + len(e.defaults) + len(own))); err != nil {
-		return err
-	}
-	return e.visit(row{{e.path}, {name}, append(slices.Clip(e.defaults), own...)})
-}
-
-// client is the name of the client w writes, * when it writes none, and
-// its options: the items in the parentheses after the name, which must
-// end the word.
-func client(w cell) (name cell, own []cell, err error) {
-	i := bytes.IndexByte(w.text, '(')
-	if i < 0 {
-		return w, nil, nil
-	}
-	name = sub(w, w.text[:i])
-	if i == 0 {
-		name = anyHost(w)
-	}
-	inner := w.text[i+1:]
-	if j := bytes.IndexByte(inner, ')'); (j < 0 || j != len(inner)-1) && !w.varies {
-		return name, nil, core.LineError(w.line, "the client %s has no ) at the end of its options, at which nfs-utils stops reading the file", core.Quote(string(w.text)))
-	}
-	opts, err := options(w, bytes.TrimSuffix(inner, []byte(")")))
-	return name, opts, err
-}
-
-// options are the items of text, an option list of w, as nfs-utils'
-// parseopts reads them: split at commas, but for a comma before a digit
-// in a squash_uids or squash_gids list, which parsesquash reads on over;
-// a trailing comma ends the list, and an empty item before it is an
-// option parseopts does not know. Each is an option it knows, with a
-// value it reads. A template's list the engine writes is split at every
-// comma and not checked.
-func options(w cell, text []byte) ([]cell, error) {
-	if w.varies {
-		return listItems(w, text, listPlain), nil
-	}
-	var opts []cell
-	for i := 0; i < len(text); {
-		end := optionEnd(text, i)
-		o := text[i:end]
-		if fault := optionFault(string(o)); fault != "" {
-			return nil, core.LineError(w.line, "the option %s %s, at which nfs-utils stops reading the file", core.Quote(string(o)), fault)
-		}
-		opts = append(opts, sub(w, o))
-		i = end + 1
-	}
-	return opts, nil
-}
-
-// optionEnd is where the option of text that starts at i ends: at a comma,
-// but for one a digit follows in a squash list.
-func optionEnd(text []byte, i int) int {
-	squash := bytes.HasPrefix(text[i:], []byte("squash_uids=")) || bytes.HasPrefix(text[i:], []byte("squash_gids="))
-	for j := i; j < len(text); j++ {
-		if text[j] == ',' && (!squash || j+1 == len(text) || !isDigit(text[j+1])) {
-			return j
-		}
-	}
-	return len(text)
-}
-
-// isDigit reports a decimal digit.
-func isDigit(c byte) bool { return '0' <= c && c <= '9' }
-
-// optionFault is why parseopts refuses the option o, "" when it reads it:
-// a keyword of exportOptions, or a key of exportKeys with = and a value
-// the key's test takes.
-func optionFault(o string) string {
-	if slices.Contains(exportOptions, o) {
-		return ""
-	}
-	key, value, found := strings.Cut(o, "=")
-	test, known := exportKeys[key]
-	switch {
-	case !found || !known:
-		return "is none nfs-utils knows"
-	case test != nil && !test(value):
-		return "has a value nfs-utils does not read"
-	}
-	return ""
-}
-
-// exportOptions and exportKeys are the options nfs-utils' parseopts
-// reads (support/nfs/exports.c), the keywords alone and the keys that
-// take a value, each with the test of the values it reads, nil for a
-// value errata does not check.
-var (
-	exportOptions = []string{
-		"ro", "rw", "secure", "insecure", "sync", "async", "wdelay", "no_wdelay", "hide", "nohide",
-		"crossmnt", "nocrossmnt", "subtree_check", "no_subtree_check", "root_squash", "no_root_squash",
-		"all_squash", "no_all_squash", "secure_locks", "insecure_locks", "auth_nlm", "no_auth_nlm",
-		"acl", "no_acl", "mountpoint", "mp", "nordirplus", "security_label", "pnfs", "no_pnfs", "sign_fh",
-	}
-	exportKeys = map[string]func(string) bool{
-		"anonuid": decimal, "anongid": decimal, "fsid": fsid,
-		"sec":        oneOf(":", "krb5", "krb5i", "krb5p", "unix", "sys", "null", "none"),
-		"xprtsec":    oneOf(":", "none", "tls", "mtls"),
-		"reexport":   oneOf("", "auto-fsidnum", "predefined-fsidnum", "none"),
-		"mountpoint": nil, "mp": nil, "refer": nil, "replicas": nil, "squash_uids": nil, "squash_gids": nil,
-	}
-)
-
-// decimal reports a value strtol reads whole in base 10, as anonuid= and
-// anongid= take it: white space, a sign, and at least one digit, with
-// nothing after them.
-func decimal(v string) bool {
-	_, digits, rest := splitNumber(bytes.TrimLeft([]byte(v), cSpace))
-	return len(digits) > 0 && len(rest) == 0
-}
-
-// fsid reports a value fsid= takes: root, a number strtoul reads whole in
-// base 0, or a UUID, which nfs-utils' valid_uuid reads as any text of 32
-// hex digits.
-func fsid(v string) bool {
-	if v == "root" || cNumber(v) {
-		return true
-	}
-	hex := 0
-	for _, c := range []byte(v) {
-		if isHex(c) {
-			hex++
-		}
-	}
-	return hex == 32
-}
-
-// cNumber reports a value strtoul reads whole in base 0: after white
-// space and a sign, 0x and hex digits, 0 and octal digits, or decimal
-// digits.
-func cNumber(v string) bool {
-	b := bytes.TrimLeft([]byte(v), cSpace)
-	if len(b) > 0 && (b[0] == '+' || b[0] == '-') {
-		b = b[1:]
-	}
-	b, digit := cBase(b)
-	return len(b) > 0 && !slices.ContainsFunc(b, func(c byte) bool { return !digit(c) })
-}
-
-// cBase is b, the digits of a number strtoul reads in base 0, without
-// its 0x, and the test of its digits: hex after 0x, octal after a 0,
-// decimal otherwise.
-func cBase(b []byte) ([]byte, func(byte) bool) {
-	switch {
-	case bytes.HasPrefix(b, []byte("0x")) || bytes.HasPrefix(b, []byte("0X")):
-		return b[2:], isHex
-	case len(b) > 0 && b[0] == '0':
-		return b, isOctal
-	}
-	return b, isDigit
-}
-
-// isHex reports a hex digit.
-func isHex(c byte) bool { return isDigit(c) || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F' }
-
-// oneOf is the test of a value whose parts, split at sep, or the whole
-// value when sep is "", are each one of words.
-func oneOf(sep string, words ...string) func(string) bool {
-	return func(v string) bool {
-		parts := []string{v}
-		if sep != "" {
-			parts = strings.Split(v, sep)
-		}
-		for _, p := range parts {
-			if !slices.Contains(words, p) {
-				return false
-			}
-		}
-		return true
-	}
-}
-
-// anyHost is the client * at the line of c: every host, which nfs-utils
-// reads for a client that names none.
-func anyHost(c cell) cell { return sub(c, []byte(anyClient)) }
-
-// anyClient is the client that names every host.
-const anyClient = "*"
 
 // The dialects. Each column is named as the table's man page names it.
 
@@ -741,21 +490,23 @@ var fstabDialect = &dialect{
 		{name: "mntops", list: listComma, unmangle: true},
 		{name: "freq", def: "0"}, {name: "passno", def: "0"},
 	},
-	layout: layout{required: 3},
+	layout: layout{blank: isSpace, required: 3},
+	line:   libmountLine,
 	drops:  badNumbers,
 }
 
-// badNumbers reports an fstab row of fields fields whose freq or passno
-// libmount refuses, and sets each it reads to the number it reads
-// (mountNumber); a template's may render as a number, so it stays as it
-// is.
-func badNumbers(r row, fields int) bool {
+// badNumbers reports an fstab row of fields fields, read from text, whose
+// freq or passno libmount refuses, and sets each it reads to the number it
+// reads (mountNumber); a template's may render as a number, so it stays as
+// it is. A field is followed by another, or by the blanks that end text.
+func badNumbers(r row, fields int, text []byte) bool {
+	trailing := len(bytes.TrimRight(text, " \t")) < len(text)
 	for i := 4; i < 6 && i < fields; i++ {
 		c := &r[i][0]
 		if c.varies {
 			continue
 		}
-		v, ok := mountNumber(c.text, i+1 < fields)
+		v, ok := mountNumber(c.text, i+1 < fields || trailing)
 		if !ok {
 			return true
 		}
@@ -765,14 +516,15 @@ func badNumbers(r row, fields int) bool {
 }
 
 // mountNumber is the number libmount's next_s32 reads from t, a freq or
-// a passno field, followed by another field or not, and whether libmount
-// reads the row: strtol's sign and decimal digits, past 64 bits the long
-// it clamps to, kept to its low 32 bits as an int keeps it. A field with
-// no digit, or with anything after its digits, fails the row, since
-// next_s32 then leaves the line where the read stopped; so does a number
-// past 64 bits with more of the line after it.
+// a passno field, followed by more of the line or not, and whether
+// libmount reads the row: strtol's white space, sign and decimal digits,
+// past 64 bits the long it clamps to, kept to its low 32 bits as an int
+// keeps it. A field with no digit, or with anything after its digits,
+// fails the row, since next_s32 then leaves the line where the read
+// stopped; so does a number past 64 bits with any byte of the line after
+// it, a blank too.
 func mountNumber(t []byte, followed bool) ([]byte, bool) {
-	neg, digits, rest := splitNumber(t)
+	neg, digits, rest := splitNumber(bytes.TrimLeft(t, cSpace))
 	if len(digits) == 0 || len(rest) > 0 {
 		return nil, false
 	}
@@ -815,14 +567,14 @@ func splitNumber(t []byte) (neg, digits, rest []byte) {
 // to the number glibc reads (glibcID).
 //
 // A row whose name starts with + or - is one of nss compat's, which glibc
-// reads with INT_FIELD_MAYBE_NULL: an empty id is 0. passwd's needs a : after
-// the empty id, which atEnd says it may lack in group's.
-func badIDs(atEnd bool, ids ...int) func(row, int) bool {
+// reads with INT_FIELD_MAYBE_NULL: an empty id is 0 when a : follows it,
+// since glibc expects more of the line there, in passwd and group alike.
+func badIDs(ids ...int) func(row, int, []byte) bool {
 	// Each id is a column the layout requires, so every row has it.
-	return func(r row, fields int) bool {
+	return func(r row, fields int, _ []byte) bool {
 		compat := bytes.HasPrefix(r[0][0].text, []byte("+")) || bytes.HasPrefix(r[0][0].text, []byte("-"))
 		for _, i := range ids {
-			if !readID(&r[i][0], compat && (atEnd || i+1 < fields)) {
+			if !readID(&r[i][0], compat && i+1 < fields) {
 				return true
 			}
 		}
@@ -876,8 +628,9 @@ var passwdDialect = &dialect{
 		{name: "name"}, {name: "password"}, {name: "uid"}, {name: "gid"},
 		{name: "gecos", blank: true}, {name: "directory", blank: true}, {name: "shell", blank: true},
 	},
-	layout: layout{colon: true, required: 4},
-	drops:  badIDs(false, 2, 3),
+	layout: layout{colon: true, required: 4, compat: []string{"", "0", "0", "", "", ""}},
+	line:   glibcLine,
+	drops:  badIDs(2, 3),
 }
 
 // group, as glibc's nss_files reads it (group(5) and fgetgrent_r.c):
@@ -887,8 +640,9 @@ var groupDialect = &dialect{
 	name:    "group",
 	names:   named("group"),
 	columns: []column{{name: "group_name"}, {name: "password"}, {name: "gid"}, {name: "user_list", list: listMembers}},
-	layout:  layout{colon: true, required: 3},
-	drops:   badIDs(true, 2),
+	layout:  layout{colon: true, required: 3, compat: []string{"", "0"}},
+	line:    glibcLine,
+	drops:   badIDs(2),
 }
 
 // hosts, as glibc's nss_files reads it (hosts(5) and files-hosts.c): a #
@@ -901,16 +655,17 @@ var hostsDialect = &dialect{
 	name:  "hosts",
 	names: named("hosts"),
 	columns: []column{
-		{name: "ip_address"}, {name: "canonical_hostname", fold: true},
+		{name: "ip_address"}, {name: "canonical_hostname", fold: true, blank: true},
 		{name: "aliases", list: listWords, fold: true}, {name: "names", fold: true, union: []int{1, 2}},
 	},
-	layout: layout{hashAnywhere: true, required: 2},
+	layout: layout{blank: isCSpace, hashAnywhere: true, required: 1},
+	line:   glibcLine,
 	drops:  badAddress,
 }
 
 // badAddress reports a hosts row whose address inet_pton does not read,
 // which glibc passes over; a template's may render as one.
-func badAddress(r row, _ int) bool {
+func badAddress(r row, _ int, _ []byte) bool {
 	c := r[0][0]
 	a, err := netip.ParseAddr(string(c.text))
 	return (err != nil || a.Zone() != "") && !c.varies
@@ -937,5 +692,6 @@ var crypttabDialect = &dialect{
 	columns: []column{
 		{name: "target"}, {name: "source"}, {name: "key_file", def: "none", means: map[string]string{"-": "none"}}, {name: "options", list: listComma, means: map[string]string{"-": "", "none": ""}},
 	},
-	layout: layout{required: 2},
+	layout: layout{blank: isCSpace, required: 2},
+	line:   systemdLine,
 }

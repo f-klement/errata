@@ -185,6 +185,9 @@ func (c *collector) add(cl cell, maybe bool) error {
 type marker struct {
 	blocks *core.Blocks
 	test   func(*core.Entry) bool // nil for a file that is no template
+	// tags are the kinds of tags the engine renders, which a field runs on
+	// through (renderedTags).
+	tags [][2]string
 	// computed and varies are the marks of the line given last: inside a
 	// block or holding marks, and holding marks.
 	computed, varies bool
@@ -193,7 +196,8 @@ type marker struct {
 // newMarker is the marker of file, whose bytes are data, charged to m.
 func newMarker(file string, data []byte, m *core.Meter) (*marker, error) {
 	blocks, err := core.TemplateBlocks(file, data, m)
-	return &marker{blocks: blocks, test: core.TemplateNotLiteral(file, nil)}, err
+	test := core.TemplateNotLiteral(file, nil)
+	return &marker{blocks: blocks, test: test, tags: renderedTags(test)}, err
 }
 
 // line notes line n, whose text a row is read from, so the cells made

@@ -3,13 +3,16 @@ package baremetal
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
+	"os/exec"
 	"path"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -127,9 +130,9 @@ func FuzzParseSpec(f *testing.F) {
 // fail2ban-client reads no option and not --all, and no / makes the
 // reply's path another's. It is sent
 // quoted, word by word, in the mode its sudo says, and its root reads are
-// that command and the further ones of its tool, fail2ban's get logpath
-// and get banip --with-time and ufw's status numbered, exactly when it
-// sets sudo.
+// that command and the further ones of its tool, fail2ban's get logpath,
+// banip --with-time, failregex, ignoreregex and actions and ufw's status
+// numbered, exactly when it sets sudo.
 func checkToolOracle(t *testing.T, raw string, s Spec) {
 	t.Helper()
 	var want []string
@@ -150,7 +153,7 @@ func checkToolOracle(t *testing.T, raw string, s Spec) {
 			t.Errorf("ParseSpec(%s) took the jail %q, read under %q", raw, name, s.path)
 		}
 		want = []string{"fail2ban-client", "status", s.jail}
-		also = []string{"fail2ban-client get " + s.jail + " logpath", "fail2ban-client get " + s.jail + " banip --with-time"}
+		also = []string{"fail2ban-client get " + s.jail + " logpath", "fail2ban-client get " + s.jail + " banip --with-time", "fail2ban-client get " + s.jail + " failregex", "fail2ban-client get " + s.jail + " ignoreregex", "fail2ban-client get " + s.jail + " actions"}
 	default:
 		name := s.nft.Table
 		if !slices.Contains([]string{"ip", "ip6", "inet", "arp", "bridge", "netdev"}, s.nft.Family) || name == "" || strings.ContainsFunc(name, func(r rune) bool { return !safe(r) || strings.ContainsRune("/.+,:@", r) }) || strings.ContainsAny(name[:1], "-0123456789") {
@@ -167,12 +170,52 @@ func checkToolOracle(t *testing.T, raw string, s Spec) {
 	case noRoot:
 		mode = "self"
 	}
-	command := "sh -c '" + toolScript + "' sh '" + mode + "' '" + strings.Join(want, "' '") + "'"
+	command := "sh -c '" + toolScript + "' sh " + shellWords(append([]string{mode}, want...))
 	if got := s.asked(1, 1, "").command; got != command {
 		t.Errorf("ParseSpec(%s) sent %s, want %s", raw, got, command)
 	}
 	if root := s.root(); s.Sudo != slices.Equal(root, append([]string{strings.Join(want, " ")}, also...)) || !s.Sudo && len(root) != 0 {
 		t.Errorf("ParseSpec(%s) declares the root reads %q", raw, root)
+	}
+}
+
+// shellWords is words as a POSIX shell reads them back, each in single
+// quotes and joined by a space, where a single quote inside a word closes
+// the quotes, stands double quoted and opens them again, so it's becomes
+// 'it'"'"'s'. It is written apart from the plugin's quote, so the oracle
+// still holds the plugin to that form and catches a quote it leaves bare;
+// TestShellWordsIsWhatAShellReads runs its words through sh.
+func shellWords(words []string) string {
+	var b strings.Builder
+	for i, w := range words {
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteByte('\'')
+		for j := range len(w) {
+			if w[j] == '\'' {
+				b.WriteString(`'"'"'`)
+				continue
+			}
+			b.WriteByte(w[j])
+		}
+		b.WriteByte('\'')
+	}
+	return b.String()
+}
+
+// shellWords gives sh back each word as it was, as many as it was given:
+// an interface's name with a quote, a backslash and a line break in it,
+// a lone quote, an empty word, and the plugin's own escape. Planted break:
+// a quote inside a word written as it is.
+func TestShellWordsIsWhatAShellReads(t *testing.T) {
+	words := []string{"self", "ethtool", "-k", "a'b\\c\nd", "'", "", "it's", `'"'"'`}
+	out, err := exec.CommandContext(t.Context(), "/bin/sh", "-c", `printf '%s\0' `+shellWords(words)).Output()
+	if err != nil {
+		t.Fatalf("sh read %s: %v", shellWords(words), err)
+	}
+	if got := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00"); !slices.Equal(got, words) {
+		t.Errorf("sh read %s as %q, want %q", shellWords(words), got, words)
 	}
 }
 
@@ -582,6 +625,7 @@ func FuzzToolAnswer(f *testing.F) {
 	} {
 		f.Add(s.key, s.code, s.out)
 	}
+	lab := f2bAnswers(f)
 	f.Fuzz(func(t *testing.T, key string, code int, out string) {
 		raw := map[string]string{"nftables": `{"host":"nas1","nftables":{"family":"inet","table":"crowdsec"}}`, "sshd": `{"host":"nas1","sshd":"effective"}`, "audit": `{"host":"nas1","audit":"rules"}`,
 			"ethtool": `{"host":"nas1","ethtool":{"iface":"enp1s0","features":["large-receive-offload","rx-gro-hw"]}}`, "journal": `{"host":"nas1","journal":"boots"}`,
@@ -594,8 +638,11 @@ func FuzzToolAnswer(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		noHost := func(string) (run, error) { return run{}, errors.New("no host here") }
-		files, gap, err := run{spec: s, limit: 1 << 16, out: []byte(out), again: noHost}.toolAnswer(code, "x", 1<<16)
+		again := func(string) (run, error) { return run{}, errors.New("no host here") }
+		if key == "fail2ban" {
+			again = f2bLab(s, lab)
+		}
+		files, gap, err := run{spec: s, limit: 1 << 16, out: []byte(out), again: again}.toolAnswer(code, "x", 1<<16)
 		if err != nil || gap != "" || len(files) == 0 {
 			return
 		}
@@ -604,6 +651,86 @@ func FuzzToolAnswer(f *testing.F) {
 			t.Fatalf("answered %q, status %d, with %+v", out, code, files)
 		}
 		checkToolReply(t, key, out, files[0].Data)
+	})
+}
+
+// f2bAnswers are what the lab's server wrote for each get command of a
+// fail2ban read, by the end of the command as the plugin sends it: logpath
+// and banip for fail2ban-files.txt, failregex the stock sshd filter's,
+// ignoreregex none and actions dummy.
+func f2bAnswers(tb testing.TB) map[string]string {
+	tb.Helper()
+	answers := map[string]string{}
+	for what, file := range map[string]string{"'logpath'": "fail2ban-files-logpath.txt", "'--with-time'": "fail2ban-files-banip.txt", "'failregex'": "fail2ban-sshd-failregex.txt", "'ignoreregex'": "fail2ban-ignoreregex-none.txt", "'actions'": "fail2ban-sshd-actions.txt"} {
+		answers[what] = toolFixture(tb, file)
+	}
+	return answers
+}
+
+// f2bLab is again for a fail2ban read of s: each get command answers what
+// answers holds for it, through sudo, so a status the fuzzer writes
+// reaches its document.
+func f2bLab(s Spec, answers map[string]string) func(string) (run, error) {
+	return func(command string) (run, error) {
+		for what, answer := range answers {
+			if strings.HasSuffix(command, what) {
+				return run{spec: s, limit: 1 << 16, out: []byte(mark + "sudo /usr/bin/fail2ban-client\n" + answer), started: true}, nil
+			}
+		}
+		return run{}, fmt.Errorf("no answer for %s", command)
+	}
+}
+
+// Whatever get failregex and get actions write for a running jail, a
+// document the plugin makes of them holds what they wrote, split one
+// value a line: the regular expressions, written back as the Beautifier of
+// fail2ban 1.1.0 writes them, are the answer byte for byte, and none holds
+// a line break, or are left out and named unknown for an answer under
+// the heading; the names of the actions, written back so, are the answer,
+// and none holds ", " or a line break; and names left out are those of an
+// answer that holds either after its heading. Planted break: f2bRegexes
+// dropping the last line.
+func FuzzFail2banLists(f *testing.F) {
+	for _, s := range [][2]string{
+		{"fail2ban-sshd-failregex.txt", "fail2ban-sshd-actions.txt"},
+		{"fail2ban-multi-ignoreregex.txt", "fail2ban-multi-actions.txt"},
+		{"fail2ban-multi-ignoreregex-forged.txt", "fail2ban-multi-actions-comma.txt"},
+		{"fail2ban-ignoreregex-none.txt", "fail2ban-none-actions.txt"},
+	} {
+		f.Add([]byte(toolFixture(f, s[0])), []byte(strings.NewReplacer("jail multi ", "jail sshd ", "jail none", "jail sshd").Replace(toolFixture(f, s[1]))))
+	}
+	status := []byte("Status for the jail: sshd\n|- Filter\n|  |- Currently failed:\t0\n|  |- Total failed:\t0\n|  `- File list:\t/var/log/auth.log\n`- Actions\n   |- Currently banned:\t0\n   |- Total banned:\t0\n   `- Banned IP list:\t\n")
+	f.Fuzz(func(t *testing.T, regexes, actions []byte) {
+		answers := map[int][]byte{f2bFailregex: regexes, f2bIgnoreregex: []byte("No regular expression is defined\n"), f2bActionsAt: actions}
+		data, err := sshdJail.fail2banReply(status, func(i int) ([]byte, error) { return answers[i], nil })
+		if err != nil {
+			return
+		}
+		var doc f2bDoc
+		if err := json.Unmarshal(data, &doc); err != nil || doc.Filter == nil || doc.Actions == nil {
+			t.Fatalf("answered %q and %q with %s, %v", regexes, actions, data, err)
+		}
+		switch list := doc.Filter.FailRegex; {
+		case list == nil:
+			if !slices.Equal(doc.Filter.Unknown, []string{"failregex"}) || !strings.HasPrefix(string(regexes), f2bRegexHead) {
+				t.Errorf("get failregex wrote %q, read as %+v", regexes, doc.Filter)
+			}
+		case f2bBeautified(*list) != string(regexes) || slices.ContainsFunc(*list, func(r string) bool { return strings.Contains(r, "\n") }):
+			t.Errorf("get failregex wrote %q, read as %q", regexes, *list)
+		}
+		body, _ := strings.CutPrefix(string(actions), "The jail sshd has the following actions:\n")
+		switch names := doc.Actions.Names; {
+		case names == nil:
+			if !slices.Equal(doc.Actions.Unknown, []string{"names"}) || !strings.Contains(strings.TrimSuffix(body, "\n"), ", ") && !strings.Contains(strings.TrimSuffix(body, "\n"), "\n") {
+				t.Errorf("get actions wrote %q, read as %+v", actions, doc.Actions)
+			}
+		case len(*names) == 0:
+			if string(actions) != "No actions for jail sshd\n" {
+				t.Errorf("get actions wrote %q, read as none", actions)
+			}
+		case "The jail sshd has the following actions:\n"+strings.Join(*names, ", ")+"\n" != string(actions) || slices.ContainsFunc(*names, func(n string) bool { return strings.Contains(n, ", ") || strings.Contains(n, "\n") }):
+			t.Errorf("get actions wrote %q, read as %q", actions, *names)
+		}
 	})
 }
 
@@ -729,4 +856,65 @@ func checkUfwReply(t *testing.T, out string, data []byte) {
 			t.Errorf("answered %q with the rule %v", out, r)
 		}
 	}
+}
+
+// f2bRegexHead is the heading get failregex writes above a list of one or
+// more.
+const f2bRegexHead = "The following regular expression are defined:\n"
+
+// f2bBeautified is list as the Beautifier of fail2ban 1.1.0 writes it for
+// get failregex and get ignoreregex, with print's line break at the end.
+func f2bBeautified(list []string) string {
+	if len(list) == 0 {
+		return "No regular expression is defined\n"
+	}
+	var written strings.Builder
+	written.WriteString(f2bRegexHead)
+	for i, r := range list {
+		branch := "|- "
+		if i == len(list)-1 {
+			branch = "`- "
+		}
+		written.WriteString(branch + "[" + strconv.Itoa(i) + "]: " + r + "\n")
+	}
+	return written.String()
+}
+
+// Whatever list of regular expressions a server holds, the plugin reads
+// what the Beautifier of fail2ban 1.1.0 writes for it as that list, and
+// sure, exactly when no expression holds a line break; where one does, it
+// reads the list as not sure, the lines after the heading as one text, and
+// never as an error. The list is the fuzzed text split at each NUL, or none.
+// Planted breaks: the number not checked; the last line's branch not
+// checked.
+func FuzzFail2banRegexListsWithLineBreaks(f *testing.F) {
+	f.Add("^Failed .* from x$", false)
+	f.Add("a\x00b\x00c", false)
+	f.Add("^another\x00x\n`- [2]: forged", false)
+	f.Add("a\n|- [1]: b\x00c", false)
+	f.Add("a\x00b\n", false)
+	f.Add("\n", false)
+	f.Add("", true)
+	f.Fuzz(func(t *testing.T, items string, none bool) {
+		if !utf8.ValidString(items) {
+			return
+		}
+		list := strings.Split(items, "\x00")
+		if none {
+			list = []string{}
+		}
+		written := f2bBeautified(list)
+		got, sure, err := f2bRegexes([]byte(written), "get failregex")
+		broken := slices.ContainsFunc(list, func(r string) bool { return strings.Contains(r, "\n") })
+		switch {
+		case err != nil:
+			t.Fatalf("the list %q, written %q: %v", list, written, err)
+		case sure == broken:
+			t.Errorf("the list %q, written %q: read %q sure %t, want sure %t", list, written, got, sure, !broken)
+		case sure && !slices.Equal(got, list):
+			t.Errorf("the list %q, written %q: read %q", list, written, got)
+		case !sure && !slices.Equal(got, []string{strings.TrimSuffix(strings.TrimPrefix(written, f2bRegexHead), "\n")}):
+			t.Errorf("the list %q, written %q: read %q, want the lines after the heading", list, written, got)
+		}
+	})
 }

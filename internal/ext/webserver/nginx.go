@@ -362,13 +362,28 @@ func (r *reader) ngxDirective(l *ngxLexer, args []token, rc int, parent *node, d
 		return nil
 	}
 	if strings.HasSuffix(args[0].text, "_by_lua_block") {
-		return fmt.Errorf("%s: %s holds Lua, which errata does not read", args[0].at(), args[0].text)
+		return ngxLua(l, n)
 	}
 	if nesting+1 > maxBlockDepth {
 		return fmt.Errorf("%s: blocks nest deeper than %d, past which errata reads no block", args[0].at(), maxBlockDepth)
 	}
 	n.hasBlock = true
 	return r.ngxBlock(l, n, depth, nesting+1)
+}
+
+// ngxLua reads the Lua block of n, a *_by_lua_block directive, as
+// lua-nginx-module does (luaBlock). Its Lua is the directive's last
+// argument, and its block is unread: a path that looks in it is unknown,
+// and the rest of the file is read as without it.
+func ngxLua(l *ngxLexer, n *node) error {
+	code, err := l.luaBlock()
+	if err != nil {
+		return err
+	}
+	n.args = append(n.args, code)
+	n.hasBlock = true
+	n.unread = n.name.at() + ": the block of " + n.name.text + " is Lua, which errata does not read"
+	return nil
 }
 
 // ngxIncludeForm refuses an include nginx refuses: one with a block or

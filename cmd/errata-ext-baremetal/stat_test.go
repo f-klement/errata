@@ -117,9 +117,10 @@ func TestTheRulesOnAModeAnOwnerAndATypeReadTheStat(t *testing.T) {
 // rule that a file stays off the host reads exists over stat as
 // errata-ext-baremetal v0.2.0 did: false where a regular file is there,
 // true where nothing is. A rule over the mode is unknown there, naming the
-// field it found no value for, never a verdict over an empty mode. The
-// fake ssh answers as the stat script does on such a host. Planted break:
-// the document of such a host holding an empty mode, so the rule over it
+// plugin as the cause, never a verdict over an empty mode: the plugin
+// speaks protocol 7 with this errata, writes the mode empty and marks it.
+// The fake ssh answers as the stat script does on such a host. Planted
+// break: the marks left out of the reply, so the rule over the empty mode
 // is false, not unknown.
 func TestAHostWhoseStatTakesNoCKeepsExists(t *testing.T) {
 	stray := map[string]string{"/etc/modprobe.d/stray.conf": "errata-baremetal:nostatfile\n"}
@@ -130,8 +131,8 @@ func TestAHostWhoseStatTakesNoCKeepsExists(t *testing.T) {
 		t.Errorf("no stray file: want no-stray-conf to hold:\n%s", out)
 	}
 	key := map[string]string{"/etc/crowdsec/bouncer.yaml": "errata-baremetal:nostatfile\n"}
-	if code, out := plug.Check(t, statRepo(t, statConfig, key)); code == cli.ExitOK || !strings.Contains(out, "UNKNOWN bouncer-key-private") || !strings.Contains(out, `extractor "mode" found no value`) {
-		t.Errorf("a rule over the mode on a host with no stat -c: exit %d, want it unknown for want of a mode:\n%s", code, out)
+	if code, out := plug.Check(t, statRepo(t, statConfig, key)); code == cli.ExitOK || !strings.Contains(out, "UNKNOWN bouncer-key-private") || !strings.Contains(out, `extractor "mode" returned 1 not literal value`) || !strings.Contains(out, `"" at etc/crowdsec/bouncer.yaml:1: baremetal could not read it for sure`) {
+		t.Errorf("a rule over the mode on a host with no stat -c: exit %d, want it unknown with the mode not literal:\n%s", code, out)
 	}
 }
 

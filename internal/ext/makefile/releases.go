@@ -2,6 +2,7 @@ package makefile
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -174,6 +175,139 @@ func (r *reader) modifiers(mods string) {
 			return
 		}
 	}
+}
+
+// refusals makes every value unknown for the first of a reference's
+// modifiers mods whose argument a release of bmake refuses (refused).
+// bmake reads the rest of the file after such a refusal and then stops
+// with "Fatal errors encountered", so it uses no value of the file, those
+// set before the reference among them (the #59 verify-10 review, K2).
+// The text inside the body of an :S or :C is a pattern or a replacement,
+// not a modifier, so the parts that start in it are passed over, and the
+// checks go on after the body's last delimiter (the #391 review, finding
+// 1: ${V2:C/:[0-9]*//} is read by every release). The else branch of a :?
+// runs to the closing bracket, so no part after a :? is checked (the
+// #391 verify, ${V2:?a:tsort -q} is read by every release). A ? after a
+// part that ends in an odd run of \ starts no :?, since in the value of a
+// :U or :D that \: is a colon, where splitTop cuts and bmake does not,
+// and the ? is value text (the #391 verify 2, ${V2:Ua\:?x:ts12} is
+// refused by every release). The check does not ask which modifier the \
+// ends, so after any other such part, such as the separator of :ts\, the
+// parts after the ? are checked too: ${V2:ts\:?x:ts12}, read by every
+// release, counts as refused (the #391 verify 3).
+func (r *reader) refusals(mods string) {
+	start, past, prev := 0, 0, ""
+	for _, m := range splitTop(mods, ':') {
+		if start >= past {
+			if refused(m) {
+				r.makeOpaque(fmt.Sprintf("the modifier :%s at %s, whose argument a release of bmake may refuse, and a refusal stops make on the whole file", m, r.at()))
+				return
+			}
+			if !strings.HasPrefix(m, "?") || !continued(prev) {
+				past = start + bodyLen(mods[start:])
+			}
+		}
+		start += len(m) + 1
+		prev = m
+	}
+}
+
+// bodyLen is the length of the :S or :C modifier that starts rest, the
+// modifiers from it to the end, up to its third delimiter, or all of rest
+// where the body is never closed. A :? takes all of rest, since its else
+// branch runs to the closing bracket. For any other modifier it is 0.
+func bodyLen(rest string) int {
+	if strings.HasPrefix(rest, "?") {
+		return len(rest)
+	}
+	if rest == "" || rest[0] != 'S' && rest[0] != 'C' {
+		return 0
+	}
+	n := 0
+	for p := 2; p < len(rest); p++ {
+		switch rest[p] {
+		case '\\':
+			p++
+		case rest[1]:
+			if n++; n == 2 {
+				return p + 1
+			}
+		}
+	}
+	return len(rest)
+}
+
+// refused reports whether a release of bmake may refuse the modifier m
+// for its argument: an argument of :mtime=, :range=, :gmtime= or
+// :localtime= that is not a number (:mtime=error is refused when a word
+// names no file), a separator of :ts that is not one byte, \n, \t or a
+// character number, and a :[...] that selects no words. Each form was
+// run against 20200710, 20251111, 20260704 and 20261212 in a pod (the
+// #391 seat's probes q01 to q57): each is refused by at least one
+// release in a :=, with "Fatal errors encountered". Coarse: text after
+// :ts\n or :ts\t, which bmake reads as the next modifier, and a word
+// index with a blank before it, which strtol passes over, count as
+// refused. So does the text after a \: in the value of a :U or :D, which
+// bmake reads as value and splitTop as the next modifier:
+// ${V2:Ua\:ts12} is read by every release and refused here.
+func refused(m string) bool {
+	for _, name := range []string{"mtime=", "range=", "gmtime=", "localtime="} {
+		if arg, ok := strings.CutPrefix(m, name); ok {
+			_, err := strconv.ParseUint(arg, 10, 64)
+			return err != nil
+		}
+	}
+	if sep, ok := strings.CutPrefix(m, "ts"); ok {
+		return !separator(sep)
+	}
+	if arg, ok := strings.CutPrefix(m, "["); ok {
+		words, closed := strings.CutSuffix(arg, "]")
+		return !closed || !selection(words)
+	}
+	return false
+}
+
+// separator reports whether bmake takes s, the text after :ts, as a
+// separator: none, one byte, \n, \t, or \ and an octal or \x and a
+// hexadecimal number of a byte.
+func separator(s string) bool {
+	if len(s) <= 1 || s == `\n` || s == `\t` {
+		return true
+	}
+	digits, base := s[1:], 8
+	if strings.HasPrefix(s, `\x`) {
+		digits, base = s[2:], 16
+	}
+	_, err := strconv.ParseUint(digits, base, 8)
+	return s[0] == '\\' && err == nil
+}
+
+// selection reports whether bmake selects words by s, the text inside
+// :[...]: #, * or @, or an index or a range of two, both 0 or neither.
+func selection(s string) bool {
+	if s == "#" || s == "*" || s == "@" {
+		return true
+	}
+	first, last, ok := strings.Cut(s, "..")
+	if !ok {
+		last = first
+	}
+	a, okA := wordIndex(first)
+	b, okB := wordIndex(last)
+	return okA && okB && (a == 0) == (b == 0)
+}
+
+// wordIndex is s read as strtol reads it with base 0, as bmake reads the
+// index of :[...]: a sign, then a decimal, a 0 and octal, or a 0x and
+// hexadecimal number, of an int. Go's base 0 also takes 0b, 0o and _,
+// which strtol stops at.
+func wordIndex(s string) (int64, bool) {
+	digits := strings.TrimLeft(s, "+-")
+	if strings.Contains(s, "_") || len(digits) > 1 && digits[0] == '0' && strings.ContainsRune("bBoO", rune(digits[1])) {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(s, 0, 32)
+	return n, err == nil
 }
 
 // runsPast reports whether bmake may read the bracket errata ends a

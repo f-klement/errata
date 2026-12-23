@@ -6,9 +6,12 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
 // statSpec is a read's spec of a stat of p on nas1, asking for typ, or
@@ -377,5 +380,37 @@ func TestAHostWhoseStatTakesNoCAnswersAsBefore(t *testing.T) {
 		if r := readReply(t, statSpec(p, typ), 1<<20); r.Error == nil || !strings.HasPrefix(*r.Error, want) {
 			t.Errorf("a stat of %s for type %s with no stat -c replied %+v, want an error naming the host's stat", p, typ, r)
 		}
+	}
+}
+
+// Read in protocol 7, the stat of a regular file on a host whose stat
+// takes no -c writes the fields it cannot read empty, still names them
+// under unknown, and marks each not literal, so a rule over the mode is
+// unknown rather than empty; read in protocol 4 it answers as before, with
+// no mark. A stat on a host whose stat takes -c reads every field and
+// marks none. Planted breaks: Spec.marks set for protocol 4; markedStat
+// left unused.
+func TestAStatThatCannotReadAFieldMarksItInProtocol7(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "f")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fakeSSH(t, thisHost)
+	if r := readReplyIn(t, wire.Protocol7, statSpec(file, ""), 1<<20); r.Error != nil || len(r.Files) != 1 || r.NotLiteral != nil {
+		t.Errorf("a stat that reads every field in protocol 7 replied %+v, want no mark", r)
+	}
+	noStatC(t)
+	r := readReplyIn(t, wire.Protocol7, statSpec(file, ""), 1<<20)
+	want := `{"type":"file","mode":"","uid":"","user":"","gid":"","group":"","target":"","unknown":["mode","uid","user","gid","group"]}`
+	if r.Error != nil || len(r.Files) != 1 || string(r.Files[0].Data) != want {
+		t.Fatalf("a stat with no stat -c in protocol 7 replied %+v, want %s", r, want)
+	}
+	marks := []wire.NotLiteral{{File: r.Files[0].Path, Paths: []string{"/mode", "/uid", "/user", "/gid", "/group"}}}
+	if !reflect.DeepEqual(r.NotLiteral, marks) {
+		t.Errorf("not_literal %+v, want %+v", r.NotLiteral, marks)
+	}
+	if r := readReply(t, statSpec(file, ""), 1<<20); r.NotLiteral != nil || string(r.Files[0].Data) != `{"type":"file","target":"","unknown":["mode","uid","user","gid","group"]}` {
+		t.Errorf("a stat with no stat -c in protocol 4 replied %+v, want the document as before and no mark", r)
 	}
 }

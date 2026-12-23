@@ -268,6 +268,7 @@ func TestRegenerateOracle(t *testing.T) {
 	if list == "" {
 		t.Skip("ERRATA_CMAKE_ORACLE names no cmake")
 	}
+	regenerateModuleWords(t, list)
 	a, cases := readCorpus(t, corpusPath)
 	answers := make([]string, len(cases))
 	t.Run("cases", func(t *testing.T) {
@@ -303,6 +304,7 @@ func TestRegenerateOracle(t *testing.T) {
 	}
 	regenerateGenerated(t, list)
 	regenerateVariables(t, list)
+	regenerateReads(t, list)
 }
 
 // cmakeVersion is the version cmake prints, such as 3.31.6.

@@ -123,6 +123,62 @@ func envSpans(f wire.File) ([][2]int, error) {
 	}
 }
 
+// emptyEnvMoves reports whether the placeholders that start at at, a
+// token's start outside quotes, stand before a character that starts a
+// quote, an escape, a comment or a heredoc, or a brace or a {} alone,
+// and returns the placeholders and that character. An empty value, which
+// an unset name without a default gives, leaves the character at the
+// token's start, where Caddy reads it as syntax: {$E}"a b" is one quoted
+// token when E is empty. The differential of #399 found it.
+func (l *caddyLexer) emptyEnvMoves(at int) (string, byte, bool) {
+	end := l.envRunEnd(at)
+	data := l.file.Data
+	if end == -1 || end == len(data) {
+		return "", 0, false
+	}
+	return string(data[at:end]), data[end], syntaxAtStart(data[end:])
+}
+
+// envRunEnd is where the placeholders that start at at, one after another
+// with nothing between, end, or -1 when none starts there.
+func (l *caddyLexer) envRunEnd(at int) int {
+	end := -1
+	for _, sp := range l.spans {
+		if sp[0] == at || sp[0] == end {
+			end = sp[1]
+		}
+	}
+	return end
+}
+
+// syntaxAtStart reports whether rest, not empty, starts with a character
+// Caddy reads as syntax at a token's start: a quote, a \, a #, a <, or a
+// brace or a {} with a blank or the end of the file after it. Caddy opens
+// or closes a block at a brace alone, and refuses or joins a {} alone
+// (parse.go of v2.11.9).
+func syntaxAtStart(rest []byte) bool {
+	switch {
+	case strings.ContainsRune("\"`\\#<", rune(rest[0])):
+		return true
+	case bytes.HasPrefix(rest, []byte("{}")):
+		return blankOrEnd(rest[2:])
+	case rest[0] == '{' || rest[0] == '}':
+		return blankOrEnd(rest[1:])
+	}
+	return false
+}
+
+// blankOrEnd reports whether rest is empty or starts with a character
+// Caddy's lexer ends a token at: any rune unicode.IsSpace takes, such as
+// a vertical tab or U+00A0, as its lexer.go reads them.
+func blankOrEnd(rest []byte) bool {
+	if len(rest) == 0 {
+		return true
+	}
+	r, _ := utf8.DecodeRune(rest)
+	return unicode.IsSpace(r)
+}
+
 // lineOf is the line, from 1, of byte off of data, counted by LF.
 func lineOf(data []byte, off int) int { return bytes.Count(data[:off], []byte("\n")) + 1 }
 
@@ -377,6 +433,9 @@ func (s *lexRun) plain(at int, ch rune) *lexOut {
 	if s.comment {
 		return nil
 	}
+	if out := s.envMoves(at); out != nil {
+		return out
+	}
 	if len(s.val) == 0 && s.startToken(at, ch) {
 		return nil
 	}
@@ -385,6 +444,20 @@ func (s *lexRun) plain(at int, ch rune) *lexOut {
 	}
 	s.val = append(s.val, ch)
 	return nil
+}
+
+// envMoves is the error of placeholders that start a token at at, outside
+// quotes and not escaped, before syntax an empty value moves to the
+// token's start (emptyEnvMoves), or nil.
+func (s *lexRun) envMoves(at int) *lexOut {
+	if len(s.val) > 0 || s.escaped {
+		return nil
+	}
+	env, next, ok := s.l.emptyEnvMoves(at)
+	if !ok {
+		return nil
+	}
+	return s.failed(s.l.phys, "%s starts a token before %s, which Caddy reads as syntax when the value is empty, so errata cannot tell where its tokens end", env, strconv.Quote(string(next)))
 }
 
 // startToken starts a token at at, or at its escape before it, and

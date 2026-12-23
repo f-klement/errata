@@ -208,11 +208,14 @@ type dialect struct {
 	// are lines; own reads the rows of any other.
 	layout layout
 	own    readFunc
-	// drops reports a row of fields fields that the tool passes over
-	// although it has the fields it needs, an address or a number that
-	// does not parse, and sets a number to the one the tool reads. nil
-	// drops none.
-	drops func(r row, fields int) bool
+	// line is how the tool reads a line of the file, for a dialect whose
+	// rows are lines.
+	line lineRule
+	// drops reports a row of fields fields, read from the line text, that
+	// the tool passes over although it has the fields it needs, an address
+	// or a number that does not parse, and sets a number to the one the
+	// tool reads. nil drops none.
+	drops func(r row, fields int, text []byte) bool
 }
 
 // readFunc visits the rows of data in file order, charging m, each cell

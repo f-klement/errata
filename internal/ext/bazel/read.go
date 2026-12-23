@@ -58,7 +58,7 @@ func (s spec) read(f wire.File, left room, maxBytes int64) (found, error) {
 	if err := r.bounded(maxBytes); err != nil {
 		return found{}, err
 	}
-	parsed, err := build.Parse(f.Path, slices.Clip(f.Data))
+	parsed, err := parse(f.Path, f.Data)
 	if err != nil {
 		return found{}, r.parseError(err)
 	}

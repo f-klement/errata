@@ -69,7 +69,7 @@ func TestAProviderPluginSpeaksProtocol2(t *testing.T) {
 	if in, _ := fileText(files, "in/chart/a.yaml"); in != "a: 1" {
 		t.Errorf("render's input file is %q", in)
 	}
-	files, gap, err := v.Read(ctx, json.RawMessage(`{}`), 1000)
+	files, gap, err := v.call(ctx, wire.OpRead, json.RawMessage(`{}`), nil, 1000)
 	if err != nil || gap != "" {
 		t.Fatal(err, gap)
 	}
@@ -93,7 +93,7 @@ func TestOnlyReadAndPredictGetTheVariablesTheirPluginNames(t *testing.T) {
 	v := kubeProvider(t)
 	ctx := context.Background()
 	render, _ := v.RenderFiles(ctx, nil, nil, 0)
-	read, _, _ := v.Read(ctx, nil, 0)
+	read, _, _ := v.call(ctx, wire.OpRead, nil, nil, 0)
 	predict, _, _ := v.PredictFiles(ctx, nil, nil, 0)
 	for op, files := range map[string][]wire.File{"render": render, "read": read, "predict": predict} {
 		env, ok := fileText(files, "env")
@@ -126,7 +126,7 @@ func TestAProviderReplyIsChecked(t *testing.T) {
 	if _, err := v.RenderFiles(ctx, spec(`{"mode": "error"}`), nil, 0); err == nil || err.Error() != `plugin errata-ext-kube 0.1.0 could not render: "no cluster\nhere"` {
 		t.Errorf("error: %v", err)
 	}
-	if _, gap, err := v.Read(ctx, spec(`{"mode": "gap"}`), 0); err != nil || gap != `plugin errata-ext-kube 0.1.0 says "no cluster\nhere"` {
+	if _, gap, err := v.call(ctx, wire.OpRead, spec(`{"mode": "gap"}`), nil, 0); err != nil || gap != `plugin errata-ext-kube 0.1.0 says "no cluster\nhere"` {
 		t.Errorf("gap: %q, %v", gap, err)
 	}
 	if _, err := v.RenderFiles(ctx, spec(`{"mode": "gap"}`), nil, 0); err == nil || !strings.Contains(err.Error(), "a render reply holds no gap") {
@@ -140,7 +140,7 @@ func TestAProviderReplyIsChecked(t *testing.T) {
 		!reflect.DeepEqual(refused.Objects[1], provider.Refusal{Object: provider.Object{File: "m/a.yaml", APIVersion: "v1", Kind: "ConfigMap", Namespace: "prod", Name: "b"}, Index: 2, Message: `admission webhook "deny.example.com" denied the request: no`}) {
 		t.Errorf("predict's refusal: %v", err)
 	}
-	if _, _, err := v.Read(ctx, spec(`{"mode": "refused"}`), 0); err == nil || !strings.Contains(err.Error(), "replied to read with a reply errata refuses: only a predict reply holds refused") {
+	if _, _, err := v.call(ctx, wire.OpRead, spec(`{"mode": "refused"}`), nil, 0); err == nil || !strings.Contains(err.Error(), "replied to read with a reply errata refuses: only a predict reply holds refused") {
 		t.Errorf("read's refusal: %v", err)
 	}
 	for mode, want := range map[string]string{
@@ -174,12 +174,12 @@ func TestAProviderReplyIsChecked(t *testing.T) {
 func TestTheStdoutBoundIsTheLongestReplyErrataAdmits(t *testing.T) {
 	v := kubeProvider(t)
 	const maxBytes = 970000
-	files, _, err := v.Read(context.Background(), json.RawMessage(`{"mode": "longest", "size": 0, "null": true}`), maxBytes)
+	files, _, err := v.call(context.Background(), wire.OpRead, json.RawMessage(`{"mode": "longest", "size": 0, "null": true}`), nil, maxBytes)
 	if err != nil || len(files) != wire.MaxFiles {
 		t.Fatalf("the longest reply: %d files, %v", len(files), err)
 	}
 	want := fmt.Sprintf("wrote more than %d bytes to stdout", replyStdout(maxBytes))
-	if _, _, err := v.Read(context.Background(), json.RawMessage(`{"mode": "longest", "size": 1, "null": true}`), maxBytes); err == nil || !strings.Contains(err.Error(), want) {
+	if _, _, err := v.call(context.Background(), wire.OpRead, json.RawMessage(`{"mode": "longest", "size": 1, "null": true}`), nil, maxBytes); err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("one byte past the bound: %v, want %s", err, want)
 	}
 }
@@ -216,7 +216,7 @@ func TestAProviderRequestTimesOut(t *testing.T) {
 	defer func(d time.Duration) { providerTimeout = d }(providerTimeout)
 	providerTimeout = 200 * time.Millisecond
 	v := kubeProvider(t)
-	if _, _, err := v.Read(context.Background(), json.RawMessage(`{"mode": "sleep"}`), 0); err == nil || !strings.Contains(err.Error(), "did not finish within 200ms") {
+	if _, _, err := v.call(context.Background(), wire.OpRead, json.RawMessage(`{"mode": "sleep"}`), nil, 0); err == nil || !strings.Contains(err.Error(), "did not finish within 200ms") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -230,7 +230,7 @@ func TestAProviderOfOneOperation(t *testing.T) {
 	if got := v.Capabilities(); got != (provider.Capabilities{Render: true}) {
 		t.Fatalf("Capabilities = %+v", got)
 	}
-	if _, _, err := v.Read(context.Background(), nil, 0); err == nil || err.Error() != "plugin errata-ext-renderer 0.1.0 does not provide read" {
+	if _, _, err := v.call(context.Background(), wire.OpRead, nil, nil, 0); err == nil || err.Error() != "plugin errata-ext-renderer 0.1.0 does not provide read" {
 		t.Errorf("read: %v", err)
 	}
 	if _, err := extractOne(t, root, "renderer", `{"file": "a"}`); err == nil || err.Error() != "plugin errata-ext-renderer 0.1.0 provides render, not extract, so it reads no entry of an extractor" {
@@ -280,7 +280,7 @@ func TestProvidersKeepWhatIsMissingApartFromAFault(t *testing.T) {
 		t.Fatalf("Fault %v", kube.Fault())
 	}
 	for _, v := range []*Provider{absent, gone, kube} {
-		if _, _, err := v.Read(context.Background(), nil, 0); err == nil {
+		if _, _, err := v.call(context.Background(), wire.OpRead, nil, nil, 0); err == nil {
 			t.Errorf("read of %s ran", v.Name())
 		}
 	}
@@ -361,7 +361,7 @@ func TestTheLockRecordsEveryVariableAProviderGets(t *testing.T) {
 	t.Setenv("FAKE_KUBE", "/k")
 	writeFile(t, root, LockFile, "kube 0.1.0 "+Platform()+" sha256:"+sumOf(t, fakeBin)+" env=FAKE_KUBE,FAKE_ABSENT,CI_JOB_TOKEN\n")
 	v := openSet(t, root).Providers(context.Background(), []string{"kube"})[0].(*Provider)
-	files, _, err := v.Read(context.Background(), nil, 0)
+	files, _, err := v.call(context.Background(), wire.OpRead, nil, nil, 0)
 	env, _ := fileText(files, "env")
 	if err != nil || strings.Contains(env, "CI_JOB_TOKEN") || !strings.Contains(env, "FAKE_KUBE=/k") {
 		t.Fatalf("read's environment %q, %v", env, err)

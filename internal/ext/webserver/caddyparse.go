@@ -241,6 +241,9 @@ func (r *reader) blockSegments(n *node, b cblock) error {
 		if err != nil {
 			return err
 		}
+		if len(rest) > 0 && emptyBraces(rest[0]) {
+			return fmt.Errorf("%s:%d: a {} that starts a line joins the directive %s before it, as Caddy groups tokens, and what that directive makes of it errata cannot tell", rest[0].tok.file, rest[0].tok.line, strconv.Quote(c.name.text))
+		}
 		if len(rest) > 0 {
 			return fmt.Errorf("%s:%d: unexpected %s", rest[0].tok.file, rest[0].tok.line, strconv.Quote(rest[0].text))
 		}

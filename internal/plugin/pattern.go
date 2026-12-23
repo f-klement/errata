@@ -224,11 +224,17 @@ func leastFold(r rune) rune {
 // to send when it is the last, and else a directory to match the rest in.
 // A name that is not there, or is no directory where one would be, is
 // passed over, as the tool passes over it; anything else errata cannot
-// list or read refuses the entry (core.Reader.Matching).
+// list or read refuses the entry (core.Reader.Matching). A dir that is
+// there and is no directory is recorded: a pattern holds a * in its last
+// name alone (wire.Search's check), so the tool opens a path through dir,
+// and fails on it.
 func (x *extractor) matchIn(r *core.Reader, s *sending, dir string, p pattern, names []name) error {
 	found, err := r.Matching(dir, func(n string) bool { return p.matches(names[0], n) }, &s.listed)
 	switch {
 	case notThere(err):
+		if noDir(r, dir) {
+			s.notDir(dir)
+		}
 		return nil
 	case err != nil:
 		return x.readError(err)

@@ -27,7 +27,8 @@ backend api
 
 // The ticket's example: a backend's servers, and what it takes from its
 // defaults section: a timeout it does not set, an option it does not turn
-// off, never one it sets itself or turns off. Planted breaks: haLast
+// off, never one it sets itself or turns off, and never a frontend's
+// setting such as timeout client or the log format. Planted breaks: haLast
 // keeping a setting the proxy sets, which gave timeout connect twice;
 // haKey ignoring no, which inherited redispatch.
 func TestHAProxyReadsTheTicketsExample(t *testing.T) {
@@ -35,8 +36,10 @@ func TestHAProxyReadsTheTicketsExample(t *testing.T) {
 	want(t, read(t, specOf("haproxy", "backend('api').server[*]", nil), fs...)[:2], "haproxy.cfg:18=web1", "haproxy.cfg:18=10.0.0.1:8080")
 	want(t, read(t, specOf("haproxy", "backend('api').server('web2')[1]", nil), fs...), "haproxy.cfg:19=10.0.0.2:8080")
 	want(t, read(t, specOf("haproxy", "backend('api').timeout('connect')[1]", nil), fs...), "haproxy.cfg:16=2s")
-	want(t, read(t, specOf("haproxy", "backend('api').timeout('client')[1]", nil), fs...), "haproxy.cfg:7=30s")
-	want(t, read(t, specOf("haproxy", "backend('api').option[0]", nil), fs...), "haproxy.cfg:8=httplog")
+	want(t, read(t, specOf("haproxy", "frontend('web').timeout('client')[1]", nil), fs...), "haproxy.cfg:7=30s")
+	want(t, read(t, specOf("haproxy", "backend('api').timeout('client')[1]", nil), fs...), "no value: the path backend('api').timeout('client')[1] selects nothing in haproxy.cfg")
+	want(t, read(t, specOf("haproxy", "frontend('web').option[*]", nil), fs...), "haproxy.cfg:8=httplog", "haproxy.cfg:9=redispatch")
+	want(t, read(t, specOf("haproxy", "backend('api').option[*]", nil), fs...), "no value: the path backend('api').option[*] selects nothing in haproxy.cfg")
 	want(t, read(t, specOf("haproxy", "frontend('web').mode", nil), fs...), "haproxy.cfg:5=http")
 	want(t, read(t, specOf("haproxy", "global.maxconn", nil), fs...), "haproxy.cfg:2=4096")
 	want(t, read(t, specOf("haproxy", "defaults.timeout('connect')[1]", nil), fs...), "haproxy.cfg:6=5s")

@@ -184,7 +184,8 @@ func (r *reader) inner(in string, open byte) (string, string) {
 // value is not literal, but for one System V substitution of a variable
 // that has a value (sysVValue). Where bmake may read the bracket that
 // ends the reference as text of a modifier and read on (runsPast), what
-// it reads after may set a variable, so every value is unknown.
+// it reads after may set a variable, so every value is unknown, as it is
+// after a modifier whose argument a release refuses (refusals).
 func (r *reader) modified(in string, open byte) (string, string) {
 	const computed = "as a modifier computes it"
 	r.expand(in)
@@ -197,6 +198,7 @@ func (r *reader) modified(in string, open byte) (string, string) {
 	if runsPast(mods, open) {
 		r.makeOpaque(fmt.Sprintf("the modifiers :%s at %s, which bmake may read on past the bracket after them, through a modifier that sets a variable", mods, r.at()))
 	}
+	r.refusals(mods)
 	if name == "" || strings.Contains(name, "$") {
 		return "", computed
 	}

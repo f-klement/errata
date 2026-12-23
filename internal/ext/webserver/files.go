@@ -138,15 +138,10 @@ func (r *reader) includeName(at token, written, dir string) (string, error) {
 // list them only when includes covers the pattern and its only wildcard
 // is a * in the last name.
 func (r *reader) globbed(at token, name string) ([]wire.File, error) {
-	dir, base := path.Split(name)
-	switch {
-	case strings.ContainsAny(name, "?["):
-		return nil, &unsent{fmt.Sprintf("%s reads the pattern %s, and errata lists a pattern whose one wildcard is *", at.at(), name)}
-	case strings.Contains(dir, "*"):
-		return nil, &unsent{fmt.Sprintf("%s reads the pattern %s, and errata lists a pattern with a * in its last name alone", at.at(), name)}
-	case !r.s.listedPattern(name):
-		return nil, &unsent{fmt.Sprintf("%s reads the files of %s, which errata lists only when includes names that pattern or %s", at.at(), name, path.Join(path.Dir(name), "*"))}
+	if err := r.unglobbable(at, name); err != nil {
+		return nil, err
 	}
+	_, base := path.Split(name)
 	var names []string
 	for _, n := range r.x.Names() {
 		if ok, _ := path.Match(name, n); ok && (!strings.HasPrefix(path.Base(n), ".") || strings.HasPrefix(base, ".")) {
@@ -160,4 +155,46 @@ func (r *reader) globbed(at token, name string) ([]wire.File, error) {
 		out = append(out, f)
 	}
 	return out, nil
+}
+
+// unglobbable is why errata cannot list the files of the pattern name, or
+// nil when it can.
+func (r *reader) unglobbable(at token, name string) error {
+	dir, base := path.Split(name)
+	switch {
+	case strings.ContainsAny(name, "?["):
+		return &unsent{fmt.Sprintf("%s reads the pattern %s, and errata lists a pattern whose one wildcard is *", at.at(), name)}
+	case strings.Contains(dir, "*"):
+		return &unsent{fmt.Sprintf("%s reads the pattern %s, and errata lists a pattern with a * in its last name alone", at.at(), name)}
+	case !r.s.listedPattern(name):
+		return &unsent{fmt.Sprintf("%s reads the files of %s, which errata lists only when includes names that pattern or %s", at.at(), name, path.Join(path.Dir(name), "*"))}
+	case r.s.format == formatNginx && dotDirs(base):
+		return r.dotDirsError(at, name, dir)
+	}
+	return nil
+}
+
+// dotDirs reports whether the pattern base matches . or .., which glob(3)
+// lists among a directory's names, so nginx's include reads the directory
+// itself, as a file, and stops ("pread() ... failed (21: Is a
+// directory)"). glob(3) matches a name starting with a dot only by a
+// pattern starting with one, so * matches neither. Go's glob, which
+// Caddy's import uses, lists neither.
+func dotDirs(base string) bool {
+	dot, _ := path.Match(base, ".")
+	dotdot, _ := path.Match(base, "..")
+	return strings.HasPrefix(base, ".") && (dot || dotdot)
+}
+
+// dotDirsError is the error of an nginx include of the pattern name, whose
+// last name matches . or .. in the directory dir: nginx refuses it where
+// dir exists, which a file errata was sent under it shows, and reads
+// nothing where it does not, which errata cannot tell.
+func (r *reader) dotDirsError(at token, name, dir string) error {
+	for _, n := range r.x.Names() {
+		if strings.HasPrefix(n, dir) {
+			return fmt.Errorf("%s: the pattern %s matches the directory %s itself, which nginx's include reads as a file and refuses", at.at(), name, strings.TrimSuffix(dir, "/"))
+		}
+	}
+	return &unsent{fmt.Sprintf("%s reads the pattern %s, which matches the directory %s itself where it exists, and nginx refuses that; errata cannot tell whether it exists", at.at(), name, strings.TrimSuffix(dir, "/"))}
 }

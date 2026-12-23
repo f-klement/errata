@@ -104,6 +104,7 @@ func TestAHostToolObjectThePluginWouldNotSendIsRefused(t *testing.T) {
 		eth("a:1", "rx-gro-hw"):                                             "holds white space, /, :",
 		eth(`a\b`, "rx-gro-hw"):                                             "holds white space, /, :",
 		eth("a\tb", "rx-gro-hw"):                                            "holds white space, /, :",
+		eth("a\nb", "rx-gro-hw"):                                            "holds white space, /, :",
 		eth("a\x01b", "rx-gro-hw"):                                          "holds white space, /, :",
 		eth("aé", "rx-gro-hw"):                                              "holds white space, /, :",
 		eth("-x", "rx-gro-hw"):                                              "starts with -",
@@ -136,7 +137,7 @@ func TestAHostToolObjectThePluginWouldNotSendIsRefused(t *testing.T) {
 	if f.ran() {
 		t.Errorf("ssh ran for a refused spec, with %q", f.args())
 	}
-	for _, iface := range []string{"enp1s0", "a", "eth0.100", "br-1f2e3d4c5b6a", "wg_0@x", "abcdefghijklmno"} {
+	for _, iface := range []string{"enp1s0", "a", "eth0.100", "br-1f2e3d4c5b6a", "wg_0@x", "abcdefghijklmno", "a'b"} {
 		if _, err := ParseSpec([]byte(eth(iface, "rx-gro-hw", "tx-udp_tnl-segmentation"))); err != nil {
 			t.Errorf("ethtool iface %q: %v, want it taken", iface, err)
 		}

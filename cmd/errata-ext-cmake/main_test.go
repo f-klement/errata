@@ -32,7 +32,7 @@ const config = `checks:
     agree: [cmake, notes]
 `
 
-const cmakeLists = "cmake_minimum_required(VERSION 3.20)\nset(HELLO_VERSION 1.2.3)\nproject(hello\n  VERSION ${HELLO_VERSION}\n  LANGUAGES NONE)\n"
+const cmakeLists = "cmake_minimum_required(VERSION 3.20)\nset(HELLO_VERSION 1.2.3)\nproject(hello\n  VERSION ${HELLO_VERSION}\n  LANGUAGES C)\n"
 
 // errata runs the built plugin from the lock's pin in a repository,
 // through its host, and the rule's verdict follows project()'s version,

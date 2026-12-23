@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -183,5 +184,91 @@ func TestTheImporterResolvesAsGoJsonnetsFileImporter(t *testing.T) {
 	t.Logf("%d imports agree, %d of them on the file found; %d refused outside the repository; %d imported from a file an import found; %d failed on a directory, %d through a file", agree, found, refused, chained, dirs, through)
 	if agree < 1200 || found < 300 || chained < 300 || dirs < 20 || through < 20 {
 		t.Fatalf("the generator drifted: too few of some shape")
+	}
+}
+
+// notDirRow is one shape of a searched directory that is no directory: the
+// repository's files, those errata sends, the not_dirs its searches
+// report, the -J directories and imports of the spec, and one import.
+// later says a candidate after the one through the file is sent, where
+// errata read a value and jsonnet fails before not_dirs.
+type notDirRow struct {
+	name           string
+	disk, sent     []string
+	notDirs        []string
+	jpath, imports []string
+	from, path     string
+	later          bool
+}
+
+// notDirRows are the shapes: a -J entry that is a file, one below a file,
+// and an import path through a file, beside the importing file or in a -J
+// directory, each with and without a later candidate.
+var notDirRows = []notDirRow{
+	{name: "a -J entry that is a file", disk: []string{"env/main.jsonnet", "lib"}, sent: []string{"env/main.jsonnet"},
+		notDirs: []string{"lib"}, jpath: []string{"lib"}, from: "env/main.jsonnet", path: "k.libsonnet"},
+	{name: "a -J entry that is a file, with a later candidate", disk: []string{"env/main.jsonnet", "lib", "vendor/k.libsonnet"},
+		sent: []string{"env/main.jsonnet", "vendor/k.libsonnet"}, notDirs: []string{"lib"}, jpath: []string{"vendor", "lib"},
+		from: "env/main.jsonnet", path: "k.libsonnet", later: true},
+	{name: "a -J entry below a file", disk: []string{"env/main.jsonnet", "lib"}, sent: []string{"env/main.jsonnet"},
+		notDirs: []string{"lib"}, jpath: []string{"lib/sub"}, from: "env/main.jsonnet", path: "k.libsonnet"},
+	{name: "a -J entry below a file, with a later candidate", disk: []string{"env/main.jsonnet", "lib", "vendor/k.libsonnet"},
+		sent: []string{"env/main.jsonnet", "vendor/k.libsonnet"}, notDirs: []string{"lib"}, jpath: []string{"vendor", "lib/sub"},
+		from: "env/main.jsonnet", path: "k.libsonnet", later: true},
+	{name: "an import path through a file", disk: []string{"env/main.jsonnet", "env/a"}, sent: []string{"env/main.jsonnet"},
+		notDirs: []string{"env/a"}, imports: []string{"env/a/*.libsonnet"}, from: "env/main.jsonnet", path: "a/k.libsonnet"},
+	{name: "an import path through a file, with a later candidate", disk: []string{"env/main.jsonnet", "env/a", "vendor/a/k.libsonnet"},
+		sent: []string{"env/main.jsonnet", "vendor/a/k.libsonnet"}, notDirs: []string{"env/a"}, jpath: []string{"vendor"},
+		imports: []string{"env/a/*.libsonnet", "vendor/a/*.libsonnet"}, from: "env/main.jsonnet", path: "a/k.libsonnet", later: true},
+	{name: "an import path through a file in a -J directory", disk: []string{"env/main.jsonnet", "lib/a"}, sent: []string{"env/main.jsonnet"},
+		notDirs: []string{"lib/a"}, jpath: []string{"lib"}, imports: []string{"env/a/*.libsonnet", "lib/a/*.libsonnet"},
+		from: "env/main.jsonnet", path: "a/k.libsonnet"},
+	{name: "an import path through a file in a -J directory, with a later candidate", disk: []string{"env/main.jsonnet", "lib/a", "vendor/a/k.libsonnet"},
+		sent: []string{"env/main.jsonnet", "vendor/a/k.libsonnet"}, notDirs: []string{"lib/a"}, jpath: []string{"vendor", "lib"},
+		imports: []string{"env/a/*.libsonnet", "lib/a/*.libsonnet", "vendor/a/*.libsonnet"}, from: "env/main.jsonnet", path: "a/k.libsonnet", later: true},
+}
+
+// Differential, a row per shape: a searched directory that is a regular
+// file errata never sent, which its searches report in not_dirs, fails
+// the import as go-jsonnet's own FileImporter fails it, with and without
+// a later candidate the FileImporter never reaches. Each row with a later
+// candidate is shown to be one: without not_dirs errata reads that
+// candidate's file. Planted breaks: notAFile not asking NotDir, which read
+// vendor's k; sent.Request leaving not_dirs out.
+func TestASearchedDirectoryThatIsAFileFailsAsGoJsonnetsFileImporter(t *testing.T) {
+	for _, row := range notDirRows {
+		root := filepath.Join(t.TempDir(), "repo")
+		var fs []wire.File
+		for _, p := range row.disk {
+			full := filepath.Join(root, filepath.FromSlash(p))
+			if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte("{}\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if slices.Contains(row.sent, p) {
+				fs = append(fs, wire.File{Path: p, Data: []byte("{}\n")})
+			}
+		}
+		cli := cliImport(root, row.from, row.path, row.jpath)
+		if !cli.failed {
+			t.Fatalf("%s: go-jsonnet %+v, and the row means it to fail", row.name, cli)
+		}
+		s := spec{jpath: row.jpath, imports: row.imports}
+		resolve := func(notDirs []string) (string, error) {
+			x, err := sent.Request(wire.ExtractRequest{Protocol: wire.Protocol7, Files: fs, NotDirs: notDirs})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return newImporter(x, s.searched(path.Dir(row.from)), row.jpath, row.from, "").resolve(row.from, row.path)
+		}
+		got, err := resolve(row.notDirs)
+		if err == nil || !strings.Contains(err.Error(), "which is no directory, and jsonnet fails on such a path") {
+			t.Errorf("%s: errata %q, %v; go-jsonnet fails", row.name, got, err)
+		}
+		if got, err := resolve(nil); row.later && err != nil {
+			t.Errorf("%s: without not_dirs errata %q, %v; the row's later candidate should be read", row.name, got, err)
+		}
 	}
 }

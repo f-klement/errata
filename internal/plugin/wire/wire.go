@@ -66,9 +66,18 @@ const Protocol5 = 5
 // of the whole object (docs/plugin-protocol.md, Protocol 6).
 const Protocol6 = 6
 
+// Protocol7 is version 7, which adds not_dirs to an extract request and
+// not_literal to a read reply. not_dirs holds the paths an entry's
+// searches looked in as directories and found to be something else, such
+// as a file, which a tool that opens a path through one fails on.
+// not_literal holds the values of a reply's file that the plugin cannot
+// read for sure, each a pointer into the file's JSON document
+// (docs/plugin-protocol.md, Protocol 7).
+const Protocol7 = 7
+
 // Protocols are the versions a describe request offers, lowest first:
 // every version this package speaks.
-var Protocols = []int{Protocol, Protocol2, Protocol3, Protocol4, Protocol5, Protocol6}
+var Protocols = []int{Protocol, Protocol2, Protocol3, Protocol4, Protocol5, Protocol6, Protocol7}
 
 // RenderField is the key of errata's under which an entry of a kind whose
 // plugin reads rendered objects names the render it reads, so a plugin
@@ -426,7 +435,7 @@ func (r *DescribeReply) UnmarshalJSON(data []byte) error {
 // protocol 1 has no operations and no env, in protocol 2 where and fields
 // come with extract alone, and rendered is protocol 5's. The describe
 // reply of protocols 3 and 4 is protocol 2's, protocol 5's is theirs with
-// rendered, and protocol 6's is protocol 5's.
+// rendered, and protocol 6's and 7's are protocol 5's.
 func (r *DescribeReply) versionMembers(data []byte, m map[string]bool) error {
 	if m["rendered"] && r.Protocol < Protocol5 {
 		return fmt.Errorf("protocol %d has no member rendered", r.Protocol)
@@ -437,7 +446,7 @@ func (r *DescribeReply) versionMembers(data []byte, m map[string]bool) error {
 			return errors.New("protocol 1 has no member operations or env")
 		}
 		return present(data, "where", "fields")
-	case Protocol2, Protocol3, Protocol4, Protocol5, Protocol6:
+	case Protocol2, Protocol3, Protocol4, Protocol5, Protocol6, Protocol7:
 		return r.operationMembers(data, m)
 	}
 	return fmt.Errorf("protocol %d is not one this errata speaks", r.Protocol)
@@ -870,10 +879,16 @@ type ExtractRequest struct {
 	Files    []File             `json:"files"`
 	Values   map[string][]Value `json:"values"`
 	MaxBytes int64              `json:"max_bytes"`
+	// NotDirs, from protocol 7 on, are the paths the entry's searches
+	// looked in as directories and found to be no directory, each once:
+	// left out when there is none.
+	NotDirs []string `json:"not_dirs,omitempty"`
 }
 
 // UnmarshalJSON reads an extract request strictly, with every member it
-// requires, and refuses a max_bytes below 1, which errata never sends.
+// requires, and refuses a max_bytes below 1, which errata never sends,
+// and not_dirs below protocol 7, empty, or holding a path twice or one
+// that is not names joined by /.
 func (r *ExtractRequest) UnmarshalJSON(data []byte) error {
 	type plain ExtractRequest
 	if err := strict(data, (*plain)(r), "protocol", "op", "spec", "files", "values", "max_bytes"); err != nil {
@@ -881,6 +896,32 @@ func (r *ExtractRequest) UnmarshalJSON(data []byte) error {
 	}
 	if r.MaxBytes < 1 {
 		return fmt.Errorf("max_bytes is %d; errata sends a bound of 1 byte or more", r.MaxBytes)
+	}
+	m, err := members(data)
+	if err != nil || !m["not_dirs"] {
+		return err
+	}
+	return r.checkNotDirs()
+}
+
+// checkNotDirs refuses r's not_dirs below protocol 7, empty, or holding a
+// path twice or one CheckPath refuses.
+func (r *ExtractRequest) checkNotDirs() error {
+	switch {
+	case r.Protocol < Protocol7:
+		return fmt.Errorf("protocol %d has no member not_dirs", r.Protocol)
+	case len(r.NotDirs) == 0:
+		return errors.New("not_dirs is empty; errata leaves it out when no search found a path that is no directory")
+	}
+	seen := make(map[string]bool, len(r.NotDirs))
+	for _, p := range r.NotDirs {
+		if seen[p] {
+			return fmt.Errorf("not_dirs names %s twice", strconv.Quote(p))
+		}
+		seen[p] = true
+		if err := CheckPath(p); err != nil {
+			return fmt.Errorf("not_dirs: %w", err)
+		}
 	}
 	return nil
 }
@@ -1106,13 +1147,32 @@ const NotLiteralPathsAnnotation = "errata/not-literal-paths"
 // object the live system says it would refuse to apply (Refusal). Exactly
 // one is set: Files is set, and maybe empty, when the reply holds files.
 // A read reply of protocol 4 that holds files may hold Reconcilers beside
-// them: the reconciler of each object that one applies (ADR 0034).
+// them: the reconciler of each object that one applies (ADR 0034). A read
+// reply of protocol 7 that holds files may hold NotLiteral beside them: the
+// values of its files it cannot read for sure (ADR 0043).
 type ProviderReply struct {
 	Files       []File       `json:"files,omitempty"`
 	Error       *string      `json:"error,omitempty"`
 	Gap         *string      `json:"gap,omitempty"`
 	Refused     []Refusal    `json:"refused,omitempty"`
 	Reconcilers []Reconciler `json:"reconcilers,omitempty"`
+	NotLiteral  []NotLiteral `json:"not_literal,omitempty"`
+}
+
+// NotLiteral is what a read reply of protocol 7 says of one file of its
+// reply, File, which holds one JSON document: Paths, RFC 6901 pointers
+// into it, each naming a value the plugin wrote without reading it for
+// sure, such as a field its tool did not give. errata reads a value as not
+// literal where it holds one of them (docs/plugin-protocol.md, Protocol 7).
+type NotLiteral struct {
+	File  string   `json:"file"`
+	Paths []string `json:"paths"`
+}
+
+// UnmarshalJSON reads an entry of not_literal strictly, with both members.
+func (n *NotLiteral) UnmarshalJSON(data []byte) error {
+	type plain NotLiteral
+	return strict(data, (*plain)(n), "file", "paths")
 }
 
 // Reconciler is what a read says of the reconciler that applies the
@@ -1190,7 +1250,7 @@ func (r *Refusal) UnmarshalJSON(data []byte) error {
 }
 
 // UnmarshalJSON reads a reply that holds exactly one of files, error, gap
-// and refused, and reconcilers only beside files.
+// and refused, and reconcilers and not_literal only beside files.
 func (r *ProviderReply) UnmarshalJSON(data []byte) error {
 	type plain ProviderReply
 	if err := strict(data, (*plain)(r)); err != nil {
@@ -1200,10 +1260,12 @@ func (r *ProviderReply) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	if m["reconcilers"] && !m["files"] {
-		return errors.New("a reply holds reconcilers only beside files")
+	for _, beside := range []string{"reconcilers", "not_literal"} {
+		if m[beside] && !m["files"] {
+			return fmt.Errorf("a reply holds %s only beside files", beside)
+		}
+		delete(m, beside)
 	}
-	delete(m, "reconcilers")
 	if len(m) != 1 {
 		return errors.New("a render, read or predict reply holds exactly one of files, error, gap and refused")
 	}
@@ -1214,7 +1276,7 @@ func (r *ProviderReply) UnmarshalJSON(data []byte) error {
 }
 
 // MarshalJSON writes r with its one member, files even when it is empty,
-// and reconcilers beside files when it holds any.
+// and reconcilers and not_literal beside files when it holds any.
 func (r ProviderReply) MarshalJSON() ([]byte, error) {
 	switch {
 	case r.Error != nil:
@@ -1237,7 +1299,8 @@ func (r ProviderReply) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
 		Files       []File       `json:"files"`
 		Reconcilers []Reconciler `json:"reconcilers,omitempty"`
-	}{files, r.Reconcilers})
+		NotLiteral  []NotLiteral `json:"not_literal,omitempty"`
+	}{files, r.Reconcilers, r.NotLiteral})
 }
 
 // OpSpec is the request errata sends a provider plugin of protocol 4 at

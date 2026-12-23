@@ -5744,11 +5744,14 @@ Each dialect splits a line as its tool does:
   `mntops` has no option, and `freq` and `passno` are `0` when it leaves them out, at the row's
   line, as fstab(5) says. libmount decodes each `\ooo` in `spec`, `file`, `vfstype` and `mntops` to
   the byte it writes, `\040` a space and `\054` a comma, before it splits the options, and so does
-  errata. `freq` and `passno` are the numbers libmount reads: `010` is `10`, and a number past 64
-  bits is the low 32 bits of the long strtol clamps it to, so `99999999999999999999` is `-1`. A row
-  is passed over, as libmount refuses it, when its `freq` or `passno` has no digit or anything after
-  its digits, such as `3y` or `0x1`, or a number past 64 bits has more of the line after it. Words
-  past the sixth field are not read.
+  errata; `\000` ends the field there, as C reads it, so `/a\000b` is `/a` and the options
+  `ro\000,rw` are `ro` alone. `freq` and `passno` are the numbers libmount reads: white space
+  before the digits is skipped, `010` is `10`, and a number past 64 bits is the low 32 bits of the
+  long strtol clamps it to, so `99999999999999999999` is `-1`. A row is passed over, as libmount
+  refuses it, when its `freq` or `passno` has no digit or anything after its digits, such as `3y`
+  or `0x1`, or a number past 64 bits has any byte of the line after it, a trailing blank too. A NUL
+  byte ends the last line, and fails any other line, which libmount refuses. Words past the sixth
+  field are not read.
 - `passwd` and `group`: fields are split at `:`, the last column taking the rest of the line, so a
   `:` in a shell stays in it, and a line that starts with `#` after white space is a comment; a `#`
   anywhere else is text. glibc reads a `passwd` row of four fields, `gecos`, `directory` and `shell`
@@ -5757,31 +5760,44 @@ Each dialect splits a line as its tool does:
   the digits are read, so `00`, `+0`, ` 0` and `-0` are all `0`, and `row: {uid: '0'}` finds
   each. A row whose id has no digit, anything after its digits, or a value past 32 bits, `-1`
   included, is passed over, as glibc passes it over. A row whose name starts with `+` or `-` is
-  one of nss compat's, and glibc reads an empty id there as `0`: in `passwd` when a `:` follows it,
-  so `+@admins::::::` is a user with uid 0, and in `group` always. glibc also reads a compat row of
-  fewer fields than four, such as `+` or `+nis` alone, as a user with uid 0; errata passes it over,
-  as it passes over every row too short for its table, so a rule that must see every uid 0 user
-  checks for such a line with a `regex` extractor too.
-- `hosts`: a `#` anywhere starts a comment. A row has an address and a canonical name, and every
-  word after the canonical name is an alias. A row whose address is no IPv4 or IPv6 address, such
-  as `010.0.0.1` or `fe80::1%eth0`, is passed over, as glibc passes it over.
-- `exports`: a `#` that starts a word starts a comment, and one inside a word is text. A `\` right
-  before the line end joins the next line to it; one with a space after it is a word. A word runs to
-  white space outside double quotes, its quotes are dropped wherever they are, and each `\ooo` below
-  `\400` is the byte it writes, as nfs-utils reads a word: `"/srv/my share"`, `/srv/"my share"` and
-  `/srv/my\040share` are one path. A quote left open at a join goes on across it, the join one
-  space. A line is a path and clients, each a host, a network, a wildcard or an `@netgroup` with its
-  options in parentheses. Each client is one row of `path`, `client` and `options`: the default
+  one of nss compat's, and glibc reads an empty id there as `0` when a `:` follows it, so
+  `+@admins::::::` is a user with uid 0, and passes the row over when the empty id ends the line,
+  as in `+nis:x:`. A compat name alone, or with one
+  `:` after it, such as `+` or `+nis:`, is a row of that name with `0` for each id and every other
+  column empty, as glibc reads it.
+- `hosts`: a `#` anywhere starts a comment. Fields are split at C's white space, the vertical tab
+  and the form feed too. A row is an address, a canonical name and aliases, every word after the
+  canonical name; an address alone is a row with an empty canonical name, as glibc reads it. A row
+  whose address is no IPv4 or IPv6 address, such as `010.0.0.1` or `fe80::1%eth0`, is passed over,
+  as glibc passes it over.
+- In `passwd`, `group` and `hosts` a NUL byte ends the line, as glibc reads it. glibc moves the
+  white space off the start of a line without moving the end of its text, so a line no `\n` ends,
+  the last one or one a NUL cuts, is read with as many of its last bytes again as white space went:
+  a last line `\t10.0.0.1` with no line end is the address `10.0.0.11` to glibc, and to errata.
+- `exports`: nfs-utils reads the file as a stream of words, and errata reads it as nfs-utils 2.8's
+  getexportent does. A `#` that starts a word starts a comment, and one inside a word is text. A
+  `\` right before the line end joins the next line to it; one with a space after it is a word. A
+  word runs to white space or a NUL outside double quotes, its quotes are dropped wherever they are,
+  and each `\ooo` below `\400` is the byte it writes, as nfs-utils reads a word: `"/srv/my share"`,
+  `/srv/"my share"` and `/srv/my\040share` are one path, and `\000` ends the word there, as C reads
+  it. A quote left open at a join goes on across it, the join one space. Between the words of a
+  line only spaces, tabs and NULs are skipped: a vertical tab or a form feed where a word would
+  start ends the line's clients there, and the word after it is one more client of the same path;
+  where a path would start, nfs-utils stops reading the file, and errata refuses it. A line is a
+  path and clients, each a host, a network, a wildcard or an `@netgroup` with its options in
+  parentheses. Each client is one row of `path`, `client` and `options`: the default
   options, then the client's own, each at its line. A word that starts with `-` where a client
   would start adds its options to the defaults, and the word after it is the client whatever it
   starts with, so in `/srv -ro -sync a` the client `-sync` and the client `a` both have `[ro]`.
   A client written as `(rw)` alone, with a space before it, a path with no client, and a `-` word
   that ends the line, are the client `*`, every host, as exportfs exports them, at the line of the
   `(rw)`, of the path or of the `-` word, so `row: {client: '*'}` finds every export to the world,
-  `/srv a(rw) -ro` included. exportfs stops reading a file at its first error, and errata refuses
-  the file there, naming the line: an empty path, an option list without its `)` at the end of the
-  word, an option exportfs does not know or an empty one (`rw,,sync`; a comma that ends the list
-  is read), and a quote left open at a line end that joins nothing. errata knows the options
+  `/srv a(rw) -ro` included. A `-` word read last on a line is read again as the next path's
+  defaults when that path has no client, as getexportent reads it. exportfs stops reading a file at
+  its first error, and errata refuses the file there, naming the line: an empty path, an option
+  list without its `)` at the end of the word, an option exportfs does not know or an empty one
+  (`rw,,sync`; a comma that ends the list is read), a path of more than 1024 bytes or a client word
+  of more than 511, and a quote left open at a line end that joins nothing. errata knows the options
   nfs-utils' parseopts reads, `mapping=` and the debug build's `fsloc=` not among them, and checks
   the values of `anonuid=` and `anongid=` (a decimal number), `fsid=` (`root`, a number in C's
   decimal, octal or hex, or a UUID of 32 hex digits), `sec=` (flavors among `krb5`, `krb5i`,
@@ -5790,9 +5806,12 @@ Each dialect splits a line as its tool does:
   the values of `mountpoint=`, `mp=`, `refer=`, `replicas=`, `squash_uids=` and `squash_gids=`; a
   squash list goes on over a comma that a digit follows, as parsesquash reads it. A word the
   engine of a template writes is not refused.
-- `crypttab`: as `fstab`, without escapes; a row has two fields at least, `key_file` is `none` when a
-  row leaves it out or writes `-`, as systemd reads both, and `options` has no item when the row
-  leaves it out or writes `-` or `none`.
+- `crypttab`: fields are split at C's white space, the vertical tab and the form feed too, as
+  systemd's sscanf splits them, and a line whose first byte but spaces and tabs is `#` is a
+  comment; no escape is decoded. A NUL byte ends a line, as systemd's read_line ends one. A row has
+  two fields at least, and words past the fourth are not read. `key_file` is `none` when a row
+  leaves it out or writes `-`, as systemd reads both. `options` has no item when the row leaves it
+  out or writes `-` or `none`, with empty items around them too (`-,`), which the generator drops.
 
 A row with fewer fields than its table needs is passed over, as the tool passes over it. Lines end
 at `\n`, `\r\n` and a lone `\r` in every dialect, as the [XML values](#xml-values) says every kind
@@ -5816,8 +5835,9 @@ the values the tool reads where the file writes none or writes `-`.
 
 A template file is read as the file it renders, as [`ini`](#ini) says, so `fstab.j2` is read in the
 `fstab` dialect. Every cell of a line that holds the engine's marks or lies inside one of its blocks
-is not literal, and a field runs on through an expression, so `{{ dev }} /srv ext4 defaults` has the
-four fields it renders. A row whose `row` column the engine writes may be the row the spec names on
+is not literal, and a field runs on through an expression of the file's engine, so `{{ dev }} /srv
+ext4 defaults` has the four fields it renders; `${ x }` in a `.j2` file is text Jinja writes as it
+stands, and splits at its spaces. A row whose `row` column the engine writes may be the row the spec names on
 the host, so errata selects it and marks its values not literal: the rule is unknown, unless
 `skip_not_literal` lists the extractor. Every other value is literal.
 
@@ -6605,7 +6625,19 @@ it, within the entry's `max_bytes`. A reader that chooses by the file's name, as
 dialect, chooses by the reply's path, as it would by a repository file's; write `dialect` to choose
 it yourself. Each value is at the reply's path, such as `etc/modprobe.d/zfs.conf`, and at the line
 the reader gives, and no report places it in a file of the repository. Literal marks and the values'
-shape are the reader's.
+shape are the reader's, with one more: a plugin of protocol 7 may mark a value of a JSON file it
+replies as one it could not read for sure, such as a field its tool did not give
+([Protocol 7](plugin-protocol.md#protocol-7)). A value read at or below a marked path is not
+literal, so a rule over it is unknown whatever `allow_empty` says, or under `skip_not_literal`
+leaves it out, and the message names the plugin as the cause. Every value of that file is not literal
+where the path in `read` goes below a marked node, or where errata cannot tell which values a mark
+reaches: a filter (`[?...]`), a key other than `path` and `as`, or a path step written in a way
+errata does not compare, such as a negative index, a space inside brackets, a path that opens with
+a dot or a quoted escape other than `\\` and the quote. A read that selects no value of a marked
+file is unknown, whatever `allow_empty` says, unless its path leaves every mark at some step, such
+as `filter.file_list` beside marked journal matches, which reads empty as before ([Protocol
+7](plugin-protocol.md#protocol-7)). An entry with marks in its reply cannot be recorded for a
+witness, since a fixture would keep the values and lose the marks.
 
 A gap skips the rule, as for `kubernetes`. A reply of no file says that nothing is at what `object`
 names. `read: {exists: {}}` reads that as `false`, and a reply of files as `true` at each file's
@@ -9352,7 +9384,9 @@ hold, the rule is unknown and names it, whether or not the files sent gave value
 would go unread and a rule over many calls would pass on a part of them; add it to `files`. Bazel
 reads an include's `//pkg:name` from the repository's root in every file, a segment that includes
 another as in the `MODULE.bazel`, and the request's paths are from that root, so it is `pkg/name`
-whichever file includes it. A label joined from strings with `+` is read
+whichever file includes it. Files sent that include one another in a cycle, such as a segment that
+includes itself, make the rule unknown, naming the files of the cycle: Bazel refuses such a cycle
+wherever the `MODULE.bazel` reaches it. A label joined from strings with `+` is read
 as the string it spells; one the file computes otherwise makes the rule unknown. A file that binds the
 name `include` at its top, as `include = ...`, calls what it binds, and the plugin then reads no
 include in it.
@@ -9388,6 +9422,14 @@ buildtools also refuses a few files Bazel reads, and the rule is then unknown, n
 continued with a backslash before a CR LF line end, as a CRLF checkout writes it, inside a string
 or outside one, which Bazel reads as joined.
 
+buildtools refuses a comment line between an `if`'s one line suite and its `elif` or `else`, such as
+`if a: b`, then `# note`, then `elif c: d`. Bazel 9.3.3 reads it in a `def` of a `.bzl` file, the
+comment at any indent and after a blank line alike, and refuses it where it refuses any `if`
+statement: at the top of a `.bzl` file and in a `BUILD` or `MODULE.bazel` file. So when
+a file does not parse, the plugin parses a copy whose comments are spaces, which is the same program
+to Bazel, and reads that; a `#` in a string stays. A file that does not parse without its comments
+either is unknown with buildtools' error on the file as written.
+
 An include that passes `dev_dependency` as well as its label makes the rule unknown too: Bazel
 releases differ on it, 9.3.3 reading it and 8.9.0 refusing it, so the plugin cannot say what Bazel
 reads.
@@ -9414,8 +9456,11 @@ line end outside brackets. A line end after a backslash does not end it, since b
 join that line to the next. Strings and comments count nothing. An if statement's `elif` branches
 nest too, each inside the one before, and buildtools walks the chain to its end for each new one: an
 `elif`, or an `else` followed by `if`, that starts a line counts one level that no line end resets,
-until a statement starts a line at the first column outside brackets, so a chain of more than
-1000 is refused, and so are more than 1000 such branches within one top level statement. The sum of
+until a statement other than the chain's own `elif` and `else` starts a line outside brackets no
+deeper than the chain's `if`, as buildtools measures it: the spaces before the line's first token,
+a tab or a CR counting none. A chain inside a branch adds to the chain around it, so a chain of
+more than 1000 is refused, and so are chains nested in one another's branches that count more than 1000
+together. The sum of
 depths below bounds how many chains a file may hold: on a 2 core node on 2026-12-18, the slowest of the
 chain shapes measured just under the bounds, 133 chains of 500 `else if` (800 KB), was read in
 0.47 s, and 44 chains of 1000 `elif` in 0.3 s. Indentation nests blocks too, but each level costs
@@ -9941,7 +9986,7 @@ takes `host`, one of eighteen keys, `sudo` beside `file`, `nftables`, `sshd`, `a
 | `journal` | `boots`: the boots the journal holds, as `journalctl --list-boots -o json` writes them in JSON ([State a tool reports](#state-a-tool-reports)) |
 | `needrestart` | `services`: the services, containers and sessions that run an outdated binary or library, and whether the running kernel is the one installed, as `needrestart -b` writes them ([State a tool reports](#state-a-tool-reports)) |
 | `systemd` | `manager`: the properties of systemd itself, as `systemctl show` writes them with no unit ([State a tool reports](#state-a-tool-reports)) |
-| `fail2ban` | `{jail: ...}`: whether fail2ban runs the jail, what its filter watches and what it holds banned, from `fail2ban-client status <jail>` and, where a list holds a space, `get <jail> logpath` or `get <jail> banip --with-time`, as a JSON document ([ufw and fail2ban](#ufw-and-fail2ban)) |
+| `fail2ban` | `{jail: ...}`: whether fail2ban runs the jail, what its filter watches and what it holds banned, from `fail2ban-client status <jail>` and, where a list holds a space, `get <jail> logpath` or `get <jail> banip --with-time`; and for a jail that runs, its filter's regular expressions and its actions' names, from `get <jail> failregex`, `ignoreregex` and `actions`; as a JSON document ([ufw and fail2ban](#ufw-and-fail2ban)) |
 | `ufw` | `status`: ufw's default policies and its rules, from `ufw status verbose` and, where a rule has a comment, `ufw status numbered`, as a JSON document ([ufw and fail2ban](#ufw-and-fail2ban)) |
 | `sudo` | `true` reads `file` as root, through `sudo -n -u root cat -- <file>`, or runs the command of `nftables`, `sshd`, `audit`, `zfs`, `zpool`, `journal`, `needrestart`, `fail2ban` or `ufw` through `sudo -n -u root` ([Reading as root](#reading-as-root)); it goes with those alone |
 
@@ -10162,10 +10207,11 @@ script's mark is unknown with its message.
 On a host whose `stat` takes no `-c`, such as FreeBSD's or macOS's, the script
 asks `test` alone, as errata-ext-baremetal v0.2.0 did. With no `type`, or `type: file`, `exists`
 reads as it did then: `true` where a regular file is there, or a link to one, `false` where
-nothing is, and unknown where something else is. The document of such a file holds `type` and
-`target` alone, and names the fields it cannot give under `unknown`:
-`{"type":"file","target":"","unknown":["mode","uid","user","gid","group"]}`. A rule over one of
-them finds no value, so it is unknown unless `allow_empty` lists its extractor. Any other `type`
+nothing is, and unknown where something else is. The document of such a file holds `type`, an
+empty `target`, and the fields it cannot give empty, names those under `unknown`, and marks them
+not literal:
+`{"type":"file","mode":"","uid":"","user":"","gid":"","group":"","target":"","unknown":["mode","uid","user","gid","group"]}`.
+A rule over one of them is unknown, `allow_empty` or not, naming the plugin as the cause. Any other `type`
 is unknown where something is at the path, naming the host's `stat`. Where nothing is there, the
 path reads as no file whatever its `type`, as it does on a host whose `stat` takes `-c`.
 
@@ -10607,13 +10653,14 @@ fail2ban's tree hold app names, interfaces, comments and paths that a `regex` wo
 rule's fields. `json` alone reads them, and `exists` is refused, since each always replies a
 document, for a firewall that is off and a jail that is not there too.
 
-| Key | The command | Where the first leaves a value unsure, also | The reply |
-|---|---|---|---|
-| `ufw: status` | `ufw status verbose` | `ufw status numbered` | `ufw/status.json` |
-| `fail2ban: {jail: sshd}` | `fail2ban-client status sshd` | `fail2ban-client get sshd logpath`, `fail2ban-client get sshd banip --with-time` | `fail2ban/sshd.json` |
+| Key | The command | Where the first leaves a value unsure, also | For a jail that runs, also | The reply |
+|---|---|---|---|---|
+| `ufw: status` | `ufw status verbose` | `ufw status numbered` | | `ufw/status.json` |
+| `fail2ban: {jail: sshd}` | `fail2ban-client status sshd` | `fail2ban-client get sshd logpath`, `fail2ban-client get sshd banip --with-time` | `fail2ban-client get sshd failregex`, `fail2ban-client get sshd ignoreregex`, `fail2ban-client get sshd actions` | `fail2ban/sshd.json` |
 
 Each command after the first runs on its own `ssh` connection, in the same way and within the same
-timeout, and only where the first one's answer needs it (below). The commands run one after the
+timeout, and only where the first one's answer needs it (below), or, for fail2ban's filter and
+actions, which `status` does not name, for every jail that runs. The commands run one after the
 other, not at once, so a change to the firewall or the jail between them can make the two disagree.
 The plugin holds the second to the first by what both write, a list or a count (below), and the
 rule is unknown where they differ; two changes between them that leave those alike go unseen.
@@ -10661,13 +10708,16 @@ that runs, `filter` and `actions`, every count a string of digits:
 |---|---|
 | `filter.currently_failed`, `filter.total_failed` | the failures the filter holds now and has counted |
 | `filter.file_list` | for a jail on files: the files it watches |
-| `filter.journal_matches` | for a jail on the journal: a list of the groups any of which matches, each a list of terms that all match; the plugin reads one term alone, such as `[["_SYSTEMD_UNIT=ssh.service"]]`, and leaves out a list it cannot split for sure (below) |
-| `filter.unknown` | `["journal_matches"]` where the plugin left the matches out, and absent otherwise |
+| `filter.journal_matches` | for a jail on the journal: a list of the groups any of which matches, each a list of terms that all match; the plugin reads one term alone, such as `[["_SYSTEMD_UNIT=ssh.service"]]`, and writes a list it cannot split for sure as one term, not literal (below) |
+| `filter.unknown` | the fields of `filter` the plugin could not read for sure, of `journal_matches`, `failregex` and `ignoreregex` (below), and absent where it read them all |
 | `actions.currently_banned`, `actions.total_banned` | the bans it holds now and has counted |
 | `actions.banned_ip_list` | what it holds banned |
+| `filter.failregex`, `filter.ignoreregex` | the filter's regular expressions, in fail2ban's order, as the server holds them: with `<HOST>` and fail2ban's other tags replaced by the regular expressions they stand for, so `^Failed .* from <HOST>` reads as `^Failed .* from (?:\[?(?:(?:::f{4,6}:)?(?P<ip4>...`; `[]` for none; a list the plugin cannot read for sure is written as one expression, not literal (below) |
+| `actions.names` | the names of the jail's actions, such as `["dummy"]`, and `[]` for none; the plugin writes a list it cannot split for sure as one name, not literal (below) |
+| `actions.unknown` | `["names"]` where the plugin could not split the names, and absent otherwise |
 
-`fail2ban-client status` names neither the jail's filter nor its actions; read those from the
-jail's files with [`ini`'s fail2ban dialect](#fail2ban). A jail the server does not run, one
+To read what the jail's files say rather than what the server runs, read them with
+[`ini`'s fail2ban dialect](#fail2ban): its `failregex` there is the filter's text, tags and all. A jail the server does not run, one
 that is not there or that the config leaves disabled, is `running: false` and nothing else, since
 `fail2ban-client` exits 255 saying `Sorry but the jail '<jail>' does not exist`. A server that is
 not running is unknown.
@@ -10739,16 +10789,47 @@ line break. Every file must be an absolute path.
 with a space, and the groups with ` + `, and a term's value may hold either, as a quoted term of
 the filter's `journalmatch` does. A space followed by a field and `=` may start another term or go
 on with a value, and nothing tells which: `MESSAGE=x _COMM=sshd`, and Debian 13's own
-`_SYSTEMD_UNIT=ssh.service + _COMM=sshd` too. The document then leaves `journal_matches` out and
-names it in `filter.unknown`, and `running`, the counts and the bans read as ever. A rule
-over the matches finds no value, so it is unknown, or, where `allow_empty` lists its extractor, the
-matches are an empty list. A rule that asks that a term is in them is then false, but one that
-asks that every term passes or that no term does holds: `all`, a negated `exists` or `in`, and
-`size() == 0` each hold on an empty list. A rule of those forms reads `filter.unknown` too and asks
-that it does not hold `journal_matches`. Ticket #376 is to let a live read mark such a path not
-literal, so that `allow_empty` no longer passes a rule over it. Any other space is a value's, and
-the list is one term. To check a jail on the journal, read its filter's `journalmatch` from its
+`_SYSTEMD_UNIT=ssh.service + _COMM=sshd` too. The document then writes the list as `status` wrote
+it, one term of one group, names `journal_matches` in `filter.unknown`, and marks the matches not
+literal (see [Values a file only computes](#values-a-file-only-computes)). A rule over them is
+unknown in every form, `allow_empty` or not, and `running`, the counts and the bans read as ever.
+Any other space is a value's, and the list is one term. To check a jail on the journal, read its filter's `journalmatch` from its
 files with [`ini`'s fail2ban dialect](#fail2ban).
+
+`get failregex` and `get ignoreregex` write one regular expression a line, each after `|- [0]: `,
+`|- [1]: ` and so on, and the last after `` `- `` and its number. A regular expression may hold a
+line break, since `fail2ban-client set <jail> addfailregex` takes any, and its text then prints as
+lines of their own. No such text reads as a list: a line it writes before the last expression's
+must carry the next number, which the expression after it carries too, and a line after the last
+one's leaves that line, which opens on `` `- ``, short of the end. So the plugin reads each list
+whole and exactly, or, where the numbering breaks under the heading, writes the lines after the
+heading as one expression, names the list in `filter.unknown`, and marks it not literal. A rule
+over that list is unknown in every form, and every other field reads.
+
+`get actions` joins the names of the actions with `, `, and a name may hold `, ` or a line break:
+the server takes any name, and a jail's action takes any `actname`. The lab server took `set
+<jail> addaction 'a, b'` and listed `dummy, second, a, b`. No other command lists the names, and
+`status` counts none, so a list that holds `, ` or a line break may be any number of names: the
+document writes the list as `get actions` wrote it, as one name, names `names` in
+`actions.unknown`, and marks it not literal, as for journal matches. Any other list is one name.
+A jail with two actions, such as `action_mw`'s ban action and `sendmail-whois`, is such a list,
+so a rule over its names is unknown in every form, `allow_empty` or not:
+`!actions.exists(a, a.startsWith('sendmail'))` does not pass on it.
+
+This rule holds while the sshd jail's filter counts sshd's failed passwords and the jail bans
+with nftables alone (the action Debian 13's `defaults-debian.conf` names; the lab captured the
+action `dummy`):
+
+```yaml
+- id: sshd-bans-failed-passwords
+  reason: fail2ban's sshd jail counts sshd's failed passwords and bans with nftables
+  scope: live
+  provider: baremetal
+  extract:
+    failregex: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd}, sudo: true}, read: {json: {path: 'filter.failregex[*]'}}}}
+    actions: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd}, sudo: true}, read: {json: {path: 'actions.names[*]'}}}}
+  assert: failregex.exists(r, r.startsWith('^Failed ')) && 'nftables' in actions
+```
 
 | What happens | The rule |
 |---|---|
@@ -10758,8 +10839,12 @@ files with [`ini`'s fail2ban dialect](#fail2ban).
 | `fail2ban-client` says the jail does not exist, with status 255 | `running` is `false`, and every other field finds no value |
 | `fail2ban-client` cannot reach the server, or fails otherwise | unknown, with its message |
 | `fail2ban-client` writes another jail's status, or a line it does not write | unknown, naming the line |
-| `fail2ban-client` writes journal matches the plugin cannot split for sure | `filter.journal_matches` finds no value, and every other field reads |
+| `fail2ban-client` writes journal matches the plugin cannot split for sure | unknown for a rule over `filter.journal_matches`, which is not literal, and every other field reads |
 | `get logpath` writes paths that are not the `File list`, or `get banip` bans that do not number `Currently banned`, or either fails | unknown, naming them or with its message |
+| `get failregex` or `get ignoreregex` writes a line out of its numbered order | unknown for a rule over that list, which is not literal, and every other field reads |
+| `get failregex` or `get ignoreregex` writes another heading, or fails | unknown, naming it or with its message |
+| `get actions` writes names the plugin cannot split for sure | unknown for a rule over `actions.names`, which is not literal, and every other field reads |
+| `get actions` writes another jail's heading, or fails | unknown, naming it or with its message |
 
 The rest is as for the other tools ([State a tool reports](#state-a-tool-reports)): each command
 needs root, the program must be root's alone, and a skip names the sudoers line of each command
@@ -10841,6 +10926,9 @@ sudo -n -u root /usr/sbin/needrestart -b
 sudo -n -u root /usr/bin/fail2ban-client status sshd
 sudo -n -u root /usr/bin/fail2ban-client get sshd logpath
 sudo -n -u root /usr/bin/fail2ban-client get sshd banip --with-time
+sudo -n -u root /usr/bin/fail2ban-client get sshd failregex
+sudo -n -u root /usr/bin/fail2ban-client get sshd ignoreregex
+sudo -n -u root /usr/bin/fail2ban-client get sshd actions
 sudo -n -u root /usr/sbin/ufw status verbose
 sudo -n -u root /usr/sbin/ufw status numbered
 ```
@@ -10859,6 +10947,9 @@ admin ALL=(root) NOPASSWD: /usr/sbin/needrestart -b
 admin ALL=(root) NOPASSWD: /usr/bin/fail2ban-client status sshd
 admin ALL=(root) NOPASSWD: /usr/bin/fail2ban-client get sshd logpath
 admin ALL=(root) NOPASSWD: /usr/bin/fail2ban-client get sshd banip --with-time
+admin ALL=(root) NOPASSWD: /usr/bin/fail2ban-client get sshd failregex
+admin ALL=(root) NOPASSWD: /usr/bin/fail2ban-client get sshd ignoreregex
+admin ALL=(root) NOPASSWD: /usr/bin/fail2ban-client get sshd actions
 admin ALL=(root) NOPASSWD: /usr/sbin/ufw status verbose
 admin ALL=(root) NOPASSWD: /usr/sbin/ufw status numbered
 ```
@@ -13463,10 +13554,15 @@ CMake warns at once a switch may have turned the warning into an error: a policy
 
 CMake's compiler and platform modules, which a `project()` or `enable_language()` of a language
 runs, read names of their own, such as `__COMPILER_GNU` and `src_in`. A write before such a call
-of a name outside a measured list makes every value of the file not literal. The list holds the
-exceptions above and the names that a `set()` to `1`, `""`, `a;b` and `-bogus` before such a call
-left configuring on both CMakes, among them every name 15 real projects write before their first
-`project()`.
+makes every value of the file not literal unless no module can read the name, or a list of names
+measured safe holds it. No module can read a name of letters, digits and `_` that starts with a
+letter, starts with no prefix above, does not start with `ASM`, has no language such as `C` or
+`CXX` as a part between `_`, in any case, and is no word of the `Modules` tree of CMake 3.31.6 or
+4.5.1. So `set(MYLIB_VERSION 1.2.3)` before `project(mylib VERSION ${MYLIB_VERSION} LANGUAGES C)`
+gives the version, while `set(COMPILER_C_FLAGS x)` before it makes every value not literal. The list
+holds the exceptions above and the words of the tree that a `set()` to `1`, `""`, `a;b` and
+`-bogus` before such a call left configuring on both CMakes. A CMake release other than these two
+may read a name neither tree holds.
 
 
 The languages the model takes are those `testdata/variables.txt` records what CMake sets for:
@@ -13731,7 +13827,9 @@ directory, not the including file's. An absolute one is read through the mount o
 directory that holds it: with `mounts: {/etc/nginx: deploy}`, `include /etc/nginx/mime.types;` reads
 `deploy/mime.types`. A pattern is expanded as glob(3) expands it, over the files errata sends, in
 byte order, its `*` matching no name that starts with a dot unless the pattern's name does; one
-that matches nothing adds nothing.
+that matches nothing adds nothing. A pattern whose last name matches `.` or `..`, such as
+`conf.d/.*`, makes the rule unknown: glob(3) lists the directory itself, and nginx refuses to read
+it as a file.
 
 Each file an include reads must be one `includes` names, by its path or by a pattern that covers
 it, so errata sends it: an include errata was not sent, a pattern with `?` or `[` or a `*` before
@@ -13744,6 +13842,20 @@ A word with a variable, a `$` before a letter, a digit, `_` or `{`, is returned 
 marked not literal (see [Values a file only computes](#values-a-file-only-computes)): `listen
 $port;` gives `$port`. A word in quotes is read without them, with nginx's escapes. A `$` before
 anything else, such as a regular expression's `$`, is literal.
+
+The block of a `*_by_lua_block` directive, such as `content_by_lua_block`, is Lua, read as
+lua-nginx-module v0.10.31 reads it: a brace inside a Lua string, a comment or a long bracket
+(`[[ ]]`, `--[==[ ]==]`) does not open or close the block. Its Lua, without the closing `}`, is the
+directive's last argument, so `server.content_by_lua_block` gives the code. A path that looks in
+the block, such as `server.content_by_lua_block.ngx`, is unknown, since errata does not read Lua;
+a path elsewhere in the file is read as it would be without the block.
+
+nginx reads the Lua through a buffer of 4096 bytes. A stretch with no brace, string or comment
+that starts with exactly half the buffer left is passed in pieces of 2048 bytes. When one token
+spans more than one such piece, lua-nginx-module drops every piece of that token but the last from
+the code it runs, so that code is not what stands between the braces (it can even break inside a
+string). errata does not give a different code: a path that gives or matches that block's Lua, such as
+`server.content_by_lua_block` or `server[?@.content_by_lua_block == '...']`, is unknown.
 
 #### Caddyfile
 
@@ -13761,12 +13873,17 @@ after it. An import errata was not sent makes the rule unknown, since its tokens
 block after it; so do an import with a block, a cycle of imports, and imports that expand past 4
 million tokens.
 
+Caddy joins a `{}` that starts a line, and the rest of that line, to the directive before it, and
+what they mean is that directive's to decide, so such a line makes the rule unknown.
+
 An environment placeholder `{$NAME}` or `{$NAME:default}` is returned as written and marked not
 literal, and so is a word with a runtime placeholder such as `{host}` or `{http.request.host}`.
 Outside quotes, Caddy reads the environment's value as no argument when it is empty, so an index at
 or past such a placeholder, or counted from the end, makes the rule unknown. A placeholder that
 holds a blank, a quote, a `\`, a `#`, a `{` or a `<` makes the rule unknown, since replacing it may
-change where tokens end. errata reads an environment value as one argument: a value that holds a
+change where tokens end. So does one that starts a word before a quote, a `\`, a `#`, a `<` or a
+brace alone, such as `{$E}"a b"`: when the value is empty, Caddy reads that character as syntax,
+and `"a b"` as one quoted token. errata reads an environment value as one argument: a value that holds a
 blank or a line end splits differently when Caddy runs.
 
 #### HAProxy
@@ -13785,8 +13902,13 @@ takes from its defaults: the section `from` names, else the last `defaults` befo
 and `rate-limit` by its first argument, a section that does not set the setting takes the last line
 of its defaults chain that does, unless that line is a `no` or a `default`. So `no option redispatch`
 in a backend keeps the defaults' `option redispatch` from it. An inherited value is at the defaults'
-line. Some settings share one field in HAProxy, and a line of any of them replaces the others: the
-log format (`option httplog`, `option tcplog`, `option httpslog` and `log-format`), the HTTP mode
+line. A section takes only the settings of its own side, as HAProxy copies them: a `backend` takes
+no `maxconn`, `backlog`, `default_backend`, `monitor-uri`, `rate-limit sessions`, log format or
+client timeout (`timeout client`, `client-fin`, `client-hs`), and a `frontend` no `balance`,
+`hash-type`, `fullconn`, `retries`, `cookie` or server timeout (`timeout connect`, `server`,
+`server-fin`, `check`, `queue`, `tunnel`); a `listen` takes both. Some settings share one field in
+HAProxy, and a line of any of them replaces the others: the log format (`option httplog`,
+`option tcplog`, `option httpslog` and `log-format`), the HTTP mode
 (`option httpclose`, `option http-server-close` and `option http-keep-alive`), the health check type
 (`option httpchk`, `ssl-hello-chk`, `smtpchk`, `pgsql-check`, `redis-check`, `mysql-check`,
 `ldap-check`, `spop-check`, `tcp-check` and `external-check`), each of
@@ -13835,9 +13957,13 @@ NAME`), a `log-forward` line that is not one name, a `log-forward` section and a
 name, and a `defaults from NAME` line after a defaults section named `from` (also where HAProxy
 loads the file).
 So do a file that is not UTF-8, that holds a NUL or a CR that ends no CRLF, and, for nginx and
-HAProxy, one that starts with a byte order mark. errata does not read Lua (an nginx
-`*_by_lua_block`), an HAProxy `[scope]` line, or an escaped brace in an imported Caddy token, and
-makes the rule unknown on them. nginx's includes nest at most 64 deep, blocks at most 1000 deep, and
+HAProxy, one that starts with a byte order mark. In a Lua block, lua-nginx-module refuses a
+file that ends inside it, a long bracket that does not close before the end of what nginx's 4096
+byte buffer holds when it opens, which can be only a few bytes past the opening, and a stretch of Lua with no brace,
+string or comment that starts with more than half the buffer left and runs past the buffer's end,
+which a stretch of just over 2048 bytes can do. errata does not read an
+HAProxy `[scope]` line or an escaped brace in an imported Caddy token, and makes the rule unknown
+on them. nginx's includes nest at most 64 deep, blocks at most 1000 deep, and
 the files hold at most 1048576 directives once read; past any, the rule is unknown. A directive nginx or Caddy
 does not know is read like any other, since checking directives would mean knowing every module.
 
@@ -13846,8 +13972,9 @@ does not know is read like any other, since checking directives would mean knowi
 `errata-ext-jsonnet` provides the kind `jsonnet`, which evaluates a Jsonnet file with go-jsonnet
 0.22.0, the library the `jsonnet` command is built on, and reads the values a path selects in
 what the file evaluates to: what `jsonnet -J <jpath> --tla-str ... --ext-str ... <file>` prints at
-that path. It speaks plugin protocol 3 alone, so errata sends the files an import could name
-([ADR 0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)).
+that path. It speaks plugin protocol 7 alone, so errata sends the files an import could name
+([ADR 0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)) and
+names each searched directory that is a file, on which an import fails as it fails the command.
 
 ```yaml
 extract:

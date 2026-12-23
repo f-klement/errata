@@ -187,6 +187,14 @@ type bareStat struct {
 	Unknown []string `json:"unknown"`
 }
 
+// markedStat is bareStat in a reply of protocol 7: every field of stat's
+// document, those test cannot tell empty, and the reply marks them not
+// literal (marks.go).
+type markedStat struct {
+	stat
+	Unknown []string `json:"unknown"`
+}
+
 // bareAnswer is the reply of a stat on a host whose stat takes no -c,
 // where test found a regular file at the path when file is set, and
 // something else there when it is not. For the type file, which stat asks
@@ -201,7 +209,11 @@ func (r run) bareAnswer(name string, file bool, maxBytes int64) ([]wire.File, st
 	case !file:
 		return nil, "", fmt.Errorf("%s on %s is not a regular file", r.spec.path, r.spec.Host)
 	}
-	doc, err := json.Marshal(bareStat{Type: "file", Unknown: unread})
+	var bare any = bareStat{Type: "file", Unknown: unread}
+	if r.spec.marks {
+		bare = markedStat{stat: stat{Type: "file"}, Unknown: unread}
+	}
+	doc, err := json.Marshal(bare)
 	if err != nil {
 		return nil, "", err
 	}

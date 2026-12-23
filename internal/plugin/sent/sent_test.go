@@ -205,3 +205,34 @@ func TestUpWalksToTheTop(t *testing.T) {
 		}
 	}
 }
+
+// Request indexes a request's files as Index does and holds its not_dirs:
+// NotDir finds each under any spelling path.Clean makes of it, and no
+// other path, a file sent included; FoldNotDir finds it in another case
+// too, the exact one first. Planted breaks: Request dropping not_dirs;
+// NotDir not cleaning its argument; FoldNotDir not folding; FoldNotDir
+// preferring the folded entry to an exact one.
+func TestARequestsNotDirsAreFoundAsItsFilesAre(t *testing.T) {
+	req := wire.ExtractRequest{Protocol: wire.Protocol7, Files: files("env/main.jsonnet"), NotDirs: []string{"lib", "env/a", "LIB"}}
+	x, err := Request(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !x.Has("env/main.jsonnet") {
+		t.Fatal("Request dropped the files")
+	}
+	for name, want := range map[string]bool{"lib": true, "./lib": true, "env/x/../a": true, "LIB": true, "Lib": false, "env": false, "env/main.jsonnet": false} {
+		if got := x.NotDir(name); got != want {
+			t.Errorf("NotDir(%q) = %v, want %v", name, got, want)
+		}
+	}
+	for name, want := range map[string]string{"lib": "lib", "LIB": "LIB", "Lib": "LIB", "ENV/A": "env/a", "./env/A": "env/a", "env": ""} {
+		got, ok := x.FoldNotDir(name)
+		if got != want || ok != (want != "") {
+			t.Errorf("FoldNotDir(%q) = %q, %v, want %q", name, got, ok, want)
+		}
+	}
+	if _, err := Request(wire.ExtractRequest{Files: files("/abs")}); err == nil {
+		t.Error("Request took a file Index refuses")
+	}
+}

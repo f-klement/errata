@@ -1,0 +1,59 @@
+--- a/src/ngx_http_lua_directive.c
++++ b/src/ngx_http_lua_directive.c
+@@ -1649,6 +1649,9 @@
+ }
+ 
+ 
++static unsigned long oracle_skipped_lf = 0;
++
++
+ /* a specialized version of the standard ngx_conf_parse() function */
+ char *
+ ngx_http_lua_conf_lua_block_parse(ngx_conf_t *cf, ngx_command_t *cmd)
+@@ -1768,6 +1771,18 @@
+ 
+                 p[-1] = '\0';  /* override the last '}' char to null */
+ 
++                /* ORACLE: print the block the module received */
++                {
++                    size_t  k;
++                    fprintf(stderr, "ORACLE-BLOCK %lu %lu ",
++                            (unsigned long) start_line,
++                            (unsigned long) oracle_skipped_lf);
++                    for (k = 0; k < dst->len; k++) {
++                        fprintf(stderr, "%02x", dst->data[k]);
++                    }
++                    fprintf(stderr, "\n");
++                }
++
+                 cf->args = saved;
+ 
+                 rv = (*cf->handler)(cf, cmd, cf->handler_conf);
+@@ -1937,6 +1952,7 @@
+             len = b->last - b->pos;
+ 
+             if (len == buf_size) {
++                fprintf(stderr, "ORACLE-TOOLONG nomatch\n");
+ 
+                 cf->conf_file->line = start_line;
+ 
+@@ -1947,6 +1963,19 @@
+                 return NGX_ERROR;
+             }
+ 
++            /* ORACLE: count the line ends this skip leaves uncounted */
++            {
++                size_t  k, nl = 0;
++                for (k = 0; k < len; k++) {
++                    if (b->pos[k] == LF) {
++                        nl++;
++                    }
++                }
++                oracle_skipped_lf += nl;
++                fprintf(stderr, "ORACLE-SKIP %lu %lu\n", (unsigned long) len,
++                        (unsigned long) nl);
++            }
++
+             if (len) {
+                 ngx_memmove(b->start, b->pos, len);
+             }

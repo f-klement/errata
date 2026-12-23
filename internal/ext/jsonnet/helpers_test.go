@@ -12,7 +12,7 @@ import (
 
 // ext is the plugin under test, through errata's acceptance of its
 // replies.
-var ext = accepttest.Plugin{Respond: Respond, Protocol: wire.Protocol3}
+var ext = accepttest.Plugin{Respond: Respond, Protocol: wire.Protocol7}
 
 // opts are the optional members of a spec.
 type opts struct {

@@ -95,7 +95,7 @@ var rowGens = map[string]rowGen{
 		n := w.Add("%s", text)
 		return written{"group_name": at(n, key), "password": at(n, pw), "gid": at(n, gid), "user_list": at(n, members...)}
 	}},
-	"hosts": {file: "etc/hosts", key: "ip_address", skipped: []string{"# 1.2.3.4 a", " ", "1.2.3.4", "  # x y", "1.2.3 a", "web1 a"}, row: func(t *rapid.T, w *extracttest.LineWriter, key string) written {
+	"hosts": {file: "etc/hosts", key: "ip_address", skipped: []string{"# 1.2.3.4 a", " ", "1.2.3", "  # x y", "1.2.3 a", "web1 a"}, row: func(t *rapid.T, w *extracttest.LineWriter, key string) written {
 		canon := word(t, "canonical", `[a-z0-9.-]{1,6}`)
 		aliases := list(t, "alias", `[A-Za-z0-9.-]{1,6}`, 0, 3)
 		tail := rapid.SampledFrom([]string{"", " # c", "#x y"}).Draw(t, "tail")

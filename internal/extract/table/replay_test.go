@@ -13,8 +13,10 @@ import (
 // many aliases, an exports line of many clients, of many - words, whose
 // defaults pile up for each client after them, and of quotes and escapes,
 // fstab fields of escapes, and an exports line of many default options for
-// many clients, whose cells grow as their product until the work budget
-// refuses it. None is quadratic in time, so each is bounded by
+// many clients, a word of them as long as nfs-utils reads, whose cells grow
+// as their product until the work budget refuses it, and a template line of
+// one engine's tags that the file's engine writes as they stand, and of an
+// opening tag that no end closes. None is quadratic in time, so each is bounded by
 // extracttest.OtherBound. make test reads them at 16 KiB and make slow
 // at 1 MiB.
 func tableReplays(size int) []extracttest.Replay[Spec] {
@@ -30,8 +32,10 @@ func tableReplays(size int) []extracttest.Replay[Spec] {
 		{Name: "exports escapes and quotes", Spec: col("exports", "options", "client", "z"), Body: func() string { return "/p " + fill(`"\101"(ro) `, size) }},
 		{Name: "fstab escapes", Spec: col("fstab", "spec", "file", "z"), Body: func() string { return fill(`\101 b c \101,\101`+"\n", size) }},
 		{Name: "exports defaults for many clients", Spec: col("exports", "options", "client", "z"),
-			Body:    func() string { return "/p -" + fill("ro,", size/2) + " " + fill("c ", size/2) },
+			Body:    func() string { return "/p -" + fill("ro,", min(size/2, 510)) + " " + fill("c ", size-min(size/2, 510)) },
 			Refused: "exports: reading the table and matching its rows take more than"},
+		{Name: "template tags of another engine", Spec: col("crypttab.j2", "source", "target", "z"), Body: func() string { return "a " + fill("${", size) + "}" }},
+		{Name: "template tags no end closes", Spec: col("crypttab.j2", "source", "target", "z"), Body: func() string { return "a " + fill("{{", size) }, Values: 1, Last: "{{{{"},
 	}
 }
 

@@ -17,8 +17,8 @@ import (
 // Provider is a plugin a live or applied check names with provider:, which
 // speaks protocol 2 and provides render, read or predict (ADR 0023). It is
 // a provider.Provider and a provider.Predictor, and its Render,
-// RenderFiles, Read, Predict and PredictFiles send the plugin those
-// requests. missing, when set, is why the plugin is not
+// RenderFiles, ReadObjects, ReadFiles, Predict and PredictFiles send the
+// plugin those requests. missing, when set, is why the plugin is not
 // there to run: the lock does not pin it, or its build is not installed.
 type Provider struct {
 	p       *Plugin
@@ -171,13 +171,6 @@ func (v *Provider) RenderFiles(ctx context.Context, spec json.RawMessage, files 
 	return out, err
 }
 
-// Read sends the plugin a read request, with spec and maxBytes as
-// RenderFiles takes them. It returns the files the plugin read, or the gap
-// it gave: why the live system cannot be reached at all.
-func (v *Provider) Read(ctx context.Context, spec json.RawMessage, maxBytes int64) (files []wire.File, gap string, err error) {
-	return v.call(ctx, wire.OpRead, spec, nil, maxBytes)
-}
-
 // PredictFiles sends the plugin a predict request, with spec, files, the
 // objects an apply would send, and maxBytes as RenderFiles takes them. It
 // returns the files the plugin predicted, or the gap it gave, or a
@@ -187,7 +180,8 @@ func (v *Provider) PredictFiles(ctx context.Context, spec json.RawMessage, files
 	return v.call(ctx, wire.OpPredict, spec, files, maxBytes)
 }
 
-// call sends the plugin op's request and reads its reply's files (exchange).
+// call sends the plugin op's request and reads its reply's files (exchange),
+// without the reply's not_literal, which only ReadFiles carries.
 func (v *Provider) call(ctx context.Context, op string, spec json.RawMessage, files []wire.File, maxBytes int64) ([]wire.File, string, error) {
 	r, gap, err := v.exchange(ctx, op, spec, files, maxBytes)
 	return r.Files, gap, err
@@ -247,8 +241,8 @@ func requestOf(protocol int, op string, spec json.RawMessage, files []wire.File,
 
 // reply reads the reply to op, out, and refuses one errata does not read,
 // one whose error, gap or refusal does not belong to op (stopped), and
-// files or reconcilers that break the protocol's rules (checkReconcilers,
-// checkFiles).
+// files, reconcilers or marks that break the protocol's rules
+// (checkReconcilers, checkNotLiteral, checkFiles).
 func (v *Provider) reply(op string, out, stderr []byte, maxBytes int64) (wire.ProviderReply, string, error) {
 	var r wire.ProviderReply
 	if err := wire.Decode(out, &r); err != nil {
@@ -258,6 +252,11 @@ func (v *Provider) reply(op string, out, stderr []byte, maxBytes int64) (wire.Pr
 		return wire.ProviderReply{}, gap, err
 	}
 	spent, err := checkReconcilers(v.p.desc.Protocol, op, r)
+	if err == nil {
+		var marks int64
+		marks, err = checkNotLiteral(v.p.desc.Protocol, op, r)
+		spent += marks
+	}
 	if err == nil {
 		err = checkFiles(r.Files, maxBytes, spent)
 	}
@@ -354,7 +353,8 @@ func refusedOf(source string, refused []wire.Refusal) *provider.Refused {
 }
 
 // checkFiles refuses files that are more than wire.MaxFiles, whose paths
-// and bytes together, with spent, what the reply's reconcilers cost, pass
+// and bytes together, with spent, what the reply's reconcilers and
+// not_literal cost, pass
 // maxBytes, or one of whose paths is not a relative path of names joined
 // by / (wire.CheckPath) or appears twice.
 func checkFiles(files []wire.File, maxBytes, spent int64) error {
@@ -375,7 +375,7 @@ func checkFiles(files []wire.File, maxBytes, spent int64) error {
 	}
 	switch {
 	case total > maxBytes && spent > 0:
-		return fmt.Errorf("the files' paths and bytes, with the %d bytes of the reconcilers, come to %d bytes, more than max_bytes, %d", spent, total, maxBytes)
+		return fmt.Errorf("the files' paths and bytes, with the %d bytes of the reconcilers and not_literal, come to %d bytes, more than max_bytes, %d", spent, total, maxBytes)
 	case total > maxBytes:
 		return fmt.Errorf("the files' paths and bytes come to %d bytes, more than max_bytes, %d", total, maxBytes)
 	}

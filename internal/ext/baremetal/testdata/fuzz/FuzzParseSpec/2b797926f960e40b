@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"host\":\"1\",\"ethtool\":{\"iface\":\"'\",\"features\":[\"x\"]}}")

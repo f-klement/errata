@@ -136,3 +136,20 @@ func TestACandidateOutsideIsRefusedOnlyWhenReached(t *testing.T) {
 	fs = files("env/main.jsonnet", "import '../../k.libsonnet'\n")
 	wantContains(t, read(t, specOf("v", o), fs...), "error: ", "outside the repository")
 }
+
+// A candidate through a path errata's searches found to be no directory,
+// which a request of protocol 7 names in not_dirs, fails the import as
+// jsonnet fails on ENOTDIR, rather than passing on to a later candidate;
+// one through such a path in another case alone makes it unknown. A path
+// not_dirs does not name stays absent. Planted breaks: read indexing the
+// files alone (sent.Index), which read vendor's k; inAnotherCase not
+// asking FoldNotDir, which read vendor's k for LIB.
+func TestACandidateThroughANotDirFailsTheImport(t *testing.T) {
+	o := opts{jpath: []string{"vendor", "lib"}}
+	fs := files("env/main.jsonnet", "import 'k.libsonnet'\n", "vendor/k.libsonnet", "{ v: 1 }\n")
+	got := cells(ext.WithNotDirs("lib").Extract(t, specOf("v", o), fs...))
+	wantContains(t, got, "error: ", "jsonnet tries lib/k.libsonnet: it runs through lib, which is no directory, and jsonnet fails on such a path")
+	got = cells(ext.WithNotDirs("LIB").Extract(t, specOf("v", o), fs...))
+	wantContains(t, got, "error: ", "jsonnet tries lib/k.libsonnet: it runs through LIB, which the repository holds in another case alone and is no directory")
+	want(t, cells(ext.WithNotDirs("other").Extract(t, specOf("v", o), fs...)), "vendor/k.libsonnet:1=1")
+}

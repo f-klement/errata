@@ -100,7 +100,7 @@ func TestDescribeChoosesTheNewestVersionOffered(t *testing.T) {
 // Every describe reply the module writes is one errata accepts. Planted
 // break: operations left out from protocol 2 on, which errata refuses.
 func TestErrataAcceptsEveryDescribeReply(t *testing.T) {
-	rendered := kindOf(wire.Protocol, wire.Protocol3, wire.Protocol5)
+	rendered := kindOf(wire.Protocol, wire.Protocol3, wire.Protocol5, wire.Protocol7)
 	rendered.Rendered = true
 	for _, offered := range Protocols {
 		got, err := answer(t, rendered, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{offered}})

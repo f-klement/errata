@@ -25,11 +25,18 @@ func buildOne(t *testing.T, root, key, raw string) error {
 	return err
 }
 
-// sent is what the fake's mode search returns: path=data for each file of
-// the extract request, in its order.
+// sent is what the fake's mode search returns to searcher: path=data for
+// each file of the extract request, in its order.
 func sent(t *testing.T, root, raw string) []string {
 	t.Helper()
-	vals, err := extractOne(t, root, "searcher", raw)
+	return sentTo(t, root, "searcher", raw)
+}
+
+// sentTo is sent for the fake plugin key, and after the files "not a
+// dir: " and each path of the request's not_dirs.
+func sentTo(t *testing.T, root, key, raw string) []string {
+	t.Helper()
+	vals, err := extractOne(t, root, key, raw)
 	if err != nil {
 		t.Fatalf("%s: %v", raw, err)
 	}
@@ -271,6 +278,49 @@ func TestASearchedPathThroughAFileIsNotThere(t *testing.T) {
 	got := sent(t, root, `{"word": "w", "mode": "search", "names": ["pyproject.toml/x.toml", "ruff.toml"], "tags": {"dir": "."}}`)
 	if want := []string{"ruff.toml=r\n"}; !slices.Equal(got, want) {
 		t.Fatalf("sent %q, want %q", got, want)
+	}
+}
+
+// A plugin of protocol 7 is told each path its searches looked in as a
+// directory and found to be a file, as the not_dirs of its request: a
+// directory name of a pattern (lib, env/a), the first such name on a
+// pattern's way (x/sub for x/sub/deeper), and the first on a searched
+// name's way (main.jsonnet for main.jsonnet/x/y.toml), each once, however
+// many paths run through it (lib). A pattern holds a * in its last name
+// alone, so the tool opens each of these by name. The files sent are as
+// before. A plugin of protocol 3 is sent none
+// (TestASearchedPathThroughAFileIsNotThere, whose fake refuses the
+// member). Planted breaks: the not_dirs left out of the request; notDirOn
+// recording nothing; matchIn recording nothing; notDir recording a path
+// twice; ExtractWith sending not_dirs below protocol 7, which the
+// protocol 3 searcher refused.
+//
+// Links are followed, as the tool follows them: a link to a file (lib, on
+// a pattern's way and on a name's) is recorded, a link to a directory
+// (vend) is looked through and its file sent, and a link that leads
+// nowhere (dang) is not there, so it is passed over. With fold, the
+// pattern LIB2 that meets a file lib2 records it as the repository spells
+// it. Planted break: noDir looking at a link itself rather than where it
+// leads, which recorded vend and dang and left lib out.
+func TestASearchNamesTheDirectoriesThatAreFiles(t *testing.T) {
+	root := newRepo(t, map[string]string{"main.jsonnet": "m\n", "lib": "", "env/a": "", "x/sub": "", "vendor/k.libsonnet": "k\n"}, "seeker")
+	got := sentTo(t, root, "seeker", `{"file": "main.jsonnet", "word": "w", "mode": "search", "names": ["main.jsonnet/x/y.toml", "lib/k.libsonnet"], "tags": {"dir": ".", "patterns": "lib/*.libsonnet,env/a/*.libsonnet,x/sub/deeper/*.libsonnet,vendor/*.libsonnet"}}`)
+	want := []string{"main.jsonnet=m\n", "vendor/k.libsonnet=k\n", "not a dir: main.jsonnet", "not a dir: lib", "not a dir: env/a", "not a dir: x/sub"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("sent %q, want %q", got, want)
+	}
+
+	root = newRepo(t, map[string]string{"main.jsonnet": "m\n", "real.txt": "r\n", "vendor/k.libsonnet": "k\n", "lib2": "", "env/x": ""}, "seeker")
+	for link, to := range map[string]string{"lib": "real.txt", "vend": "vendor", "dang": "nowhere"} {
+		if err := os.Symlink(to, filepath.Join(root, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitAdd(t, root)
+	got = sentTo(t, root, "seeker", `{"file": "main.jsonnet", "word": "w", "mode": "search", "names": ["lib/k.libsonnet", "dang/x", "vend/x/y", "env/x/deep/y"], "tags": {"dir": ".", "fold": "1", "patterns": "lib/*,vend/*,dang/*,LIB2/*,env/x/deep/*"}}`)
+	want = []string{"main.jsonnet=m\n", "vend/k.libsonnet=k\n", "not a dir: lib", "not a dir: env/x", "not a dir: lib2"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("links: sent %q, want %q", got, want)
 	}
 }
 

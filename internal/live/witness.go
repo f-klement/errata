@@ -248,7 +248,8 @@ func unwitnessed(ctx context.Context, form string) error {
 
 // record hands the recorder of ctx, if any, files, the reply the provider
 // name sent the entry ctx runs, and on a read of an entry with hosts, the
-// host it was read on (withHost).
+// host it was read on (withHost). A file with marks is refused: the
+// fixture would drop them, and its witness read their values as literal.
 func record(ctx context.Context, name string, files []provider.File) error {
 	rec := check.RecorderOf(ctx)
 	if rec == nil {
@@ -260,6 +261,9 @@ func record(ctx context.Context, name string, files []provider.File) error {
 	}
 	out := make([]check.Reply, len(files))
 	for i, f := range files {
+		if len(f.Marks) > 0 {
+			return fmt.Errorf("%s: %s marks values of %s that it could not read for sure, and a fixture records files alone, so a witness would read them as literal; record the entry where the provider reads every value, or write the fixture by hand", Key, name, f.Path)
+		}
 		out[i] = check.Reply{Path: f.Path, Data: f.Data}
 	}
 	host, ok := hostOn(ctx)

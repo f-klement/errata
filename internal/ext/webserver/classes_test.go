@@ -41,7 +41,8 @@ func TestCharacterClasses(t *testing.T) {
 			t.Errorf("a name going on with %q reads %v", c, got)
 		}
 		_, _, err := haVariable([]byte("$" + string(c) + "x"))
-		if got, want := err == nil, in(c, lower+upper+"_."); got != want {
+		// A dot starts only .LINE, .FILE and .SECTION (TestHAProxyDotVariables).
+		if got, want := err == nil, in(c, lower+upper+"_"); got != want {
 			t.Errorf("haVariable(%q) takes it: %v", "$"+string(c)+"x", got)
 		}
 		n, _, _ := haVariable([]byte("$a" + string(c)))
@@ -70,7 +71,8 @@ func TestHAProxyVariableForms(t *testing.T) {
 		{"$A", 2, false, ""},
 		{"$A9_b rest", 5, false, ""},
 		{"${A}", 4, false, ""},
-		{"${.A}x", 5, false, ""},
+		{"${.LINE}x", 8, false, ""},
+		{"${.A}x", 0, false, "no variable .A"},
 		{"${A[*]}", 7, true, ""},
 		{"${A-d e}f", 8, false, ""},
 		{"${A-}", 5, false, ""},

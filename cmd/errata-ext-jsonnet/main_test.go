@@ -96,3 +96,20 @@ func TestAnImportErrataDidNotLookForIsUnknown(t *testing.T) {
 		t.Fatalf("exit %d, want 1 with replicas unknown, naming what to add:\n%s", code, out)
 	}
 }
+
+// A -J directory that is a file fails the import, as it fails the
+// command, though a -J directory jsonnet tries after it holds the
+// library: errata's search names lib in the request's not_dirs, and the
+// plugin reads the import as jsonnet does. Planted break: the host
+// leaving not_dirs out of the request, which read vendor's library and
+// held both rules.
+func TestAJpathDirectoryThatIsAFileFailsTheImport(t *testing.T) {
+	fs := files("replicas: 3\nimage: api:1.4\n")
+	fs["vendor/k.libsonnet"] = fs["lib/k.libsonnet"]
+	delete(fs, "lib/k.libsonnet")
+	fs["lib"] = "not a directory\n"
+	code, out := plug.Check(t, plug.Repo(t, fs))
+	if code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN replicas") || !strings.Contains(out, "it runs through lib, which is no directory, and jsonnet fails on such a path") {
+		t.Fatalf("exit %d, want 1 with replicas unknown, naming lib:\n%s", code, out)
+	}
+}

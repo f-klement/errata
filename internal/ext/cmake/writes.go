@@ -1,9 +1,11 @@
 package cmake
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // A call of the model that writes a variable CMake itself reads may make
@@ -175,51 +177,92 @@ func (st *state) readsVariables(form string) (int, string) {
 
 // compilerSafe reports whether a write of name before a project() or
 // enable_language() that enables a language leaves CMake's compiler and
-// platform modules as they are: one of allowedWrites, or of
-// compilerSafeNames. Those modules read names of no prefix errata could
-// fail by, such as the include guard __COMPILER_GNU and the macro locals
-// ordered_compilers and src_in, so a name is safe only when measured.
+// platform modules as they are: one of allowedWrites or
+// compilerSafeNames, or a name no module can read (unreadByModules).
+// Those modules read names of no prefix errata could fail by, such as the
+// include guard __COMPILER_GNU and the macro locals ordered_compilers and
+// src_in, so any other name may be one a module reads.
 func compilerSafe(name string) bool {
-	return allowedWrites[name] || compilerSafeNames[name]
+	return allowedWrites[name] || compilerSafeNames[name] || unreadByModules(name)
 }
 
-// compilerSafeNames are the names, outside allowedWrites, that a set() to
-// 1, "", a;b and -bogus before project(p VERSION 1.2 LANGUAGES C CXX) with
+// unreadByModules reports whether no module of CMake 3.31.6 or 4.5.1 can
+// read the variable name: it is letters, digits and _, starts with a
+// letter and with no prefix cmakeReads fails, names no language
+// (languageNamed), and is no word of either release's Modules tree
+// (moduleWords). A module reads a variable by a name in its text, or by
+// one it builds from a language, such as ${lang}_COMPILER_ID,
+// COMPILER_${lang}_PRODUCED_FILES and ASM${ASM_DIALECT}FLAGS;
+// testdata/reads.txt records the names the modules read before any was
+// set at project() and enable_language(), and TestModuleReads holds this
+// to them.
+func unreadByModules(name string) bool {
+	if !identifier(name) || cmakeReads(name) || languageNamed(name) {
+		return false
+	}
+	_, found := slices.BinarySearch(moduleWords(), name)
+	return !found
+}
+
+// identifier matches a name of a letter, then letters, digits and _.
+var identifier = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`).MatchString
+
+// languageNamed reports whether name, in any case, starts with ASM, as
+// the dialects' names do, or has a language of cmakeLanguages as one of
+// the parts _ separates.
+func languageNamed(name string) bool {
+	upper := strings.ToUpper(name)
+	if strings.HasPrefix(upper, "ASM") {
+		return true
+	}
+	for _, part := range strings.Split(upper, "_") {
+		if languages()[part] {
+			return true
+		}
+	}
+	return false
+}
+
+// languages are the names of cmakeLanguages, upper case.
+var languages = sync.OnceValue(func() map[string]bool {
+	out := map[string]bool{}
+	for lang := range cmakeLanguages {
+		out[strings.ToUpper(lang)] = true
+	}
+	return out
+})
+
+// moduleWords are the lines of moduleWordList (modulewords.go), which
+// TestRegenerateOracle writes (regenerateModuleWords).
+var moduleWords = sync.OnceValue(func() []string { return strings.Fields(moduleWordList) })
+
+// compilerSafeNames are names that unreadByModules refuses, by their
+// form or as words of the Modules trees, and that a set() to 1, "", a;b
+// and -bogus before project(p VERSION 1.2 LANGUAGES C CXX) with
 // include(FetchContent) and FetchContent_Declare() after it, and before
-// project(p VERSION 1.2 LANGUAGES NONE) with enable_language() of Fortran,
-// OBJC, OBJCXX, ASM, ASM_NASM and ASM-ATT after it, left configuring on
-// CMake 3.31.6 and 4.5.1 with the project's version 1.2 (the sixth round's
-// probes). Any other name may be one a module reads.
+// project(p VERSION 1.2 LANGUAGES NONE) with enable_language() of
+// Fortran, OBJC, OBJCXX, ASM, ASM_NASM and ASM-ATT after it, left
+// configuring on CMake 3.31.6 and 4.5.1 with the project's version 1.2
+// (the sixth round's probes).
 var compilerSafeNames = map[string]bool{
-	"ASM": true, "BAR": true, "BUILD_SHARED_LIBS": true,
-	"BUILD_TESTING": true, "C": true, "CATCH_DEVELOPMENT_BUILD": true,
-	"CATCH_ENABLE_REPRODUCIBLE_BUILD": true, "CATCH_INSTALL_DOCS": true,
-	"CATCH_INSTALL_EXTRAS": true, "CMAKE_LEGACY_CYGWIN_WIN32": true,
-	"COMPILER_BASENAME": true, "CXX": true, "DOCS": true,
-	"ENABLE_TESTS": true, "FMT_MASTER_PROJECT": true, "FOO": true,
-	"Fortran": true, "IS_TOPLEVEL": true, "LIB_NAME": true, "LINUX": true,
-	"MASTER_PROJECT": true, "MSVC_ASM_ARCHITECTURE_ID": true,
-	"MSVC_Fortran_ARCHITECTURE_ID": true, "MSVC_OBJC_ARCHITECTURE_ID": true,
-	"MY_VAR": true, "N": true, "NAME": true, "NOT_SUBPROJECT": true,
-	"O": true, "O2": true, "OPT": true, "PROJECT_IS_TOP_LEVEL_X": true,
-	"SOURCES": true, "SRC": true, "TESTS": true, "TOP_LEVEL": true, "U": true,
-	"UNIX": true, "USE_X": true, "V": true, "VERSION": true,
-	"VERSION_REGEX": true, "W": true, "WITH_X": true, "X": true, "Y": true,
-	"Z": true, "_cache_var": true, "_cache_var_type": true,
-	"_cmake_args": true, "_curl_version_h_contents": true, "_x": true,
-	"a": true, "arg": true, "b": true, "c": true, "d": true, "dir": true,
-	"extension": true, "i": true, "lang": true, "m": true, "n": true,
-	"p": true, "q": true, "result": true, "type": true, "v": true,
-	"var": true, "x": true, "y": true,
+	"ASM": true, "BAR": true, "BUILD_SHARED_LIBS": true, "BUILD_TESTING": true, "C": true,
+	"CMAKE_LEGACY_CYGWIN_WIN32": true, "COMPILER_BASENAME": true, "CXX": true, "FOO": true,
+	"Fortran": true, "LINUX": true, "MSVC_ASM_ARCHITECTURE_ID": true,
+	"MSVC_Fortran_ARCHITECTURE_ID": true, "MSVC_OBJC_ARCHITECTURE_ID": true, "N": true, "NAME": true,
+	"O": true, "O2": true, "SOURCES": true, "SRC": true, "TESTS": true, "U": true, "UNIX": true,
+	"V": true, "VERSION": true, "W": true, "X": true, "Y": true, "Z": true, "_cache_var": true,
+	"_cache_var_type": true, "_cmake_args": true, "_curl_version_h_contents": true, "_x": true,
+	"a": true, "arg": true, "b": true, "c": true, "d": true, "dir": true, "extension": true,
+	"i": true, "lang": true, "m": true, "n": true, "p": true, "q": true, "result": true, "type": true,
+	"v": true, "var": true, "x": true, "y": true,
 }
 
 // compilersForm is the verdict of the call form, project() or
 // enable_language(), enabling langs: a failure when one is a language and
-// a call before wrote a name outside compilerSafe, which CMake's compiler
-// modules may read.
+// a call before wrote a name outside compilerSafe.
 func (st *state) compilersForm(form string, langs []earg) (int, string) {
 	if st.foreign == "" || !slices.ContainsFunc(langs, func(l earg) bool { return l.text != "NONE" }) && len(langs) > 0 {
 		return inModel, ""
 	}
-	return fails(form + " of a language after a write of " + st.foreign + ", a name outside those measured to leave CMake's compiler modules as they are")
+	return fails(form + " of a language after a write of " + st.foreign + ", a name CMake's compiler modules may read")
 }

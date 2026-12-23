@@ -56,7 +56,9 @@ searched path that exists and send it beside the entry's own files. errata sends
 - **The plugin sees what the tool sees.** With every file the tool would try in the request, the
   plugin finds the first its tool takes, as the tool does. A searched path that is not there is
   passed over, as the tool passes over it. Whether a file exists is errata's to say, from the
-  same tree, the same checks and, on a witness, the same index as every other read.
+  same tree, the same checks and, on a witness, the same index as every other read. A tool that
+  fails on a path through a file, as jsonnet does, learns of it from `not_dirs`
+  (docs/plugin-protocol.md, Protocol 7).
 - **The author writes nothing more.** Under refusal the author would list every file the tool
   might read in every directory up to the root, `files: ["services/api/ruff.toml",
   "services/api/.ruff.toml", "services/ruff.toml", ...]`, and add each one a refusal names, the

@@ -194,12 +194,35 @@ func TestAnIncludedFileNotSentIsAnError(t *testing.T) {
 	same(t, read(t, "bazel_dep", "version", "", sent, accepttest.File("deps/go.MODULE.bazel", "bazel_dep(name = \"x\", version = \"1\")\n")), "deps/go.MODULE.bazel:1=1 key version")
 }
 
+// Files sent that include one another in a cycle are refused, as Bazel
+// 9.3.3 refuses them ("include() cycle detected"), naming the files of
+// the cycle from the first the walk meets, in the request's order: a
+// file that includes itself, by its clean name too, and a cycle a
+// MODULE.bazel reaches through a segment. A file two others include is
+// no cycle, and its values are read. Planted breaks: extract never
+// looking for a cycle; visit leaving a file it finished on the path; the
+// including file's name taken as sent.
+func TestAnIncludeCycleIsAnError(t *testing.T) {
+	self := "include(\"//:a.MODULE.bazel\")\np.s(a = \"v\")\n"
+	const selfWant = "error: a.MODULE.bazel includes a.MODULE.bazel; Bazel refuses a cycle of includes"
+	same(t, read(t, "p.s", "a", "", accepttest.File("a.MODULE.bazel", self)), selfWant)
+	same(t, read(t, "p.s", "a", "", accepttest.File("./a.MODULE.bazel", self)), selfWant)
+	root := accepttest.File("MODULE.bazel", "include(\"//sub:a.MODULE.bazel\")\n")
+	a := accepttest.File("sub/a.MODULE.bazel", "include(\"//:b.MODULE.bazel\")\n")
+	b := accepttest.File("b.MODULE.bazel", "include(\"//sub:a.MODULE.bazel\")\n")
+	same(t, read(t, "p.s", "a", "", root, a, b), "error: sub/a.MODULE.bazel includes b.MODULE.bazel, which includes sub/a.MODULE.bazel; Bazel refuses a cycle of includes")
+	diamond := accepttest.File("MODULE.bazel", "include(\"//:a.MODULE.bazel\")\ninclude(\"//:b.MODULE.bazel\")\n")
+	toC := "include(\"//:c.MODULE.bazel\")\n"
+	c := accepttest.File("c.MODULE.bazel", "p.s(a = \"v\")\n")
+	same(t, read(t, "p.s", "a", "", diamond, accepttest.File("a.MODULE.bazel", toC), accepttest.File("b.MODULE.bazel", toC), c), "c.MODULE.bazel:1=v key a")
+}
+
 // An include is looked up by its clean name (sent.Index), so a file sent
 // as ./deps/go.MODULE.bazel is the one //deps:go.MODULE.bazel names; a
 // request that sends two paths of one clean name is refused, since a
 // lookup could not tell which one the include names. errata sends
 // neither. Planted breaks: unsent matching each file's path as sent;
-// unsent dropping Index's error.
+// extract dropping Index's error.
 func TestAnIncludeIsLookedUpByItsCleanName(t *testing.T) {
 	m := accepttest.File("MODULE.bazel", "include(\"//deps:go.MODULE.bazel\")\n")
 	dot := accepttest.File("./deps/go.MODULE.bazel", "bazel_dep(name = \"x\", version = \"1\")\n")

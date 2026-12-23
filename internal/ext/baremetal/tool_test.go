@@ -18,7 +18,8 @@ import (
 // reader the plugin parses into a document, the fixture that holds the
 // reply; and the commands of more its fixture makes the read run, with
 // theirs: a jail on two files, one of whose paths holds a space, with two
-// bans, and rules with comments, each as captured in the lab.
+// bans, the stock sshd filter and the one action dummy, and rules with
+// comments, each as captured in the lab.
 var toolCases = []toolCase{
 	{"nftables", `{"host":"admin@nas1","nftables":{"family":"inet","table":"crowdsec"}`, "nft", []string{"-j", "list", "table", "inet", "crowdsec"}, "nftables/inet/crowdsec.json", "nft-crowdsec.json", "", nil},
 	{"sshd", `{"host":"admin@nas1","sshd":"effective"`, "sshd", []string{"-T"}, "sshd/effective", "sshd-T.txt", "", nil},
@@ -32,6 +33,9 @@ var toolCases = []toolCase{
 	{"fail2ban", `{"host":"admin@nas1","fail2ban":{"jail":"sshd"}`, "fail2ban-client", []string{"status", "sshd"}, "fail2ban/sshd.json", "fail2ban-files.txt", "fail2ban-files.json", []toolStep{
 		{[]string{"get", "sshd", "logpath"}, "fail2ban-files-logpath.txt"},
 		{[]string{"get", "sshd", "banip", "--with-time"}, "fail2ban-files-banip.txt"},
+		{[]string{"get", "sshd", "failregex"}, "fail2ban-sshd-failregex.txt"},
+		{[]string{"get", "sshd", "ignoreregex"}, "fail2ban-ignoreregex-none.txt"},
+		{[]string{"get", "sshd", "actions"}, "fail2ban-sshd-actions.txt"},
 	}},
 	{"ufw", `{"host":"admin@nas1","ufw":"status"`, "ufw", []string{"status", "verbose"}, "ufw/status.json", "ufw-commented.txt", "ufw-commented.json", []toolStep{
 		{[]string{"status", "numbered"}, "ufw-commented-numbered.txt"},
@@ -185,21 +189,21 @@ func (h toolHost) tool(dir, name, fixture, stderr string, status int) string {
 
 // fixtureDir is testdata/tool, absolute, since the fake programs run in
 // another directory.
-func fixtureDir(t *testing.T) string {
-	t.Helper()
+func fixtureDir(tb testing.TB) string {
+	tb.Helper()
 	dir, err := filepath.Abs("testdata/tool")
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	return dir
 }
 
 // toolFixture is the bytes of testdata/tool/name.
-func toolFixture(t *testing.T, name string) string {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(fixtureDir(t), name))
+func toolFixture(tb testing.TB, name string) string {
+	tb.Helper()
+	data, err := os.ReadFile(filepath.Join(fixtureDir(tb), name))
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	return string(data)
 }

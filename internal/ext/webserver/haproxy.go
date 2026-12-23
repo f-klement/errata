@@ -273,19 +273,29 @@ func haVariable(s []byte) (int, bool, error) {
 	return haVarBraced(s, i)
 }
 
-// haVarName is the end of the variable's name that starts at i.
+// haVarName is the end of the variable's name that starts at i. A name
+// that starts with a dot is one of HAProxy's own, which it refuses
+// unless it is .LINE, .FILE or .SECTION (parse_line in tools.c of
+// 3.3.20).
 func haVarName(s []byte, i int) (int, error) {
 	if i == len(s) || !haVarStart(s[i]) {
 		return 0, fmt.Errorf("forbidden first char in environment variable name at %s", strconv.Quote(string(s)))
 	}
+	start := i
 	if s[i] == '.' {
 		i++
 	}
 	for i < len(s) && haVarChar(s[i]) {
 		i++
 	}
+	if s[start] == '.' && !haDotVars[string(s[start:i])] {
+		return 0, fmt.Errorf("HAProxy knows no variable %s of its own, only .LINE, .FILE and .SECTION, in %s", s[start:i], strconv.Quote(string(s)))
+	}
 	return i, nil
 }
+
+// haDotVars are the variables HAProxy sets itself.
+var haDotVars = map[string]bool{".LINE": true, ".FILE": true, ".SECTION": true}
 
 // haVarStart reports whether c may start a variable's name.
 func haVarStart(c byte) bool { return isLetter(c) || c == '_' || c == '.' }
@@ -879,7 +889,32 @@ func haInherited(n *node, name string, own []*node) ([]*node, error) {
 	if err != nil {
 		return nil, err
 	}
+	inherited = slices.DeleteFunc(inherited, func(l *node) bool { return !haCopies(n, l) })
 	return append(haLast(n.defaults, inherited, n), own...), nil
+}
+
+// haCapOnly are the settings of haOverride that a proxy copies from its
+// defaults only with one capability, each mapped to it: a frontend has
+// the frontend's, a backend the backend's, and a listen or a defaults
+// section both (proxy_defproxy_cpy, proxy.c:1848 to 1965 of 3.3.0). So a
+// backend does not take the defaults' option httplog, nor a frontend its
+// timeout server.
+var haCapOnly = map[string]string{
+	"maxconn": "frontend", "backlog": "frontend", "default_backend": "frontend", "monitor-uri": "frontend",
+	"rate-limit sessions": "frontend", "log-format": "frontend", "option httplog": "frontend",
+	"option tcplog": "frontend", "option httpslog": "frontend", "timeout client": "frontend",
+	"timeout client-fin": "frontend", "timeout client-hs": "frontend",
+	"balance": "backend", "hash-type": "backend", "fullconn": "backend", "retries": "backend",
+	"cookie": "backend", "timeout connect": "backend", "timeout server": "backend",
+	"timeout server-fin": "backend", "timeout check": "backend", "timeout queue": "backend",
+	"timeout tunnel": "backend",
+}
+
+// haCopies reports whether the proxy n copies the defaults' line l, by
+// the capability its setting needs (haCapOnly).
+func haCopies(n, l *node) bool {
+	only, ok := haCapOnly[haSettingOf(l)]
+	return !ok || n.name.text == only || n.name.text == "listen" || n.name.text == "defaults"
 }
 
 // haErrorSet is the error of a keyword of haErrorReplies when n or its

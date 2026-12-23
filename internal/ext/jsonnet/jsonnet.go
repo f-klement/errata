@@ -64,10 +64,12 @@ func Main(stdin io.Reader, stdout, stderr io.Writer) int { return served().Main(
 func Respond(request []byte) ([]byte, error) { return served().Respond(request) }
 
 // served is the plugin as package serve answers for it, at Version. It
-// speaks protocol 3 alone: protocol 1 sends only the files an entry lists,
-// which cannot show that a file an import could name is not there.
+// speaks protocol 7 alone: protocol 1 sends only the files an entry lists,
+// which cannot show that a file an import could name is not there, and
+// protocols 3 and 5 do not say which searched directory is a file, which
+// jsonnet fails on where errata would read the next candidate.
 func served() serve.Kind[spec] {
-	return serve.Kind[spec]{Name: Name, Version: Version, Speaks: []int{wire.Protocol3}, Where: wire.WhereFile, Fields: fields,
+	return serve.Kind[spec]{Name: Name, Version: Version, Speaks: []int{wire.Protocol7}, Where: wire.WhereFile, Fields: fields,
 		Parse: parseSpec, Written: spec.written, Description: describe, Extract: extract}
 }
 
@@ -87,7 +89,7 @@ func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
 		return serve.Failed(errNoFile)
 	}
 	entry := path.Clean(req.Files[0].Path)
-	values, err := bounded(entry, func() ([]wire.Value, error) { return s.read(req.Files) })
+	values, err := bounded(entry, func() ([]wire.Value, error) { return s.read(req) })
 	switch {
 	case err != nil:
 		return serve.Failed(err)
@@ -99,12 +101,12 @@ func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
 
 // read evaluates the request's files, the entry's first, and returns the
 // values the path selects, each placed.
-func (s spec) read(files []wire.File) ([]wire.Value, error) {
-	x, err := sent.Index(files)
+func (s spec) read(req wire.ExtractRequest) ([]wire.Value, error) {
+	x, err := sent.Request(req)
 	if err != nil {
 		return nil, err
 	}
-	entry := path.Clean(files[0].Path)
+	entry := path.Clean(req.Files[0].Path)
 	im := newImporter(x, s.searched(path.Dir(entry)), s.jpath, entry, rootCode(entry, s))
 	ev := &evaluator{vm: newVM(im, s)}
 	matches, err := s.sel.Select(ev.root(), wire.MaxValues)

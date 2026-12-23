@@ -74,17 +74,22 @@ const operators = "+-*/%|&^~<>=!.@"
 // An if statement's elif branches nest too, each in the one before it,
 // and buildtools walks the chain to its end for each new one, so they
 // count one level each that no line end resets: an elif, or an else
-// followed by if, that starts a line. Only a statement that starts a line
-// at the first column, outside brackets, ends every chain, since no if
-// statement lives past it; indentation is not compared, as a tab and
-// spaces measure it differently.
+// followed by if, that starts a line. A chain ends at a statement that
+// starts a line no deeper than its if, outside brackets, but for its own
+// elif and else, and a chain inside a branch adds to the chain around
+// it. How deep a line starts is buildtools' measure of it: the spaces
+// before its first token, a tab or a CR counting none.
 type depth struct {
-	chains    []int // the chain of each open level, outermost first; the file's own is first
-	now       int   // the open brackets, every chain counted in them, and elifs
-	elifs     int   // the elif branches counted since a statement at the first column
-	lineStart bool  // no token yet on this line, outside brackets
-	col0      bool  // and no blank either
+	chains    []int       // the chain of each open level, outermost first; the file's own is first
+	now       int         // the open brackets, every chain counted in them, and elifs
+	elifs     []elifChain // the open elif chains, outermost first, each deeper than the one before
+	lineStart bool        // no token yet on this line, outside brackets
+	indent    int         // the spaces on this line so far
 }
+
+// elifChain is an if statement's chain of elif branches: the spaces
+// before its if, and the branches it has counted.
+type elifChain struct{ indent, n int }
 
 // costShift sets what a file's nesting may cost: max_bytes << costShift,
 // 2^27 at the default 32 MiB. buildtools places a comment by asking each
@@ -106,10 +111,17 @@ type nesting struct {
 // limit. It skips comments and strings as buildtools' lexer does: a
 // string ends at its closing quote, a backslash takes the byte after it,
 // and a quote three times opens a string that only the same three close.
+//
+// Each token takes a byte at least, so the walk takes len(data) tokens
+// at most, and it stops there even when a step fails to move on.
 func nestAt(data []byte, limit int64) nesting {
-	d := depth{chains: []int{0}, lineStart: true, col0: true}
+	d := depth{chains: []int{0}, lineStart: true}
 	var cost int64
-	for i := 0; i < len(data); {
+	i := 0
+	for range data {
+		if i >= len(data) {
+			break
+		}
 		next := d.take(data, i)
 		cost += int64(d.now)
 		if d.now > maxDepth || cost > limit {
@@ -123,22 +135,16 @@ func nestAt(data []byte, limit int64) nesting {
 // take moves d past the token at byte i of data and returns the byte
 // after it.
 func (d *depth) take(data []byte, i int) int {
-	switch data[i] {
-	case '#':
-		return skipLine(data, i)
-	case ' ', '\t':
-		d.col0 = false
-		return i + 1
-	case '\r':
-		return i + 1 // a blank to buildtools that does not indent
+	if next, skipped := d.skip(data, i); skipped {
+		return next
 	}
-	if continues(data, i) {
-		return i + 2 // buildtools and Bazel join the line to the next
+	if d.lineStart && data[i] != '\n' {
+		d.statement(data[i:])
 	}
+	d.lineStart = false
 	if kind(data[i]) == word {
 		return d.word(data, i)
 	}
-	d.lineStart = false
 	if data[i] == '"' || data[i] == '\'' {
 		return skipString(data, i)
 	}
@@ -146,35 +152,79 @@ func (d *depth) take(data []byte, i int) int {
 	return i + 1
 }
 
+// skip moves d past the comment, the blank or the line continuation at
+// byte i of data and returns the byte after it and true, or false when
+// there is none there. It says so in a bool, not by returning i, so that
+// no comparison of offsets decides whether a scan moves on.
+func (d *depth) skip(data []byte, i int) (int, bool) {
+	switch {
+	case data[i] == '#':
+		return skipLine(data, i), true
+	case data[i] == ' ':
+		d.indent++
+		return i + 1, true
+	case data[i] == '\t', data[i] == '\r':
+		return i + 1, true // blanks to buildtools that do not indent
+	case continues(data, i):
+		return i + 2, true // buildtools and Bazel join the line to the next
+	}
+	return 0, false
+}
+
 // word moves d past the word at byte i of data, a keyword that chains
 // counting a level, and returns the byte after it.
 func (d *depth) word(data []byte, i int) int {
-	end := i
-	for end < len(data) && kind(data[end]) == word {
-		end++
-	}
-	if d.lineStart {
-		d.statement(string(data[i:end]), data[end:])
-	}
-	d.lineStart = false
+	end := wordEnd(data, i)
 	if chainWords[string(data[i:end])] {
 		d.chain()
 	}
 	return end
 }
 
-// statement counts w, the word that starts a line, as an elif branch, an
-// else before if included; or, at the first column, ends every elif chain.
-// rest is the file after w.
-func (d *depth) statement(w string, rest []byte) {
-	switch {
-	case w == "elif" || w == "else" && startsIf(rest):
-		d.elifs++
-		d.now++
-	case d.col0:
-		d.now -= d.elifs
-		d.elifs = 0
+// wordEnd is the offset after the token at byte i of data: after the
+// word that starts there, or after byte i when no word does. It is never
+// i, so a scan that takes a word always moves on.
+func wordEnd(data []byte, i int) int {
+	for i++; i < len(data) && kind(data[i]) == word; i++ {
 	}
+	return i
+}
+
+// statement moves d past the start of the statement rest, the line from
+// its first token: it ends each elif chain the statement closes, and
+// counts it in its chain when it is an elif branch, an else before if
+// included. An elif or an else continues the chain at its own depth.
+func (d *depth) statement(rest []byte) {
+	w := string(rest[:wordEnd(rest, 0)])
+	elif := w == "elif" || w == "else" && startsIf(rest[len(w):])
+	d.endChains(elif || w == "else")
+	if elif {
+		d.elif()
+	}
+}
+
+// endChains ends the elif chains deeper than the line, and the one as
+// deep as it too unless the line goes on with it.
+func (d *depth) endChains(goesOn bool) {
+	for len(d.elifs) > 0 {
+		top := d.elifs[len(d.elifs)-1]
+		if top.indent < d.indent || top.indent == d.indent && goesOn {
+			return
+		}
+		d.now -= top.n
+		d.elifs = d.elifs[:len(d.elifs)-1]
+	}
+}
+
+// elif counts an elif branch in the chain as deep as the line, which it
+// starts when there is none.
+func (d *depth) elif() {
+	d.now++
+	if n := len(d.elifs); n > 0 && d.elifs[n-1].indent == d.indent {
+		d.elifs[n-1].n++
+		return
+	}
+	d.elifs = append(d.elifs, elifChain{indent: d.indent, n: 1})
 }
 
 // startsIf reports whether rest, past its blanks, starts with the word
@@ -220,7 +270,7 @@ func (d *depth) punct(c byte) {
 		d.now -= d.chains[len(d.chains)-1]
 		d.chains[len(d.chains)-1] = 0
 		d.lineStart = c == '\n'
-		d.col0 = d.lineStart
+		d.indent = 0
 	case contains(operators, c):
 		d.chain()
 	}

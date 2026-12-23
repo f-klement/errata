@@ -75,9 +75,13 @@ type Provider interface {
 // File is one file a render reads: its path relative to the root, with /
 // between names, as messages print it, and its bytes. errata reads the
 // file, with the checks a reader's file gets, and a provider never opens one.
+// A file of a FilesReader's reply may carry Marks: RFC 6901 pointers into
+// its JSON document, each naming a value the provider cannot read for
+// sure, which errata reads as not literal (Spans names where each is).
 type File struct {
-	Path string
-	Data []byte
+	Path  string
+	Data  []byte
+	Marks []string
 }
 
 // Setting is one of the provider's own settings for a render, such as a

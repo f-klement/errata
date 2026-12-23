@@ -80,7 +80,7 @@ func Main(stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 // Respond reads one request and returns the reply to write. The plugin
-// speaks protocol 4, provides read and answers a spec request
+// speaks protocols 4 and 7, provides read and answers a spec request
 // (docs/plugin-protocol.md). An error is a request the plugin cannot
 // answer, such as one that breaks the protocol or asks for an operation
 // it does not provide; a host it cannot read is a reply with an error or
@@ -111,30 +111,40 @@ func Respond(ctx context.Context, request []byte) ([]byte, error) {
 	return nil, fmt.Errorf("the request's op is %s, none of %s, %s and %s", strconv.Quote(head.Op), wire.OpDescribe, wire.OpSpec, wire.OpRead)
 }
 
-// describe replies to a describe request: protocol 4 with read and the
-// variables it needs when errata offers 4, else the versions the plugin
-// speaks. It speaks 4 alone: the live entry of a provider's own object
-// that it reads came with protocol 4's errata, whose spec request lets it
-// refuse at load an object it would not read.
+// speaks are the versions of the protocol the plugin speaks, lowest first:
+// 4, whose spec request lets it refuse at load an object it would not
+// read, and 7, whose read reply marks the values it cannot read for sure
+// (marks.go). Every request and reply of 7 is 4's but for that mark.
+var speaks = []int{wire.Protocol4, wire.Protocol7}
+
+// describe replies to a describe request: the newest version of speaks
+// that errata offers, with read and the variables it needs, else the
+// versions the plugin speaks.
 func describe(request []byte) ([]byte, error) {
 	var req wire.DescribeRequest
 	if err := wire.Decode(request, &req); err != nil {
 		return nil, err
 	}
-	if !slices.Contains(req.Protocols, wire.Protocol4) {
-		return json.Marshal(wire.Version{Protocols: []int{wire.Protocol4}, Name: Name, Version: Version})
+	chosen := 0
+	for _, v := range speaks {
+		if slices.Contains(req.Protocols, v) {
+			chosen = v
+		}
 	}
-	return json.Marshal(wire.DescribeReply{Protocol: wire.Protocol4, Name: Name, Version: Version, Operations: []string{wire.OpRead}, Env: Env})
+	if chosen == 0 {
+		return json.Marshal(wire.Version{Protocols: speaks, Name: Name, Version: Version})
+	}
+	return json.Marshal(wire.DescribeReply{Protocol: chosen, Name: Name, Version: Version, Operations: []string{wire.OpRead}, Env: Env})
 }
 
 // decode reads request into req, whose protocol member is protocol, and
-// refuses one in another protocol than 4.
+// refuses one in a version the plugin does not speak.
 func decode(request []byte, req any, protocol *int) error {
 	if err := wire.Decode(request, req); err != nil {
 		return err
 	}
-	if *protocol != wire.Protocol4 {
-		return fmt.Errorf("the request is written in protocol %d, and errata-ext-baremetal speaks %d", *protocol, wire.Protocol4)
+	if !slices.Contains(speaks, *protocol) {
+		return fmt.Errorf("the request is written in protocol %d, and errata-ext-baremetal speaks %d and %d", *protocol, wire.Protocol4, wire.Protocol7)
 	}
 	return nil
 }
@@ -164,12 +174,14 @@ func Specs(req wire.SpecRequest) wire.SpecReply {
 // file under the path without its leading /, or a glob's files, no file when
 // nothing is at the path (ADR 0006), a gap when the host cannot be reached
 // or the ssh user may not read the file, or an error. A spec it does not read is an
-// error before ssh starts.
+// error before ssh starts. A reply of protocol 7 marks the fields a
+// document writes without reading them for sure (notLiteral).
 func Read(ctx context.Context, req wire.ProviderRequest) wire.ProviderReply {
 	spec, err := ParseSpec(req.Spec)
 	if err != nil {
 		return errorReply(err)
 	}
+	spec.marks = req.Protocol >= wire.Protocol7
 	files, gap, err := fetch(ctx, spec, req.MaxBytes)
 	switch {
 	case gap != "":
@@ -177,7 +189,10 @@ func Read(ctx context.Context, req wire.ProviderRequest) wire.ProviderReply {
 	case err != nil:
 		return errorReply(err)
 	}
-	return wire.ProviderReply{Files: files}
+	if !spec.marks {
+		return wire.ProviderReply{Files: files}
+	}
+	return wire.ProviderReply{Files: files, NotLiteral: notLiteral(spec, files)}
 }
 
 // errorReply is a reply with err's message.

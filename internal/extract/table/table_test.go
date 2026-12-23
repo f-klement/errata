@@ -128,15 +128,15 @@ func TestFstab(t *testing.T) {
 // glibc's strtoul reads, white space, a sign and leading zeros allowed, so
 // -0 is 0; a row whose id has no digit, anything after its digits, or a
 // value past 32 bits, -1 included, is passed over. A row of nss compat's,
-// whose name starts with + or -, reads an empty id as 0, in passwd when a
-// : follows it, in group always. Planted breaks: SplitN reading every :
+// whose name starts with + or -, reads an empty id as 0 when a : follows
+// it, and passes over one at the end of its line. Planted breaks: SplitN reading every :
 // so the shell loses what follows one; passwd's required fields restored
 // to 7; group's to 4; the white space before a member kept; an id
 // returned as written; the compat rule dropped.
 func TestPasswdAndGroup(t *testing.T) {
 	files := map[string]string{
 		"etc/passwd": "root:x:0:0:root:/root:/bin/bash\n # c\ngit:x:998:998:Git #1:/home/git:/bin/sh:x\nshort:x:1\n+@admins::::::\ntoor:x:0:0\nhalf:x:5:5:Half\na:x:00:0\nb:x:+0:0\nc:x: 0:0\nd:x:-0:0\ne:x:abc:0\nf:x:0x1:0\ng:x:99999999999:0\nh:x::0\ni:x:0 :0\nj:x:5:-1\nk:x:4294967295:007\n+:x::\n-v::::::\n",
-		"etc/group":  "wheel:x:10:root, alice,\t\"bob\nusers:x:100:a,,b\ndocker:x:999:\nstaff:x:50\nshort:x\nneg:x:-0:x\nbad:x:1x:y\n-g:x::\n+:x:\n",
+		"etc/group":  "wheel:x:10:root, alice,\t\"bob\nusers:x:100:a,,b\ndocker:x:999:\nstaff:x:50\nshort:x\nneg:x:-0:x\nbad:x:1x:y\n-g:x::\n+:x::\n+h:x:\n",
 	}
 	runReads(t, []readCase{
 		{"names", files, col("etc/passwd", "name"), "etc/passwd:1=root | etc/passwd:3=git | etc/passwd:5=+@admins | etc/passwd:6=toor | etc/passwd:7=half | etc/passwd:8=a | etc/passwd:9=b | etc/passwd:10=c | etc/passwd:11=d | etc/passwd:18=k | etc/passwd:20=-v"},
@@ -298,7 +298,7 @@ func TestBounds(t *testing.T) {
 // A read past its work budget is refused, naming the file. Planted
 // break: the charge for each exports row's cells removed.
 func TestWork(t *testing.T) {
-	data := "/p -" + strings.Repeat("ro,", 4000) + " " + strings.Repeat("c ", 4000) + "\n"
+	data := "/p -" + strings.Repeat("ro,", 160) + " " + strings.Repeat("c ", 4000) + "\n"
 	root := extracttest.Tracked(t, map[string]string{"exports": data})
 	x := extractor{Source: core.Source{File: "exports", Limit: core.DefaultMaxBytes}, d: exportsDialect, col: 0, row: []criterion{{col: 1, want: "z"}}}
 	_, err := x.Extract(t.Context(), root)
@@ -312,13 +312,18 @@ func TestWork(t *testing.T) {
 // splitting once more than its columns.
 func TestTemplateSplits(t *testing.T) {
 	q := func(f [][]byte) string { return fmt.Sprintf("%q", f) }
+	every := tags[:]
+	jinja := renderedTags(func(e *core.Entry) bool { return core.HasJinja(e.Value) })
 	for _, c := range []struct{ got, want string }{
-		{q(splitSpaces([]byte("ab {{ x y }}  c{%d %}e {{ f"), true)), `["ab" "{{ x y }}" "c{%d %}e" "{{" "f"]`},
-		{q(splitSpaces([]byte("ab {{ x y }}"), false)), `["ab" "{{" "x" "y" "}}"]`},
-		{q(splitColons([]byte("a:{{ x:y }}:c:d"), 3, true)), `["a" "{{ x:y }}" "c:d"]`},
-		{q(splitColons([]byte("a:b"), 5, true)), `["a" "b"]`},
-		{q(splitColons([]byte("a::b:"), 4, true)), `["a" "" "b" ""]`},
-		{q(splitSpaces([]byte("<%= a %>/x ${b c} %{ if d }"), true)), `["<%= a %>/x" "${b c}" "%{ if d }"]`},
+		{q(splitSpaces([]byte("ab {{ x y }}  c{%d %}e {{ f"), isSpace, every)), `["ab" "{{ x y }}" "c{%d %}e" "{{" "f"]`},
+		{q(splitSpaces([]byte("ab {{ x y }}"), isSpace, nil)), `["ab" "{{" "x" "y" "}}"]`},
+		{q(splitColons([]byte("a:{{ x:y }}:c:d"), 3, every)), `["a" "{{ x:y }}" "c:d"]`},
+		{q(splitColons([]byte("a:b"), 5, every)), `["a" "b"]`},
+		{q(splitColons([]byte("a::b:"), 4, every)), `["a" "" "b" ""]`},
+		{q(splitSpaces([]byte("<%= a %>/x ${b c} %{ if d }"), isSpace, every)), `["<%= a %>/x" "${b c}" "%{ if d }"]`},
+		{q(splitSpaces([]byte("{{ a b }} ${c d}"), isSpace, jinja)), `["{{ a b }}" "${c" "d}"]`},
+		{q(splitSpaces([]byte("{{ a %{ b } {{ c"), isSpace, every)), `["{{" "a" "%{ b }" "{{" "c"]`},
+		{q(splitSpaces([]byte("${ {{x}} }"), isSpace, jinja)), `["${" "{{x}}" "}"]`},
 	} {
 		if c.got != c.want {
 			t.Errorf("got %s, want %s", c.got, c.want)
@@ -403,8 +408,12 @@ func TestEdges(t *testing.T) {
 // the file there, naming the line: an option list without its ) at the
 // end of the word, an empty path, an option nfs-utils does not know, in a
 // client's list or a - word, and a quote left open at a line end or at
-// the end of the file. A template's word the engine writes is not
-// refused. Planted breaks: each check removed.
+// the end of the file, a word longer than nfs-utils' buffer, and a path
+// that starts at white space but a space, a tab or a LF. A template's word
+// the engine writes is not refused. The buffers are nfs-utils 2.8.3's, as
+// measured in a pod on 2026-12-22: a path of 1024 bytes and a client word
+// of 511 read, a path of 1025 to 4096 bytes and a client word of 512 or 513
+// give no row and no message. Planted breaks: each check removed.
 func TestExportsRefuses(t *testing.T) {
 	for _, c := range []struct{ data, want string }{
 		{"/a b(rw\n", `exports: line 1: the client "b(rw" has no ) at the end of its options`},
@@ -426,7 +435,13 @@ func TestExportsRefuses(t *testing.T) {
 		{"/a b(fsid=)\n", `exports: line 1: the option "fsid=" has a value nfs-utils does not read`},
 		{"/a b(fsid=+)\n", `exports: line 1: the option "fsid=+" has a value nfs-utils does not read`},
 		{"\"/a b\n", "exports: line 1: a double quote is left open at the line end"},
+		{"\"/a b\n/c d\n", "exports: line 1: a double quote is left open at the line end"},
 		{"/a b\n\"/c \\", "exports: line 2: a double quote is left open at the end of the file"},
+		{"/a b" + strings.Repeat("c", 511) + "\n", "exports: line 1: a word is longer than the 511 bytes nfs-utils reads"},
+		{"/" + strings.Repeat("a", 1024) + " b\n", "exports: line 1: a word is longer than the 1024 bytes nfs-utils reads"},
+		{"/" + strings.Repeat("a", 1025) + " b\n", "exports: line 1: a word is longer than the 1024 bytes nfs-utils reads"},
+		{"/a b" + strings.Repeat("c", 512) + "\n", "exports: line 1: a word is longer than the 511 bytes nfs-utils reads"},
+		{"\v/a b\n", "exports: line 1: the path is empty"},
 	} {
 		root := extracttest.Tracked(t, map[string]string{"exports": c.data})
 		x, err := Build(col("exports", "path"))
@@ -443,5 +458,60 @@ func TestExportsRefuses(t *testing.T) {
 			"exports:1=sign_fh | exports:1=nocrossmnt | exports:1=reexport=auto-fsidnum | exports:1=squash_uids=0-15,20-25 | exports:1=anongid= -2 | exports:1=sec=krb5:sys | exports:1=xprtsec=tls:mtls"},
 		{"an fsid of each form", map[string]string{"exports": "/a b(fsid=root) c(fsid=0x1F) g(fsid=0XA) h(squash_uids=1,) d(fsid=017) e(fsid=+12) f(fsid=6ba7b810-9dad-11d1-80b4-00c04fd430c8)\n"}, col("exports", "client"), "exports:1=b | exports:1=c | exports:1=g | exports:1=h | exports:1=d | exports:1=e | exports:1=f"},
 		{"a squash list ends at a comma no digit follows", map[string]string{"exports": "/a b(squash_gids=1,2,ro)\n"}, col("exports", "options"), "exports:1=squash_gids=1,2 | exports:1=ro"},
+	})
+}
+
+// The forms the ground truth found errata reading otherwise than the tool
+// (truth_test.go, truthForms, where each is a case the tool read too).
+// fstab: \000 ends a field and an option list, a number past 64 bits
+// followed by a blank fails its row, strtol skips white space before a
+// number, a NUL fails a line a line end follows and ends the last line.
+// passwd, group and hosts: a NUL ends the line, a line no LF ends repeats
+// as many of its last bytes as white space went from its start, a compat
+// name alone is a row, hosts splits at all C white space and reads an
+// address alone. exports: \000 ends a word, white space but spaces and
+// tabs ends a word and, where a word would start, the export's clients, a
+// NUL ends a word, a byte of 1 is a byte of a word, a - word read last is
+// read again by the next export. In a line the engine writes, a word
+// longer than its buffer is cut where the buffer fills, and the rest
+// reads as a word of its own.
+// crypttab: sscanf splits at all C white space, a comment is a # first
+// after spaces and tabs alone, a NUL ends a line, and options of - or none
+// with empty items around them are none. Planted breaks: each
+// fix undone.
+func TestReadsAsTheToolsRead(t *testing.T) {
+	runReads(t, []readCase{
+		{"fstab \\000 ends a field", map[string]string{"fstab": "x\\000y /u v w\n"}, col("fstab", "spec"), "fstab:1=x"},
+		{"fstab \\000 ends the options", map[string]string{"fstab": "/a /b c x\\000y,z\n"}, col("fstab", "mntops"), "fstab:1=x"},
+		{"fstab a number past 64 bits before a blank", map[string]string{"fstab": "/a /b c d 99999999999999999999 \n/e /f g h 99999999999999999999\n"}, col("fstab", "freq"), "fstab:2=-1"},
+		{"fstab white space before a number", map[string]string{"fstab": "/a /b c d \v1 2\n"}, col("fstab", "freq"), "fstab:1=1"},
+		{"fstab a NUL before a line end", map[string]string{"fstab": "/a /b c\x00 d\n/e /f g\n"}, col("fstab", "file"), "fstab:2=/f"},
+		{"fstab a NUL on the last line", map[string]string{"fstab": "/a /b c\x00x"}, col("fstab", "vfstype"), "fstab:1=c"},
+		{"passwd a NUL", map[string]string{"passwd": "a:x:1:2:g\x00h:/d:/s\n"}, col("passwd", "gecos"), "passwd:1=g"},
+		{"passwd a moved last line", map[string]string{"passwd": "\ta:x:1:2:g"}, col("passwd", "gecos"), "passwd:1=gg"},
+		{"passwd compat names alone", map[string]string{"passwd": "+a\n-b:\n+c::\n"}, col("passwd", "uid"), "passwd:1=0 | passwd:2=0"},
+		{"group a compat name alone", map[string]string{"group": "-g:\n+h\n"}, col("group", "gid"), "group:1=0 | group:2=0"},
+		{"group a moved last line", map[string]string{"group": "\tg:x:1:a,b"}, col("group", "user_list"), "group:1=a | group:1=bb"},
+		{"hosts all C white space", map[string]string{"hosts": "1.2.3.4\vx\fy\n"}, col("hosts", "names"), "hosts:1=x | hosts:1=y"},
+		{"hosts an address alone", map[string]string{"hosts": "1.2.3.4\n"}, col("hosts", "canonical_hostname"), "hosts:1="},
+		{"hosts a moved last line", map[string]string{"hosts": "\t1.2.3.4"}, col("hosts", "ip_address"), "hosts:1=1.2.3.44"},
+		{"hosts a NUL", map[string]string{"hosts": "1.2.3.4 a\x00b\n"}, col("hosts", "names"), "hosts:1=a"},
+		{"exports \\000 ends a word", map[string]string{"exports": "/a\\000b c\n"}, col("exports", "path"), "exports:1=/a"},
+		{"exports a vertical tab between words", map[string]string{"exports": "/a\vb(rw)\n"}, col("exports", "client"), "exports:1=b"},
+		{"exports a vertical tab where a word starts", map[string]string{"exports": "/a \vb\n"}, col("exports", "client"), "exports:1=* | exports:1=b"},
+		{"exports a NUL between words", map[string]string{"exports": "/a\x00b\n"}, col("exports", "client"), "exports:1=b"},
+		{"exports a byte of 1 in a word", map[string]string{"exports": "/a\x01b c\n"}, col("exports", "path"), "exports:1=/a\x01b"},
+		{"exports a NUL after a blank", map[string]string{"exports": "/a \x00b\n\x00/c d\n"}, col("exports", "client"), "exports:1=b | exports:2=d"},
+		{"exports a - word read again", map[string]string{"exports": "/a -sync -ro\n/b\n"}, col("exports", "options", "path", "/b"), "exports:1=ro"},
+		{"exports words as long as nfs-utils reads", map[string]string{"exports": "/" + strings.Repeat("a", 1023) + " b" + strings.Repeat("c", 510) + "\n"}, col("exports", "client", "client", "b"+strings.Repeat("c", 510)), "exports:1=b" + strings.Repeat("c", 510)},
+		{"exports a path one byte short of the longest path read", map[string]string{"exports": "/" + strings.Repeat("a", 1022) + " b\n"}, col("exports", "client"), "exports:1=b"},
+		{"exports.j2 a client word cut after 512 bytes", map[string]string{"exports.j2": "/a {{ h }} " + strings.Repeat("c", 513) + "\n"}, col("exports.j2", "client"), "exports.j2:1={{ !lit | exports.j2:1=h !lit | exports.j2:1=}} !lit | exports.j2:1=" + strings.Repeat("c", 512) + " !lit | exports.j2:1=c !lit"},
+		{"exports.j2 a path cut after 1024 bytes", map[string]string{"exports.j2": "/" + strings.Repeat("p", 1025) + " {{ h }}\n"}, col("exports.j2", "client"), "exports.j2:1=p !lit | exports.j2:1={{ !lit | exports.j2:1=h !lit | exports.j2:1=}} !lit"},
+		{"crypttab a vertical tab", map[string]string{"crypttab": "a\vb\n"}, col("crypttab", "source"), "crypttab:1=b"},
+		{"crypttab a form feed", map[string]string{"crypttab": "c\fd -\n"}, col("crypttab", "target"), "crypttab:1=c"},
+		{"crypttab a # after a vertical tab", map[string]string{"crypttab": "\v#a b\n"}, col("crypttab", "target"), "crypttab:1=#a"},
+		{"crypttab options of - and a comma", map[string]string{"crypttab": "a b c -,\nd e f ,none\ng h i -,x\n"}, col("crypttab", "options"), "crypttab:3=- | crypttab:3=x"},
+		{"crypttab.j2 a Terraform tag in a Jinja file", map[string]string{"crypttab.j2": "0 ${ }\n"}, col("crypttab.j2", "source"), "crypttab.j2:1=${"},
+		{"crypttab a NUL ends a line", map[string]string{"crypttab": "a b\x00c d\n"}, col("crypttab", "target"), "crypttab:1=a | crypttab:1=c"},
 	})
 }

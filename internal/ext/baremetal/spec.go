@@ -79,6 +79,11 @@ type Spec struct {
 	// path is the absolute path on the host the read fetches, or for a
 	// package the reply's path with a / before it (packagePath).
 	path string
+
+	// marks is whether the read's reply may mark values not literal, as
+	// protocol 7 lets it (marks.go): a document then writes each field it
+	// cannot read for sure, and the reply marks it.
+	marks bool
 }
 
 // The characters a read takes. A path and a sysctl key reach the remote

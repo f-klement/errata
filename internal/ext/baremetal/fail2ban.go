@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -16,11 +17,15 @@ import (
 // joins the files a jail watches, and what it holds banned, with a space,
 // which a path and a ban's id may hold, so where either list holds a space
 // the plugin runs a second command that writes one per line: get <name>
-// logpath for the files, get <name> banip --with-time for the bans. It is
-// measured against fail2ban 1.1.0 (Debian 13): the tree its Beautifier
-// writes for each command read in its source, and its answers captured in
-// a lab for a jail on files and one on the journal, a jail that is not
-// there and a server that is not running.
+// logpath for the files, get <name> banip --with-time for the bans. For a
+// jail that runs it also reads the filter's regular expressions and the
+// jail's actions, which status does not name: get <name> failregex, get
+// <name> ignoreregex and get <name> actions (#377). It is measured against
+// fail2ban 1.1.0 (Debian 13): the tree its Beautifier writes for each
+// command read in its source, and its answers captured in a lab for a jail
+// on files and one on the journal, a jail that is not there and a server
+// that is not running, and in a lab server of its own for the regular
+// expressions and the actions of jails with none, one and two actions.
 
 // f2bJail is what fail2ban names: one jail.
 type f2bJail struct {
@@ -92,26 +97,45 @@ type f2bDoc struct {
 // f2bFilter is a jail's filter as status writes it: the failures it
 // holds now and has counted, and what it watches: the files of a jail on
 // files, or the journal's matches, each a list of terms that all match,
-// of a jail on the journal. Each is a pointer so a list of none is still
-// written, as [], and the other left out. Journal matches that nothing
-// splits for sure are left out too, and named under Unknown, as stat's
-// document names the fields it cannot give (bareStat): a rule over them
-// finds no value, never a list it could pass on, and the counts and the
-// bans beside them still read.
+// of a jail on the journal. Each of those two is a pointer so a list of
+// none is still written, as [], and the other left out. FailRegex and
+// IgnoreRegex are the filter's regular expressions as the server holds
+// them, by get failregex and get ignoreregex, with <HOST> and fail2ban's
+// other tags replaced. Journal matches nothing splits for sure, and a list
+// of regular expressions whose numbering breaks, are named under Unknown,
+// as stat's document names the fields it cannot give (bareStat), and left
+// out in protocol 4, or in 7 written whole and marked not literal
+// (unsure): a rule over them finds no value or an unknown one, never a
+// list it could pass on, and the rest of the document still reads.
 type f2bFilter struct {
 	CurrentlyFailed string      `json:"currently_failed"`
 	TotalFailed     string      `json:"total_failed"`
 	FileList        *[]string   `json:"file_list,omitempty"`
 	JournalMatches  *[][]string `json:"journal_matches,omitempty"`
+	FailRegex       *[]string   `json:"failregex,omitempty"`
+	IgnoreRegex     *[]string   `json:"ignoreregex,omitempty"`
 	Unknown         []string    `json:"unknown,omitempty"`
+
+	// wholeFail and wholeIgnore are the regular expressions of a list
+	// whose numbering breaks, as one text, which unsure writes.
+	wholeFail, wholeIgnore *[]string
 }
 
 // f2bActions is a jail's actions as status writes them: the bans it holds
-// now and has counted, and what it holds banned.
+// now and has counted, and what it holds banned; and the names of its
+// actions, by get actions, which are named under Unknown where nothing
+// splits them for sure (f2bActionNames), and left out in protocol 4, or in
+// 7 written whole and marked not literal (unsure).
 type f2bActions struct {
-	CurrentlyBanned string   `json:"currently_banned"`
-	TotalBanned     string   `json:"total_banned"`
-	BannedIPList    []string `json:"banned_ip_list"`
+	CurrentlyBanned string    `json:"currently_banned"`
+	TotalBanned     string    `json:"total_banned"`
+	BannedIPList    []string  `json:"banned_ip_list"`
+	Names           *[]string `json:"names,omitempty"`
+	Unknown         []string  `json:"unknown,omitempty"`
+
+	// whole is the list get actions wrote, as one name, where nothing
+	// splits it for sure, which unsure writes.
+	whole *[]string
 }
 
 // f2bLines are the prefixes of the lines status <jail> writes after the
@@ -131,13 +155,27 @@ var f2bLines = []string{
 }
 
 // f2bMore are the commands a fail2ban read of jail may run after status:
-// get <jail> logpath, at 0, and get <jail> banip --with-time, at 1.
+// get <jail> logpath, at 0, and get <jail> banip --with-time, at 1, where
+// a list status writes holds a space; and for a jail that runs, get <jail>
+// failregex, ignoreregex and actions, at f2bFailregex, f2bIgnoreregex
+// and f2bActionsAt.
 func f2bMore(jail string) [][]string {
 	return [][]string{
 		{"fail2ban-client", "get", jail, "logpath"},
 		{"fail2ban-client", "get", jail, "banip", "--with-time"},
+		{"fail2ban-client", "get", jail, "failregex"},
+		{"fail2ban-client", "get", jail, "ignoreregex"},
+		{"fail2ban-client", "get", jail, "actions"},
 	}
 }
+
+// The indexes in f2bMore of the commands a read of a running jail always
+// runs.
+const (
+	f2bFailregex   = 2
+	f2bIgnoreregex = 3
+	f2bActionsAt   = 4
+)
 
 // f2bCount is a count status writes, a whole number in decimal.
 var f2bCount = regexp.MustCompile(`^(?:0|[1-9][0-9]*)$`)
@@ -169,6 +207,10 @@ func (r run) fail2banReply(data []byte, more toolMore) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if r.spec.marks {
+		doc.Filter.unsure(values[3])
+		doc.Actions.unsure()
+	}
 	return json.Marshal(doc)
 }
 
@@ -194,8 +236,10 @@ func f2bValues(lines []string, jail string) ([]string, error) {
 }
 
 // f2bDocument is the document of a running jail from the values of its
-// status lines, by f2bLines, and more's answers where a list holds a
-// space.
+// status lines, by f2bLines, more's answers where a list holds a space,
+// and its answers for the filter's regular expressions and the actions'
+// names. It asks more in the order of f2bMore, so the commands run in the
+// order the sudoers lines name them.
 func f2bDocument(jail string, values []string, more toolMore) (f2bDoc, error) {
 	for _, i := range []int{1, 2, 5, 6} {
 		if !f2bCount.MatchString(values[i]) {
@@ -210,7 +254,159 @@ func f2bDocument(jail string, values []string, more toolMore) (f2bDoc, error) {
 	if err != nil {
 		return f2bDoc{}, err
 	}
-	return f2bDoc{Jail: jail, Running: "true", Filter: filter, Actions: &f2bActions{CurrentlyBanned: values[5], TotalBanned: values[6], BannedIPList: banned}}, nil
+	if err := filter.regexes(more); err != nil {
+		return f2bDoc{}, err
+	}
+	actions := &f2bActions{CurrentlyBanned: values[5], TotalBanned: values[6], BannedIPList: banned}
+	if err := actions.name(jail, more); err != nil {
+		return f2bDoc{}, err
+	}
+	return f2bDoc{Jail: jail, Running: "true", Filter: filter, Actions: actions}, nil
+}
+
+// regexes sets f's failregex and ignoreregex from what get failregex and
+// get ignoreregex, more's f2bFailregex and f2bIgnoreregex, wrote, or names
+// a list unknown, and keeps it whole, where its numbering breaks
+// (f2bRegexes).
+func (f *f2bFilter) regexes(more toolMore) error {
+	var err error
+	if f.FailRegex, f.wholeFail, err = f.regexOf(more, f2bFailregex, "failregex"); err != nil {
+		return err
+	}
+	f.IgnoreRegex, f.wholeIgnore, err = f.regexOf(more, f2bIgnoreregex, "ignoreregex")
+	return err
+}
+
+// regexOf is the list of regular expressions the command of more at i,
+// get <jail> <what>, wrote (f2bRegexes): the list where it is sure, else
+// what is named under f's Unknown and the list is the second, whole.
+func (f *f2bFilter) regexOf(more toolMore, i int, what string) (sure, whole *[]string, err error) {
+	data, err := more(i)
+	if err != nil {
+		return nil, nil, err
+	}
+	list, ok, err := f2bRegexes(data, "get "+what)
+	switch {
+	case err != nil:
+		return nil, nil, fmt.Errorf("a running jail, and get %s wrote %w", what, err)
+	case !ok:
+		f.Unknown = append(f.Unknown, what)
+		return nil, &list, nil
+	}
+	return &list, nil, nil
+}
+
+// f2bRegexes reads what get <jail> failregex or ignoreregex wrote, where:
+// No regular expression is defined, for none, or The following regular
+// expression are defined:, then a line for each, |- [i]: before each but
+// the last and `- [i]: before it, i counting from 0. A regular expression
+// may hold a line break (set <jail> addignoreregex takes one, measured),
+// whose text then prints as lines of its own, but no such text passes:
+// a line it writes before the last one's must carry the next number, which
+// the next real line carries too, and one it writes after the last one's
+// leaves that line, which opens on `-, short of the end. So every list
+// that passes is the server's, one expression a line, and is sure. A list
+// under the heading whose numbering breaks is not sure, and is the lines
+// after the heading as one text: fail2ban writes it for a regular
+// expression holding a line break. Another heading, or none, is an error.
+func f2bRegexes(data []byte, where string) ([]string, bool, error) {
+	if text := string(data); strings.ToValidUTF8(text, "") != text {
+		return nil, false, errors.New("text that is not UTF-8, which a record cannot hold unchanged")
+	}
+	lines, err := tableLines(data, where)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(lines) == 1 && lines[0] == "No regular expression is defined" {
+		return []string{}, true, nil
+	}
+	if len(lines) < 2 || lines[0] != "The following regular expression are defined:" {
+		return nil, false, fmt.Errorf("%q, where it writes The following regular expression are defined: and one a line, or No regular expression is defined", data)
+	}
+	if list, ok := f2bNumbered(lines[1:]); ok {
+		return list, true, nil
+	}
+	return []string{strings.Join(lines[1:], "\n")}, false, nil
+}
+
+// f2bNumbered are the regular expressions of lines, the lines get
+// failregex writes after its heading: each after |- and its number in
+// brackets, counting from 0, and the last after `- and its number; false
+// where a line is not so.
+func f2bNumbered(lines []string) ([]string, bool) {
+	var list []string
+	for i, line := range lines {
+		branch := "|- "
+		if i == len(lines)-1 {
+			branch = "`- "
+		}
+		regex, ok := strings.CutPrefix(line, branch+"["+strconv.Itoa(i)+"]: ")
+		if !ok {
+			return nil, false
+		}
+		list = append(list, regex)
+	}
+	return list, true
+}
+
+// name sets a's names from what get <jail> actions, more's f2bActionsAt,
+// wrote, or names them unknown where nothing splits them for sure
+// (f2bActionNames).
+func (a *f2bActions) name(jail string, more toolMore) error {
+	data, err := more(f2bActionsAt)
+	if err != nil {
+		return err
+	}
+	names, sure, err := f2bActionNames(data, jail)
+	if err != nil {
+		return fmt.Errorf("a running jail, and get actions wrote %w", err)
+	}
+	if sure {
+		a.Names = &names
+	} else {
+		a.Unknown, a.whole = []string{"names"}, &names
+	}
+	return nil
+}
+
+// unsure writes, for a reply of protocol 7, the names a left out as
+// unknown: the list get actions wrote, as one name, which the reply marks
+// not literal (marks.go), so a rule over them is unknown rather than
+// empty.
+func (a *f2bActions) unsure() {
+	if a.Names == nil {
+		a.Names = a.whole
+	}
+}
+
+// f2bActionNames reads what get <jail> actions wrote: No actions for jail
+// <jail>, for none, or The jail <jail> has the following actions:, a line
+// break and the names joined by ", " (beautifier.py, 1.1.0). A name may
+// hold ", ", and a line break too: the server takes any name for set
+// <jail> addaction (measured, "a, b"), and the config any actname. No
+// other command lists them, and status counts none, so a list that holds
+// ", " may be two names or one, and is not sure; nor is one that holds a
+// line break, and is the list as one name. Any other list is one name.
+func f2bActionNames(data []byte, jail string) ([]string, bool, error) {
+	text := string(data)
+	if strings.ToValidUTF8(text, "") != text {
+		return nil, false, errors.New("text that is not UTF-8, which a record cannot hold unchanged")
+	}
+	text, ok := strings.CutSuffix(text, "\n")
+	switch {
+	case !ok:
+		return nil, false, fmt.Errorf("%q, which has no line break at its end", data)
+	case text == "No actions for jail "+jail:
+		return []string{}, true, nil
+	}
+	list, ok := strings.CutPrefix(text, "The jail "+jail+" has the following actions:\n")
+	switch {
+	case !ok:
+		return nil, false, fmt.Errorf("%q, where it writes %q and the actions, or %q", data, "The jail "+jail+" has the following actions:", "No actions for jail "+jail)
+	case strings.Contains(list, ", ") || strings.Contains(list, "\n"):
+		return []string{list}, false, nil
+	}
+	return []string{list}, true, nil
 }
 
 // watch sets what f watches from watched, status's line for it: File
@@ -233,6 +429,24 @@ func (f *f2bFilter) watch(watched string, more toolMore) error {
 		f.Unknown = []string{"journal_matches"}
 	}
 	return err
+}
+
+// unsure writes, for a reply of protocol 7, the Journal matches f left
+// out as unknown: the list status wrote, as one term of one group, and a
+// list of regular expressions left out, as one expression (regexes);
+// the reply marks them not literal (marks.go), so a rule over them is
+// unknown rather than empty. watched is status's line for what f watches.
+func (f *f2bFilter) unsure(watched string) {
+	if f.JournalMatches == nil && slices.Contains(f.Unknown, "journal_matches") {
+		list := strings.TrimPrefix(watched, "Journal matches:\t")
+		f.JournalMatches = &[][]string{{list}}
+	}
+	if f.FailRegex == nil {
+		f.FailRegex = f.wholeFail
+	}
+	if f.IgnoreRegex == nil {
+		f.IgnoreRegex = f.wholeIgnore
+	}
 }
 
 // f2bFiles reads the files of File list, which status joins with a

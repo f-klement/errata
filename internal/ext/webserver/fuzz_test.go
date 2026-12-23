@@ -59,6 +59,8 @@ func FuzzNginx(f *testing.F) {
 	f.Add([]byte("s { n a; l 1; }\ns { n b; l 2; }\n"), []byte("x;"), "s[?@.n == 'b'].l")
 	f.Add([]byte("include /etc/x/*.conf;\n# c\nm ~^/a$ ${x}y;\n"), []byte("{"), "m[-1]")
 	f.Add([]byte("a\n $x;\n"), []byte(""), "a")
+	f.Add([]byte("s {\n content_by_lua_block { x(\"}\", '{') -- }\n --[==[ } ]==] [[\n{]] }\n l $p;\n}\n"), []byte(""), "s.l")
+	f.Add([]byte("set_by_lua_block $v { return \"\\\"}\" }\nb 1;\n"), []byte("init_by_lua_block {"), "set_by_lua_block[*]")
 	f.Fuzz(func(t *testing.T, main, inc []byte, path string) {
 		spec := specOf("nginx", path, []string{"conf.d/*.conf"}, "/etc/x", "conf.d")
 		fuzzExtract(t, spec, fuzzFiles("nginx.conf", main, inc), true)

@@ -46,16 +46,22 @@ func TestTokensCountsRunsOnce(t *testing.T) {
 // semicolon or a line end outside brackets, but for a line end after a
 // backslash, which joins the line to the next. An elif, or an else
 // before if, that starts a line counts one that no line end resets, until
-// a statement starts a line at the first column; a CR or a backslash
-// before a line end, which buildtools skips as blanks, before the elif or
-// between else and if, leaves it counted. Strings and comments count
+// a statement other than its chain's elif or else starts a line no deeper
+// than the chain's if; a chain inside a branch adds to the one around it,
+// and a deeper line or a plain else keeps the chain counted. A line's
+// depth is its spaces, as buildtools measures it, a tab counting none. A
+// CR or a backslash before a line end, which buildtools skips as blanks,
+// before the elif or between else and if, leaves it counted. Strings and comments count
 // nothing, a triple quoted string holding a line end and a quote
 // included, and a close with nothing open nothing; an escaped quote in a
 // triple quoted string does not end it. Planted breaks: the
 // continuation taken as a line end; skipTriple taking no escape; elif
 // left uncounted; a CR, or a continuation, ending the line's start;
 // startsIf skipping only spaces and tabs; a statement at the first column inside brackets, or a
-// comment, ending the elif chain; the
+// comment, ending the elif chain; a chain never ended inside a def; a
+// deeper line ending the chain; a plain else ending it; a chain inside a
+// branch merged into it; a tab counted as a space; a line's spaces kept
+// past its end; a blank line ending the chain; the
 // comparison taken with >=; a comma ending no chain; a line end ending
 // the chain inside brackets; a bracket counting one; skipString ending a
 // triple quoted string at one quote; skipString taking no escape;
@@ -93,6 +99,15 @@ func TestAFileNestedPastTheLimitIsAnError(t *testing.T) {
 		{"if 1:a\n" + rep("else\rif 1:a\n", 1001), true},
 		{"if 1:a\n" + rep("else \\\nif 1:a\n", 1001), true},
 		{rep("if 1:a\n\\\nelif 1:a\n", 1000), false},
+		{"def f():\n" + rep(" if 1:a\n elif 1:a\n", 1001), false},
+		{"def f():\n if 1:a\n" + rep(" elif 1:a\n", 999) + " x = [1]\n", false},
+		{"def f():\n if 1:a\n" + rep(" elif 1:\n  a\n", 1001), true},
+		{"if 1:a\n" + rep("elif 1:a\n", 998) + "else:\n x = [1]\n", true},
+		{"def f():\n if 1:a\n" + rep(" elif 1:a\n", 600) + " elif 1:\n  if 1:a\n" + rep("  elif 1:a\n", 399), false},
+		{"def f():\n if 1:a\n" + rep(" elif 1:a\n", 600) + " elif 1:\n  if 1:a\n" + rep("  elif 1:a\n", 400), true},
+		{"def f():\n if 1:a\n elif 1:\n  if 1:a\n" + rep("  elif 1:a\n", 600) + rep(" elif 1:a\n", 600), false},
+		{"if 1:a\n" + rep("elif 1:a\n", 600) + "\tx\n" + rep("elif 1:a\n", 600), false},
+		{"if 1:a\n" + rep(" \nelif 1:a\n", 1001), true},
 		{"x = \"\"\"\\\"\"\"\"" + rep("(", 500) + "1" + rep(")", 500), true},
 		{"x = '" + rep("(", 2000) + "'", false},
 		{"x = \"\"\"a\n\"" + rep("(", 2000) + "\"\"\"", false},

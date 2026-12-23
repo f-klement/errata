@@ -1624,3 +1624,47 @@ literal
 -- r7-guard-then-elseif.oracle --
 3.31.6 ["a"]
 4.5.1 ["a"]
+-- i389-unread-version.spec --
+{"command": "project", "arg": "VERSION"}
+-- i389-unread-version.cmake --
+cmake_minimum_required(VERSION 3.20)
+set(HELLO_VERSION 1.2.3)
+project(hello VERSION ${HELLO_VERSION} LANGUAGES C)
+-- i389-unread-version.want --
+literal
+-- i389-unread-version.oracle --
+3.31.6 ["1.2.3"]
+4.5.1 ["1.2.3"]
+-- i389-unread-option.spec --
+{"command": "set", "name": "MYLIB_MASTER_PROJECT"}
+-- i389-unread-option.cmake --
+cmake_minimum_required(VERSION 3.20)
+set(MYLIB_MASTER_PROJECT ON)
+project(mylib VERSION 2.0 LANGUAGES C CXX)
+-- i389-unread-option.want --
+literal
+-- i389-unread-option.oracle --
+3.31.6 ["ON"]
+4.5.1 ["ON"]
+-- i389-module-word.spec --
+{"command": "project", "arg": "VERSION"}
+-- i389-module-word.cmake --
+cmake_minimum_required(VERSION 3.20)
+set(ordered_compilers 1)
+project(p VERSION 1.2 LANGUAGES C)
+-- i389-module-word.want --
+not literal
+-- i389-module-word.oracle --
+3.31.6 {"error":"error: CMake Error at /usr/share/cmake-3.31/Modules/CMakeCompilerIdDetection.cmake:123 (message): No preprocessor test for \"1\"","line":3,"before":[]}
+4.5.1 {"error":"error: CMake Error at /v/lib/python3.13/site-packages/cmake/data/share/cmake-4.5/Modules/CMakeCompilerIdDetection.cmake:131 (message): No preprocessor test for \"1\"","line":3,"before":[]}
+-- i389-language-part.spec --
+{"command": "project", "arg": "VERSION"}
+-- i389-language-part.cmake --
+cmake_minimum_required(VERSION 3.20)
+set(COMPILER_C_PRODUCED_FILES x)
+project(p VERSION 1.2 LANGUAGES C)
+-- i389-language-part.want --
+not literal
+-- i389-language-part.oracle --
+3.31.6 ["1.2"]
+4.5.1 ["1.2"]

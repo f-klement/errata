@@ -129,7 +129,7 @@ func TestCheckReconcilersRefuses(t *testing.T) {
 	if err := checkFiles(files, 3+spent, spent); err != nil {
 		t.Errorf("a reply at max_bytes: %v", err)
 	}
-	if err := checkFiles(files, 2+spent, spent); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("with the %d bytes of the reconcilers, come to %d bytes, more than max_bytes", spent, 3+spent)) {
+	if err := checkFiles(files, 2+spent, spent); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("with the %d bytes of the reconcilers and not_literal, come to %d bytes, more than max_bytes", spent, 3+spent)) {
 		t.Errorf("a reply a byte past max_bytes: %v", err)
 	}
 	if spent, err := checkReconcilers(wire.Protocol2, wire.OpPredict, wire.ProviderReply{Files: files}); err != nil || spent != 0 {

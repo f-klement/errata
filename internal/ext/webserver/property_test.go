@@ -26,10 +26,12 @@ type mnode struct {
 }
 
 // ngxWriter writes a drawn file as nginx reads it, between words a blank,
-// a line end, a tab or a comment drawn each time, counting lines.
+// a line end, a tab or a comment drawn each time, counting lines; with
+// lua, a Lua block drawn after a directive at times.
 type ngxWriter struct {
 	b    strings.Builder
 	line int
+	lua  bool
 }
 
 func (w *ngxWriter) sep(t *rapid.T) {
@@ -84,6 +86,7 @@ func drawNginx(t *rapid.T, w *ngxWriter, depth int) []*mnode {
 			w.b.WriteString(";")
 		}
 		w.sep(t)
+		w.drawLua(t)
 		out = append(out, n)
 	}
 	return out

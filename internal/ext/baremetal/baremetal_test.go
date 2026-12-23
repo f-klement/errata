@@ -20,30 +20,34 @@ func respond(t *testing.T, request string) string {
 	return string(reply)
 }
 
-// Describe chooses protocol 4 with read alone and names HOME and
-// SSH_AUTH_SOCK, the read's variables, when errata offers 4, and lists 4
-// when it does not: protocol 2 and 3 have no spec request, which refuses
-// at load an object the plugin would not read. Planted breaks: Env naming
-// PATH besides; operations naming render; protocol 2 chosen when offered.
-func TestDescribeChoosesProtocol4WithRead(t *testing.T) {
-	if got, want := respond(t, `{"op":"describe","protocols":[1,2,3,4]}`), `{"protocol":4,"name":"baremetal","version":"0.0.0-dev","operations":["read"],"env":["HOME","SSH_AUTH_SOCK"]}`; got != want {
-		t.Errorf("describe offering [1, 2, 3, 4] = %s, want %s", got, want)
+// Describe chooses the newest of 4 and 7 that errata offers, with read
+// alone, and names HOME and SSH_AUTH_SOCK, the read's variables, and lists
+// 4 and 7 when errata offers neither: protocol 2 and 3 have no spec
+// request, which refuses at load an object the plugin would not read.
+// Planted breaks: Env naming PATH besides; operations naming render;
+// protocol 2 chosen when offered; 4 chosen where 7 is offered.
+func TestDescribeChoosesTheNewestProtocolWithRead(t *testing.T) {
+	for offered, protocol := range map[string]string{"[1,2,3,4]": "4", "[1,2,3,4,5,6]": "4", "[1,2,3,4,5,6,7]": "7", "[7]": "7"} {
+		if got, want := respond(t, `{"op":"describe","protocols":`+offered+`}`), `{"protocol":`+protocol+`,"name":"baremetal","version":"0.0.0-dev","operations":["read"],"env":["HOME","SSH_AUTH_SOCK"]}`; got != want {
+			t.Errorf("describe offering %s = %s, want %s", offered, got, want)
+		}
 	}
-	for _, offered := range []string{"[1]", "[1,2,3]"} {
-		if got, want := respond(t, `{"op":"describe","protocols":`+offered+`}`), `{"protocols":[4],"name":"baremetal","version":"0.0.0-dev"}`; got != want {
+	for _, offered := range []string{"[1]", "[1,2,3]", "[5,6]"} {
+		if got, want := respond(t, `{"op":"describe","protocols":`+offered+`}`), `{"protocols":[4,7],"name":"baremetal","version":"0.0.0-dev"}`; got != want {
 			t.Errorf("describe offering %s = %s, want %s", offered, got, want)
 		}
 	}
 }
 
 // A request the plugin cannot answer is Respond's error: an op it does
-// not provide, a read or a spec request in another protocol than 4, a
+// not provide, a read or a spec request in another protocol than 4 or 7, a
 // spec request that breaks the protocol, and no JSON at all.
 func TestARequestThePluginDoesNotSpeakIsRefused(t *testing.T) {
 	for req, want := range map[string]string{
 		`{"protocol":4,"op":"render","spec":{},"files":[],"max_bytes":1}`:         "none of describe, spec and read",
 		`{"protocol":2,"op":"read","spec":{"host":"a"},"files":[],"max_bytes":1}`: "speaks 4",
 		`{"protocol":3,"op":"spec","entries":[]}`:                                 "speaks 4",
+		`{"protocol":6,"op":"read","spec":{"host":"a"},"files":[],"max_bytes":1}`: "speaks 4 and 7",
 		`{"protocol":4,"op":"spec","entries":[{"reader":"exists"}]}`:              `the member "object" is missing`,
 		`not json`: "no JSON object",
 	} {
@@ -106,10 +110,18 @@ func TestASpecRequestRefusesWhatTheReadWouldNotRead(t *testing.T) {
 	}
 }
 
-// readReply is the reply Respond writes to a read of spec, decoded.
+// readReply is the reply Respond writes to a read of spec in protocol 4,
+// decoded.
 func readReply(t *testing.T, spec string, maxBytes int64) wire.ProviderReply {
 	t.Helper()
-	req, err := json.Marshal(wire.ProviderRequest{Protocol: wire.Protocol4, Op: wire.OpRead, Spec: json.RawMessage(spec), Files: []wire.File{}, MaxBytes: maxBytes})
+	return readReplyIn(t, wire.Protocol4, spec, maxBytes)
+}
+
+// readReplyIn is the reply Respond writes to a read of spec in protocol,
+// decoded.
+func readReplyIn(t *testing.T, protocol int, spec string, maxBytes int64) wire.ProviderReply {
+	t.Helper()
+	req, err := json.Marshal(wire.ProviderRequest{Protocol: protocol, Op: wire.OpRead, Spec: json.RawMessage(spec), Files: []wire.File{}, MaxBytes: maxBytes})
 	if err != nil {
 		t.Fatal(err)
 	}

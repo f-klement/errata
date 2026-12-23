@@ -1,6 +1,7 @@
 package baremetal
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,15 +22,33 @@ const (
 	f2bBanip3    = "192.0.2.1 \t2026-12-17 10:00:00 + 600 = 2026-12-17 10:10:00\n198.51.100.7 \t2026-12-17 10:00:01 + 600 = 2026-12-17 10:10:01\n2001:db8::1 \t2026-12-17 10:00:02 + 600 = 2026-12-17 10:10:02\n"
 )
 
+// f2bOneRegex, f2bNoRegex and f2bNftables are what get sshd failregex,
+// get sshd ignoreregex and get sshd actions write, in the forms captured
+// in fail2ban-sshd-failregex.txt, fail2ban-ignoreregex-none.txt and
+// fail2ban-sshd-actions.txt, for a filter of one failregex and none to
+// ignore, and the one action nftables; and f2bRules their JSON.
+const (
+	f2bOneRegex = "The following regular expression are defined:\n`- [0]: ^Failed password for .* from x$\n"
+	f2bNoRegex  = "No regular expression is defined\n"
+	f2bNftables = "The jail sshd has the following actions:\nnftables\n"
+	f2bRules    = `"failregex":["^Failed password for .* from x$"],"ignoreregex":[]`
+)
+
 // sshdJail is a run whose spec names the jail sshd.
 var sshdJail = run{spec: Spec{jail: "sshd"}}
 
 // moreFrom is a toolMore that answers the commands of more by their
-// index from answers, and fails the test for any other.
+// index from answers, and fails the test for any other; get failregex,
+// get ignoreregex and get actions, which a read of a running jail always
+// runs, answer f2bOneRegex, f2bNoRegex and f2bNftables unless answers
+// holds theirs.
 func moreFrom(t *testing.T, answers map[int]string) toolMore {
 	t.Helper()
 	return func(i int) ([]byte, error) {
 		a, ok := answers[i]
+		if !ok {
+			a, ok = map[int]string{f2bFailregex: f2bOneRegex, f2bIgnoreregex: f2bNoRegex, f2bActionsAt: f2bNftables}[i]
+		}
 		if !ok {
 			t.Errorf("more's command %d was asked for", i)
 			return nil, &toolStop{gap: "not asked"}
@@ -53,9 +72,9 @@ func TestFail2banStatusIsReadIntoItsDocument(t *testing.T) {
 		answers map[int]string
 		want    string
 	}{
-		{f2bOnFiles, map[int]string{0: f2bLogpathAB, 1: f2bBanip3}, `{"jail":"sshd","running":"true","filter":{"currently_failed":"0","total_failed":"0","file_list":["/var/log/a.log","/var/log/b.log"]},"actions":{"currently_banned":"3","total_banned":"3","banned_ip_list":["192.0.2.1","198.51.100.7","2001:db8::1"]}}`},
-		{one, nil, `{"jail":"sshd","running":"true","filter":{"currently_failed":"0","total_failed":"0","file_list":["/var/log/a.log"]},"actions":{"currently_banned":"1","total_banned":"3","banned_ip_list":["192.0.2.1"]}}`},
-		{strings.NewReplacer("/var/log/a.log /var/log/b.log", "", "Currently banned:\t3", "Currently banned:\t0", "192.0.2.1 198.51.100.7 2001:db8::1", "").Replace(f2bOnFiles), nil, `{"jail":"sshd","running":"true","filter":{"currently_failed":"0","total_failed":"0","file_list":[]},"actions":{"currently_banned":"0","total_banned":"3","banned_ip_list":[]}}`},
+		{f2bOnFiles, map[int]string{0: f2bLogpathAB, 1: f2bBanip3}, `{"jail":"sshd","running":"true","filter":{"currently_failed":"0","total_failed":"0","file_list":["/var/log/a.log","/var/log/b.log"],` + f2bRules + `},"actions":{"currently_banned":"3","total_banned":"3","banned_ip_list":["192.0.2.1","198.51.100.7","2001:db8::1"],"names":["nftables"]}}`},
+		{one, nil, `{"jail":"sshd","running":"true","filter":{"currently_failed":"0","total_failed":"0","file_list":["/var/log/a.log"],` + f2bRules + `},"actions":{"currently_banned":"1","total_banned":"3","banned_ip_list":["192.0.2.1"],"names":["nftables"]}}`},
+		{strings.NewReplacer("/var/log/a.log /var/log/b.log", "", "Currently banned:\t3", "Currently banned:\t0", "192.0.2.1 198.51.100.7 2001:db8::1", "").Replace(f2bOnFiles), nil, `{"jail":"sshd","running":"true","filter":{"currently_failed":"0","total_failed":"0","file_list":[],` + f2bRules + `},"actions":{"currently_banned":"0","total_banned":"3","banned_ip_list":[],"names":["nftables"]}}`},
 		{strings.Replace(f2bOnFiles, "/var/log/a.log /var/log/b.log", "/srv/a /var/log/auth.log", 1), map[int]string{0: "Current monitored log file(s):\n`- /srv/a /var/log/auth.log\n", 1: f2bBanip3}, `"file_list":["/srv/a /var/log/auth.log"]`},
 		{strings.NewReplacer("Currently banned:\t3", "Currently banned:\t2", "192.0.2.1 198.51.100.7 2001:db8::1", "a b 192.0.2.1").Replace(f2bOnFiles), map[int]string{0: f2bLogpathAB, 1: "a b \t2026-12-17 10:00:00 + 600 = 2026-12-17 10:10:00\n192.0.2.1 \t2026-12-17 10:00:01 + 600 = 2026-12-17 10:10:01\n"}, `"banned_ip_list":["a b","192.0.2.1"]`},
 		{journal, nil, `"journal_matches":[["MESSAGE=a b + c"]]`},
@@ -86,7 +105,7 @@ func TestJournalMatchesNothingSplitsForSureAreUnknown(t *testing.T) {
 	for _, matches := range []string{"_SYSTEMD_UNIT=ssh.service + _COMM=sshd", "MESSAGE=x _COMM=sshd", "MESSAGE=x _COMM=sshd + _SYSTEMD_UNIT=sshd.service _COMM=sshd + MESSAGE=a + _COMM=b", "MESSAGE=a  _COMM=b"} {
 		out := strings.Replace(debian, "_SYSTEMD_UNIT=ssh.service + _COMM=sshd", matches, 1)
 		data, err := sshdJail.fail2banReply([]byte(out), moreFrom(t, nil))
-		if want := `{"jail":"sshd","running":"true","filter":{"currently_failed":"0","total_failed":"0","unknown":["journal_matches"]},"actions":{"currently_banned":"1","total_banned":"1","banned_ip_list":["203.0.113.9"]}}`; err != nil || string(data) != want {
+		if want := `{"jail":"sshd","running":"true","filter":{"currently_failed":"0","total_failed":"0",` + f2bRules + `,"unknown":["journal_matches"]},"actions":{"currently_banned":"1","total_banned":"1","banned_ip_list":["203.0.113.9"],"names":["nftables"]}}`; err != nil || string(data) != want {
 			t.Errorf("the journal matches %q: %s, %v; want %s", matches, data, err, want)
 		}
 	}
@@ -147,6 +166,110 @@ func TestAFail2banAnswerOutOfShapeIsAnError(t *testing.T) {
 	stop := func(int) ([]byte, error) { return nil, &toolStop{gap: "denied"} }
 	if _, err := sshdJail.fail2banReply([]byte(f2bOnFiles), stop); err == nil || err.Error() != "denied" {
 		t.Errorf("get logpath stopping the read: %v, want its stop", err)
+	}
+}
+
+// A running jail's regular expressions and the names of its actions, as
+// fail2ban 1.1.0 wrote them in the lab, read into its document: the
+// stock sshd filter's 22 failregex, with <HOST> replaced, and none to
+// ignore; two to ignore; the one action of a jail, and none. Names that
+// get actions joins with ", ", two actions or one whose name holds it,
+// which the lab server took alike (fail2ban-multi-actions-comma.txt), are
+// left out and named under actions.unknown, while every other field reads;
+// a name with a comma and no blank after it is one name. Planted breaks:
+// f2bRegexes dropping the last line; get ignoreregex read from get
+// failregex's answer; f2bActionNames splitting at ", "; an unsure list
+// failing the whole document.
+func TestAJailsRegexesAndActionNamesAreRead(t *testing.T) {
+	sshd := func(s string) string {
+		return strings.NewReplacer("jail multi ", "jail sshd ", "jail none", "jail sshd").Replace(s)
+	}
+	read := func(answers map[int]string) f2bDoc {
+		t.Helper()
+		data, err := sshdJail.fail2banReply([]byte(toolFixture(t, "fail2ban-sshd.txt")), moreFrom(t, answers))
+		var doc f2bDoc
+		if err == nil {
+			err = json.Unmarshal(data, &doc)
+		}
+		if err != nil || doc.Filter == nil || doc.Actions == nil || len(doc.Actions.BannedIPList) != 1 {
+			t.Fatalf("answers %v: %s, %v", answers, data, err)
+		}
+		return doc
+	}
+	doc := read(map[int]string{f2bFailregex: toolFixture(t, "fail2ban-sshd-failregex.txt"), f2bIgnoreregex: toolFixture(t, "fail2ban-ignoreregex-none.txt"), f2bActionsAt: toolFixture(t, "fail2ban-sshd-actions.txt")})
+	if f := deref(doc.Filter.FailRegex); len(f) != 22 || !strings.HasPrefix(f[0], "^[aA]uthentication (?:failure|error|failed) for (?P<user>.*?) ") || !strings.HasPrefix(f[21], "^(?P<nofail>Connection from) (?:") || doc.Filter.IgnoreRegex == nil || len(*doc.Filter.IgnoreRegex) != 0 {
+		t.Errorf("the stock sshd filter: failregex %q, ignoreregex %v", f, doc.Filter.IgnoreRegex)
+	}
+	if n := doc.Actions.Names; n == nil || !slices.Equal(*n, []string{"dummy"}) || doc.Actions.Unknown != nil {
+		t.Errorf("the action dummy: %+v", doc.Actions)
+	}
+	doc = read(map[int]string{f2bIgnoreregex: toolFixture(t, "fail2ban-multi-ignoreregex.txt"), f2bActionsAt: sshd(toolFixture(t, "fail2ban-none-actions.txt"))})
+	if i := deref(doc.Filter.IgnoreRegex); len(i) != 2 || !strings.HasPrefix(i[0], "^ignored user .* from (?:") || i[1] != "^another" || !slices.Equal(deref(doc.Filter.FailRegex), []string{"^Failed password for .* from x$"}) {
+		t.Errorf("two to ignore: %q, failregex %v", i, doc.Filter.FailRegex)
+	}
+	if n := doc.Actions.Names; n == nil || len(*n) != 0 || doc.Actions.Unknown != nil {
+		t.Errorf("no actions: %+v", doc.Actions)
+	}
+	for _, actions := range []string{toolFixture(t, "fail2ban-multi-actions.txt"), toolFixture(t, "fail2ban-multi-actions-comma.txt"), "The jail sshd has the following actions:\na\nb\n"} {
+		doc = read(map[int]string{f2bActionsAt: sshd(actions)})
+		if doc.Actions.Names != nil || !slices.Equal(doc.Actions.Unknown, []string{"names"}) || doc.Actions.CurrentlyBanned != "1" {
+			t.Errorf("the actions %q: %+v, want the names unknown", actions, doc.Actions)
+		}
+	}
+	doc = read(map[int]string{f2bActionsAt: "The jail sshd has the following actions:\na,b\n"})
+	if n := doc.Actions.Names; n == nil || !slices.Equal(*n, []string{"a,b"}) {
+		t.Errorf("the action a,b: %+v", doc.Actions)
+	}
+}
+
+// deref is the list at p, or none where p is nil.
+func deref(p *[]string) []string {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+// An answer of get failregex, get ignoreregex or get actions that fail2ban
+// would not write for the jail is an error, never a list a rule could
+// pass on: nothing, another heading, no line break at the end, text that
+// is not UTF-8, and another jail's actions. A command that stops the read
+// stops it with its own error. Planted break: the jail's name in get
+// actions' heading not checked.
+func TestARegexOrActionsAnswerOutOfShapeIsAnError(t *testing.T) {
+	head := "The following regular expression are defined:\n"
+	for _, c := range []struct {
+		answers map[int]string
+		want    string
+	}{
+		{map[int]string{f2bFailregex: ""}, "get failregex wrote " + `"", where it writes The following regular expression are defined:`},
+		{map[int]string{f2bFailregex: "No regular expressions\n"}, "where it writes The following regular expression are defined:"},
+		{map[int]string{f2bFailregex: head}, "where it writes The following regular expression are defined:"},
+		{map[int]string{f2bFailregex: "No regular expression is defined\n`- [0]: x\n"}, "where it writes The following regular expression are defined:"},
+		{map[int]string{f2bFailregex: strings.TrimSuffix(f2bOneRegex, "\n")}, "line 2 of get failregex has no line break at its end"},
+		{map[int]string{f2bFailregex: head + "`- [0]: \xff\n"}, "get failregex wrote text that is not UTF-8"},
+		{map[int]string{f2bIgnoreregex: "x\n"}, "get ignoreregex wrote \"x\\n\", where it writes"},
+		{map[int]string{f2bActionsAt: ""}, `get actions wrote "", which has no line break at its end`},
+		{map[int]string{f2bActionsAt: "nftables\n"}, `get actions wrote "nftables\n", where it writes "The jail sshd has the following actions:"`},
+		{map[int]string{f2bActionsAt: toolFixture(t, "fail2ban-multi-actions.txt")}, `where it writes "The jail sshd has the following actions:"`},
+		{map[int]string{f2bActionsAt: toolFixture(t, "fail2ban-none-actions.txt")}, `or "No actions for jail sshd"`},
+		{map[int]string{f2bActionsAt: "The jail sshd has the following actions:\n\xff\n"}, "get actions wrote text that is not UTF-8"},
+	} {
+		_, err := sshdJail.fail2banReply([]byte(toolFixture(t, "fail2ban-sshd.txt")), moreFrom(t, c.answers))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("answers %v: %v, want an error naming %q", c.answers, err, c.want)
+		}
+	}
+	for _, at := range []int{f2bFailregex, f2bIgnoreregex, f2bActionsAt} {
+		stop := func(i int) ([]byte, error) {
+			if i == at {
+				return nil, &toolStop{gap: "denied"}
+			}
+			return moreFrom(t, nil)(i)
+		}
+		if _, err := sshdJail.fail2banReply([]byte(toolFixture(t, "fail2ban-sshd.txt")), stop); err == nil || err.Error() != "denied" {
+			t.Errorf("command %d stopping the read: %v, want its stop", at, err)
+		}
 	}
 }
 
@@ -245,7 +368,7 @@ func TestAFirewallObjectThePluginWouldNotSendIsRefused(t *testing.T) {
 
 // A spec request takes fail2ban and ufw with sudo and declares each
 // command it may run as a root read errata.lock records: status and the
-// two get commands of fail2ban, status verbose and status numbered of
+// five get commands of fail2ban, status verbose and status numbered of
 // ufw. Each replies a JSON document whatever the host holds, a jail that
 // is not there and a firewall that is off among them, so json reads them,
 // any other reader is refused naming json, and exists is refused, since
@@ -266,7 +389,7 @@ func TestASpecRequestTakesFail2banAndUfwWithJsonAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"=fail2ban-client status sshd|fail2ban-client get sshd logpath|fail2ban-client get sshd banip --with-time",
+		"=fail2ban-client status sshd|fail2ban-client get sshd logpath|fail2ban-client get sshd banip --with-time|fail2ban-client get sshd failregex|fail2ban-client get sshd ignoreregex|fail2ban-client get sshd actions",
 		"=ufw status verbose|ufw status numbered",
 		"fail2ban jail sshd replies a JSON document, which regex would not read as its fields; read it with json, such as json: {path: running}",
 		"ufw status replies a JSON document, which text would not read as its fields; read it with json, such as json: {path: 'rules[*]', as: record, fields: {action: action, port: to_port, from: from_address}}",
@@ -285,5 +408,115 @@ func TestASpecRequestTakesFail2banAndUfwWithJsonAlone(t *testing.T) {
 		case !isRoot && (r.Error == nil || *r.Error != w):
 			t.Errorf("entry %d: %+v, want the error %q", i, r, w)
 		}
+	}
+}
+
+// Read in protocol 7, Journal matches nothing splits for sure are written
+// whole, as one term of one group, still named under filter.unknown, and
+// marked at /filter/journal_matches, so a rule over them is unknown
+// rather than empty; matches the plugin splits for sure, and a jail on
+// files, are marked nowhere, and so is a field unknown names that the
+// document leaves out. Planted breaks: unsure writing the matches where
+// the jail watches files; the mark pointing at the document's top level;
+// unknownPaths marking a field the document does not write.
+func TestJournalMatchesNothingSplitsForSureAreMarkedInProtocol7(t *testing.T) {
+	debian := toolFixture(t, "fail2ban-sshd.txt")
+	marking := run{spec: Spec{jail: "sshd", Fail2ban: []byte(`{"jail":"sshd"}`), marks: true}}
+	data, err := marking.fail2banReply([]byte(debian), moreFrom(t, nil))
+	want := `"filter":{"currently_failed":"0","total_failed":"0","journal_matches":[["_SYSTEMD_UNIT=ssh.service + _COMM=sshd"]],` + f2bRules + `,"unknown":["journal_matches"]}`
+	if err != nil || !strings.Contains(string(data), want) {
+		t.Fatalf("the unsure matches in protocol 7: %s, %v; want %s", data, err, want)
+	}
+	files := []wire.File{{Path: "fail2ban/sshd.json", Data: data}}
+	if got := notLiteral(marking.spec, files); len(got) != 1 || got[0].File != "fail2ban/sshd.json" || !slices.Equal(got[0].Paths, []string{"/filter/journal_matches"}) {
+		t.Errorf("not_literal %+v, want /filter/journal_matches of fail2ban/sshd.json", got)
+	}
+	sure := strings.Replace(debian, "_SYSTEMD_UNIT=ssh.service + _COMM=sshd", "_SYSTEMD_UNIT=ssh.service", 1)
+	for out, matches := range map[string]string{sure: `"journal_matches":[["_SYSTEMD_UNIT=ssh.service"]]`, f2bOnFiles: `"file_list":["/var/log/a.log","/var/log/b.log"],` + f2bRules + `}`} {
+		data, err := marking.fail2banReply([]byte(out), moreFrom(t, map[int]string{0: f2bLogpathAB, 1: f2bBanip3}))
+		if err != nil || !strings.Contains(string(data), matches) || strings.Count(string(data), "journal_matches") != strings.Count(matches, "journal_matches") || strings.Contains(string(data), "unknown") || notLiteral(marking.spec, []wire.File{{Path: "a", Data: data}}) != nil {
+			t.Errorf("status %q in protocol 7: %s, %v; want %s, no unknown and no mark", out, data, err, matches)
+		}
+	}
+	unwritten := []wire.File{{Path: "a", Data: []byte(`{"filter":{"unknown":["journal_matches"]}}`)}}
+	if got := notLiteral(marking.spec, unwritten); got != nil {
+		t.Errorf("not_literal of a document that names the matches unknown and leaves them out: %+v, want none", got)
+	}
+}
+
+// A list under get failregex's or get ignoreregex's heading whose
+// numbering breaks is one fail2ban writes for a regular expression that
+// holds a line break, which no list read one a line can hold: a number
+// out of turn, a branch out of place, an extra line, the lab's capture of
+// ^another and x, a break and `- [2]: forged, a forged next line before
+// the last one's, which repeats a number, and a break at the end. Each
+// is named under filter.unknown while every other field reads; in
+// protocol 4 the list is left out, and in 7 written as one expression,
+// the lines after the heading, and marked not literal. Planted breaks:
+// the number not checked; the last line's branch not checked; a broken
+// list failing the whole document; unsure leaving the list out.
+func TestARegexListWhoseNumberingBreaksIsUnknown(t *testing.T) {
+	head := "The following regular expression are defined:\n"
+	marking := run{spec: Spec{jail: "sshd", Fail2ban: []byte(`{"jail":"sshd"}`), marks: true}}
+	for _, broken := range []string{
+		head + "`- [1]: x\n",
+		head + "`- [0]: a\n`- [1]: b\n",
+		head + "|- [0]: a\n|- [1]: b\n",
+		head + "|- [0]: a\n|- [1]: b\n`- [1]: c\n",
+		head + "`- [0]: a\n\n",
+		toolFixture(t, "fail2ban-multi-ignoreregex-forged.txt"),
+	} {
+		whole, err := json.Marshal([]string{strings.TrimSuffix(strings.TrimPrefix(broken, head), "\n")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			at   int
+			name string
+		}{{f2bFailregex, "failregex"}, {f2bIgnoreregex, "ignoreregex"}} {
+			answers := map[int]string{c.at: broken}
+			data, err := sshdJail.fail2banReply([]byte(toolFixture(t, "fail2ban-sshd.txt")), moreFrom(t, answers))
+			if err != nil || strings.Contains(string(data), `"`+c.name+`":`) || !strings.Contains(string(data), `"unknown":["journal_matches","`+c.name+`"]},"actions":{"currently_banned":"1","total_banned":"1","banned_ip_list":["203.0.113.9"],"names":["nftables"]}`) {
+				t.Errorf("get %s writing %q in protocol 4: %s, %v; want it left out and named unknown", c.name, broken, data, err)
+			}
+			data, err = marking.fail2banReply([]byte(toolFixture(t, "fail2ban-sshd.txt")), moreFrom(t, answers))
+			if err != nil || !strings.Contains(string(data), `"`+c.name+`":`+string(whole)+`,`) {
+				t.Errorf("get %s writing %q in protocol 7: %s, %v; want it as %s", c.name, broken, data, err, whole)
+				continue
+			}
+			got := notLiteral(marking.spec, []wire.File{{Path: "a", Data: data}})
+			if len(got) != 1 || !slices.Equal(got[0].Paths, []string{"/filter/journal_matches", "/filter/" + c.name}) {
+				t.Errorf("get %s writing %q in protocol 7: marks %+v, want the matches and %s", c.name, broken, got, c.name)
+			}
+		}
+	}
+}
+
+// Read in protocol 7, names get actions joins so that nothing splits them
+// for sure, as the lab's two actions dummy and second, are written as the
+// one name get actions wrote, still named under actions.unknown, and
+// marked at /actions/names, so a rule over them is unknown rather than
+// empty; in protocol 4 they are left out as before, and a name read for
+// sure is marked nowhere. Planted breaks: unknownAt leaving out
+// /actions; f2bActions.unsure left uncalled.
+func TestActionNamesNothingSplitsForSureAreMarkedInProtocol7(t *testing.T) {
+	marking := run{spec: Spec{jail: "sshd", Fail2ban: []byte(`{"jail":"sshd"}`), marks: true}}
+	files := toolFixture(t, "fail2ban-files.txt")
+	answers := map[int]string{0: toolFixture(t, "fail2ban-files-logpath.txt"), 1: toolFixture(t, "fail2ban-files-banip.txt"), f2bActionsAt: strings.Replace(toolFixture(t, "fail2ban-multi-actions.txt"), "jail multi ", "jail sshd ", 1)}
+	data, err := marking.fail2banReply([]byte(files), moreFrom(t, answers))
+	if want := `"names":["dummy, second"],"unknown":["names"]}`; err != nil || !strings.HasSuffix(string(data), want+"}") {
+		t.Fatalf("two actions in protocol 7: %s, %v; want %s", data, err, want)
+	}
+	if got := notLiteral(marking.spec, []wire.File{{Path: "a", Data: data}}); len(got) != 1 || !slices.Equal(got[0].Paths, []string{"/actions/names"}) {
+		t.Errorf("two actions in protocol 7: marks %+v, want /actions/names", got)
+	}
+	data, err = sshdJail.fail2banReply([]byte(files), moreFrom(t, answers))
+	if want := `"banned_ip_list":`; err != nil || strings.Contains(string(data), `"names":`) || !strings.HasSuffix(string(data), `,"unknown":["names"]}}`) || !strings.Contains(string(data), want) {
+		t.Errorf("two actions in protocol 4: %s, %v; want the names left out", data, err)
+	}
+	delete(answers, f2bActionsAt)
+	data, err = marking.fail2banReply([]byte(files), moreFrom(t, answers))
+	if err != nil || notLiteral(marking.spec, []wire.File{{Path: "a", Data: data}}) != nil {
+		t.Errorf("one action in protocol 7: %s, %v; want no mark", data, err)
 	}
 }

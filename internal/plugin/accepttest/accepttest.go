@@ -49,11 +49,21 @@ type Plugin struct {
 	// MaxBytes is each extract request's max_bytes, the bound errata holds
 	// the values to; 0 is the package's MaxBytes.
 	MaxBytes int64
+	// NotDirs are each extract request's not_dirs, from protocol 7 on: the
+	// paths errata's searches found to be no directory.
+	NotDirs []string
 }
 
 // Within is p with max_bytes maxBytes.
 func (p Plugin) Within(maxBytes int64) Plugin {
 	p.MaxBytes = maxBytes
+	return p
+}
+
+// WithNotDirs is p with the not_dirs paths, as errata sends them when its
+// searches found each to be no directory.
+func (p Plugin) WithNotDirs(paths ...string) Plugin {
+	p.NotDirs = paths
 	return p
 }
 
@@ -173,7 +183,7 @@ func (p Plugin) Accept(t T, b wire.Built, files ...wire.File) (wire.ExtractReply
 	if files == nil {
 		files = []wire.File{}
 	}
-	out := p.Send(t, wire.ExtractRequest{Protocol: p.protocol(), Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: p.maxBytes()})
+	out := p.Send(t, wire.ExtractRequest{Protocol: p.protocol(), Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: p.maxBytes(), NotDirs: p.NotDirs})
 	reply, values, err := plugin.AcceptExtract(d, out, files, p.maxBytes())
 	if err != nil {
 		return reply, nil, fmt.Errorf("errata refuses the extract reply %s: %w", out, err)

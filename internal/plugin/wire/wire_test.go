@@ -2,6 +2,7 @@ package wire
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -185,5 +186,44 @@ func TestAnExtractRequestHoldsMaxBytes(t *testing.T) {
 	var r ExtractRequest
 	if err := Decode([]byte(head+`, "max_bytes": 1}`), &r); err != nil || r.MaxBytes != 1 {
 		t.Fatalf("a request of max_bytes 1: %+v, %v", r, err)
+	}
+}
+
+// From protocol 7 on an extract request may name not_dirs, the paths the
+// searches found to be no directory, each once, as paths of names joined
+// by /, and never empty, since errata leaves the member out then; below
+// protocol 7 it holds none. Planted breaks: checkNotDirs skipped, which
+// took every row; the protocol check written <= Protocol7, which refused
+// protocol 7's; the empty list taken; the seen check dropped.
+func TestAnExtractRequestNamesNotDirsFromProtocol7(t *testing.T) {
+	const tail = `"op": "extract", "spec": {}, "files": [], "values": {}, "max_bytes": 1`
+	for raw, want := range map[string]string{
+		`{"protocol": 6, ` + tail + `, "not_dirs": ["lib"]}`:        "protocol 6 has no member not_dirs",
+		`{"protocol": 3, ` + tail + `, "not_dirs": ["lib"]}`:        "protocol 3 has no member not_dirs",
+		`{"protocol": 7, ` + tail + `, "not_dirs": []}`:             "not_dirs is empty",
+		`{"protocol": 7, ` + tail + `, "not_dirs": ["lib", "lib"]}`: `not_dirs names "lib" twice`,
+		`{"protocol": 7, ` + tail + `, "not_dirs": ["../lib"]}`:     "not_dirs: the path",
+		`{"protocol": 7, ` + tail + `, "not_dirs": ["/lib"]}`:       "not_dirs: the path",
+		`{"protocol": 7, ` + tail + `, "not_dirs": "lib"}`:          "cannot unmarshal",
+	} {
+		var r ExtractRequest
+		if err := Decode([]byte(raw), &r); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %s", raw, err, want)
+		}
+	}
+	for raw, want := range map[string][]string{
+		`{"protocol": 7, ` + tail + `, "not_dirs": ["lib", "env/a"]}`: {"lib", "env/a"},
+		`{"protocol": 7, ` + tail + `}`:                               nil,
+	} {
+		var r ExtractRequest
+		if err := Decode([]byte(raw), &r); err != nil || !slices.Equal(r.NotDirs, want) {
+			t.Errorf("%s: %q, %v; want %q", raw, r.NotDirs, err, want)
+		}
+	}
+	// errata writes no not_dirs when it has none, so a plugin of an earlier
+	// protocol reads every request it reads today.
+	out, err := json.Marshal(ExtractRequest{Protocol: Protocol3, Op: OpExtract, Spec: json.RawMessage(`{}`), Files: []File{}, Values: map[string][]Value{}, MaxBytes: 1})
+	if err != nil || strings.Contains(string(out), "not_dirs") {
+		t.Fatalf("%s, %v", out, err)
 	}
 }

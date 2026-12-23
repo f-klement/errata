@@ -156,8 +156,9 @@ func (im *importer) try(c string) (bool, error) {
 }
 
 // notAFile is the error for a candidate c that jsonnet fails on, rather
-// than passing on: a directory, a path that runs through a file, or
-// either of them in another case (inAnotherCase).
+// than passing on: a directory, a path that runs through a file errata
+// sent or through one its searches found to be no directory, or any of
+// them in another case (inAnotherCase).
 func (im *importer) notAFile(c string) error {
 	if c == "." || im.dirs[c] {
 		return errors.New("it is a directory, and jsonnet fails on one")
@@ -165,6 +166,9 @@ func (im *importer) notAFile(c string) error {
 	for d := path.Dir(c); d != "."; d = path.Dir(d) {
 		if im.files.Has(d) {
 			return fmt.Errorf("it runs through the file %s, and jsonnet fails on such a path", d)
+		}
+		if im.files.NotDir(d) {
+			return fmt.Errorf("it runs through %s, which is no directory, and jsonnet fails on such a path", d)
 		}
 	}
 	return im.inAnotherCase(c)
@@ -182,6 +186,9 @@ func (im *importer) inAnotherCase(c string) error {
 	for d := path.Dir(c); d != "."; d = path.Dir(d) {
 		if f, ok := im.files.Fold(d); ok {
 			return fmt.Errorf("it runs through %s, a file the repository holds in another case alone: %s", path.Clean(f.Path), why)
+		}
+		if n, ok := im.files.FoldNotDir(d); ok {
+			return fmt.Errorf("it runs through %s, which the repository holds in another case alone and is no directory: %s", n, why)
 		}
 	}
 	return nil

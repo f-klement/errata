@@ -7,7 +7,10 @@
 // that needs it reads its value as unknown, or not literal, never as the
 // value of a file that is not there (ADR 0030). The one exception is a
 // path a plugin's search names: errata sends every searched file that
-// exists, so for those not sent is not there.
+// exists, so for those not sent is not there. A path a search looked in
+// as a directory and found to be none, such as a file, a request of
+// protocol 7 names in not_dirs, and Request holds it: a tool fails on a
+// path through it, rather than finding nothing there.
 //
 // Like wire and serve, it imports nothing of errata's but wire, and from
 // the standard library only packages that open no file, start no program
@@ -29,6 +32,25 @@ type Files struct {
 	byName map[string]wire.File
 	folded map[string]string // each name in lower case, to the name
 	names  []string          // the names in the request's order
+	// notDirs are the request's not_dirs, and foldedNotDirs each of them
+	// in lower case, to it.
+	notDirs       map[string]bool
+	foldedNotDirs map[string]string
+}
+
+// Request is the files of req by their clean names, as Index has them,
+// with the paths its not_dirs names, which NotDir and FoldNotDir find.
+func Request(req wire.ExtractRequest) (*Files, error) {
+	x, err := Index(req.Files)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range req.NotDirs {
+		name := path.Clean(p)
+		x.notDirs[name] = true
+		x.foldedNotDirs[strings.ToLower(name)] = name
+	}
+	return x, nil
 }
 
 // Index is files by their clean names, as path.Clean writes them, which
@@ -38,7 +60,8 @@ type Files struct {
 // clean to one name, since a lookup could not tell which of them a file
 // reads. errata sends neither.
 func Index(files []wire.File) (*Files, error) {
-	x := &Files{byName: make(map[string]wire.File, len(files)), folded: make(map[string]string, len(files)), names: make([]string, 0, len(files))}
+	x := &Files{byName: make(map[string]wire.File, len(files)), folded: make(map[string]string, len(files)), names: make([]string, 0, len(files)),
+		notDirs: map[string]bool{}, foldedNotDirs: map[string]string{}}
 	for _, f := range files {
 		if strings.HasPrefix(f.Path, "/") {
 			return nil, fmt.Errorf("%s: an absolute path, and errata sends each file's path from the top of the repository", f.Path)
@@ -84,6 +107,25 @@ func (x *Files) Fold(name string) (wire.File, bool) {
 		return x.byName[n], true
 	}
 	return wire.File{}, false
+}
+
+// NotDir reports whether a search looked in name as a directory and found
+// it to be none: the request's not_dirs names it, in any spelling
+// path.Clean makes of it. A tool fails on a path through it.
+func (x *Files) NotDir(name string) bool { return x.notDirs[path.Clean(name)] }
+
+// FoldNotDir is the path of the request's not_dirs that is name, or else
+// differs from it in case alone, as strings.ToLower folds it, and whether
+// there is one: the path a tool meets on a file system that ignores case.
+// Of two that differ from name's in case alone, the later one in not_dirs
+// is the one.
+func (x *Files) FoldNotDir(name string) (string, bool) {
+	name = path.Clean(name)
+	if x.notDirs[name] {
+		return name, true
+	}
+	n, ok := x.foldedNotDirs[strings.ToLower(name)]
+	return n, ok
 }
 
 // Resolve is the file a path written in a file of the directory dir

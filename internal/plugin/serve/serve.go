@@ -26,12 +26,13 @@ import (
 
 // Protocols are the versions of the protocol this package answers for an
 // extractor plugin, lowest first: 1; 3, whose build reply may name the
-// searches of an entry's tool; and 5, whose describe reply may say the
-// plugin reads rendered objects. Versions 2, 4 and 6 add only what a
-// provider uses, so an extractor plugin speaks the version below one of
+// searches of an entry's tool; 5, whose describe reply may say the plugin
+// reads rendered objects; and 7, whose extract request may name the paths
+// the searches found to be no directory. Versions 2, 4 and 6 add only what
+// a provider uses, so an extractor plugin speaks the version below one of
 // them. A plugin moves to a new version by one change here, which answers
 // it, and the version added to its Kind's Speaks.
-var Protocols = []int{wire.Protocol, wire.Protocol3, wire.Protocol5}
+var Protocols = []int{wire.Protocol, wire.Protocol3, wire.Protocol5, wire.Protocol7}
 
 // Kind is one extractor plugin: what it says of itself in describe, and the
 // functions of its own package that read a spec, describe an entry and

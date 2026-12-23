@@ -81,7 +81,10 @@ func TestCaddyImportsFiles(t *testing.T) {
 // Caddy's own refusals make the rule unknown: a snippet declared twice,
 // a { on a line of its own, a matcher outside a site, an import with no
 // path, imports in a cycle, and a block without an address after the
-// first. Planted break: importGraph.add taking an edge that closes a
+// first. A {} that starts a line is no refusal of Caddy's, which joins it
+// to the directive before (parse.go:702 of 2.11.9, found by the
+// differential of #399), but what that directive reads of it is the
+// directive's own. Planted break: importGraph.add taking an edge that closes a
 // cycle, which ran the imports until the budget stopped them.
 func TestCaddyRefusals(t *testing.T) {
 	for _, c := range []struct{ conf, err string }{
@@ -92,6 +95,7 @@ func TestCaddyRefusals(t *testing.T) {
 		{"(a) {\n\timport a\n}\nx {\n\timport a\n}\n", "a cycle of imports exists between Caddyfile:a and Caddyfile:a"},
 		{"x {\n\tr <<EOF\n\tab\n  EOF\n}\n", "mismatched leading whitespace"},
 		{"x {\n}\n{\n\ta b\n}\n", "global options block"},
+		{"x {\n\tr a\n\t{} b\n}\n", `Caddyfile:3: a {} that starts a line joins the directive "r" before it`},
 		{"(a) {\n\timport b\n}\n(b) {\n\timport a\n}\nx {\n\timport a\n}\n", "a cycle of imports"},
 	} {
 		wantContains(t, read(t, specOf("caddy", "site.r", nil), files("Caddyfile", c.conf)...), "error: ", c.err)

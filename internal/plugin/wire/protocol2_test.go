@@ -32,7 +32,7 @@ func TestADescribeReplyHoldsItsVersionsMembers(t *testing.T) {
 		`{"protocol": 2, ` + head + `, "operations": ["read"], "where": "file", "fields": []}`:    "where, fields and rendered are for a plugin that provides extract",
 		`{"protocol": 3, ` + head + `}`:                                                           `the member "operations" is missing`,
 		`{"protocol": 5, ` + head + `}`:                                                           `the member "operations" is missing`,
-		`{"protocol": 7, ` + head + `}`:                                                           "protocol 7 is not one this errata speaks",
+		`{"protocol": 8, ` + head + `}`:                                                           "protocol 8 is not one this errata speaks",
 		`{"protocol": 2, ` + head + `, "operations": []}`:                                         "operations names no operation",
 		`{"protocol": 2, ` + head + `, "operations": ["apply"]}`:                                  `operations names "apply", which is none of`,
 		`{"protocol": 2, ` + head + `, "operations": ["read", "read"]}`:                           "operations names read twice",
@@ -238,5 +238,33 @@ func TestASpecRequestAndItsResults(t *testing.T) {
 	var back SpecReply
 	if err := Decode(out, &back); err != nil || len(back.Specs) != 3 || back.Specs[0].Root == nil || back.Specs[0].Error != nil || *back.Specs[2].Error != "no" {
 		t.Errorf("the reply read back: %+v, %v", back, err)
+	}
+}
+
+// A read reply holds not_literal beside files alone, each entry with both
+// its members and no other, and writes it back as it reads it. Planted
+// breaks: not_literal let through without files; an entry's member left
+// out let through; MarshalJSON dropping not_literal.
+func TestAReplyHoldsNotLiteralBesideFiles(t *testing.T) {
+	const mark = `{"file": "a", "paths": ["/mode"]}`
+	for raw, ok := range map[string]bool{
+		`{"files": [], "not_literal": [` + mark + `]}`:                                                   true,
+		`{"files": [], "reconcilers": [], "not_literal": [` + mark + `]}`:                                true,
+		`{"not_literal": [` + mark + `]}`:                                                                false,
+		`{"gap": "g", "not_literal": [` + mark + `]}`:                                                    false,
+		`{"files": [], "not_literal": [{"file": "a"}]}`:                                                  false,
+		`{"files": [], "not_literal": [{"paths": ["/mode"]}]}`:                                           false,
+		`{"files": [], "not_literal": [` + strings.Replace(mark, `"paths"`, `"x": 1, "paths"`, 1) + `]}`: false,
+	} {
+		var r ProviderReply
+		if err := Decode([]byte(raw), &r); (err == nil) != ok {
+			t.Errorf("%s: got %v, want ok %v", raw, err, ok)
+		}
+	}
+	marked := ProviderReply{Files: []File{{Path: "a", Data: []byte(`{"mode":""}`)}}, NotLiteral: []NotLiteral{{File: "a", Paths: []string{"/mode"}}}}
+	raw, err := json.Marshal(marked)
+	var back ProviderReply
+	if err != nil || Decode(raw, &back) != nil || !reflect.DeepEqual(back, marked) {
+		t.Errorf("a reply with not_literal is written %s, %v, and reads back as %+v", raw, err, back)
 	}
 }

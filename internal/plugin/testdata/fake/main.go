@@ -84,7 +84,7 @@ func describe(name string) {
 	}
 	switch name {
 	case "newer":
-		reply(map[string]any{"protocols": []int{7, 8}, "name": name, "version": version})
+		reply(map[string]any{"protocols": []int{8, 9}, "name": name, "version": version})
 		return
 	case "liar":
 		name = "other"
@@ -234,6 +234,9 @@ func extract(name string, in []byte) {
 		for _, f := range req.Files {
 			paths = append(paths, f.Path+"="+string(f.Data))
 		}
+		for _, d := range req.NotDirs {
+			paths = append(paths, "not a dir: "+d)
+		}
 		if len(paths) == 0 {
 			msg := "no file found; the tool looks in the home directory next"
 			reply(wire.ExtractReply{NoValue: &msg})
@@ -351,9 +354,11 @@ var fields = []wire.Field{
 // paths, kube in protocol 6;
 // baremetal, of read alone, as a host's provider is; metal3, baremetal
 // in protocol 3; metal4, baremetal in protocol 4, which answers spec
-// requests (specs); renderer, of render alone; both, of extract and read; badops, which names an operation the
-// protocol lacks; searcher, an extractor plugin of protocol 3; and
-// manifests, an extractor plugin of protocol 5 that reads rendered objects.
+// requests (specs); metal7, metal4 in protocol 7; renderer, of render
+// alone; both, of extract and read; badops, which names an operation the
+// protocol lacks; searcher, an extractor plugin of protocol 3; seeker,
+// searcher in protocol 7; and manifests, an extractor plugin of protocol 5
+// that reads rendered objects.
 func describe2(name string) (wire.DescribeReply, bool) {
 	d := wire.DescribeReply{Protocol: wire.Protocol2, Name: name, Version: version}
 	switch name {
@@ -365,13 +370,15 @@ func describe2(name string) (wire.DescribeReply, bool) {
 		case "paths":
 			d.Protocol = wire.Protocol6
 		}
-	case "baremetal", "metal3", "metal4":
+	case "baremetal", "metal3", "metal4", "metal7":
 		d.Operations = []string{wire.OpRead}
 		switch name {
 		case "metal3":
 			d.Protocol = wire.Protocol3
 		case "metal4":
 			d.Protocol = wire.Protocol4
+		case "metal7":
+			d.Protocol = wire.Protocol7
 		}
 	case "renderer":
 		d.Operations = []string{wire.OpRender}
@@ -379,8 +386,11 @@ func describe2(name string) (wire.DescribeReply, bool) {
 		d.Operations, d.Where, d.Fields = []string{wire.OpExtract, wire.OpRead}, wire.WhereFiles, fields
 	case "badops":
 		d.Operations = []string{"apply"}
-	case "searcher":
+	case "searcher", "seeker":
 		d.Protocol, d.Operations, d.Where, d.Fields = wire.Protocol3, []string{wire.OpExtract}, wire.WhereFiles, fields
+		if name == "seeker" {
+			d.Protocol = wire.Protocol7
+		}
 	case "manifests":
 		d.Protocol, d.Operations, d.Where, d.Fields, d.Rendered = wire.Protocol5, []string{wire.OpExtract}, wire.WhereFiles, fields, true
 	default:
@@ -444,6 +454,12 @@ func provide(in []byte) {
 	switch s.Mode {
 	case "elsewhere":
 		reply(wire.ProviderReply{Files: []wire.File{{Path: "z.yaml", Data: []byte("kind: A\nmetadata: {name: a}\n")}}})
+	case "marked", "markednothing":
+		path := "/mode"
+		if s.Mode == "markednothing" {
+			path = "/owner"
+		}
+		reply(wire.ProviderReply{Files: []wire.File{{Path: "stat.json", Data: []byte(`{"type":"file","mode":""}`)}, {Path: "other.json", Data: []byte(`{}`)}}, NotLiteral: []wire.NotLiteral{{File: "stat.json", Paths: []string{path}}}})
 	case "error":
 		reply(wire.ProviderReply{Error: &msg})
 	case "gap":

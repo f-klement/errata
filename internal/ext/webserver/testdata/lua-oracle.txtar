@@ -1,0 +1,4584 @@
+lua-nginx-module v0.10.31 answers for errata's Lua block reader: see nginxlua_oracle_test.go.
+-- c12649.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1961:1:c}
+"@{4092:1:y}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c12649.want --
+kind half-"
+block 6 6 4011 888cbb7e70d1e308
+block 10 9 12 6c7b4ae3d9959584
+ok
+-- c12653.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1961:1:c}
+"@{4093:1:y}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c12653.want --
+kind half-"
+block 6 6 4012 fa6ceabd2f8c6433
+block 10 9 12 6c7b4ae3d9959584
+ok
+-- c12657.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1961:1:c}
+"@{4094:1:y}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c12657.want --
+kind half-"
+block 6 6 4013 e1b9cad88e266f8d
+block 10 9 12 6c7b4ae3d9959584
+ok
+-- c12661.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1961:1:c}
+"@{4095:1:y}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c12661.want --
+kind half-"
+block 6 6 4014 4f1a9e226ed76191
+block 10 9 12 6c7b4ae3d9959584
+ok
+-- min00000.conf --
+events {}
+http {
+server {
+location / {
+#@{1984:1:p}
+content_by_lua_block {@{4200:1:x} }
+}
+}
+}
+-- min00000.want --
+kind x-only-2047
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- min00001.conf --
+events {}
+http {
+server {
+location / {
+#@{1984:1:p}
+content_by_lua_block {"@{4200:1:y}" }
+}
+}
+}
+-- min00001.want --
+kind dq-2047
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- min00002.conf --
+events {}
+http {
+server {
+location / {
+#@{1984:1:p}
+content_by_lua_block {@{6300:1:x} }
+}
+}
+}
+-- min00002.want --
+kind three-passes-2047
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- min00003.conf --
+events {}
+http {
+server {
+location / {
+#@{1985:1:p}
+content_by_lua_block {@{4200:1:x} }
+}
+}
+}
+-- min00003.want --
+kind x-only-2048
+block 6 6 2153 eda8dd1f7cf2730e
+ok
+-- min00004.conf --
+events {}
+http {
+server {
+location / {
+#@{1985:1:p}
+content_by_lua_block {"@{4200:1:y}" }
+}
+}
+}
+-- min00004.want --
+kind dq-2048
+block 6 6 2155 018ba925d19b6029
+ok
+-- min00005.conf --
+events {}
+http {
+server {
+location / {
+#@{1985:1:p}
+content_by_lua_block {@{6300:1:x} }
+}
+}
+}
+-- min00005.want --
+kind three-passes-2048
+block 6 6 2205 b13aa8bdb8bdf379
+ok
+-- min00006.conf --
+events {}
+http {
+server {
+location / {
+#@{1986:1:p}
+content_by_lua_block {@{4200:1:x} }
+}
+}
+}
+-- min00006.want --
+kind x-only-2049
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- min00007.conf --
+events {}
+http {
+server {
+location / {
+#@{1986:1:p}
+content_by_lua_block {"@{4200:1:y}" }
+}
+}
+}
+-- min00007.want --
+kind dq-2049
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- min00008.conf --
+events {}
+http {
+server {
+location / {
+#@{1986:1:p}
+content_by_lua_block {@{6300:1:x} }
+}
+}
+}
+-- min00008.want --
+kind three-passes-2049
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c07346.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4010:1:x}{} }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07346.want --
+kind edge-br
+block 6 6 4014 be3f9904d63c44de
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c07347.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4011:1:x}{} }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07347.want --
+kind edge-br
+block 6 6 4015 87ca6b73ff017c17
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c07280.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1944:1:x}{} }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07280.want --
+kind edge-br
+block 6 6 1948 7ad8170b659a5c74
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c07281.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1945:1:x}{} }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07281.want --
+kind edge-br
+block 6 6 1949 a877b47c9c47883e
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c07360.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{6044:1:x}{} }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07360.want --
+kind edge-br
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c07361.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{6045:1:x}{} }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07361.want --
+kind edge-br
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c07086.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4010:1:x}"}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07086.want --
+kind edge-dq
+block 6 6 4015 cf35175c7cf943ca
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c07087.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4011:1:x}"}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07087.want --
+kind edge-dq
+block 6 6 4016 9d203500a22b2b44
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c07020.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1944:1:x}"}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07020.want --
+kind edge-dq
+block 6 6 1949 c61520fc3325d107
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c07021.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1945:1:x}"}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07021.want --
+kind edge-dq
+block 6 6 1950 1db7d3f33d892e9e
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c07100.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{6044:1:x}"}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07100.want --
+kind edge-dq
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c07101.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{6045:1:x}"}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07101.want --
+kind edge-dq
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c07084.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4008:1:x}"}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07084.want --
+kind edge-dq
+block 6 6 4010 992a8e1870e28b5f
+error 13 0 0 unexpected end of file, expecting ";" or "}"
+-- c07085.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4009:1:x}"}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07085.want --
+kind edge-dq
+block 6 6 4011 8977a4103fa71280
+error 13 0 0 unexpected end of file, expecting ";" or "}"
+-- c06822.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4006:1:x}[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06822.want --
+kind edge-lb
+error 6 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c06823.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4007:1:x}[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06823.want --
+kind edge-lb
+error 6 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c06826.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4010:1:x}[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06826.want --
+kind edge-lb
+block 6 6 4017 3ccf0c55cf36baf1
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c06827.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4011:1:x}[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06827.want --
+kind edge-lb
+block 6 6 4018 bbe92d6cbb7e7c07
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c06760.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1944:1:x}[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06760.want --
+kind edge-lb
+block 6 6 1951 b6c20089da87a5a5
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c06761.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1945:1:x}[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06761.want --
+kind edge-lb
+block 6 6 1952 9b6bdc4f8165e3b3
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c06840.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{6044:1:x}[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06840.want --
+kind edge-lb
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c06841.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{6045:1:x}[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06841.want --
+kind edge-lb
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c06825.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4009:1:x}[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06825.want --
+kind edge-lb
+block 6 6 4012 0343c36c3c05465e
+error 6 0 0 unexpected "}"
+-- c07466.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x}[===[}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07466.want --
+kind edge-lb3
+error 6 0 0 Lua code block missing the closing long bracket "]===]", the inlined Lua code may be too long
+-- c07467.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4001:1:x}[===[}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07467.want --
+kind edge-lb3
+error 6 0 0 Lua code block missing the closing long bracket "]===]", the inlined Lua code may be too long
+-- c07476.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4010:1:x}[===[}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07476.want --
+kind edge-lb3
+block 6 6 4023 bc3f614ab5934515
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c07477.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4011:1:x}[===[}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07477.want --
+kind edge-lb3
+block 6 6 4024 7e3dd77cf102fcc7
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c07410.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1944:1:x}[===[}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07410.want --
+kind edge-lb3
+block 6 6 1957 705d8da3340613bf
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c07411.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1945:1:x}[===[}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07411.want --
+kind edge-lb3
+block 6 6 1958 95fdad844120a238
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c07490.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{6044:1:x}[===[}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07490.want --
+kind edge-lb3
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c07491.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{6045:1:x}[===[}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07491.want --
+kind edge-lb3
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c07472.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4006:1:x}[===[}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07472.want --
+kind edge-lb3
+block 6 6 4012 287b60894674bb6e
+error 6 0 0 unexpected "}"
+-- c07473.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4007:1:x}[===[}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07473.want --
+kind edge-lb3
+block 6 6 4013 b6dbd897dc035714
+error 6 0 0 unexpected "}"
+-- c06950.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4004:1:x}--[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06950.want --
+kind edge-lc
+error 6 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c06951.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4005:1:x}--[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06951.want --
+kind edge-lc
+error 6 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c06955.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4009:1:x}--[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06955.want --
+kind edge-lc
+block 6 6 4018 1170d642e69f4f39
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c06956.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4010:1:x}--[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06956.want --
+kind edge-lc
+block 6 6 4019 68109728ea832e99
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c06890.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1944:1:x}--[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06890.want --
+kind edge-lc
+block 6 6 1953 24b0e7b1133f4731
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c06891.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1945:1:x}--[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06891.want --
+kind edge-lc
+block 6 6 1954 4f651ecc98d1c0f3
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c06970.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{6044:1:x}--[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06970.want --
+kind edge-lc
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c06971.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{6045:1:x}--[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06971.want --
+kind edge-lc
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c06953.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4007:1:x}--[[}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06953.want --
+kind edge-lc
+block 6 6 4012 02522c7300a752df
+error 6 0 0 unexpected "}"
+-- c07216.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4010:1:x}--}
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07216.want --
+kind edge-lcm
+block 6 6 4016 68c576f247035704
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c07217.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4011:1:x}--}
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07217.want --
+kind edge-lcm
+block 6 6 4017 48b8e5043900a95c
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c07150.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1944:1:x}--}
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07150.want --
+kind edge-lcm
+block 6 6 1950 53f220e23461b8b3
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c07151.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1945:1:x}--}
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07151.want --
+kind edge-lcm
+block 6 6 1951 9e09497d77aa98a0
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c07230.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{6044:1:x}--}
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07230.want --
+kind edge-lcm
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c07231.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{6045:1:x}--}
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07231.want --
+kind edge-lcm
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c11749.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1948:1:c}
+"@{2098:1:y}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11749.want --
+kind half-"
+block 6 6 4052 be605ac1614cbfcc
+block 10 9 12 6c7b4ae3d9959584
+ok
+-- c11817.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1949:1:c}
+"@{2098:1:y}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11817.want --
+kind half-"
+block 6 6 4053 fc0011ae633da0c8
+block 10 9 12 6c7b4ae3d9959584
+ok
+-- c11713.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1948:1:c}
+"@{98:1:y}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11713.want --
+kind half-"
+block 6 6 2052 744e8d3e3a6be6f7
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c11781.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1949:1:c}
+"@{98:1:y}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11781.want --
+kind half-"
+block 6 6 2053 d578d2b0254f7d49
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c11761.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1948:1:c}
+"@{4088:1:y}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11761.want --
+kind half-"
+error 6 1 0 too long lua code block, probably missing terminating characters
+-- c11765.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1948:1:c}
+"@{4092:1:y}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11765.want --
+kind half-"
+error 6 1 0 too long lua code block, probably missing terminating characters
+-- c12725.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1962:1:c}
+"@{4094:1:y}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c12725.want --
+kind half-"
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c12729.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1962:1:c}
+"@{4095:1:y}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c12729.want --
+kind half-"
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c12084.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1953:1:c}
+--[=[@{2048:1:y}]=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c12084.want --
+kind half---[=[
+error 7 0 0 Lua code block missing the closing long bracket "]=]", the inlined Lua code may be too long
+-- c12152.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1954:1:c}
+--[=[@{2048:1:y}]=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c12152.want --
+kind half---[=[
+error 7 0 0 Lua code block missing the closing long bracket "]=]", the inlined Lua code may be too long
+-- c11712.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1948:1:c}
+--[=[@{92:1:y}]=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11712.want --
+kind half---[=[
+block 6 6 2052 ef2e44dea516d23e
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c11780.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1949:1:c}
+--[=[@{92:1:y}]=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11780.want --
+kind half---[=[
+block 6 6 2053 f1f738085fde291e
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c11750.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1948:1:c}
+[===[@{2090:1:y}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11750.want --
+kind half-[===[
+error 7 0 0 Lua code block missing the closing long bracket "]===]", the inlined Lua code may be too long
+-- c11818.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1949:1:c}
+[===[@{2090:1:y}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11818.want --
+kind half-[===[
+error 7 0 0 Lua code block missing the closing long bracket "]===]", the inlined Lua code may be too long
+-- c11714.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1948:1:c}
+[===[@{90:1:y}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11714.want --
+kind half-[===[
+block 6 6 2052 00d728cec092268a
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c11782.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1949:1:c}
+[===[@{90:1:y}]===] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11782.want --
+kind half-[===[
+block 6 6 2053 8757a661607175d6
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c12083.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1953:1:c}
+[[@{2052:1:y}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c12083.want --
+kind half-[[
+error 7 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c12151.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1954:1:c}
+[[@{2052:1:y}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c12151.want --
+kind half-[[
+error 7 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c11711.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1948:1:c}
+[[@{96:1:y}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11711.want --
+kind half-[[
+block 6 6 2052 5cf7274cbdc4cfff
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c11779.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {--@{1949:1:c}
+[[@{96:1:y}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11779.want --
+kind half-[[
+block 6 6 2053 974d5564a1c6e06e
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c00042.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { [[ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00042.want --
+kind hand
+error 6 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c00052.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { --[[ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00052.want --
+kind hand
+error 6 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c00112.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00112.want --
+kind hand
+block 6 6 1 36a9e7f1c95b82ff
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c00114.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {
+}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00114.want --
+kind hand
+block 6 6 1 01ba4719c80b6fe9
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c00034.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { "a\
+}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00034.want --
+kind hand
+block 6 6 5 e57a056afccc0b46
+error 14 0 0 unexpected end of file, expecting ";" or "}"
+-- c00036.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { 'a\
+}' }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00036.want --
+kind hand
+block 6 6 5 680e4ed1ae26e550
+error 14 0 0 unexpected end of file, expecting ";" or "}"
+-- c00043.conf --
+events {}
+http {@{62:11:
+#@{62:1:p}}
+#qqqqqqqq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { [[ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00043.want --
+kind hand-pad
+error 69 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c00053.conf --
+events {}
+http {@{62:11:
+#@{62:1:p}}
+#qqqqqqqqqqqqq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { --[[ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00053.want --
+kind hand-pad
+error 69 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c00113.conf --
+events {}
+http {@{61:11:
+#@{62:1:p}}
+#@{57:1:q}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00113.want --
+kind hand-pad
+block 68 68 1 36a9e7f1c95b82ff
+block 71 71 12 6c7b4ae3d9959584
+ok
+-- c00115.conf --
+events {}
+http {@{61:11:
+#@{62:1:p}}
+#@{58:1:q}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {
+}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00115.want --
+kind hand-pad
+block 68 68 1 01ba4719c80b6fe9
+block 72 72 12 6c7b4ae3d9959584
+ok
+-- c00035.conf --
+events {}
+http {@{62:11:
+#@{62:1:p}}
+#qqqq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { "a\
+}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00035.want --
+kind hand-pad
+block 69 69 5 e57a056afccc0b46
+error 77 0 0 unexpected end of file, expecting ";" or "}"
+-- c00037.conf --
+events {}
+http {@{62:11:
+#@{62:1:p}}
+#qqqqq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { 'a\
+}' }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00037.want --
+kind hand-pad
+block 69 69 5 680e4ed1ae26e550
+error 77 0 0 unexpected end of file, expecting ";" or "}"
+-- c07540.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{102:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxx
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07540.want --
+kind notoken
+block 6 6 2058 a3cbba7adf965adb
+block 113 113 12 6c7b4ae3d9959584
+ok
+-- c07559.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{150:20:
+xxxxxxxxxxxxxxxxxxx}
+
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07559.want --
+kind notoken
+block 6 6 3008 21212ed39f9ef69f
+block 161 161 12 6c7b4ae3d9959584
+ok
+-- c07597.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{204:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxxxxxx
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07597.want --
+kind notoken
+error 6 201 0 too long lua code block, probably missing terminating characters
+-- c07616.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{204:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxxxxxxx
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07616.want --
+kind notoken
+error 6 201 0 too long lua code block, probably missing terminating characters
+-- c07617.conf --
+events {}
+http {
+server {
+location /a {
+content_by_lua_block { -- a@{204:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxxxxxxx
+-- c07617.want --
+kind notoken-eof
+error 5 202 0 too long lua code block, probably missing terminating characters
+-- c07636.conf --
+events {}
+http {
+server {
+location /a {
+content_by_lua_block { -- a@{204:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxxxxxxxx
+-- c07636.want --
+kind notoken-eof
+error 5 202 0 too long lua code block, probably missing terminating characters
+-- c07541.conf --
+events {}
+http {
+server {
+location /a {
+content_by_lua_block { -- a@{102:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxx
+-- c07541.want --
+kind notoken-eof
+error 5 0 0 unexpected end of file, expecting terminating characters for lua code block
+-- c07560.conf --
+events {}
+http {
+server {
+location /a {
+content_by_lua_block { -- a@{150:20:
+xxxxxxxxxxxxxxxxxxx}
+
+-- c07560.want --
+kind notoken-eof
+error 5 0 0 unexpected end of file, expecting terminating characters for lua code block
+-- c07600.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{204:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { { }
+}
+}
+}
+-- c07600.want --
+kind notoken-later-eof
+error 6 201 0 too long lua code block, probably missing terminating characters
+-- c07619.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{204:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { { }
+}
+}
+}
+-- c07619.want --
+kind notoken-later-eof
+error 6 201 0 too long lua code block, probably missing terminating characters
+-- c07543.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{102:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { { }
+}
+}
+}
+-- c07543.want --
+kind notoken-later-eof
+block 6 6 2057 3fcba46f54dd24bc
+block 112 112 5 1e61079ef3a87628
+error 116 0 0 unexpected end of file, expecting "}"
+-- c07562.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{150:20:
+xxxxxxxxxxxxxxxxxxx}
+ }
+}
+location /z {
+content_by_lua_block { { }
+}
+}
+}
+-- c07562.want --
+kind notoken-later-eof
+block 6 6 3007 a79928d8adb97832
+block 160 160 5 1e61079ef3a87628
+error 164 0 0 unexpected end of file, expecting "}"
+-- c07542.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{102:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { [[ }
+}
+}
+}
+-- c07542.want --
+kind notoken-later-err
+block 6 6 2057 3fcba46f54dd24bc
+error 112 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c07561.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{150:20:
+xxxxxxxxxxxxxxxxxxx}
+ }
+}
+location /z {
+content_by_lua_block { [[ }
+}
+}
+}
+-- c07561.want --
+kind notoken-later-err
+block 6 6 3007 a79928d8adb97832
+error 160 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c07599.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{204:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { [[ }
+}
+}
+}
+-- c07599.want --
+kind notoken-later-err
+error 6 201 0 too long lua code block, probably missing terminating characters
+-- c07618.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{204:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { [[ }
+}
+}
+}
+-- c07618.want --
+kind notoken-later-err
+error 6 201 0 too long lua code block, probably missing terminating characters
+-- c07601.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{204:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+}
+-- c07601.want --
+kind notoken-later-main-err
+error 6 201 0 too long lua code block, probably missing terminating characters
+-- c07620.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{204:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+}
+-- c07620.want --
+kind notoken-later-main-err
+error 6 201 0 too long lua code block, probably missing terminating characters
+-- c07544.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{102:20:
+xxxxxxxxxxxxxxxxxxx}
+xxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+}
+-- c07544.want --
+kind notoken-later-main-err
+block 6 6 2057 3fcba46f54dd24bc
+block 112 112 12 6c7b4ae3d9959584
+error 116 0 0 unexpected "}"
+-- c07563.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{150:20:
+xxxxxxxxxxxxxxxxxxx}
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+}
+-- c07563.want --
+kind notoken-later-main-err
+block 6 6 3007 a79928d8adb97832
+block 160 160 12 6c7b4ae3d9959584
+error 164 0 0 unexpected "}"
+-- c07549.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a
+[[@{102:20:xxxxxxxxxxxxxxxxxxx
+}xxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07549.want --
+kind notoken-straddle
+error 7 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c07551.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a
+--[[@{102:20:xxxxxxxxxxxxxxxxxxx
+}xxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07551.want --
+kind notoken-straddle
+error 7 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c07545.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a
+"@{102:20:xxxxxxxxxxxxxxxxxxx
+}xxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07545.want --
+kind notoken-straddle
+block 6 6 2058 1fd674761b54539b
+block 112 112 12 6c7b4ae3d9959584
+ok
+-- c07547.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a
+'@{102:20:xxxxxxxxxxxxxxxxxxx
+}xxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07547.want --
+kind notoken-straddle
+block 6 6 2058 840631ca7c0c22d9
+block 112 112 12 6c7b4ae3d9959584
+ok
+-- c07614.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a
+-@{204:20:xxxxxxxxxxxxxxxxxxx
+}xxxxxxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07614.want --
+kind notoken-straddle
+error 6 201 0 too long lua code block, probably missing terminating characters
+-- c07633.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a
+-@{204:20:xxxxxxxxxxxxxxxxxxx
+}xxxxxxxxxxxxxxx }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07633.want --
+kind notoken-straddle
+error 6 201 0 too long lua code block, probably missing terminating characters
+-- c07607.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a
+[[@{204:20:xxxxxxxxxxxxxxxxxxx
+}xxxxxxxxxxxxxx]]}
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07607.want --
+kind notoken-straddle-close
+error 7 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c07626.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a
+[[@{204:20:xxxxxxxxxxxxxxxxxxx
+}xxxxxxxxxxxxxxx]]}
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07626.want --
+kind notoken-straddle-close
+error 7 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c07611.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a
+--@{204:20:xxxxxxxxxxxxxxxxxxx
+}xxxxxxxxxxxxxx}
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07611.want --
+kind notoken-straddle-close
+error 7 200 0 too long lua code block, probably missing terminating characters
+-- c07615.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a
+-@{204:20:xxxxxxxxxxxxxxxxxxx
+}xxxxxxxxxxxxxx-}
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07615.want --
+kind notoken-straddle-close
+error 6 201 0 too long lua code block, probably missing terminating characters
+-- c01272.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {[[}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c01272.want --
+kind random
+error 6 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c01355.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {[[}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c01355.want --
+kind random
+error 6 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c01227.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c01227.want --
+kind random
+block 6 6 1 36a9e7f1c95b82ff
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c01654.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {
+}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c01654.want --
+kind random
+block 6 6 1 01ba4719c80b6fe9
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c00530.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {#-- }
+=]]$}]==]
+"}"'{'[[}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00530.want --
+kind random
+block 6 6 10 f2f077885fb92476
+error 8 0 0 unexpected "'"
+-- c02118.conf --
+events {}
+http {@{41:11:
+#@{62:1:p}}
+#@{37:1:q}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {"}'{'---[==[;[=[--]==]}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02118.want --
+kind random
+block 48 48 1 8a331fdde7032f33
+error 48 0 0 unexpected "-"
+-- c01352.conf --
+events {}
+http {
+#@{62:1:p}
+#@{25:1:q}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {\']][==[-[=[----[==['};"}"}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c01352.want --
+kind random
+block 8 8 21 dcaa7f889f3146a7
+error 8 0 0 unexpected ";"
+-- c01850.conf --
+events {}
+http {@{47:11:
+#@{62:1:p}}
+#qqqqqqqqqqqqqqqq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {=-- }
+$[}}"}"='[==[
+}]==]  }}}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c01850.want --
+kind random
+block 54 54 8 09d6e9d1909144bb
+error 55 0 0 unexpected "="
+-- c00834.conf --
+events {}
+http {@{62:11:
+#@{62:1:p}}
+#@{52:1:q}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {]==];}'{'\x=[=[]=]}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00834.want --
+kind random
+block 69 69 5 6dae78d681d091a1
+error 69 0 0 unexpected "\"
+-- c01208.conf --
+events {}
+http {@{7:11:
+#@{62:1:p}}
+#qqqqqqqqqq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {"'{'-"}"\"}"]==]--[==[[==[]]}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c01208.want --
+kind random
+block 14 14 6 a3440cf56bdb29f0
+error 14 0 0 unexpected "]"
+-- c00986.conf --
+events {}
+http {@{31:11:
+#@{62:1:p}}
+#@{49:1:q}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {
+"}"}"-"]]'[==[[===[{; "}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00986.want --
+kind random
+block 38 38 4 15a97a9f98f1df22
+error 39 0 0 unexpected "]"
+-- c00640.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {;}{##]==]  }}}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00640.want --
+kind random
+block 6 6 1 41b805ea7ac014e2
+error 6 0 0 unexpected "{"
+-- c00307.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {=' }{
+--[==[\'\"--[==[-- }
+---}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00307.want --
+kind random
+block 6 6 3 cf8ac313afe02303
+error 6 0 0 unexpected "{"
+-- c01357.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {-[}\'}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c01357.want --
+kind random
+block 6 6 2 1e001101a6444e91
+error 7 0 0 unexpected "}"
+-- c00970.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {-\"
+]=]}}}}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c00970.want --
+kind random
+block 6 6 7 bd3387d559c515b0
+error 8 0 0 unexpected "}"
+-- c02089.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {"}"""}"{;}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02089.want --
+kind random
+block 6 6 5 21a935425f14c2cf
+error 13 0 0 unexpected end of file, expecting ";" or "}"
+-- c01778.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {-- }
+""}"}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c01778.want --
+kind random
+block 6 6 7 ea0e7adcf8b4e926
+error 14 0 0 unexpected end of file, expecting ";" or "}"
+-- c08282.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {@{480:4: a=1} [[ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c08282.want --
+kind random-edge
+error 6 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c07997.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1916:1:x}--[[\'}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07997.want --
+kind random-edge
+error 6 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c11013.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {@{4010:1: }[=[-[;-}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11013.want --
+kind random-edge
+block 6 6 4017 244f38aee0d8cc88
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c08548.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {@{4009:1: }]=]"}"\"[}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c08548.want --
+kind random-edge
+block 6 6 4018 cd14b1a89e252a05
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c10553.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {@{1934:1: }' }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c10553.want --
+kind random-edge
+block 6 6 1936 e196ec95f3663f87
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c09269.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1937:1:x}[}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c09269.want --
+kind random-edge
+block 6 6 1939 06997cf75f2fbacc
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c08656.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {@{6059:1: }
+}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c08656.want --
+kind random-edge
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c07717.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{3011:2:x
+}x'}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07717.want --
+kind random-edge
+error 6 2005 0 too long lua code block, probably missing terminating characters
+-- c09673.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{3965:1:x}"-"x"]==]\'--[[]=]{=]===]]--[[x'{'\""}"""x{ }}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c09673.want --
+kind random-edge
+block 6 6 4003 f6d9f01dbe132924
+error 6 0 0 unexpected """
+-- c11325.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{971:2:x
+}\\\"#"}"--[[}
+--[['{'--]]-''}
+} \\'{']==]}[]===]x=;;]===] ""\'"=x }}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11325.want --
+kind random-edge
+block 6 6 1949 4725ef83d943c618
+error 979 0 0 unexpected """
+-- c07929.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1609:5:-- c
+}-- c"-'{']===]-- }
+\"']===]}}[==[x\']=]--[["}"}[=["#'{''\#\[--[[]][[]==]]=\x--[==[}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07929.want --
+kind random-edge
+block 6 6 8090 640551ba0406ef05
+error 1616 0 0 unexpected "#"
+-- c09260.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {@{3973:1: }=\']=]
+ [[\"[===[#']]'{'$"[==[[==[--'{'""]]"}"=["$[[[]==]]===];[[}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c09260.want --
+kind random-edge
+block 6 6 4017 a4328179f0039d9a
+error 7 0 0 unexpected "$"
+-- c09796.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{3990:1:
+}\\'{'$-- }
+"x#'{']===]]]\\\]=]"}""$-- }
+=]][[-x[===[[===[--[==[}]=]'[===[ \}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c09796.want --
+kind random-edge
+block 6 6 4022 9ce8fadfac879dc1
+error 3997 0 0 unexpected "$"
+-- c09938.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1958:1:
+}'{'}"$=--\\\'[]==]]==]--[[[x]==]"'[=[#[==[;-- }
+--[==[#]==]{;--\'}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c09938.want --
+kind random-edge
+block 6 6 1962 c9be88de6830b09b
+error 1964 0 0 unexpected "'"
+-- c08123.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{3980:1:x}'{'-\"'{'"}"#--[==['{'\""'{'--[[--'{'-]=]\'\]][[=[]]\'[==[\\}[=[[==[
+--- }
+ }}}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c08123.want --
+kind random-edge
+block 6 6 3991 1f7f43b999a7b84e
+error 6 0 0 unexpected "'"
+-- c09607.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1906:1:x}\-- }
+\"} ]===]x
+"}"-- }
+ }}}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c09607.want --
+kind random-edge
+block 6 6 1915 e0ab1005d1a41797
+error 8 0 0 unexpected "-"
+-- c09075.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{3951:1:
+}-- }
+]==]\'}x}[[[[[[--[[[==[ --[[
+'{'-- }
+\\' #--]===][=[']===]"}-- }
+
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c09075.want --
+kind random-edge
+block 6 6 3963 f297b3fdc0842fa7
+error 3959 0 0 unexpected "-"
+-- c10945.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1992:2:x
+}x};}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c10945.want --
+kind random-edge
+block 6 6 3986 7882e4b5791776e1
+error 1998 0 0 unexpected ";"
+-- c10035.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {@{3978:1: }};'  }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c10035.want --
+kind random-edge
+block 6 6 3978 902537f8ace8d6d8
+error 6 0 0 unexpected ";"
+-- c10710.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1202:5:-- c
+}-- c-- }
+=}'{'=--]===]" [#\'\--x }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c10710.want --
+kind random-edge
+block 6 6 6021 61b281e130bb5541
+error 1209 0 0 unexpected "="
+-- c07934.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4009:1:
+}\'\\\\}\\
+"}" '\\\\'['='[ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07934.want --
+kind random-edge
+block 6 6 4016 99a8bfdb497a13fc
+error 7 4009 4009 unexpected "["
+-- c09768.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {@{3954:1: }]==]"}"-- }
+ --[["}"';'=
+]]}
+ --[===[['\}
+'{'["}" }}}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c09768.want --
+kind random-edge
+block 6 6 3981 45aa34a60322bc45
+error 10 0 0 unexpected "["
+-- c11680.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1939:1:x}"\'}[===['\\x; "}"-- }
+--[[
+\\'{'[=["\" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c11680.want --
+kind random-edge
+block 6 6 1956 3c7088d12a8e70b7
+error 8 0 0 unexpected "\"
+-- c09949.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1618:5:-- c
+}-]==]""}""\";--[[$]==][==[ [}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c09949.want --
+kind random-edge
+block 6 6 8098 a3e612bf80c1e04a
+error 1624 0 0 unexpected "\"
+-- c09843.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {@{477:4: a=1} a=x\'"]=]--[[]===][==[----[==[[===["}"[["]==]"-- }
+{x]
+[[;[==[\
+x]\']=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c09843.want --
+kind random-edge
+block 6 6 1945 79c5b1c3095c1f79
+error 6 0 0 unexpected "]"
+-- c07820.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1923:1:
+}\'\\}"}"]=]$\\]]]][[
+"}"$$[==[--[==[$--]=]=\"{'{'}--x$]===][[=[{\--\"[[]]]\\\ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07820.want --
+kind random-edge
+block 6 6 1928 c163302a0e52984e
+error 1929 0 0 unexpected "]"
+-- c07830.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1200:5:-- c
+}{#
+]]}}'{'x[==[[["}}[=[}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c07830.want --
+kind random-edge
+block 6 6 6007 2fff2c863f42ef7f
+error 1207 0 0 unexpected "x"
+-- c08592.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{3961:1:x}
+]==]=}' --[[-- }
+"}"[===[$]=]'x]][]===][[x{[=[--[==[\']==]-- }
+[=[}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c08592.want --
+kind random-edge
+block 6 6 3968 09eb0c3d4efc97d9
+error 8 0 0 unexpected "x"
+-- c08893.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block {@{1963:1: }]===]]]#;}{--[==[[=[]][==["]- \\ }}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c08893.want --
+kind random-edge
+block 6 6 1972 a671b810b1df8eaf
+error 6 0 0 unexpected "{"
+-- c08969.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{391:5:-- c
+}--{$[['{'\'x\'{'$-"}"'{'[[ \']===]}-- }
+-- }
+-- }
+#}{"$;}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c08969.want --
+kind random-edge
+block 6 6 2007 d52d8f0a5dc4d779
+error 400 0 0 unexpected "{"
+-- c08661.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1952:1:x};;} }}}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c08661.want --
+kind random-edge
+block 6 6 1955 daf9257edac1ad26
+error 7 0 0 unexpected "}"
+-- c09221.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{972:2:x
+}}  }}}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c09221.want --
+kind random-edge
+block 6 6 1945 ab752ed9c43dc469
+error 979 0 0 unexpected "}"
+-- c08924.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1906:1:
+}"}'{"}"-}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c08924.want --
+kind random-edge
+block 6 6 1912 0738d3ab21f341cb
+error 1919 0 0 unexpected end of file, expecting ";" or "}"
+-- c09306.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4009:1:
+}}'-- }
+}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c09306.want --
+kind random-edge
+block 6 6 4010 3787d14a1ff34660
+error 4023 0 0 unexpected end of file, expecting ";" or "}"
+-- c04708.conf --
+events {}
+http {
+#@{62:1:p}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} { } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04708.want --
+kind sweep-brace-after-stretch
+block 7 7 4006 c4ec2ff6004cd12c
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c04709.conf --
+events {}
+http {@{15:11:
+#@{62:1:p}}
+#@{39:1:q}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} { } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04709.want --
+kind sweep-brace-after-stretch
+block 22 22 4006 c4ec2ff6004cd12c
+block 25 25 12 6c7b4ae3d9959584
+ok
+-- c04465.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx { } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04465.want --
+kind sweep-brace-after-stretch
+block 6 6 16 ca11a672c6a522cc
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c04466.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx { } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04466.want --
+kind sweep-brace-after-stretch
+block 7 7 16 ca11a672c6a522cc
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c04788.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4094:1:x} { } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04788.want --
+kind sweep-brace-after-stretch
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c04805.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4095:1:x} { } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04805.want --
+kind sweep-brace-after-stretch
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c04798.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4094:1:x} { } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04798.want --
+kind sweep-brace-after-stretch
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c04815.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4095:1:x} { } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04815.want --
+kind sweep-brace-after-stretch
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c03331.conf --
+events {}
+http {
+#@{62:1:p}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} "}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03331.want --
+kind sweep-dq-after-stretch
+block 7 7 4006 d08f1ec26cf524dd
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c03332.conf --
+events {}
+http {@{15:11:
+#@{62:1:p}}
+#@{39:1:q}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} "}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03332.want --
+kind sweep-dq-after-stretch
+block 22 22 4006 d08f1ec26cf524dd
+block 25 25 12 6c7b4ae3d9959584
+ok
+-- c03088.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx "}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03088.want --
+kind sweep-dq-after-stretch
+block 6 6 16 a14950c00e6895cc
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c03089.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx "}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03089.want --
+kind sweep-dq-after-stretch
+block 7 7 16 a14950c00e6895cc
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c03479.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4100:1:x} "}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03479.want --
+kind sweep-dq-after-stretch
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c03343.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4050:1:x} "}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03343.want --
+kind sweep-dq-after-stretch
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c03404.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4093:1:x} "}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03404.want --
+kind sweep-dq-after-stretch
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c03421.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4094:1:x} "}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03421.want --
+kind sweep-dq-after-stretch
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c03330.conf --
+events {}
+http {
+#qqqqqq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} "}" }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03330.want --
+kind sweep-dq-after-stretch
+block 7 7 4003 2ddc5953836186b5
+error 14 0 0 unexpected end of file, expecting ";" or "}"
+-- c04249.conf --
+events {}
+http {
+#@{62:1:p}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} -- }
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04249.want --
+kind sweep-line-cmt-after-stretch
+block 7 7 4008 e6d303a025021958
+block 11 11 12 6c7b4ae3d9959584
+ok
+-- c04250.conf --
+events {}
+http {@{15:11:
+#@{62:1:p}}
+#@{39:1:q}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} -- }
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04250.want --
+kind sweep-line-cmt-after-stretch
+block 22 22 4008 e6d303a025021958
+block 26 26 12 6c7b4ae3d9959584
+ok
+-- c04006.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx -- }
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04006.want --
+kind sweep-line-cmt-after-stretch
+block 6 6 18 804f011fc5032bf5
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c04007.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx -- }
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04007.want --
+kind sweep-line-cmt-after-stretch
+block 7 7 18 804f011fc5032bf5
+block 11 11 12 6c7b4ae3d9959584
+ok
+-- c04261.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4050:1:x} -- }
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04261.want --
+kind sweep-line-cmt-after-stretch
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c04278.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4080:1:x} -- }
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04278.want --
+kind sweep-line-cmt-after-stretch
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c04322.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4093:1:x} -- }
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04322.want --
+kind sweep-line-cmt-after-stretch
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c04339.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4094:1:x} -- }
+ }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04339.want --
+kind sweep-line-cmt-after-stretch
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c06084.conf --
+events {}
+http {
+#qqqqqq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { {@{400:10:xxxxxxxxx
+} } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06084.want --
+kind sweep-lines-no-token
+block 7 7 4005 f670ff1d8423e3a0
+block 410 10 12 6c7b4ae3d9959584
+ok
+-- c06085.conf --
+events {}
+http {
+#@{62:1:p}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { {@{400:10:xxxxxxxxx
+} } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06085.want --
+kind sweep-lines-no-token
+block 7 7 4005 f670ff1d8423e3a0
+block 410 16 12 6c7b4ae3d9959584
+ok
+-- c05842.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { {xxxxxxxxx
+ } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05842.want --
+kind sweep-lines-no-token
+block 6 6 15 eca53ccc6f872d9d
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c05843.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { {xxxxxxxxx
+ } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05843.want --
+kind sweep-lines-no-token
+block 7 7 15 eca53ccc6f872d9d
+block 11 11 12 6c7b4ae3d9959584
+ok
+-- c06097.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { {@{405:10:xxxxxxxxx
+} } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06097.want --
+kind sweep-lines-no-token
+error 6 400 0 too long lua code block, probably missing terminating characters
+-- c06114.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { {@{408:10:xxxxxxxxx
+} } }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06114.want --
+kind sweep-lines-no-token
+error 6 400 0 too long lua code block, probably missing terminating characters
+-- c06542.conf --
+events {}
+http {
+#qq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{400:10:
+xxxxxxxxx}
+
+}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06542.want --
+kind sweep-lines-no-token-tail
+block 7 7 4007 4a58f460d18e4088
+block 412 10 12 6c7b4ae3d9959584
+ok
+-- c06543.conf --
+events {}
+http {
+#qqqqqq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{400:10:
+xxxxxxxxx}
+
+}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06543.want --
+kind sweep-lines-no-token-tail
+block 7 7 4007 4a58f460d18e4088
+block 412 12 12 6c7b4ae3d9959584
+ok
+-- c06301.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a
+xxxxxxxxx
+
+}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06301.want --
+kind sweep-lines-no-token-tail
+block 6 6 17 5177051149404bf5
+block 12 12 12 6c7b4ae3d9959584
+ok
+-- c06302.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a
+xxxxxxxxx
+
+}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06302.want --
+kind sweep-lines-no-token-tail
+block 7 7 17 5177051149404bf5
+block 13 13 12 6c7b4ae3d9959584
+ok
+-- c06556.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{405:10:
+xxxxxxxxx}
+
+}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06556.want --
+kind sweep-lines-no-token-tail
+error 6 401 0 too long lua code block, probably missing terminating characters
+-- c06573.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { -- a@{408:10:
+xxxxxxxxx}
+
+}
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c06573.want --
+kind sweep-lines-no-token-tail
+error 6 401 0 too long lua code block, probably missing terminating characters
+-- c05417.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1990:1:x}--[=[@{2500:1:y}]=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05417.want --
+kind sweep-long-cmt-2500
+error 6 0 0 Lua code block missing the closing long bracket "]=]", the inlined Lua code may be too long
+-- c05418.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1990:1:x}--[=[@{2500:1:y}]=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05418.want --
+kind sweep-long-cmt-2500
+error 7 0 0 Lua code block missing the closing long bracket "]=]", the inlined Lua code may be too long
+-- c05383.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx--[=[@{2500:1:y}]=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05383.want --
+kind sweep-long-cmt-2500
+block 6 6 2520 98a6f37ecbb0d999
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c05384.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx--[=[@{2500:1:y}]=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05384.want --
+kind sweep-long-cmt-2500
+block 7 7 2520 98a6f37ecbb0d999
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c05638.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4050:1:x}--[=[@{2500:1:y}]=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05638.want --
+kind sweep-long-cmt-2500
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c05639.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4050:1:x}--[=[@{2500:1:y}]=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05639.want --
+kind sweep-long-cmt-2500
+error 7 0 0 too long lua code block, probably missing terminating characters
+-- c05716.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4094:1:x}--[=[@{2500:1:y}]=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05716.want --
+kind sweep-long-cmt-2500
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c05733.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4095:1:x}--[=[@{2500:1:y}]=] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05733.want --
+kind sweep-long-cmt-2500
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c02868.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} --[[ } ]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02868.want --
+kind sweep-long-cmt-after-stretch
+error 7 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c02869.conf --
+events {}
+http {
+#q
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} --[[ } ]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02869.want --
+kind sweep-long-cmt-after-stretch
+error 7 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c02871.conf --
+events {}
+http {
+#qqqqqq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} --[[ } ]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02871.want --
+kind sweep-long-cmt-after-stretch
+block 7 7 4012 5c1c2a2ca0f561e2
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c02872.conf --
+events {}
+http {
+#@{62:1:p}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} --[[ } ]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02872.want --
+kind sweep-long-cmt-after-stretch
+block 7 7 4012 5c1c2a2ca0f561e2
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c02629.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx --[[ } ]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02629.want --
+kind sweep-long-cmt-after-stretch
+block 6 6 22 743d9455ed5d44da
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c02630.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx --[[ } ]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02630.want --
+kind sweep-long-cmt-after-stretch
+block 7 7 22 743d9455ed5d44da
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c02884.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4050:1:x} --[[ } ]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02884.want --
+kind sweep-long-cmt-after-stretch
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c02901.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4080:1:x} --[[ } ]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02901.want --
+kind sweep-long-cmt-after-stretch
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c02945.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4093:1:x} --[[ } ]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02945.want --
+kind sweep-long-cmt-after-stretch
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c02962.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4094:1:x} --[[ } ]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02962.want --
+kind sweep-long-cmt-after-stretch
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c04958.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1990:1:x}[[@{2500:1:y}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04958.want --
+kind sweep-long-str-2500
+error 6 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c04959.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{1990:1:x}[[@{2500:1:y}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04959.want --
+kind sweep-long-str-2500
+error 7 0 0 Lua code block missing the closing long bracket "]]", the inlined Lua code may be too long
+-- c04924.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx[[@{2500:1:y}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04924.want --
+kind sweep-long-str-2500
+block 6 6 2516 083c58ce0f54b225
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c04925.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx[[@{2500:1:y}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c04925.want --
+kind sweep-long-str-2500
+block 7 7 2516 083c58ce0f54b225
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c05179.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4050:1:x}[[@{2500:1:y}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05179.want --
+kind sweep-long-str-2500
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c05180.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4050:1:x}[[@{2500:1:y}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05180.want --
+kind sweep-long-str-2500
+error 7 0 0 too long lua code block, probably missing terminating characters
+-- c05257.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4094:1:x}[[@{2500:1:y}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05257.want --
+kind sweep-long-str-2500
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c05274.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4095:1:x}[[@{2500:1:y}]] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c05274.want --
+kind sweep-long-str-2500
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c02408.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} [==[ } ]==] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02408.want --
+kind sweep-long-str-after-stretch
+error 6 0 0 Lua code block missing the closing long bracket "]==]", the inlined Lua code may be too long
+-- c02409.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} [==[ } ]==] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02409.want --
+kind sweep-long-str-after-stretch
+error 7 0 0 Lua code block missing the closing long bracket "]==]", the inlined Lua code may be too long
+-- c02413.conf --
+events {}
+http {
+#@{62:1:p}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} [==[ } ]==] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02413.want --
+kind sweep-long-str-after-stretch
+block 7 7 4014 66cd4e9618de2570
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c02414.conf --
+events {}
+http {@{15:11:
+#@{62:1:p}}
+#@{39:1:q}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} [==[ } ]==] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02414.want --
+kind sweep-long-str-after-stretch
+block 22 22 4014 66cd4e9618de2570
+block 25 25 12 6c7b4ae3d9959584
+ok
+-- c02170.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx [==[ } ]==] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02170.want --
+kind sweep-long-str-after-stretch
+block 6 6 24 c39d195d81f10a37
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c02171.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx [==[ } ]==] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02171.want --
+kind sweep-long-str-after-stretch
+block 7 7 24 c39d195d81f10a37
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c02425.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4050:1:x} [==[ } ]==] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02425.want --
+kind sweep-long-str-after-stretch
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c02442.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4080:1:x} [==[ } ]==] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02442.want --
+kind sweep-long-str-after-stretch
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c02486.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4093:1:x} [==[ } ]==] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02486.want --
+kind sweep-long-str-after-stretch
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c02503.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4094:1:x} [==[ } ]==] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02503.want --
+kind sweep-long-str-after-stretch
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c02412.conf --
+events {}
+http {
+#qqqqqq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} [==[ } ]==] }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c02412.want --
+kind sweep-long-str-after-stretch
+block 7 7 4007 0502a01379f29a99
+error 7 0 0 unexpected "}"
+-- c03790.conf --
+events {}
+http {
+#@{62:1:p}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} '}' }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03790.want --
+kind sweep-sq-after-stretch
+block 7 7 4006 297f684d2d033bf7
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c03791.conf --
+events {}
+http {@{15:11:
+#@{62:1:p}}
+#@{39:1:q}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} '}' }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03791.want --
+kind sweep-sq-after-stretch
+block 22 22 4006 297f684d2d033bf7
+block 25 25 12 6c7b4ae3d9959584
+ok
+-- c03547.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx '}' }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03547.want --
+kind sweep-sq-after-stretch
+block 6 6 16 ee5b1ceb8411bd72
+block 9 9 12 6c7b4ae3d9959584
+ok
+-- c03548.conf --
+events {}
+http {
+
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { xxxxxxxxxx '}' }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03548.want --
+kind sweep-sq-after-stretch
+block 7 7 16 ee5b1ceb8411bd72
+block 10 10 12 6c7b4ae3d9959584
+ok
+-- c03802.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4050:1:x} '}' }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03802.want --
+kind sweep-sq-after-stretch
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c03819.conf --
+events {}
+http {
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4080:1:x} '}' }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03819.want --
+kind sweep-sq-after-stretch
+error 6 0 0 too long lua code block, probably missing terminating characters
+-- c03863.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4093:1:x} '}' }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03863.want --
+kind sweep-sq-after-stretch
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c03880.conf --
+events {}
+http {@{32:11:
+#@{62:1:p}}
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4094:1:x} '}' }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03880.want --
+kind sweep-sq-after-stretch
+error 38 0 0 too long lua code block, probably missing terminating characters
+-- c03789.conf --
+events {}
+http {
+#qqqqqq
+server {
+listen 127.0.0.1:8080;
+location /a {
+content_by_lua_block { @{4000:1:x} '}' }
+}
+location /z {
+content_by_lua_block { ngx.say(1) }
+}
+}
+}
+-- c03789.want --
+kind sweep-sq-after-stretch
+block 7 7 4003 3aa882e3e1695252
+error 14 0 0 unexpected end of file, expecting ";" or "}"

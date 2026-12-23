@@ -111,7 +111,7 @@ func TestNginxMounts(t *testing.T) {
 
 // What nginx refuses is unknown: a } with no block open, a file that
 // ends inside a block or a directive, an include with a block or two
-// arguments, a word longer than nginx's buffer, and Lua. Planted break:
+// arguments, and a word longer than nginx's buffer. Planted break:
 // readToken's buffer check counting from the window, which refused a
 // long file of short words.
 func TestNginxRefusals(t *testing.T) {
@@ -122,7 +122,6 @@ func TestNginxRefusals(t *testing.T) {
 		{"include a b;\n", `n.conf:1: invalid number of arguments in "include" directive`},
 		{"include a {\n}\n", `n.conf:1: directive "include" has no opening "{"`},
 		{"x " + strings.Repeat("a", 4096) + ";\n", "n.conf:1: too long parameter"},
-		{"content_by_lua_block {\n}\n", "content_by_lua_block holds Lua"},
 		{"\xef\xbb\xbfa 1;\n", "byte order mark"},
 		{"a 1;\rb 2;\n", "CR that ends no CRLF"},
 		{";\n", `n.conf:1: unexpected ";"`},

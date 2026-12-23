@@ -24,6 +24,8 @@ package bazel
 import (
 	"errors"
 	"io"
+	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,7 +78,8 @@ func describe(spec) wire.Description {
 // MODULE.bazel includes a file the entry does not send (sent.NotSent),
 // the reply is an error naming it, values found or not, since calls
 // there would go unread and a rule over many calls would pass on a part
-// of them.
+// of them; and so it is when the files sent include one another in a
+// cycle, which Bazel refuses wherever the MODULE.bazel reaches it.
 func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
 	all := found{values: []wire.Value{}}
 	expired := time.NewTimer(deadline)
@@ -92,11 +95,14 @@ func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
 		all.calls += got.calls
 		all.includes = append(all.includes, got.includes...)
 	}
-	missing, err := unsent(all.includes, req.Files)
+	x, err := sent.Index(req.Files)
 	if err != nil {
 		return serve.Failed(err)
 	}
-	if len(missing) > 0 {
+	if c := cycle(all.includes, x); c != nil {
+		return serve.Failed(errors.New(c[0] + " includes " + strings.Join(c[1:], ", which includes ") + "; Bazel refuses a cycle of includes"))
+	}
+	if missing := unsent(all.includes, x); len(missing) > 0 {
 		notSent := &sent.NotSent{Name: strings.Join(paths(missing), ", ")}
 		return serve.Failed(errors.New(missing[0].from + " includes " + notSent.Error() + ", and calls of " + s.callText() + " there would go unread; add them to files"))
 	}
@@ -118,14 +124,9 @@ func within(expired <-chan time.Time, path string, read func() (found, error)) (
 // before errata kills it. Tests set it shorter.
 var deadline = 20 * time.Second
 
-// unsent are the includes of files the request does not hold, as
-// sent.Index finds them, each file once, in order; or Index's error for
-// files errata never sends.
-func unsent(includes []include, files []wire.File) ([]include, error) {
-	x, err := sent.Index(files)
-	if err != nil {
-		return nil, err
-	}
+// unsent are the includes of files x does not hold, each file once, in
+// order.
+func unsent(includes []include, x *sent.Files) []include {
 	seen := make(map[string]bool, len(includes))
 	var out []include
 	for _, inc := range includes {
@@ -134,7 +135,65 @@ func unsent(includes []include, files []wire.File) ([]include, error) {
 			out = append(out, inc)
 		}
 	}
-	return out, nil
+	return out
+}
+
+// cycle is the first cycle of includes among the files x holds, by
+// their clean names, the first file again at its end, such as [a b a];
+// or nil when there is none. Bazel refuses a file that includes itself,
+// or one that includes it, wherever the MODULE.bazel reaches the file;
+// errata refuses it among any files sent, as it reads them all. The
+// files are walked in the request's order and each file's includes in
+// the file's order.
+func cycle(includes []include, x *sent.Files) []string {
+	w := cycleWalk{edges: map[string][]string{}, state: map[string]int{}}
+	for _, inc := range includes {
+		from := path.Clean(inc.from)
+		w.edges[from] = append(w.edges[from], inc.path)
+	}
+	for _, name := range x.Names() {
+		if c := w.visit(name); c != nil {
+			return c
+		}
+	}
+	return nil
+}
+
+// The states of a file in a cycleWalk.
+const (
+	unseen = iota
+	open   // on the walk's path
+	done   // and every file it reaches, with no cycle
+)
+
+// cycleWalk is a depth first walk of the includes among the files sent:
+// what each file includes, how far the walk is with each, and the path
+// from where it started.
+type cycleWalk struct {
+	edges map[string][]string
+	state map[string]int
+	path  []string
+}
+
+// visit walks from the file name, unless the walk has been there, and
+// returns the first cycle it finds there, or nil.
+func (w *cycleWalk) visit(name string) []string {
+	if w.state[name] != unseen {
+		return nil
+	}
+	w.state[name] = open
+	w.path = append(w.path, name)
+	for _, next := range w.edges[name] {
+		if w.state[next] == open {
+			return append(slices.Clone(w.path[slices.Index(w.path, next):]), next)
+		}
+		if c := w.visit(next); c != nil {
+			return c
+		}
+	}
+	w.path = w.path[:len(w.path)-1]
+	w.state[name] = done
+	return nil
 }
 
 // paths are the included paths of includes.

@@ -1,0 +1,45 @@
+The ground truth of TestTableReadsAsTheToolsRead (truth_test.go).
+
+<dialect>.cases holds each case, a file, as a Go quoted string, one a line.
+<dialect>.tool holds what the tool read from each, after a line "=== NNNN"
+naming the case. h.c is the C program that reads the files of five of the
+dialects; systemd-cryptsetup-generator reads crypttab.
+
+To make them again:
+
+1. Write the cases, and each as a file of its own under a lab directory:
+
+     ERRATA_TABLE_TRUTH=<lab> go test -run 'TestTruthWriteCases$' ./internal/extract/table/
+
+   and copy h.c into <lab>.
+
+2. In a throwaway Debian 13 container (root, network for apt), with <lab>
+   as its working directory:
+
+     sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources
+     apt-get update
+     apt-get install -y dpkg-dev xz-utils gcc libc6-dev libmount-dev systemd-cryptsetup
+     apt-get build-dep -y nfs-utils
+     mkdir s && cd s && apt-get source nfs-utils && cd nfs-utils-2.8.3
+     ./configure --disable-gss --disable-nfsv4 --disable-nfsdcld --disable-nfsdcltrack --without-tcp-wrappers
+     make -C support
+     cd <lab>
+     N=s/nfs-utils-2.8.3
+     gcc -O1 -DWITH_MOUNT -DWITH_EXPORTS -I $N -I $N/support/include -I /usr/include/tirpc \
+       -include $N/support/include/config.h -o h h.c \
+       -Wl,--start-group $N/support/nfs/.libs/libnfs.a $N/support/reexport/libreexport.a $N/support/misc/libmisc.a $N/support/nfs/.libs/libnfsconf.a -Wl,--end-group -lsqlite3 -lmount -ltirpc
+     sed -i 's/^hosts:.*/hosts: files/' /etc/nsswitch.conf
+
+   then, for fstab, passwd, group and exports, for each case f of the
+   dialect d, in order, print "=== <case>" and run ./h d d/<case>; for
+   hosts copy the case to /etc/hosts and run ./h hosts; for crypttab run
+
+     SYSTEMD_CRYPTTAB=$PWD/crypttab/<case> \
+       /usr/lib/systemd/system-generators/systemd-cryptsetup-generator o o o
+
+   in an empty directory o, and print its ExecStart lines, sorted.
+
+3. Split the output at "### <dialect>" lines into <dialect>.tool.
+
+The versions read: glibc 2.41-12+deb13u6, util-linux 2.41.5-0+deb13u1,
+nfs-utils 2.8.3-1, systemd 257.13-1~deb13u1.

@@ -11,7 +11,9 @@ import (
 // token is a word of a file: what the tool reads, what the file writes,
 // where it starts, whether the tool reads the written text as it stands,
 // and whether it may stand for no argument or several once the tool
-// expands it.
+// expands it. unknown, when set, says why errata cannot give what the
+// tool reads of it at all; such a token is not literal either, so no
+// match decides on it.
 type token struct {
 	text    string
 	raw     string
@@ -19,11 +21,16 @@ type token struct {
 	line    int
 	literal bool
 	spread  bool
+	unknown string
 }
 
 // value is the token as an extract reply carries it: its text when
-// literal, else the text as the file writes it, marked not literal.
-func (t token) value(conds []string) wire.Value {
+// literal, else the text as the file writes it, marked not literal; an
+// error when errata cannot give it.
+func (t token) value(conds []string) (wire.Value, error) {
+	if err := t.known(); err != nil {
+		return wire.Value{}, err
+	}
 	text := t.text
 	if !t.literal {
 		text = t.raw
@@ -33,7 +40,15 @@ func (t token) value(conds []string) wire.Value {
 		c := strings.Join(conds, ", then ")
 		v.Condition = &c
 	}
-	return v
+	return v, nil
+}
+
+// known is the error of a token errata cannot give, if t is one.
+func (t token) known() error {
+	if t.unknown == "" {
+		return nil
+	}
+	return fmt.Errorf("%s: %s", t.at(), t.unknown)
 }
 
 // at is where t stands, for a message.
@@ -233,6 +248,9 @@ func argsMatch(k *node, args []string) (bool, error) {
 		if err := spreadBefore(k, i); err != nil {
 			return false, err
 		}
+		if err := a.known(); err != nil {
+			return false, err
+		}
 		if !a.literal {
 			return false, fmt.Errorf("%s: argument %d of %s, %s, is not literal, so errata cannot tell whether it is %s", a.at(), i, strconv.Quote(k.name.text), a.raw, strconv.Quote(want))
 		}
@@ -279,6 +297,9 @@ func (t *tree) passes(k *node, f filter) (bool, error) {
 		}
 	}
 	if unsure != nil {
+		if err := unsure.known(); err != nil {
+			return false, err
+		}
 		return false, fmt.Errorf("%s: %s is not literal, so errata cannot tell whether %s holds %s", unsure.at(), unsure.raw, strconv.Quote(f.child), strconv.Quote(f.value))
 	}
 	return false, nil
@@ -318,7 +339,11 @@ func pickArgs(c selected, p pick) ([]wire.Value, error) {
 	case p.all:
 		out := make([]wire.Value, 0, len(k.args))
 		for _, a := range k.args {
-			out = append(out, a.value(c.conds))
+			v, err := a.value(c.conds)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, v)
 		}
 		return out, nil
 	case p.set:
@@ -328,7 +353,7 @@ func pickArgs(c selected, p pick) ([]wire.Value, error) {
 	case k.args[0].spread:
 		return nil, spreadBefore(k, 0)
 	}
-	return []wire.Value{k.args[0].value(c.conds)}, nil
+	return one(k.args[0], c.conds)
 }
 
 // pickIndex is argument i of the directive c reached, from the end when
@@ -349,7 +374,17 @@ func pickIndex(c selected, i int) ([]wire.Value, error) {
 	if i < 0 || i >= len(k.args) {
 		return nil, nil
 	}
-	return []wire.Value{k.args[i].value(c.conds)}, nil
+	return one(k.args[i], c.conds)
+}
+
+// one is the value of a, the one argument a path picks, or why errata
+// cannot give it.
+func one(a token, conds []string) ([]wire.Value, error) {
+	v, err := a.value(conds)
+	if err != nil {
+		return nil, err
+	}
+	return []wire.Value{v}, nil
 }
 
 // counter counts the directives a tree grows to, refusing past maxNodes.

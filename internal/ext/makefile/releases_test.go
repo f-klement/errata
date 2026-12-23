@@ -301,3 +301,61 @@ func TestBmakeModifierBodyHoldsTheBracket(t *testing.T) {
 	}
 	holdRows(t, rows)
 }
+
+// A modifier argument bmake refuses stops make on the whole file, so no
+// value of it is literal, those set before the reference among them (the
+// #59 verify-10 review, K2: probes b28 and b29). Each row was run against
+// 20200710, 20251111, 20260704 and 20261212 in a pod (the #391 seat's
+// probes q01 to q57): a refused row is refused by at least one release
+// in a :=, and an accepted row read by all four, V1 = 1. Planted breaks:
+// modified passing over refusals; refused passing each argument; separator
+// taking any text after \; refused taking a [ never closed; selection
+// taking a range of one 0; wordIndex taking 0b and _; refusals checking
+// every part, stopping at the first :S or :C, or ending its body at the
+// second delimiter or two bytes short of its third; bodyLen counting an
+// escaped delimiter or the first.
+func TestBmakeRefusesModifierArguments(t *testing.T) {
+	refusedBy := func(m string) string {
+		return "1@1! [the modifier :" + m + " at Makefile:3, whose argument a release of bmake may refuse, and a refusal stops make on the whole file]"
+	}
+	var rows []row
+	for _, m := range []string{"mtime=", "mtime=x", "mtime=error", "mtime=1x", "range=", "range=x", "range=-1",
+		"gmtime=", "gmtime=x", "localtime=1x", `ts\x`, `ts\400`, `ts\8`, "tsab", "tsa=b", `ts\x100`,
+		"[]", "[x]", "[0..1]", "[1..]", "[08]", "[1]x", "[2147483648]", "[0b1]", "[1_0]"} {
+		rows = append(rows, row{`{"variable":"V1","dialect":"bsd"}`, []string{"Makefile", "V1 = 1\nV2 = 2\nX := ${V2:" + m + "}\n", ".depend", ""}, refusedBy(m)})
+	}
+	for _, m := range []string{"mtime=5", "range", "range=3", "gmtime=5", "localtime=0", "ts", "ts,", `ts\n`, `ts\t`,
+		`ts\101`, `ts\x41`, `ts\377`, `ts\xff`, "[1]", "[-1]", "[*]", "[@]", "[0]", "[1..2]", "[+2]", "[010]", "[0x1b]", "[2147483647]"} {
+		rows = append(rows, row{`{"variable":"V1","dialect":"bsd"}`, []string{"Makefile", "V1 = 1\nV2 = 2\nX := ${V2:" + m + "}\n", ".depend", ""}, "1@1"})
+	}
+	// bmake reads [1:2] whole, and refuses it; errata splits it at the :.
+	rows = append(rows, row{`{"variable":"V1","dialect":"bsd"}`, []string{"Makefile", "V1 = 1\nV2 = 2\nX := ${V2:[1:2]}\n", ".depend", ""}, refusedBy("[1")})
+	// The body of an :S or :C is no modifier, whatever : it holds, and a
+	// modifier after the body is checked (the #391 review's probes r01 to
+	// r04, and the fix seat's r05 to r07: an escaped delimiter, a : in the
+	// replacement, and a : just before the last delimiter).
+	for _, m := range []string{"C/:[0-9]*//", "S/:ts/x/", "C/:[[:digit:]]+//", `S/\//:mtime=/`, "S/2/:mtime=/", "S]2]:[]"} {
+		rows = append(rows, row{`{"variable":"V1","dialect":"bsd"}`, []string{"Makefile", "V1 = 1\nV2 = 2\nX := ${V2:" + m + "}\n", ".depend", ""}, "1@1"})
+	}
+	rows = append(rows, row{`{"variable":"V1","dialect":"bsd"}`, []string{"Makefile", "V1 = 1\nV2 = 2\nX := ${V2:C/:[0-9]*//:mtime=}\n", ".depend", ""}, refusedBy("mtime=")})
+	// No part after a :? is a modifier: its else branch runs to the bracket
+	// (the #391 verify's probes v01 to v03, v13 and v14, read by every
+	// release; planted break: bodyLen returning 0 for a :?).
+	for _, m := range []string{"?a:ts12", "?a:[x]", "?a:b:mtime=", `?a\:ts12:b`, "?a:tsort -q"} {
+		rows = append(rows, row{`{"variable":"V1","dialect":"bsd"}`, []string{"Makefile", "V1 = 1\nV2 = 2\nX := ${V2:" + m + "}\n", ".depend", ""}, "1@1"})
+	}
+	// A ? after a \: in the value of a :U or :D is value text, not a :?,
+	// so a modifier after it is checked (the #391 verify 2's probes w01,
+	// w03 and w04, refused by every release that reads the modifier;
+	// planted break: the guard in refusals dropped). After an :S body a :?
+	// is one (w08, read by every release).
+	for _, c := range [][2]string{{`Ua\:?x:mtime=`, "mtime="}, {`Da\:?x:ts12`, "ts12"}, {`Ua\:?x:ts12`, "ts12"}} {
+		rows = append(rows, row{`{"variable":"V1","dialect":"bsd"}`, []string{"Makefile", "V1 = 1\nV2 = 2\nX := ${V2:" + c[0] + "}\n", ".depend", ""}, refusedBy(c[1])})
+	}
+	rows = append(rows, row{`{"variable":"V1","dialect":"bsd"}`, []string{"Makefile", "V1 = 1\nV2 = 2\nX := ${V2:S,a,b,:?x:y:ts12}\n", ".depend", ""}, "1@1"})
+	// b28 and b29 as the review ran them, a } and text after the argument.
+	for _, m := range []string{"mtime=", "range="} {
+		rows = append(rows, row{`{"variable":"V2","dialect":"bsd"}`, []string{"Makefile", "V1 = 1\nV2 = 2\nX := ${V2:" + m + "}:_=V1}\n", ".depend", ""}, "2@2! [the modifier :" + m + " at Makefile:3, whose argument a release of bmake may refuse, and a refusal stops make on the whole file]"})
+	}
+	holdRows(t, rows)
+}

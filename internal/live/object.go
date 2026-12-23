@@ -428,7 +428,9 @@ func (x *ownExtractor) existence(files []provider.File, object json.RawMessage) 
 }
 
 // readAll reads each of files, the reply, with the entry's reader, which
-// spends one budget across them, each within maxBytes.
+// spends one budget across them, each within maxBytes. A value at a path
+// the provider marks is not literal, and a read of no value where a mark
+// may hide one fails (marked).
 func (x *ownExtractor) readAll(files []provider.File, maxBytes int64) ([]check.Value, error) {
 	spent := &core.Spent{}
 	out := []check.Value{}
@@ -443,6 +445,10 @@ func (x *ownExtractor) readAll(files []provider.File, maxBytes int64) ([]check.V
 		}
 		for i := range vs {
 			vs[i].At.Missing = true
+		}
+		vs, err = x.marked(f, vs, maxBytes)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, vs...)
 	}

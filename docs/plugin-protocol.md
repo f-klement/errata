@@ -1,6 +1,6 @@
 # The plugin protocol
 
-This is versions 1 to 6 of the protocol errata speaks with a plugin: an executable that provides
+This is versions 1 to 7 of the protocol errata speaks with a plugin: an executable that provides
 one extractor kind, the provider operations of one kind of live system, or both, released on tags of
 its own. errata has run plugins since v0.5.0. [ADR
 0020](adr/0020-a-plugin-is-an-executable-errata-speaks-to-over-stdin-and-stdout.md) says why a
@@ -26,10 +26,14 @@ place of the files the render read ([ADR
 Protocol 6 lets a render mark the paths of an object whose values a varying source writes, in place
 of the whole object ([ADR
 0041](adr/0041-a-render-marks-the-paths-a-varying-source-writes.md)).
-Everything this document says of protocol 1 holds in protocols 2 to 6 unless [Protocol
-2](#protocol-2), [Protocol 3](#protocol-3), [Protocol 4](#protocol-4), [Protocol 5](#protocol-5)
-or [Protocol 6](#protocol-6) says otherwise, and what it says of protocol 2 holds in 3 to 6, of 3
-in 4 to 6, of 4 in 5 and 6, and of 5 in 6.
+Protocol 7 lets a read of a provider's own object mark the values of its reply that it could not
+read for sure ([ADR 0043](adr/0043-a-live-read-marks-the-values-it-could-not-read-for-sure.md)),
+and adds `not_dirs` to an extract request: the paths the entry's searches looked in as directories
+and found to be something else, such as a file, which a tool that opens a path through one fails on.
+Everything this document says of protocol 1 holds in protocols 2 to 7 unless [Protocol
+2](#protocol-2), [Protocol 3](#protocol-3), [Protocol 4](#protocol-4), [Protocol 5](#protocol-5),
+[Protocol 6](#protocol-6) or [Protocol 7](#protocol-7) says otherwise, and what it says of protocol
+2 holds in 3 to 7, of 3 in 4 to 7, of 4 in 5 to 7, of 5 in 6 and 7, and of 6 in 7.
 
 ## Contents
 
@@ -47,6 +51,7 @@ in 4 to 6, of 4 in 5 and 6, and of 5 in 6.
 - [Protocol 4](#protocol-4)
 - [Protocol 5](#protocol-5)
 - [Protocol 6](#protocol-6)
+- [Protocol 7](#protocol-7)
 - [Versions](#versions)
 
 ## The plugin
@@ -775,7 +780,9 @@ there, or that runs through a file where a directory would be, is passed over, a
 passes over it; on a witness, a path git's index does not list below the fixture is not there,
 as in a clone. A searched path that is there gets every check an entry's file gets: inside the
 repository, no link out of it, not a directory, a device or a FIFO, and the entry's files and the
-searched ones together at most `max_bytes`. A path that fails one makes the rule unknown, and
+searched ones together at most `max_bytes`. From protocol 7 on errata also names, in the request's
+`not_dirs`, each path a search looked in as a directory that is there and is none ([Protocol
+7](#protocol-7)). A path that fails one makes the rule unknown, and
 the plugin does not run. A path the entry lists and a search names or a pattern matches is sent
 once, under the searched name, even where the entry spells it another way, and so is a path two
 searches name. A file that two different paths lead to, such as a `ruff.toml` in a package that
@@ -1038,19 +1045,109 @@ a plugin's value names no path of the object.
 A render of protocol 2 to 5 marks such an object whole with `errata/not-literal`, so an older
 errata, or an older plugin, never loses the mark.
 
+## Protocol 7
+
+Protocol 7 is protocol 6 with two more members: `not_dirs` in an extract request and `not_literal`
+in a read reply. Every other request and every other reply is protocol 6's.
+
+### Why a read marks values
+
+A tool on a host does not always give every field of the document the plugin writes:
+errata-ext-baremetal's `stat` on a host whose `stat` takes no `-c` reads no mode and no owner, and
+`fail2ban-client status` writes journal matches that nothing splits for sure. Left out of the
+document, such a field reads as empty, and a rule whose `allow_empty` lists its extractor and asks
+an every-term or negated question of it, such as `all`, `!exists` or `size() == 0`, is true though
+the value is unknown.
+
+### not_literal
+
+A read reply of protocol 7 that holds files may hold `not_literal` beside them: for a file of the
+reply that holds one JSON document, the [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)
+pointers into it that each name a value the plugin wrote without reading it for sure. The plugin
+still writes such a field, from what it has: an empty string for a mode it could not read, the
+journal matches as `status` wrote them.
+
+```json
+{"files": [{"path": "fail2ban/sshd.json", "data": "..."}],
+ "not_literal": [{"file": "fail2ban/sshd.json", "paths": ["/filter/journal_matches"]}]}
+```
+
+A value the entry's reader reads at or above a marked path, one whose data holds the marked node,
+is not literal. errata finds those values by reading the file twice, the second time with each
+marked node written as a text of its own: a value that holds that text holds a marked path. Every
+value of the file is not literal when the reader's path goes on below a marked node, such as
+`filter.journal_matches[*][1]` under `/filter/journal_matches`, since a value missing there changes
+what it selects. The same holds when errata cannot place the reader against the marks: a filter
+(`[?...]`), a key other than `path` and `as`, or a path step it does not compare, such as a
+negative index. It also holds when the file already holds that text, or when the two reads select
+different values or lines.
+
+A read that selects no value of a marked file is unknown, naming the plugin, unless the reader's
+path leaves every marked pointer at some step, as `filter.file_list` leaves
+`/filter/journal_matches`. Only such a read finds nothing there. A path that reaches a mark, goes
+below one or cannot be placed may select nothing because of a value the plugin could not read, so
+`allow_empty` does not make it pass. Any other value of the file is literal. The member counts
+toward `max_bytes` as `reconcilers` does.
+
+errata refuses the reply, and the rule is unknown, when `not_literal` is in a reply below protocol
+7, in a reply to anything but a read of a provider's own object, or beside no files; when an entry
+names a file the reply does not hold, a file an earlier entry names, or no path; and when a pointer
+is not RFC 6901, the file is not one JSON document, or a pointer names no node of it or a member
+whose key its object holds twice.
+
+A read of protocol 4 to 6 has no member to mark a value with, so the plugin leaves such a field out,
+as errata-ext-baremetal does, and an older errata, or an older plugin, reads it as before.
+
+### Why not_dirs
+
+errata passes over a searched path that runs through a file, as most tools pass over it, and the
+plugin sees only that the path was not sent. jsonnet does not pass over it: with `-J lib` where
+`lib` is a file, an import fails on ENOTDIR, while a plugin that read the missing path as absent
+would go on to the next `-J` directory and read a value jsonnet never reads. Asking for `lib`
+itself by name does not help: a real directory named so would be a read error. Nor does a member
+of `wire.Search` that fails the whole entry when a search meets a file: it would fail the entry
+when jsonnet never reaches that path, because an earlier candidate was found.
+
+### not_dirs
+
+```json
+{
+  "protocol": 7,
+  "op": "extract",
+  "spec": {"path": "v", "jpath": ["vendor", "lib"]},
+  "files": [{"path": "env/main.jsonnet", "data": "..."}, {"path": "vendor/k.libsonnet", "data": "..."}],
+  "values": {},
+  "max_bytes": 33554432,
+  "not_dirs": ["lib"]
+}
+```
+
+`not_dirs` lists, in the order the walks met them and each once, the paths a search looked in as a
+directory that are there and are none, with links followed: a file, a link to one, a device or a
+FIFO. A search looks in a directory when a pattern names it on the way to its last name, such as
+`lib` in `lib/*.libsonnet`, and when a name runs through it, such as `pyproject.toml` in
+`pyproject.toml/x.toml`, where the path named is the first such directory from the top. A pattern
+holds a `*` in its last name alone, so the tool opens each of these by name. With `fold`, a path
+is named as the repository spells it, which may differ from the pattern's: a pattern
+`lib/*.libsonnet` that meets a file `LIB` sends `"LIB"`. errata leaves the member out when it
+names nothing, and a request below protocol 7 holds none.
+
+The plugin reads a path through one of them as its tool does: jsonnet fails on it. A path the walks
+never looked at is still not known (ADR 0030), and the plugin reads it as before.
+
 ## Versions
 
-The protocol has one integer version, 6 in this document, and errata speaks 1 to 6. Every change
+The protocol has one integer version, 7 in this document, and errata speaks 1 to 7. Every change
 to a request or a reply is a new version: a member added, removed or given another meaning, a new
 type of field, a new shape. Within one version neither side meets a member it does not know.
 
 A plugin declares the version it speaks in its describe reply, choosing from the versions errata
 offers, and may speak several. errata speaks every version from 1 to its newest, and offers them
-all, `[1, 2, 3, 4, 5, 6]` today. An extractor plugin needs nothing protocol 2 adds and may stay on 1;
+all, `[1, 2, 3, 4, 5, 6, 7]` today. An extractor plugin needs nothing protocol 2 adds and may stay on 1;
 one whose tool searches for its configuration speaks 3, one that reads Kubernetes objects speaks 5,
 and one that reads only the files its entry lists, as csv and hcl do, stays on 1.
-errata-ext-kubernetes speaks 2, 4 and 6, errata-ext-baremetal speaks 4 alone, and errata-ext-istio and
-errata-ext-prometheus speak 1 and 5.
+errata-ext-kubernetes speaks 2, 4 and 6, errata-ext-baremetal speaks 4 and 7, errata-ext-istio and
+errata-ext-prometheus speak 1 and 5, and errata-ext-jsonnet speaks 7 alone.
 
 | Version | Adds | Section |
 |---|---|---|
@@ -1060,6 +1157,7 @@ errata-ext-prometheus speak 1 and 5.
 | 4 | `reconcilers` in a read reply, and the spec request at load | [Protocol 4](#protocol-4) |
 | 5 | `rendered` in describe, and an entry that reads a render | [Protocol 5](#protocol-5) |
 | 6 | `errata/not-literal-paths` in a render's reply | [Protocol 6](#protocol-6) |
+| 7 | `not_dirs` in an extract request, `not_literal` in a read reply | [Protocol 7](#protocol-7) |
 
 A release that stops speaking a version is a breaking change of errata, which its release notes name. The five members of describe that choose the version never
 change (describe, above), so the choice works between any two versions.
@@ -1069,8 +1167,8 @@ speak, and every rule with an entry of the plugin's kind is unknown, with a mess
 both sides and what to do:
 
 ```text
-plugin errata-ext-csv 0.4.0 speaks protocol 7, 8, and this errata speaks 1, 2, 3, 4, 5, 6: install a
-release of errata-ext-csv for protocol 1, 2, 3, 4, 5, 6, or upgrade errata
+plugin errata-ext-csv 0.4.0 speaks protocol 8, 9, and this errata speaks 1, 2, 3, 4, 5, 6, 7: install a
+release of errata-ext-csv for protocol 1, 2, 3, 4, 5, 6, 7, or upgrade errata
 ```
 
 The run fails, as it does for a plugin that is not installed, and no rule of another kind is

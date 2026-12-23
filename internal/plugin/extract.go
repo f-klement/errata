@@ -229,7 +229,7 @@ func (x *extractor) Extract(ctx context.Context, root string) ([]check.Value, er
 // that file's line 0, since a rendered line is no line of the file, and
 // not literal where the render says so (provider.Rendered).
 func (x *extractor) ExtractWith(ctx context.Context, root string, values map[string][]check.Value) ([]check.Value, error) {
-	files, r, err := x.sources(ctx, root)
+	files, notDirs, r, err := x.sources(ctx, root)
 	if err != nil {
 		return nil, err
 	}
@@ -241,6 +241,9 @@ func (x *extractor) ExtractWith(ctx context.Context, root string, values map[str
 		return nil, err
 	}
 	req := wire.ExtractRequest{Protocol: x.s.plugin.desc.Protocol, Op: wire.OpExtract, Spec: object(x.s.res.fields), Files: files, Values: sent, MaxBytes: x.limit}
+	if req.Protocol >= wire.Protocol7 {
+		req.NotDirs = notDirs
+	}
 	out, stderr, err := x.s.plugin.exe.run(ctx, req, limits{timeout: extractTimeout, stdout: x.stdoutBound(files)})
 	if err != nil {
 		return nil, err
@@ -253,22 +256,23 @@ func (x *extractor) ExtractWith(ctx context.Context, root string, values map[str
 }
 
 // sources are the files the extract request sends: the entry's own, read
-// under root (read), or for an entry that names a render, the objects the
-// render returns as files, with what the render says of them.
-func (x *extractor) sources(ctx context.Context, root string) ([]wire.File, provider.Rendered, error) {
+// under root, with the paths its searches found to be no directory
+// (read), or for an entry that names a render, the objects the render
+// returns as files, with what the render says of them.
+func (x *extractor) sources(ctx context.Context, root string) ([]wire.File, []string, provider.Rendered, error) {
 	if x.renders == nil {
-		files, err := x.read(ctx, root)
-		return files, nil, err
+		files, notDirs, err := x.read(ctx, root)
+		return files, notDirs, nil, err
 	}
 	r, err := x.renders.Render(ctx, root, x.provider)
 	if err != nil || r == nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	files := make([]wire.File, len(r.Files()))
 	for i, f := range r.Files() {
 		files[i] = wire.File{Path: f.Path, Data: f.Data}
 	}
-	return files, r, nil
+	return files, nil, r, nil
 }
 
 // fromRender is vs, values the plugin read in r's files, each at its
@@ -353,25 +357,26 @@ func (x *extractor) stdoutBound(files []wire.File) int64 {
 
 // read reads the entry's files under root with every check a built in
 // reader's files get, and then each path its searches name that is there,
-// the files of a set or a search at most max_bytes in all.
-func (x *extractor) read(ctx context.Context, root string) ([]wire.File, error) {
+// the files of a set or a search at most max_bytes in all, and returns
+// them with the paths the searches found to be no directory.
+func (x *extractor) read(ctx context.Context, root string) ([]wire.File, []string, error) {
 	if x.files == nil && x.walks == nil {
 		data, err := x.src.Read(ctx, root)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return []wire.File{{Path: x.src.File, Data: data}}, nil
+		return []wire.File{{Path: x.src.File, Data: data}}, nil, nil
 	}
 	if err := x.checkRoot(root); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	named, err := x.named(ctx, root)
 	if err != nil || len(named) == 0 && x.walks == nil {
-		return nil, err
+		return nil, nil, err
 	}
 	r, err := core.OpenReader(ctx, root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer r.Close()
 	return x.readSet(r, named)
@@ -443,35 +448,48 @@ func (x *extractor) named(ctx context.Context, root string) ([]core.Named, error
 }
 
 // readSet reads each of named with r, and then walks each search, each
-// file to what the files before it left of max_bytes.
-func (x *extractor) readSet(r *core.Reader, named []core.Named) ([]wire.File, error) {
+// file to what the files before it left of max_bytes. It returns the
+// files with the paths the walks found to be no directory.
+func (x *extractor) readSet(r *core.Reader, named []core.Named) ([]wire.File, []string, error) {
 	// files is [] and never nil, which the request would write as null.
-	s := sending{files: []wire.File{}, left: x.limit, at: map[string]bool{}, sent: map[string]bool{}, listed: maxListed}
+	s := sending{files: []wire.File{}, left: x.limit, at: map[string]bool{}, sent: map[string]bool{}, listed: maxListed, isNotDir: map[string]bool{}}
 	for _, n := range named {
 		if err := x.add(r, &s, n.File); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	for _, w := range x.walks {
 		if err := x.search(r, &s, w); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return s.files, nil
+	return s.files, s.notDirs, nil
 }
 
 // sending is what an extract request's files hold so far: the files, what
 // is left of max_bytes, where each of the entry's own files is once the
 // links on its way are followed, each path sent, the entries the listings
-// of patterns may still read (core.Reader.Matching), and the files
-// patterns matched.
+// of patterns may still read (core.Reader.Matching), the files patterns
+// matched, and the paths a walk looked in as a directory and found to be
+// none, in the order it found them, each once.
 type sending struct {
-	files   []wire.File
-	left    int64
-	at      map[string]bool
-	sent    map[string]bool
-	listed  int
-	matches int
+	files    []wire.File
+	left     int64
+	at       map[string]bool
+	sent     map[string]bool
+	listed   int
+	matches  int
+	notDirs  []string
+	isNotDir map[string]bool
+}
+
+// notDir records dir, a path a walk looked in as a directory and found to
+// be none, once.
+func (s *sending) notDir(dir string) {
+	if !s.isNotDir[dir] {
+		s.isNotDir[dir] = true
+		s.notDirs = append(s.notDirs, dir)
+	}
 }
 
 // put sends data as the file at file, a clean path.
@@ -538,9 +556,10 @@ func (x *extractor) searchIn(r *core.Reader, s *sending, w walk, d string) error
 // addSearched reads the searched path p with r to what is left of
 // max_bytes and sends it, unless p itself was sent before. A path that is
 // not there, or that runs through a file where a directory would be, is
-// passed over, as the tool passes over it; any other error refuses the
-// entry, so the plugin never answers from a later file when errata could
-// not read the tool's first. A file two paths lead to is sent under each,
+// passed over, as the tool passes over it, and the name on its way that is
+// no directory is recorded (notDirOn); any other error refuses the entry,
+// so the plugin never answers from a later file when errata could not
+// read the tool's first. A file two paths lead to is sent under each,
 // since the tool takes it by one name, and an entry's file that is a link
 // to it must not hide that name from the plugin.
 func (x *extractor) addSearched(r *core.Reader, s *sending, p string) error {
@@ -549,6 +568,9 @@ func (x *extractor) addSearched(r *core.Reader, s *sending, p string) error {
 	}
 	data, err := r.Read(core.Source{File: p, Limit: s.left})
 	switch {
+	case errors.Is(err, syscall.ENOTDIR):
+		notDirOn(r, s, p)
+		return nil
 	case notThere(err):
 		return nil
 	case err != nil:
@@ -556,6 +578,28 @@ func (x *extractor) addSearched(r *core.Reader, s *sending, p string) error {
 	}
 	s.put(p, data)
 	return nil
+}
+
+// notDirOn records the directory on the way to p, a path a read found to
+// run through something that is no directory, that is there and is no
+// directory, as a read looks at it, links followed. Nothing below it is
+// there, so it is the one such name on the way. A search's directories
+// are directories (checkStart), so only a name it joins to them can be
+// the one.
+func notDirOn(r *core.Reader, s *sending, p string) {
+	for d := path.Dir(p); d != "."; d = path.Dir(d) {
+		if noDir(r, d) {
+			s.notDir(d)
+			return
+		}
+	}
+}
+
+// noDir reports whether p is there and is no directory, as a read looks
+// at it, links followed.
+func noDir(r *core.Reader, p string) bool {
+	info, err := r.Stat(core.Source{File: p})
+	return err == nil && !info.IsDir()
 }
 
 // readError is err, the error of a read of one of the entry's files or a

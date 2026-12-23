@@ -42,9 +42,10 @@ const firewallConfig = `checks:
     assert: running == ['true']
 `
 
-// jailConfig holds two rules over what a jail watches: its files, and its
-// journal matches, each listed in allow_empty, as a rule that reads both
-// kinds of jail must.
+// jailConfig holds three rules over what a jail watches: its files, its
+// journal matches, and the negated question of verify pass 2 of #373, that
+// no match names sshd's command, each listed in allow_empty, as a rule
+// that reads both kinds of jail must.
 const jailConfig = `checks:
   - id: sshd-on-auth-log
     reason: fail2ban's sshd jail watches /var/log/auth.log
@@ -62,6 +63,14 @@ const jailConfig = `checks:
       matches: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd}, sudo: true}, read: {json: {path: 'filter.journal_matches[*][*]'}}}}
     allow_empty: [matches]
     assert: matches.exists(m, m.contains('_COMM=sshd'))
+  - id: no-match-names-sshd
+    reason: no match of the jail names sshd's command
+    scope: live
+    provider: baremetal
+    extract:
+      matches: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd}, sudo: true}, read: {json: {path: 'filter.journal_matches[*][*]'}}}}
+    allow_empty: [matches]
+    assert: "!matches.exists(m, m.contains('_COMM=sshd'))"
 `
 
 // firewallRepo is repo with config, and the fake ssh serving each tool's
@@ -88,13 +97,15 @@ func authLog(s string) string {
 
 // serveFirewall has the fake ssh serve ufw, the fixture of that name under
 // internal/ext/baremetal/testdata/tool, and fail2ban-client, f2b's as edit
-// changes it, exiting with status, or 0 where status is ""; and for get
-// logpath and get banip the files of fail2ban-files.txt as edit changes
-// them.
+// changes it, exiting with status, or 0 where status is ""; for get
+// logpath and get banip the files of fail2ban-files.txt, and for get
+// failregex, ignoreregex and actions the lab's stock sshd filter, none to
+// ignore and the action dummy, each as edit changes it.
 func serveFirewall(t *testing.T, ufw, f2b string, edit func(string) string, status string) {
 	t.Helper()
 	host(t, "", true)
-	for program, file := range map[string]string{"ufw": ufw, "fail2ban-client": f2b, "fail2ban-client.logpath": "fail2ban-files-logpath.txt", "fail2ban-client.banip": "fail2ban-files-banip.txt"} {
+	for program, file := range map[string]string{"ufw": ufw, "fail2ban-client": f2b, "fail2ban-client.logpath": "fail2ban-files-logpath.txt", "fail2ban-client.banip": "fail2ban-files-banip.txt",
+		"fail2ban-client.failregex": "fail2ban-sshd-failregex.txt", "fail2ban-client.ignoreregex": "fail2ban-ignoreregex-none.txt", "fail2ban-client.actions": "fail2ban-sshd-actions.txt"} {
 		data, err := os.ReadFile(filepath.Join("../../internal/ext/baremetal/testdata/tool", file))
 		if err != nil {
 			t.Fatal(err)
@@ -142,10 +153,10 @@ func TestEachFirewallRuleRunsOnceRecordedAndIsFalseOnItsBreak(t *testing.T) {
 	}
 	lock := filepath.Join(root, plugin.LockFile)
 	pin := lockText(t, lock)
-	if code, out := sudoRecord(t, root); code != cli.ExitOK || out != "errata-ext-baremetal reads the output of fail2ban-client get sshd banip --with-time as root: recorded\nerrata-ext-baremetal reads the output of fail2ban-client get sshd logpath as root: recorded\nerrata-ext-baremetal reads the output of fail2ban-client status sshd as root: recorded\nerrata-ext-baremetal reads the output of ufw status numbered as root: recorded\nerrata-ext-baremetal reads the output of ufw status verbose as root: recorded\n" {
+	if code, out := sudoRecord(t, root); code != cli.ExitOK || out != "errata-ext-baremetal reads the output of fail2ban-client get sshd actions as root: recorded\nerrata-ext-baremetal reads the output of fail2ban-client get sshd banip --with-time as root: recorded\nerrata-ext-baremetal reads the output of fail2ban-client get sshd failregex as root: recorded\nerrata-ext-baremetal reads the output of fail2ban-client get sshd ignoreregex as root: recorded\nerrata-ext-baremetal reads the output of fail2ban-client get sshd logpath as root: recorded\nerrata-ext-baremetal reads the output of fail2ban-client status sshd as root: recorded\nerrata-ext-baremetal reads the output of ufw status numbered as root: recorded\nerrata-ext-baremetal reads the output of ufw status verbose as root: recorded\n" {
 		t.Fatalf("errata plugin sudo: exit %d:\n%s", code, out)
 	}
-	if got := lockText(t, lock); got != pin+"baremetal sudo fail2ban-client get sshd banip --with-time\nbaremetal sudo fail2ban-client get sshd logpath\nbaremetal sudo fail2ban-client status sshd\nbaremetal sudo ufw status numbered\nbaremetal sudo ufw status verbose\n" {
+	if got := lockText(t, lock); got != pin+"baremetal sudo fail2ban-client get sshd actions\nbaremetal sudo fail2ban-client get sshd banip --with-time\nbaremetal sudo fail2ban-client get sshd failregex\nbaremetal sudo fail2ban-client get sshd ignoreregex\nbaremetal sudo fail2ban-client get sshd logpath\nbaremetal sudo fail2ban-client status sshd\nbaremetal sudo ufw status numbered\nbaremetal sudo ufw status verbose\n" {
 		t.Errorf("the lock after errata plugin sudo:\n%s", got)
 	}
 	serveFirewall(t, "ufw-status-verbose.txt", "fail2ban-sshd.txt", nil, "")
@@ -180,33 +191,128 @@ func TestEachFirewallRuleRunsOnceRecordedAndIsFalseOnItsBreak(t *testing.T) {
 // /var/log/auth.log, the files rule holds; on the jail on /srv/a
 // /var/log/auth.log, which status writes as two words, one of them
 // /var/log/auth.log, it is false; and on Debian 13's default jail on the
-// journal, _SYSTEMD_UNIT=ssh.service + _COMM=sshd, whose text holds
-// _COMM=sshd, the matches rule is false, not true and not unknown: the
-// document leaves the matches out, and allow_empty makes them an empty
-// list. A jail on files has no matches, so that rule is false there too.
-// Planted break: f2bMatches splitting at a space followed by a field.
+// journal, _SYSTEMD_UNIT=ssh.service + _COMM=sshd, both rules over the
+// matches are unknown, the negated one too, which allow_empty made true
+// while the document left the matches out: the plugin speaks protocol 7
+// with this errata, writes them whole and marks them. A jail on files
+// has no matches, so the matches rule is false there and the negated one
+// true. Planted breaks: f2bMatches splitting at a space followed by a
+// field; the plugin choosing protocol 4.
 func TestAJailsFilesReadAndItsUnsureMatchesNeverPass(t *testing.T) {
 	root := firewallRepo(t, jailConfig)
 	if code, out := sudoRecord(t, root); code != cli.ExitOK {
 		t.Fatalf("errata plugin sudo: exit %d:\n%s", code, out)
 	}
+	ids := []string{"sshd-on-auth-log", "sshd-matches-sshd", "no-match-names-sshd"}
 	for _, c := range []struct {
-		f2b   string
-		edit  func(string) string
-		fails []string
+		f2b             string
+		edit            func(string) string
+		fails, unknowns []string
 	}{
-		{"fail2ban-files.txt", authLog, []string{"sshd-matches-sshd"}},
-		{"fail2ban-files.txt", nil, []string{"sshd-on-auth-log", "sshd-matches-sshd"}},
-		{"fail2ban-sshd.txt", nil, []string{"sshd-on-auth-log", "sshd-matches-sshd"}},
+		{"fail2ban-files.txt", authLog, []string{"sshd-matches-sshd"}, nil},
+		{"fail2ban-files.txt", nil, []string{"sshd-on-auth-log", "sshd-matches-sshd"}, nil},
+		{"fail2ban-sshd.txt", nil, []string{"sshd-on-auth-log"}, []string{"sshd-matches-sshd", "no-match-names-sshd"}},
 	} {
 		serveFirewall(t, "ufw-status-verbose.txt", c.f2b, c.edit, "")
 		code, out := plug.Check(t, root)
-		if code != cli.ExitErrata || strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "ran 2, skipped 0") {
-			t.Errorf("%s: exit %d, want 1 with the rules false, none unknown:\n%s", c.f2b, code, out)
+		if code != cli.ExitErrata || !strings.Contains(out, "ran 3, skipped 0") {
+			t.Errorf("%s: exit %d, want 1 with the three rules run:\n%s", c.f2b, code, out)
 		}
-		for _, id := range []string{"sshd-on-auth-log", "sshd-matches-sshd"} {
-			if strings.Contains(out, id) != slices.Contains(c.fails, id) {
-				t.Errorf("%s: %s false is %t, want %t:\n%s", c.f2b, id, strings.Contains(out, id), slices.Contains(c.fails, id), out)
+		for _, id := range ids {
+			if got := strings.Contains(out, "FALSE "+id); got != slices.Contains(c.fails, id) {
+				t.Errorf("%s: %s false is %t, want %t:\n%s", c.f2b, id, got, !got, out)
+			}
+			if got := strings.Contains(out, "UNKNOWN "+id); got != slices.Contains(c.unknowns, id) {
+				t.Errorf("%s: %s unknown is %t, want %t:\n%s", c.f2b, id, got, !got, out)
+			}
+		}
+		if len(c.unknowns) > 0 && !strings.Contains(out, "baremetal could not read it for sure") {
+			t.Errorf("%s: the unknown rules do not name the plugin as the cause:\n%s", c.f2b, out)
+		}
+	}
+}
+
+// filterConfig holds three rules over a jail's filter and actions: that
+// its failregex catches sshd's failed passwords, that it bans with the
+// action dummy, the lab's ban action, and the negated question of the
+// review of #377, that no action of the jail mails. The failregex
+// extractor is listed in allow_empty, so a filter of none is false; the
+// first actions rule's is not, so no names are unknown; the negated
+// rule's is, as a rule that reads a jail of no actions must.
+const filterConfig = `checks:
+  - id: sshd-catches-failed-passwords
+    reason: fail2ban's sshd jail counts sshd's failed passwords
+    scope: live
+    provider: baremetal
+    extract:
+      failregex: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd}, sudo: true}, read: {json: {path: 'filter.failregex[*]'}}}}
+    allow_empty: [failregex]
+    assert: failregex.exists(r, r.startsWith('^Failed '))
+  - id: sshd-bans-with-dummy
+    reason: fail2ban's sshd jail bans with the action dummy
+    scope: live
+    provider: baremetal
+    extract:
+      actions: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd}, sudo: true}, read: {json: {path: 'actions.names[*]'}}}}
+    assert: "'dummy' in actions"
+  - id: no-sendmail-action
+    reason: no action of fail2ban's sshd jail mails
+    scope: live
+    provider: baremetal
+    extract:
+      actions: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd}, sudo: true}, read: {json: {path: 'actions.names[*]'}}}}
+    allow_empty: [actions]
+    assert: "!actions.exists(a, a.startsWith('sendmail'))"
+`
+
+// The acceptance of #377: a rule asserts a jail's failregex and its ban
+// action, end to end through sudo, on what fail2ban 1.1.0 wrote in the
+// lab: all three hold on the stock sshd filter and the action dummy. The
+// failregex rule is false on a filter of none, and on two that do not
+// open on ^Failed. On the lab's two actions, dummy and second, which get
+// actions joins with ", " as it would one name holding it, both actions
+// rules are unknown, the negated one too, which allow_empty made true
+// while the document left the names out: the plugin speaks protocol 7
+// with this errata, writes them whole and marks them. On no actions the
+// dummy rule is unknown and the negated one true. Planted breaks:
+// f2bRegexes reading get ignoreregex's answer for failregex;
+// f2bActionNames splitting at ", "; unknownAt leaving out /actions.
+func TestAJailsFailregexAndBanActionAreAsserted(t *testing.T) {
+	root := firewallRepo(t, filterConfig)
+	if code, out := sudoRecord(t, root); code != cli.ExitOK {
+		t.Fatalf("errata plugin sudo: exit %d:\n%s", code, out)
+	}
+	serveFirewall(t, "ufw-status-verbose.txt", "fail2ban-sshd.txt", nil, "")
+	if code, out := plug.Check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 3, skipped 0") {
+		t.Fatalf("the lab's captures: exit %d, want 0 with the three rules run:\n%s", code, out)
+	}
+	lab := "../../internal/ext/baremetal/testdata/tool"
+	ids := []string{"sshd-catches-failed-passwords", "sshd-bans-with-dummy", "no-sendmail-action"}
+	for _, c := range []struct {
+		file, as        string
+		fails, unknowns []string
+	}{
+		{"fail2ban-ignoreregex-none.txt", "failregex", ids[:1], nil},
+		{"fail2ban-multi-ignoreregex.txt", "failregex", ids[:1], nil},
+		{"fail2ban-multi-actions.txt", "actions", nil, ids[1:]},
+		{"fail2ban-none-actions.txt", "actions", nil, ids[1:2]},
+	} {
+		serveFirewall(t, "ufw-status-verbose.txt", "fail2ban-sshd.txt", nil, "")
+		data, err := os.ReadFile(filepath.Join(lab, c.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		plugintest.Write(t, filepath.Join(fakeDir, "fail2ban-client."+c.as), strings.NewReplacer("jail multi ", "jail sshd ", "jail none", "jail sshd").Replace(string(data)), 0o644)
+		code, out := plug.Check(t, root)
+		if code != cli.ExitErrata || !strings.Contains(out, "ran 3, skipped 0") {
+			t.Errorf("get %s writing %s: exit %d, want 1 with the three rules run:\n%s", c.as, c.file, code, out)
+		}
+		for _, id := range ids {
+			if got := strings.Contains(out, "FALSE "+id); got != slices.Contains(c.fails, id) {
+				t.Errorf("get %s writing %s: %s false is %t, want %t:\n%s", c.as, c.file, id, got, !got, out)
+			}
+			if got := strings.Contains(out, "UNKNOWN "+id); got != slices.Contains(c.unknowns, id) {
+				t.Errorf("get %s writing %s: %s unknown is %t, want %t:\n%s", c.as, c.file, id, got, !got, out)
 			}
 		}
 	}
