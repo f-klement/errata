@@ -81,6 +81,11 @@ unleash:
     # The web server plugin (#42).
     - cmd/errata-ext-webserver/main.go
     - cmd/errata-ext-jsonnet/main.go
+    - cmd/errata-ext-cue/main.go
+    # The Gettext PO plugin (#302).
+    - cmd/errata-ext-po/main.go
+    # The Turtle plugin (#306).
+    - cmd/errata-ext-turtle/main.go
     # The heap watchdog every test binary links under the mutation tag: a
     # mutant of it would only change when other mutants stop.
     - ^internal/heapcap/

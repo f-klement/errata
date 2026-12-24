@@ -106,8 +106,10 @@ the variables, prerequisites and recipe lines of a Makefile as GNU make or BSD m
 `taskrunner` the variables of a justfile, a Taskfile and a build.ninja as just, go-task and ninja
 resolve them, `cmake` and `meson` the literal versions, options and dependencies a
 `CMakeLists.txt` or a `meson.build` names, `webserver` the hosts, ports, upstreams and paths of
-an nginx configuration, a Caddyfile or an HAProxy configuration, and `jsonnet` the values a Jsonnet
-file evaluates to ([Plugins](docs/reference.md#plugins)). Install one
+an nginx configuration, a Caddyfile or an HAProxy configuration, `jsonnet` the values a Jsonnet
+file evaluates to, `po` the translations, header fields and entries of a Gettext PO catalog, `cue`
+the values a CUE package evaluates to, and `turtle` the triples an RDF Turtle file states and the
+namespaces it binds its prefixes to ([Plugins](docs/reference.md#plugins)). Install one
 before the first check that reads with it:
 
 ```bash

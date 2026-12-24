@@ -1,0 +1,10 @@
+black==26.10.1
+coverage==7.17.5
+flake8==7.5.0
+iniconfig==2.3.1
+isort==9.0.2
+mypy==2.4.1
+pylint==4.1.4
+pyright[nodejs]==1.1.414
+pytest==9.2.0
+ruff==0.17.6

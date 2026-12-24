@@ -74,6 +74,7 @@ func (s spec) read(main wire.File, x *sentfiles.Files, maxBytes int64) *reader {
 		r.checkGrouped()
 		r.checkAbsent()
 		r.remade()
+		r.snapExtra()
 	}
 	return r
 }

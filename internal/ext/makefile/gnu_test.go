@@ -1,6 +1,7 @@
 package makefile
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -296,5 +297,189 @@ func TestGNUHoldsAsItMakes(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%q:\n got %q\nwant %q", c.text, got, c.want)
 		}
+	}
+}
+
+// GNU make expands .EXTRA_PREREQS once it has read the files, so an eval
+// in the value it then holds sets V1 after every line (#390): with +=, =,
+// a target-specific =, a := whose $$ leaves a reference, a target-specific
+// :=, a reference to a variable that holds the eval, set before it or
+// after, a value inside a conditional, which make holds in some
+// environment, and the output of !=, global or target-specific. GNU make
+// 4.4.1 gives V1 = 2 for each of these files. Where make holds no eval
+// once it has read them, V1 stays 1, as make gives it: a later line
+// replaces the value, $$ leaves the reference as text, :::= keeps its $$,
+// and neither a shell's output nor a simple variable's text is expanded
+// again. A reference to .EXTRA_PREREQS in its own value, which make stops
+// on there, and a shell there, end the reading past every line, the last
+// one included, and a != of another variable sets no value of
+// .EXTRA_PREREQS. bmake has no .EXTRA_PREREQS and expands no such value.
+// A target-specific += to a simple value of one of its targets appends
+// its text expanded, which make expands again (the #390 review, F1); a
+// simple value holds what a shell printed, and a != variable is expanded
+// again wherever make reads it (F2): each of these gives 2 under GNU make
+// 4.4.1 and 4.4, as the rows the review measured say, and errata unknown.
+// Planted breaks: read leaving snapExtra out; snapExtra passing over the
+// global value, over the ones it replaced, or over the target-specific
+// ones, naming the last line read, expanding at the last line's step,
+// expanding as make surely does, or reading bmake's files as GNU make's;
+// scope holding a := value as written; assign leaving extraShell out;
+// extraShell testing no name; scope holding a += value as written, or
+// dropping the why of a := value; appendScoped matching any target;
+// assigned or appended dropping heldWhy; snapExtra passing over a why;
+// snapPrinted testing no variable.
+func TestExtraPrereqsExpandOnceRead(t *testing.T) {
+	const opaque = "1@1! [$(eval ...) at Makefile:%d can define any variable or rule]"
+	const shell = "1@1! [Makefile:2 sets .EXTRA_PREREQS to what a shell prints, which make expands once it has read the files]"
+	textWhy := func(line int, why string) string {
+		return fmt.Sprintf("1@1! [Makefile:%d sets .EXTRA_PREREQS to text errata cannot compute (%s), which make expands once it has read the files]", line, why)
+	}
+	printed := func(line int) string {
+		return fmt.Sprintf("1@1! [Makefile:%d expands X once make has read the files, which holds what a shell prints]", line)
+	}
+	for _, c := range []struct{ text, want string }{
+		{"V1 = 1\n.EXTRA_PREREQS += $(eval V1 = 2)\nt1: a\n", fmt.Sprintf(opaque, 2)},
+		{"V1 = 1\n.EXTRA_PREREQS = $(eval V1 = 2)\nt1: a\n", fmt.Sprintf(opaque, 2)},
+		{"V1 = 1\nt1: .EXTRA_PREREQS = $(eval V1 = 2)\nt1: a\n", fmt.Sprintf(opaque, 2)},
+		{"V1 = 1\n.EXTRA_PREREQS := $$(eval V1 = 2)\nt1: a\n", fmt.Sprintf(opaque, 2)},
+		{"V1 = 1\nt1: .EXTRA_PREREQS := $$(eval V1 = 2)\nt1: a\n", fmt.Sprintf(opaque, 2)},
+		{"V1 = 1\nX = $(eval V1 = 2)\n.EXTRA_PREREQS = $(X)\nt1: a\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\n.EXTRA_PREREQS = $(X)\nX = $(eval V1 = 2)\nt1: a\n", fmt.Sprintf(opaque, 2)},
+		{"V1 = 1\nifeq ($(A),b)\n.EXTRA_PREREQS = $(eval V1 = 2)\nelse\n.EXTRA_PREREQS = x\nendif\nt1: a\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\n.EXTRA_PREREQS != echo '$$(eval V1 = 2)'\nt1: a\n", shell},
+		{"V1 = 1\nt1: .EXTRA_PREREQS != echo '$$(eval V1 = 2)'\nt1: a\n", shell},
+		{"V1 = 1\n.EXTRA_PREREQS = $(eval V1 = 2)\n.EXTRA_PREREQS = x\nt1: a\n", "1@1"},
+		{"V1 = 1\n.EXTRA_PREREQS = $$(eval V1 = 2)\nt1: a\n", "1@1"},
+		{"V1 = 1\nt1: .EXTRA_PREREQS :::= $$(eval V1 = 2)\nt1: a\n", "1@1"},
+		{"V1 = 1\n.EXTRA_PREREQS = $(shell echo '$$(eval V1 = 2)')\nt1: a\n", "1@1"},
+		{"V1 = 1\nX := $$(eval V1 = 2)\n.EXTRA_PREREQS = $(X)\nt1: a\n", "1@1"},
+		{"V1 = 1\n.EXTRA_PREREQS = $(.EXTRA_PREREQS)\nt1: a\n", "1@1"},
+		{".EXTRA_PREREQS = $(shell echo x)\nV1 = 1\n", "1@2"},
+		{"V1 = 1\nV2 != echo x\n.EXTRA_PREREQS = x\n", "1@1"},
+		// A target-specific += to a simple value appends its text expanded
+		// (the #390 review, F1: t08, q10, q14, q18; q09 and q12 give 1).
+		{"V1 = 1\nt1: .EXTRA_PREREQS := a\nt1: .EXTRA_PREREQS += $$(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nt1: .EXTRA_PREREQS ::= a\nt1: .EXTRA_PREREQS += $$(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nt1: .EXTRA_PREREQS := a\nt1: override .EXTRA_PREREQS += $$(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nifeq ($(A),b)\nt1: .EXTRA_PREREQS := a\nendif\nt1: .EXTRA_PREREQS += $$(eval V1 = 2)\n", fmt.Sprintf(opaque, 5)},
+		{"V1 = 1\nt2 t1: .EXTRA_PREREQS := a\nt1: .EXTRA_PREREQS += $$(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nt1: .EXTRA_PREREQS :::= a\nt1: .EXTRA_PREREQS += $$(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\nt2: .EXTRA_PREREQS := a\nt1: .EXTRA_PREREQS += $$(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\nt1: .EXTRA_PREREQS := a\nt1: .EXTRA_PREREQS += $$$$(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\nt1: X := a\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nifeq ($(A),b)\nt1: .EXTRA_PREREQS := a\nendif\nt1: .EXTRA_PREREQS += $(Y)\nY = $(eval V1 = 2)\n", fmt.Sprintf(opaque, 5)},
+		// A simple value that holds text errata could not compute, or a
+		// != variable read where make expands the value once it has read
+		// the files (F2: q01, q02, q07, q15, b04, q16, b03, q06, q17, q19);
+		// a recursive one that runs a shell then gives 1 (s14, q04, q03).
+		{"V1 = 1\n.EXTRA_PREREQS := $(shell echo '$$(eval V1 = 2)')\n", textWhy(2, "as $(shell ...) computes it")},
+		{"V1 = 1\nt1: .EXTRA_PREREQS := $(shell echo '$$(eval V1 = 2)')\n", textWhy(2, "as $(shell ...) computes it")},
+		{"V1 = 1\n.EXTRA_PREREQS := a\n.EXTRA_PREREQS += $(shell echo '$$(eval V1 = 2)')\n", textWhy(3, "as $(shell ...) computes it")},
+		{"V1 = 1\nt1: .EXTRA_PREREQS := a\nt1: .EXTRA_PREREQS += $(shell echo '$$(eval V1 = 2)')\n", textWhy(3, "as $(shell ...) computes it")},
+		{"V1 = 1\nX != echo '$$$$(eval V1 = 2)'\n.EXTRA_PREREQS := $(X)\n", textWhy(3, "as the shell prints it: != runs echo '$$$$(eval V1 = 2)'")},
+		{"V1 = 1\nX != echo '$$$$(eval V1 = 2)'\nt1: .EXTRA_PREREQS := $(X)\n", textWhy(3, "as the shell prints it: != runs echo '$$$$(eval V1 = 2)'")},
+		{"V1 = 1\n.EXTRA_PREREQS := $(X)\nX != echo x\n", textWhy(2, "as the environment or make's defaults set X, which no file read sets")},
+		{"V1 = 1\nX != echo '$$(eval V1 = 2)'\n.EXTRA_PREREQS = $(X)\n", printed(3)},
+		{"V1 = 1\nX != echo '$$(eval V1 = 2)'\nt1: .EXTRA_PREREQS = $(X)\n", printed(3)},
+		{"V1 = 1\nX != echo x\nY = $(X)\n.EXTRA_PREREQS = $(Y)\n", printed(4)},
+		{"V1 = 1\nX = $(shell echo '$$(eval V1 = 2)')\n.EXTRA_PREREQS = $(X)\n", "1@1"},
+		{"V1 = 1\nX := $(shell echo '$$(eval V1 = 2)')\n.EXTRA_PREREQS = $(X)\n", "1@1"},
+		{"V1 = 1\nifeq ($(A),b)\n.EXTRA_PREREQS := a\nendif\n", "1@1"},
+		{"V1 = 1\nX != echo x\nY := $(X)\n", "1@1"},
+		// A != value a conditional replaces, or one set inside it, is read
+		// there too (the #390 verify, V1: v01, v02).
+		{"V1 = 1\nX != echo '$$(eval V1 = 2)'\nifeq ($(A),b)\nX = y\nendif\n.EXTRA_PREREQS = $(X)\n", printed(6)},
+		{"V1 = 1\nifeq ($(A),b)\nX != echo '$$(eval V1 = 2)'\nelse\nX = y\nendif\n.EXTRA_PREREQS = $(X)\n", printed(7)},
+		// make strips a leading ./ from a target (V2: v05, w01, w02, w09).
+		{"V1 = 1\nt1: X := a\n./t1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nt1: .EXTRA_PREREQS := a\n./t1: .EXTRA_PREREQS += $$(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nt1: X := a\n.//t1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\n./t1: X := a\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		// A pattern-specific += expands nothing while make reads (V3: v03,
+		// v04, w07), and a target beside the pattern still does (w06).
+		{"V1 = 1\n%.o: X := a\n%.o: X += $(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\n%.o: X := a\n%.o: X += $(shell echo x)\nV1 = 3\n", "3@4"},
+		{"V1 = 1\nt1 %.o: X := a\n%.o: X += $(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\nt1 %.o: X := a\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		// Only the latest value of a target counts, past one a conditional
+		// holds (V4: v09, w08 give 1; w03, w04, w05, w11 give 2 somewhere).
+		{"V1 = 1\nt1: X := a\nt1: X = b\nt1: X += $(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\nt1: X := a\nt1: X = b\nt1: X += c\nt1: X += $(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\nt1: X := a\nifeq ($(A),b)\nt1: X = b\nendif\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 6)},
+		{"V1 = 1\nt1 t2: X := a\nt1: X = b\nt1 t2: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 4)},
+		{"V1 = 1\nt1: X = b\nt1: X := a\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 4)},
+		{"V1 = 1\nifeq ($(A),b)\nt1: X = b\nelse\nt1: X := a\nendif\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 7)},
+		// A ?= sets nothing where a value exists, and a line without
+		// override leaves an override value as it was, though a += has
+		// expanded its text first (the #390 verify, W1: y01, y10, y02, y15).
+		{"V1 = 1\nt1: X := a\nt1: X ?= b\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 4)},
+		{"V1 = 1\nt1: .EXTRA_PREREQS := a\nt1: .EXTRA_PREREQS ?= b\nt1: .EXTRA_PREREQS += $$(eval V1 = 2)\n", fmt.Sprintf(opaque, 4)},
+		{"V1 = 1\nt1: override X := a\nt1: X = b\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 4)},
+		{"V1 = 1\nt1: override .EXTRA_PREREQS := a\nt1: .EXTRA_PREREQS = b\nt1: .EXTRA_PREREQS += $$(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\nt1: override X := a\nt1: X += b\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 4)},
+		{"V1 = 1\nt1: X := a\nt1: override X = b\nt1: X := c\nt1: X += $(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\nt1: override X := a\nt1: X = b\nt1: override X = c\nt1: X += $(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\nt1: X := a\nt1: override X += b\nt1: X = c\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 5)},
+		{"V1 = 1\nt1: X ?= b\nt1: X := a\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 4)},
+		{"V1 = 1\nt1: X ?= b\nt1: X += $(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\nt1: private X := a\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nt1: export X := a\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nt1: X := a\nt1: undefine X\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 4)},
+		// Where errata cannot tell whether make takes the ?=, the += may
+		// expand: make gives 1 without X in the environment, 2 with it.
+		{"V1 = 1\nt1: override X ?= b\nt1: X := a\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 4)},
+		// Only a % no backslash quotes makes a pattern (W2: y03), and .//
+		// is ./ to make (W3: y06).
+		{"V1 = 1\nt\\%1: X := a\nt\\%1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nt\\\\%1: X := a\nt\\\\%1: X += $(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\nt\\\\\\%1: X := a\nt\\\\\\%1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nt\\%1: X := a\nt\\\\\\%1: X += $(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\n./: X := a\n.//: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\n././/: X := a\n./: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		// A word make reads as an archive member, or globs, may name the
+		// target, so the += may expand.
+		{"V1 = 1\nlib(a.o b.o): X := a\nlib(b.o): X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nt1: X := a\nt*: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		// make expands a target-specific value whose targets hold an escape
+		// errata does not read, or that it cannot compute. Such a word may
+		// name any target, so a += for it may expand: make gives 1 on the
+		// second row, where t\ 1 is the file "t 1".
+		{"V1 = 1\nt\\ 1: X := $(eval V1 = 2)\n", fmt.Sprintf(opaque, 2)},
+		{"V1 = 1\nt1: X := a\nt\\ 1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\n$(T) t1: X := $(eval V1 = 2)\n", fmt.Sprintf(opaque, 2)},
+		{"V1 = 1\n$T: X := a\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		// make finds a rule's colon with find_char_unquote: a colon after
+		// an odd run of backslashes is part of the target, so t\:1 names
+		// a file errata does not list (the #390 verify, W6: x30, x31, x33,
+		// x36, x63; x32 gives 1).
+		{"V1 = 1\nt\\:1: X := $(eval V1 = 2)\n", fmt.Sprintf(opaque, 2)},
+		{"V1 = 1\nt\\:1: X := a\nt\\:1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nt\\:1: X = a\nt\\:1: X += $(eval V1 = 2)\n", "1@1"},
+		{"V1 = 1\nt1: X := a\nt\\:1 t1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\nt\\:1: .EXTRA_PREREQS = $(eval V1 = 2)\nt\\:1: ; @:\n", fmt.Sprintf(opaque, 2)},
+		// make expands a rule's prerequisites whatever its targets are
+		// (W5: x61, x62, x63, x35).
+		{"V1 = 1\nt\\ 1: $(eval V1 = 2)\n", fmt.Sprintf(opaque, 2)},
+		{"V1 = 1\n$(T) t1: $(eval V1 = 2)\n", fmt.Sprintf(opaque, 2)},
+		{"V1 = 1\nt\\:1: $(eval V1 = 2)\n", fmt.Sprintf(opaque, 2)},
+		{"V1 = 1\nt\\\\:1: X := $(eval V1 = 2)\n", fmt.Sprintf(opaque, 2)},
+		// Where X is only possibly simple, make may not expand the +=, so
+		// it may not stop at its $(error ...), and the line after it is
+		// read as before (the #390 verify, M1). An override := replaces
+		// an override recursive value, so the += expands.
+		{"V1 = 1\nifeq ($(A),b)\nt1: X := a\nendif\nt1: X += $(error boom)\n", "1@1"},
+		{"V1 = 1\nifeq ($(A),b)\nt1: X := a\nendif\nt1: X += b\nV2 := $(error later)\n", "error: Makefile:6: make stops at $(error ...)"},
+		{"V1 = 1\nt1: override X = b\nt1: override X := c\nt1: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 4)},
+		// A word that starts with a backslash names a file errata does
+		// not list, and \%1 is the file %1, not t%1.
+		{"V1 = 1\nt1: X := a\n\\x: X += $(eval V1 = 2)\n", fmt.Sprintf(opaque, 3)},
+		{"V1 = 1\n\\%1: X := a\nt\\%1: X += $(eval V1 = 2)\n", "1@1"},
+	} {
+		if got := strings.Join(read(t, c.text, "V1"), " | "); got != c.want {
+			t.Errorf("%q:\n got %q\nwant %q", c.text, got, c.want)
+		}
+	}
+	if got := strings.Join(bsdRead(t, "V1", "Makefile", "V1 = 1\n.EXTRA_PREREQS = ${V1::=2}\n"), " | "); got != "1@1" {
+		t.Errorf("bmake: got %q, want 1@1", got)
 	}
 }

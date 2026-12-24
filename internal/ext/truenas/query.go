@@ -21,11 +21,37 @@ import (
 // rather than leave the rule unknown. They are validate_filters and
 // validate_options in src/middlewared/middlewared/api/base/validators/
 // filters.py and options.py of github.com/truenas/middleware at tag
-// TS-27.0.1, with the operators of filter_ops.py beside them; each check
-// below names its file and line there. The load is stricter in two
-// places: a field or a selected name is not empty, and offset and limit
-// are 0 or more. It is looser in one: of a .$date comparison's timestamp
-// it checks only what every ISO 8601 date has (mayBeTimestamp).
+// TS-27.0.1, with the operators of filter_ops.py beside them, and the
+// types the QueryOptions model of api/v27_0_0/common.py declares, which
+// pydantic holds strictly and to 1024 characters a string (BaseModel's
+// model_config, api/base/model.py:216-221); each check below names its
+// file and line there. A differential test compares the load with those
+// validators over generated filters and options (differential_test.go).
+//
+// The middleware reads the request first with ejson, whose tagged
+// objects, such as {"$date": 1700000000000}, a filter's value may hold;
+// the load decides them as ejson.go says.
+//
+// The load is never looser than the middleware over what the differential
+// test draws, and stricter in these places, each refused with words the
+// differential test knows:
+//   - a field is a string that is not empty, where the middleware takes
+//     any field ("names no field");
+//   - a filter is a list, where the middleware also takes a string of
+//     three characters whose middle one is an operator, such as "a=b",
+//     and an OR's operand is a list, where it also takes an object whose
+//     keys are such strings ("but a string", "its operand is an object");
+//   - a .$date's timestamp is ASCII without a NUL ("past ASCII");
+//   - the options are those a read takes, of the middleware's eight, and
+//     extra and force_sql_filters are not among them ("is none of");
+//   - a selected or ordered name is not empty ("names an empty field"),
+//     and holds no U+FFFD, which is what Go's JSON decoding makes of a
+//     lone surrogate such as \ud800 that pydantic refuses ("holds
+//     U+FFFD");
+//   - a tagged object is of a form ejson.go names, of the forms the hook
+//     takes ("a tagged object the load does not take");
+//   - offset and limit are 0 or more, and offset at most 2^53
+//     ("which the load does not take").
 
 // operators are the comparisons a filter takes, the keys of opmap
 // (filter_ops.py:59-75); each also takes the prefix C, which compares
@@ -46,18 +72,28 @@ var timestampOps = []string{"=", "!=", ">", ">=", "<", "<="}
 // and 65-66).
 const maxLimit = 10000
 
+// maxOffset is the largest offset the load takes, the largest integer a
+// JSON number holds exactly everywhere.
+const maxOffset = 1 << 53
+
+// maxName is the most characters a selected or ordered name has: pydantic
+// holds every string of the QueryOptions model to str_max_length, 1024
+// (model.py:219). A pair of select's names is a list the model does not
+// type further, so its names are not bounded.
+const maxName = 1024
+
 // options are the query options a read takes, each with its check. The
 // middleware's other options are left out: extend and extend_context name
 // a method the middleware calls on each row, which would put a method off
 // the list in the entry; prefix, extra and force_sql_filters change no
 // fact a rule reads.
-var options = map[string]func(any) bool{
-	"select":   isSelect,
-	"order_by": isStrings,
-	"count":    isBool,
-	"get":      isBool,
-	"offset":   func(v any) bool { return isInt(v, 0, 1<<53) },
-	"limit":    func(v any) bool { return isInt(v, 0, maxLimit) },
+var options = map[string]func(any) error{
+	"select":   checkSelect,
+	"order_by": checkOrderBy,
+	"count":    checkBool,
+	"get":      checkBool,
+	"offset":   func(v any) error { return checkWhole(v, maxOffset, "the load does not take") },
+	"limit":    func(v any) error { return checkWhole(v, maxLimit, "the middleware refuses (MAX_LIMIT)") },
 }
 
 // optionNames are the options' names in order, for a refusal to list.
@@ -120,6 +156,8 @@ func checkFilters(v any, where string, depth int) error {
 func checkFilter(f any, where string, depth int) error {
 	parts, ok := f.([]any)
 	switch {
+	case !ok && isString(f):
+		return fmt.Errorf("%s is no filter but a string: write [field, operator, value], or [OR, [filter, ...]]", where)
 	case ok && len(parts) == 3:
 		return checkComparison(parts, where)
 	case ok && len(parts) == 2 && parts[0] == "OR":
@@ -144,7 +182,16 @@ func checkComparison(parts []any, where string) error {
 	if !ok || !slices.Contains(operators, bare) {
 		return fmt.Errorf("%s compares with %v, which is none of %s, or one of them after C", where, parts[1], strings.Join(operators, " "))
 	}
-	return checkTimestamp(parts, field, bare, where)
+	if err := checkTimestamp(parts, field, bare, where); err != nil {
+		return err
+	}
+	return checkTagged(parts[2], where)
+}
+
+// isString reports whether v is a string.
+func isString(v any) bool {
+	_, ok := v.(string)
+	return ok
 }
 
 // checkTimestamp refuses parts, the comparison at where with op its
@@ -166,26 +213,35 @@ func checkTimestamp(parts []any, field, op, where string) error {
 		if s != field {
 			other = field
 		}
-		if !mayBeTimestamp(other) {
-			return fmt.Errorf("%s compares %s with %v, which is no ISO 8601 timestamp", where, s, other)
+		if err := checkTimestampValue(other, s, where); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// mayBeTimestamp reports whether v may be a timestamp that
-// datetime.fromisoformat reads (filters.py:62-65): a string of seven
-// characters or more whose first four are digits, as every ISO 8601 date
-// opens with its year. A value of another type reads here as "", which is
-// refused, as fromisoformat raises TypeError on it. Whether the rest is
-// ISO 8601 the host decides.
-func mayBeTimestamp(v any) bool {
-	s, _ := v.(string)
-	if len([]rune(s)) < 7 {
-		return false
+// checkTimestampValue refuses other, compared at where with date, a
+// .$date, unless datetime.fromisoformat takes it (filters.py:62-65), and
+// a string with a NUL or a character past ASCII, which isoFormat cannot
+// read as the C does.
+func checkTimestampValue(other any, date, where string) error {
+	ts, ok := other.(string)
+	if ok && !isPlainASCII(ts) {
+		return fmt.Errorf("%s compares %s with %q, a timestamp with a NUL or a character past ASCII, which the load does not take", where, date, ts)
 	}
-	for _, c := range s[:4] {
-		if c < '0' || c > '9' {
+	if !ok || !isoFormat(ts) {
+		return fmt.Errorf("%s compares %s with %v, which is no ISO 8601 timestamp", where, date, other)
+	}
+	return nil
+}
+
+// isPlainASCII reports whether s holds only ASCII and no NUL, the
+// timestamps isoFormat reads as the C does. datetime.fromisoformat
+// (filters.py:62-65) raises TypeError on a value of another type than a
+// string, so that is no timestamp either.
+func isPlainASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] == 0 || s[i] > 0x7f {
 			return false
 		}
 	}
@@ -200,6 +256,9 @@ func checkOr(branches any, where string, depth int) error {
 		return fmt.Errorf("%s nests OR deeper than %d", where, maxFilterDepth)
 	}
 	list, ok := branches.([]any)
+	if _, isObject := branches.(map[string]any); isObject {
+		return fmt.Errorf("%s writes OR without a list of filters after it: its operand is an object", where)
+	}
 	if !ok || len(list) == 0 {
 		return fmt.Errorf("%s writes OR without a list of filters after it", where)
 	}
@@ -246,8 +305,8 @@ func checkOptions(raw json.RawMessage) error {
 		if !ok {
 			return fmt.Errorf("option %s is none of %s", strconv.Quote(name), strings.Join(optionNames, ", "))
 		}
-		if !check(m[name]) {
-			return fmt.Errorf("option %s is not of its form: %s", name, optionForm[name])
+		if err := check(m[name]); err != nil {
+			return fmt.Errorf("option %s %w", name, err)
 		}
 	}
 	// get asks the middleware for a single row, and it refuses a limit
@@ -263,22 +322,12 @@ func checkOptions(raw json.RawMessage) error {
 	return nil
 }
 
-// wholeNumber is v, an option checkOptions has read as a whole number, or
-// 0 where the options leave it out.
+// wholeNumber is v, an option checkOptions has taken as a whole number
+// from 0 to maxOffset, or 0 where the options leave it out.
 func wholeNumber(v any) int64 {
 	n, _ := v.(json.Number)
 	i, _ := strconv.ParseInt(string(n), 10, 64)
 	return i
-}
-
-// optionForm says the form of each option, for its refusal.
-var optionForm = map[string]string{
-	"select":   "a list of fields, each a name or a [name, new name] pair",
-	"order_by": "a list of fields' names",
-	"count":    "true or false",
-	"get":      "true or false",
-	"offset":   "a whole number, 0 or more",
-	"limit":    "a whole number from 0 to " + strconv.Itoa(maxLimit),
 }
 
 // sortedKeys are m's keys in order, so a refusal names the same option
@@ -292,55 +341,107 @@ func sortedKeys(m map[string]any) []string {
 	return keys
 }
 
-// isSelect reports whether v is a list of fields, each a name or a pair
-// of a name and the name to give it.
-// (validate_select, options.py:8-36).
-func isSelect(v any) bool {
+// errForm is the refusal of an option that is not of form.
+func errForm(form string) error { return errors.New("is not of its form: " + form) }
+
+// checkSelect refuses v unless it is a list of fields, each a name or a
+// pair of a name and the name to give it (validate_select,
+// options.py:8-36), whose names are not empty and, outside a pair, at
+// most maxName characters (model.py:219).
+func checkSelect(v any) error {
 	list, ok := v.([]any)
 	if !ok {
-		return false
+		return errForm("a list of fields, each a name or a [name, new name] pair")
 	}
 	for _, f := range list {
-		pair, isPair := f.([]any)
-		if isPair && len(pair) == 2 && isStrings(pair) {
-			continue
-		}
-		if s, ok := f.(string); !ok || s == "" {
-			return false
+		if err := checkSelected(f); err != nil {
+			return err
 		}
 	}
-	return true
+	return nil
 }
 
-// isStrings reports whether v is a list of strings, none empty. It is
-// order_by's check (validate_order_by, options.py:39-47).
-func isStrings(v any) bool {
+// checkSelected refuses f, a member of select, unless it is a name or a
+// pair of names, none empty.
+func checkSelected(f any) error {
+	pair, isPair := f.([]any)
+	if isPair && len(pair) == 2 && isString(pair[0]) && isString(pair[1]) {
+		if pair[0] == "" || pair[1] == "" {
+			return errEmptyName
+		}
+		return nil
+	}
+	return checkName(f, "a list of fields, each a name or a [name, new name] pair")
+}
+
+// checkOrderBy refuses v unless it is a list of names (validate_order_by,
+// options.py:39-47) that are not empty and at most maxName characters.
+func checkOrderBy(v any) error {
 	list, ok := v.([]any)
 	if !ok {
-		return false
+		return errForm("a list of fields' names")
 	}
-	for _, s := range list {
-		if str, ok := s.(string); !ok || str == "" {
-			return false
+	for _, f := range list {
+		if err := checkName(f, "a list of fields' names"); err != nil {
+			return err
 		}
 	}
-	return true
+	return nil
 }
 
-// isBool reports whether v is true or false.
-func isBool(v any) bool {
-	_, ok := v.(bool)
-	return ok
-}
+// errReplacement refuses a selected or ordered name that holds U+FFFD.
+// Go's JSON decoding writes it for a lone surrogate such as \ud800, which
+// pydantic refuses in a str, and the load cannot tell the two apart.
+var errReplacement = errors.New("names a field that holds U+FFFD, which the load does not take: a lone surrogate such as \\ud800 reads as it, and the middleware refuses that")
 
-// isInt reports whether v is a whole number from least to most.
-func isInt(v any, least, most int64) bool {
-	n, ok := v.(json.Number)
-	if !ok {
-		return false
+// errEmptyName refuses a selected or ordered name that is empty.
+var errEmptyName = errors.New("names an empty field, which the load does not take")
+
+// checkName refuses f, a name of select or order_by, unless it is a
+// string that is not empty and of at most maxName characters, naming
+// form, the option's, where it is no string.
+func checkName(f any, form string) error {
+	s, ok := f.(string)
+	switch {
+	case !ok:
+		return errForm(form)
+	case s == "":
+		return errEmptyName
+	case strings.ContainsRune(s, '\uFFFD'):
+		return errReplacement
+	case len([]rune(s)) > maxName:
+		return fmt.Errorf("names a field of more than %d characters, which the middleware refuses", maxName)
 	}
+	return nil
+}
+
+// checkBool refuses v unless it is true or false.
+func checkBool(v any) error {
+	if _, ok := v.(bool); !ok {
+		return errForm("true or false")
+	}
+	return nil
+}
+
+// checkWhole refuses v unless it is a whole number, written without a
+// fraction or an exponent as pydantic's strict int takes it, from 0 to
+// most; above most is a refusal for why.
+func checkWhole(v any, most int64, why string) error {
+	n, _ := v.(json.Number)
+	digits := strings.TrimPrefix(string(n), "-")
+	if digits == "" || strings.Trim(digits, "0123456789") != "" {
+		return errForm("a whole number, such as 0 or 10")
+	}
+	// ParseInt fails only on a number past int64, whose sign then says
+	// on which side it lies.
 	i, err := strconv.ParseInt(string(n), 10, 64)
-	return err == nil && i >= least && i <= most
+	switch {
+	case i < 0 || (err != nil && digits != string(n)):
+		return fmt.Errorf("is %s, below 0, which the load does not take", n)
+	case i > most || err != nil:
+		return fmt.Errorf("is %s, above %d, which %s", n, most, why)
+	}
+	return nil
 }
 
 // params are the params the read sends s.Method: for a query, its filters

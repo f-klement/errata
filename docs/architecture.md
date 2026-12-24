@@ -256,7 +256,11 @@ value the tool could compute otherwise is not literal, as measured against CMake
 and Meson 1.7.0 and 1.12.1. `webserver` reads nginx, Caddyfile and HAProxy configurations into one
 tree of directives with a lexer of each server's own, follows nginx's includes and Caddy's imports
 through the files its searches send, and applies HAProxy's defaults to the proxies that inherit
-them. A plugin package imports
+them. `po` reads a Gettext PO or POT catalog with a lexer and a grammar of its own that follow
+GNU gettext 0.23.1's msgfmt, held to it over a corpus of generated catalogs, and refuses a file
+msgfmt refuses or whose text errata cannot vouch for. `turtle` reads an RDF Turtle or N-Triples
+file with a parser of its own, held to the W3C Turtle test suite, and returns the position a
+triple pattern leaves open, or the namespaces a file binds a prefix to. A plugin package imports
 `wire` and `serve`, `sent` when it looks up a file another names, and `core/lineend` when it
 numbers lines, so that it numbers them by errata's rule, and no other package of errata's, but for `cfn`, `prometheus` and `hcl`, which read their key
 or path with `core/pathstep`, `webserver`, which takes the rule for a path's characters from it, `maven`, which imports `core/xmlparse`, itself importing only
@@ -318,6 +322,15 @@ Every VM reads through an importer of the files errata sent, every file is refus
 evaluates where `std` stands as a value, names `std.thisFile` or takes `std.native` other than as a
 call, and each evaluation is bounded in time, memory and stack. `internal/ext/evaltree` holds the
 path grammar and selection the evaluator plugins share, under `plugin-is-offline`.
+
+`internal/ext/cue` is the third
+([ADR 0044](adr/0044-the-cue-plugin-loads-through-the-files-errata-sent.md)): cuelang.org/go's
+loader imports `os` and a registry client, so the package's rule, `cue-evaluates`, names every
+import, and the plugin's rows in `testdata/beyond-offline.txt` name what it links beyond the offline
+set. Every load reads through an `fs.FS` of the files errata sent with a registry that refuses every
+module and an empty environment; a file that holds `@extern` or `@embed` is refused before it
+evaluates, and one that reads a tag is unknown unless the spec gives the tags. Each evaluation is
+bounded as a Jsonnet one is.
 
 `internal/ext/kubernetes/cluster` is the plugin's one path to a cluster, for its read
 ([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a-package-render-cannot-link.md))
@@ -490,8 +503,14 @@ flowchart TB
     extmeson["internal/ext/meson"]
     cmd_errata_ext_webserver["cmd/errata-ext-webserver"]
     extwebserver["internal/ext/webserver"]
+    cmd_errata_ext_po["cmd/errata-ext-po"]
+    extpo["internal/ext/po"]
     cmd_errata_ext_jsonnet["cmd/errata-ext-jsonnet"]
     extjsonnet["internal/ext/jsonnet"]
+    cmd_errata_ext_cue["cmd/errata-ext-cue"]
+    extcue["internal/ext/cue"]
+    cmd_errata_ext_turtle["cmd/errata-ext-turtle"]
+    extturtle["internal/ext/turtle"]
     extevaltree["internal/ext/evaltree"]
     cmd_errata_ext_encrypted["cmd/errata-ext-encrypted"]
     extencrypted["internal/ext/encrypted"]
@@ -705,12 +724,25 @@ flowchart TB
     extwebserver --> sent
     extwebserver --> lineend
     extwebserver --> pathstep
+    cmd_errata_ext_po --> extpo
+    extpo --> wire
+    extpo --> serve
     cmd_errata_ext_jsonnet --> extjsonnet
     extjsonnet --> wire
     extjsonnet --> serve
     extjsonnet --> sent
     extjsonnet --> lineend
     extjsonnet --> extevaltree
+    cmd_errata_ext_cue --> extcue
+    extcue --> wire
+    extcue --> serve
+    extcue --> sent
+    extcue --> lineend
+    extcue --> extevaltree
+    cmd_errata_ext_turtle --> extturtle
+    extturtle --> wire
+    extturtle --> serve
+    extturtle --> lineend
     extevaltree --> wire
     extevaltree --> sent
     extevaltree --> pathstep
@@ -950,7 +982,10 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-cmake` | the CMake plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/cmake` and exits with its status | anything else |
 | `cmd/errata-ext-meson` | the Meson plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/meson` and exits with its status | anything else |
 | `cmd/errata-ext-webserver` | the web server plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/webserver` and exits with its status | anything else |
+| `cmd/errata-ext-po` | the Gettext PO plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/po` and exits with its status | anything else |
+| `cmd/errata-ext-turtle` | the Turtle plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/turtle` and exits with its status | anything else |
 | `cmd/errata-ext-jsonnet` | the Jsonnet plugin's `main`, as `cmd/errata-ext-webserver`'s; its tests hold what it links to the rows of `testdata/beyond-offline.txt` and evaluate through errata from a pin | anything else |
+| `cmd/errata-ext-cue` | the CUE plugin's `main`, as `cmd/errata-ext-jsonnet`'s; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
 | `cmd/errata-ext-alertmanager` | the Alertmanager plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/alertmanager` and exits with its status; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
 | `cmd/errata-ext-taskrunner` | the task runner plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/taskrunner` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, as `cmd/errata-ext-encrypted`'s do, and run a rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `internal/cli` | flags, wiring, the exit code contract (0 clean, 1 errata, 2 usage) | how a check runs or how output looks |
@@ -991,7 +1026,10 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/cmake` | the cmake kind of plugin protocol 1: its command, argument and name, a lexer of CMake's command invocations with quoted, unquoted and bracket arguments and comments, the model of the commands and forms whose calls the walk follows, with the reason for each, which ends the reading at any other call and makes every value of a file not literal at a call either CMake may refuse, a walk of the file that resolves `${NAME}` from a literal `set()` before it and tracks blocks, `return()`, the policy version and definitions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running CMake; included files and subdirectories; files, programs and the network |
 | `internal/ext/meson` | the meson kind of plugin protocol 1: its call, argument and name, a lexer and a recursive descent parser of Meson's grammar after its `mparser.py`, which calls stand under `if`, `foreach`, `?:`, `and`, `or` or after `subdir_done()`, the model of options files and the `meson.build` a request carries beside one, outside which no option value is literal, the setups both Mesons refuse, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running Meson; subdirectories; files, programs and the network |
 | `internal/ext/webserver` | the webserver kind of plugin protocol 3: its spec, path grammar and searches, one tree of directives and the selection over it, ports of nginx's `ngx_conf_read_token` and include handling and of lua-nginx-module's lexer of a `*_by_lua_block`, Caddy's caddyfile lexer and parser with snippets, imports and placeholders, and HAProxy's `parse_line`, sections, `.if` blocks and defaults inheritance, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `core/pathstep`; running nginx, Caddy or HAProxy; files, programs and the network |
+| `internal/ext/po` | the po kind of plugin protocol 1: its spec, a lexer and a grammar that follow GNU gettext 0.23.1's msgfmt, the header's charset and fields, and the values of a message, a header field or a record of every entry | errata's other packages but `wire` and `serve`; files, programs and the network |
 | `internal/ext/jsonnet` | the jsonnet kind of plugin protocol 3: its spec and searches, the importer of the files errata sent in the jsonnet command's order, the guard every file passes before it evaluates, the lazy selection through go-jsonnet, the walk of the syntax that places each value, and the bounds of an evaluation | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `ext/evaltree`; go-jsonnet's file importer, native functions and the network |
+| `internal/ext/cue` | the cue kind of plugin protocol 3: its spec and searches, the file system of the files errata sent that answers only what errata looked at, the registry that refuses every module, the guard of `@extern`, `@embed`, `@if` and `@tag`, the lazy selection through cuelang.org/go, the placing of each value at its literal or its field, and the bounds of an evaluation | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `ext/evaltree`; a registry, the embed injection, tool tasks, the machine's files and the network |
+| `internal/ext/turtle` | the turtle kind of plugin protocol 1: its spec, a parser of RDF 1.1 Turtle and N-Triples written here, RFC 3986's resolution of relative IRIs, the expansion of the rule's names with each file's prefixes, the triples a spec selects, the namespaces a file binds a prefix to, which relative IRIs make a read unknown, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; files, programs and the network |
 | `internal/ext/evaltree` | what the evaluator plugins share: the path grammar of steps and the filter `[?@.f == literal]`, which compares by type, the selection over a tree an evaluator gives node by node, and the imports field's check, searches and look up | errata's other packages but `wire`, `sent` and `core/pathstep`; evaluating anything |
 | `internal/ext/prometheus` | the prometheus and alertmanager kinds of plugin protocol 1, prometheus of 5 too, in which it reads a render: their selectors, key and names, the parse of a configuration, a rule file or a manifest with `yaml.v3`, which values are literal and which are templates, a job's scrape interval and timeout from `global`, the rule groups of a rule file and of a `PrometheusRule`, Alertmanager's route tree, its matchers and what a route inherits, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; running Prometheus, Alertmanager or PromQL; files, programs and the network |
 | `internal/ext/alertmanager` | the alertmanager plugin's release, which its release sets, and its `Main`, which answers through `internal/ext/prometheus` at that release | the kind itself, which is `internal/ext/prometheus`'s |

@@ -437,6 +437,48 @@ func TestPylintReadsAnyOfItsSections(t *testing.T) {
 	})
 }
 
+// When dir holds no file pylint takes, pylint goes on: while a directory
+// holds __init__.py, to the rc files of the directory above it, each
+// taken whatever it holds, and then to the closest pyproject.toml from dir
+// up, taken when it has [tool.pylint] and otherwise the end of the search.
+// A package walk past the root is refused. An __init__.py the entry does
+// not send counts as absent, so an entry that lists pylint's files alone
+// reads the pyproject.toml where pylint, with a/b/__init__.py in the
+// repository, takes 90 from a/.pylintrc (docs/reference.md tells the
+// entry to list it). Planted breaks: pylint's later
+// left out; the package walk taking a parent's rc file without
+// __init__.py; the pyproject.toml search going on past one without
+// [tool.pylint]; the root's __init__.py read as the end of the walk.
+func TestPylintLooksInParentPackagesAndTheClosestPyproject(t *testing.T) {
+	const tomlPylint = "[tool.pylint.format]\nmax-line-length = 80\n"
+	runCases(t, []lookupCase{
+		{"a pyproject.toml above", `{"tool": "pylint", "key": "max-line-length", "dir": "a/b"}`,
+			files("pyproject.toml", tomlPylint, "a/setup.cfg", "[flake8]\nx = 1\n"),
+			[]string{"pyproject.toml:2=80"}},
+		{"the closest pyproject.toml ends the search", `{"tool": "pylint", "key": "max-line-length", "dir": "a/b"}`,
+			files("pyproject.toml", tomlPylint, "a/pyproject.toml", "[project]\nname = \"a\"\n"),
+			[]string{"no value: pylint takes none of the entry's files..."}},
+		{"an rc file in the parent package", `{"tool": "pylint", "key": "max-line-length", "dir": "a/b"}`,
+			files("a/b/__init__.py", "", "a/.pylintrc", "[FORMAT]\nmax-line-length = 90\n", "pyproject.toml", tomlPylint),
+			[]string{"a/.pylintrc:2=90"}},
+		{"an __init__.py the entry leaves out", `{"tool": "pylint", "key": "max-line-length", "dir": "a/b"}`,
+			files("a/.pylintrc", "[FORMAT]\nmax-line-length = 90\n", "pyproject.toml", tomlPylint),
+			[]string{"pyproject.toml:2=80"}},
+		{"up through every package", `{"tool": "pylint", "key": "max-line-length", "dir": "a/b"}`,
+			files("a/b/__init__.py", "", "a/__init__.py", "", "pylintrc", "[FORMAT]\nmax-line-length = 90\n", "pyproject.toml", tomlPylint),
+			[]string{"pylintrc:2=90"}},
+		{"no further than the packages", `{"tool": "pylint", "key": "max-line-length", "dir": "a/b"}`,
+			files("a/b/__init__.py", "", "pylintrc", "[FORMAT]\nmax-line-length = 90\n", "pyproject.toml", tomlPylint),
+			[]string{"pyproject.toml:2=80"}},
+		{"an rc file counts whatever it holds", `{"tool": "pylint", "key": "max-line-length", "dir": "a"}`,
+			files("a/__init__.py", "", "pylintrc.toml", "[tool.black]\nline-length = 90\n", "pyproject.toml", tomlPylint),
+			[]string{"no value: pylint reads pylintrc.toml, and it does not set max-line-length; pylint then uses its default"}},
+		{"past the root", `{"tool": "pylint", "key": "max-line-length", "dir": "a"}`,
+			files("a/__init__.py", "", "__init__.py", "", "pyproject.toml", tomlPylint),
+			[]string{"error: __init__.py: the root holds __init__.py, so pylint looks for an rc file in the directory above the root, which errata does not see"}},
+	})
+}
+
 // A file the tool reads that does not parse is an error naming it and
 // the line, and a file the tool passes over is not read. A file that
 // starts with a byte order mark is refused: mypy and flake8 keep it in the

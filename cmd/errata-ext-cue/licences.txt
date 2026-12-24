@@ -1,0 +1,26 @@
+# The licence of each module errata-ext-cue links besides errata's, by SPDX identifier, as the
+# module's licence file reads. A module comes in only after a person has read its licence and
+# written its row here. The release writes errata-ext-cue_NOTICES.txt from these rows and the
+# module cache (ci/plugin-notices.sh). TestEveryLinkedModuleHasALicenceRow, in
+# internal/plugin/install, and the release refuse a linked module with no row and a row for a
+# module the plugin no longer links. go-digest's LICENSE.docs (CC-BY-SA-4.0) covers its
+# documentation alone, which the plugin does not carry.
+cuelabs.dev/go/oci/ociregistry      Apache-2.0
+cuelang.org/go                      Apache-2.0
+github.com/cockroachdb/apd/v3       Apache-2.0
+github.com/emicklei/proto           MIT
+github.com/goccy/go-yaml            MIT
+github.com/google/uuid              BSD-3-Clause
+github.com/mitchellh/go-wordwrap    MIT
+github.com/opencontainers/go-digest Apache-2.0
+github.com/opencontainers/image-spec Apache-2.0
+github.com/pelletier/go-toml/v2     MIT
+github.com/protocolbuffers/txtpbfmt Apache-2.0
+github.com/rogpeppe/go-internal     BSD-3-Clause
+golang.org/x/mod                    BSD-3-Clause
+golang.org/x/net                    BSD-3-Clause
+golang.org/x/oauth2                 BSD-3-Clause
+golang.org/x/sync                   BSD-3-Clause
+golang.org/x/text                   BSD-3-Clause
+google.golang.org/protobuf          BSD-3-Clause
+go.yaml.in/yaml/v3                  MIT AND Apache-2.0

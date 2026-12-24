@@ -105,7 +105,8 @@ func FuzzAnswer(f *testing.F) {
 	})
 }
 
-// Whatever filters and options an object writes, one ParseSpec accepts
+// Whatever filters and options an object writes, from queryGen's draws
+// among others, one ParseSpec accepts
 // sends its method params the middleware reads as a query's: none for a
 // method that is no query, and for a query a list of filters and an
 // object of options, the options' keys among those a read takes.
@@ -114,6 +115,10 @@ func FuzzQueryParams(f *testing.F) {
 	f.Add("cronjob.query", `[["OR",[["a","C^","b"],[["c","=",1],["d","!$","e"]]]]]`, `{"limit":5}`)
 	f.Add("system.version", `[]`, ``)
 	f.Add("container.query", `["OR",[]]`, `{"extend":"x"}`)
+	g := newQueryGen(398)
+	for range 16 {
+		f.Add("cronjob.query", g.filters(), g.options())
+	}
 	f.Fuzz(func(t *testing.T, method, filters, opts string) {
 		more := ""
 		if filters != "" {

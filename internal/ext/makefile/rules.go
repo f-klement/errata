@@ -70,12 +70,20 @@ type ruleCtx struct {
 }
 
 // scopedValue is one target-specific or pattern-specific value of a
-// variable: the targets it is for, its value as written, and where.
+// variable: the targets it is for, its operator and value as written, and
+// where. held is the text make holds, which it expands again where it uses
+// the value, and why is why errata could not compute it; override marks an
+// override line, and maybe one set inside a conditional make may skip.
 type scopedValue struct {
-	targets string
-	text    string
-	file    string
-	line    int
+	targets  string
+	op       string
+	text     string
+	held     string
+	why      string
+	override bool
+	maybe    bool
+	file     string
+	line     int
 }
 
 // recipe is the rule whose recipe make runs for t: the last rule with one,

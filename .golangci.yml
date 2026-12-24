@@ -194,6 +194,7 @@ linters:
             - "!**/internal/ext/kubernetes/cluster/*.go"
             - "!**/internal/ext/kubernetes/cluster/**/*.go"
             - "!**/internal/ext/jsonnet/*.go"
+            - "!**/internal/ext/cue/*.go"
             - "!$test"
           allow:
             - bytes$
@@ -272,6 +273,52 @@ linters:
             - github.com/google/go-jsonnet$
             - github.com/google/go-jsonnet/ast$
             - github.com/google/go-jsonnet/formatter$
+        # errata-ext-cue evaluates with cuelang.org/go, whose loader imports os and its
+        # registry client, which reaches the network, so it cannot be held to plugin-is-offline
+        # (ADR 0044). This rule names every import of its package; the package stays offline by
+        # the file system and the registry it hands the loader and by what it refuses, each
+        # tested, and a test of cmd/errata-ext-cue holds every package it links to
+        # testdata/beyond-offline.txt. os is there for os.LookupEnv alone, which a test of the
+        # package's source holds; runtime and runtime/debug bound an evaluation's memory and
+        # stack.
+        cue-evaluates:
+          list-mode: strict
+          files:
+            - "**/internal/ext/cue/*.go"
+            - "!$test"
+          allow:
+            - bytes$
+            - context$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - io/fs$
+            - os$
+            - path$
+            - regexp$
+            - runtime$
+            - runtime/debug$
+            - slices$
+            - strconv$
+            - strings$
+            - sync$
+            - time$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/plugin/sent$
+            - github.com/f-klement/errata/internal/extract/core/lineend$
+            - github.com/f-klement/errata/internal/ext/evaltree$
+            - cuelang.org/go/cue$
+            - cuelang.org/go/cue/ast$
+            - cuelang.org/go/cue/build$
+            - cuelang.org/go/cue/cuecontext$
+            - cuelang.org/go/cue/errors$
+            - cuelang.org/go/cue/load$
+            - cuelang.org/go/cue/parser$
+            - cuelang.org/go/cue/token$
+            - cuelang.org/go/mod/modfile$
+            - cuelang.org/go/mod/module$
         # errata-ext-kubernetes renders with Helm's and Kustomize's libraries,
         # which link packages that open files, start programs and use the
         # network, so it cannot be held to plugin-is-offline (ADR 0024). This

@@ -112,6 +112,9 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `meson` plugin](#the-meson-plugin)
   - [The `webserver` plugin](#the-webserver-plugin)
   - [The `jsonnet` plugin](#the-jsonnet-plugin)
+  - [The `po` plugin](#the-po-plugin)
+  - [The `cue` plugin](#the-cue-plugin)
+  - [The `turtle` plugin](#the-turtle-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -11682,20 +11685,38 @@ the configuration, and the tool reads no other:
 | flake8 | `setup.cfg`, `tox.ini`, `.flake8` | it has `[flake8]` or `[flake8:local-plugins]` | `dir`, then each directory above it |
 | isort | `.isort.cfg`, `pyproject.toml`, `setup.cfg`, `tox.ini`, `.editorconfig` | one of its sections holds a setting: `[settings]` or `[isort]` in `.isort.cfg`, `[tool.isort]`, `[isort]` or `[tool:isort]` | `dir`, then each directory above it |
 | coverage | `.coveragerc`, `.coveragerc.toml`, `setup.cfg`, `tox.ini`, `pyproject.toml` | `.coveragerc` and `.coveragerc.toml` always; the others when a `[coverage:*]` or `[tool.coverage.*]` section sets an option | `dir` alone |
-| pylint | `pylintrc`, `pylintrc.toml`, `.pylintrc`, `.pylintrc.toml`, `pyproject.toml`, `setup.cfg`, `tox.ini` | a `.toml` file has `[tool.pylint]`; `setup.cfg` and `tox.ini` have `[pylint]` or `[pylint.*]`; an rc file always | `dir` alone |
+| pylint | `pylintrc`, `pylintrc.toml`, `.pylintrc`, `.pylintrc.toml`, `pyproject.toml`, `setup.cfg`, `tox.ini` | a `.toml` file has `[tool.pylint]`; `setup.cfg` and `tox.ini` have `[pylint]` or `[pylint.*]`; an rc file always | `dir`, then its parent packages, each known by its `__init__.py`, and the closest `pyproject.toml` (below) |
 
 The table comes from each tool's documentation and its source: ruff 0.17.6, black
 26.10.1, mypy 2.4.1, pyright 1.1.414, pytest 9.2.0 with iniconfig 2.3.1, flake8 7.5.0,
 isort 9.0.2, coverage 7.17.5 and pylint 4.1.4. The plugin's source cites the lines each row was
-read from. The plugin reads each file as its tool does. TOML is read as `tomllib` reads it. An INI
-file is read as the tool's `configparser` reads it, with the tool's arguments: option names
-lowered, a value continued on indented lines, `DEFAULT`'s options inherited (a section that holds
-none of its own but exists counts as setting what `DEFAULT` sets, for isort and coverage too), and
-inline comments and duplicate sections as the tool allows them. coverage reads, in `.coveragerc`
-and `.coveragerc.toml`, the first of `[coverage:run]` and `[run]` that exists
-(`[tool.coverage.run]` and `[run]` in TOML), and passes over the other even when the first lacks
-the option. pytest's INI files are read as `iniconfig` reads them, and `pyrightconfig.json` as
+read from. A test holds the plugin to the tools themselves: 1227 generated trees, each with a tool's
+files and its neighbours' in the directories down to `dir`, answered by that tool at those releases
+through its own report of its settings. On every file the tool runs with, no literal value of
+the plugin's differs from the tool's. The plugin reads each file as its tool does. TOML is read as
+`tomllib` reads it. An INI file is read as the tool's `configparser` reads it, with the tool's
+arguments: option names lowered, a value continued on indented lines, `DEFAULT`'s options inherited
+(a section that holds none of its own but exists counts as setting what `DEFAULT` sets, for isort
+and coverage too), and inline comments and duplicate sections as the tool allows them. coverage
+reads, in `.coveragerc` and `.coveragerc.toml`, the first of `[coverage:run]` and `[run]` that
+exists (`[tool.coverage.run]` and `[run]` in TOML), and passes over the other even when the first
+lacks the option. pytest's INI files are read as `iniconfig` reads them, and `pyrightconfig.json` as
 JSON with comments and trailing commas.
+
+When `dir` holds no file pylint takes, pylint looks further, and so does the plugin: while a
+directory holds `__init__.py`, it takes an rc file (`pylintrc`, `pylintrc.toml`, `.pylintrc`,
+`.pylintrc.toml`) of the directory above, whatever the file holds; then the closest
+`pyproject.toml` from `dir` up, when it has `[tool.pylint]`, and a closer one without it ends the
+search. When the root holds `__init__.py` too, pylint would look above the root first, and the
+rule is unknown.
+
+pylint knows a package by its `__init__.py`, so for pylint the entry lists the `__init__.py` of
+`dir` and of each directory above it, as the glob `dir/*` does. An `__init__.py` the entry does
+not send counts as absent: the plugin ends the walk there and may read a `pyproject.toml` that
+pylint never reaches. With `a/.pylintrc` setting 90, `pyproject.toml` setting 80 and `dir: a/b`,
+an entry that leaves out `a/b/__init__.py` reads 80 where pylint takes 90. The plugin sees only
+the files the entry sends, so it cannot tell an `__init__.py` left out of the entry from one the
+repository lacks.
 
 The search stops at the root. When none of the entry's files is a file the tool takes, the
 extractor finds no value and says where the tool would look next: a file above the root, the
@@ -14066,6 +14087,295 @@ What errata cannot evaluate as the tool would makes the rule unknown, never a va
 
 The error of an evaluation names the file and line go-jsonnet gives, which counts only line feeds
 as line ends.
+
+### The `po` plugin
+
+`errata-ext-po` provides the kind `po`, which reads a Gettext PO catalog or POT template (the
+gettext manual, "The Format of PO Files"): the translation of one message, one field of the
+header, or every entry as a record, so `assert` can relate a catalog to its template and to the
+other locales.
+
+```yaml
+extract:
+  save: {po: {file: locale/de/LC_MESSAGES/shop.po, msgid: Save}}
+  open: {po: {file: locale/de/LC_MESSAGES/shop.po, msgid: Open, msgctxt: menu}}
+  plural_forms: {po: {files: [locale/*/LC_MESSAGES/shop.po], header: Plural-Forms}}
+  template: {po: {file: locale/shop.pot}}
+  de: {po: {file: locale/de/LC_MESSAGES/shop.po}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: one file, or a list or glob of files |
+| `msgid` | string | the message whose translation is the value, matched exactly, after escapes |
+| `msgctxt` | string | with `msgid`, the context of the message. Without it, the message is the one with no `msgctxt`; a message whose `msgctxt` is `""` has a context, the empty one, as gettext reads it |
+| `header` | string | the name of a header field whose text is the value, such as `Plural-Forms` or `Language`, matched exactly and without its colon |
+
+With `msgid`, each form of the message's `msgstr` is a value at the line of its first string,
+keyed `msgstr`, or `msgstr[0]`, `msgstr[1]` and on for a message with `msgid_plural`. The value is
+the text the file holds after its escapes, with its adjacent strings joined. A fuzzy message's
+values are not literal, since `msgfmt` leaves the message out without `--use-fuzzy`. A message
+is fuzzy when its last `#,` or `#!` comment holds the flag `fuzzy`, as `msgfmt` 0.23.1 reads it:
+`#, fuzzy` and then `#, c-format` is not fuzzy. A message
+whose `msgstr` is empty gives the empty text, literal. A file with no such message gives no
+value; when it has the `msgid` under another context, the reason names the contexts.
+
+With `header`, the value is the field of the header, the message whose `msgid` is `""` and which
+has no `msgctxt`. Its `msgstr` is split at its line breaks, a field is the line that starts with
+its name and a colon, and its value is the rest of that line after the blanks that follow the
+colon, at the line of the string that holds the value's start. A fuzzy header's values are not
+literal: `msgfmt` writes a fuzzy header all the same, but the flag says no translator checked it. A field the header sets twice makes the rule
+unknown; a file with no header, or a header without the field, gives no value.
+
+With neither, each message that is not obsolete, the header included, is a record at the line of
+its `msgctxt` or `msgid`, of these fields:
+
+| Field | What it holds |
+|---|---|
+| `msgctxt` | a list of the context, or an empty list for a message without one |
+| `msgid` | the message's text |
+| `msgid_plural` | a list of the plural text, or an empty list for a message without one |
+| `msgstr` | the list of the forms: one for a message without `msgid_plural`, else `msgstr[0]` and on |
+| `flags` | the words of the `#,` and `#!` comments, split at commas and blanks, such as `fuzzy` and `c-format`; `#, range: 1..5` gives `range:` and `1..5` |
+| `comments` | the text of each `#.` comment, the extracted comments, without the one blank after `#.` |
+| `references` | the words of the `#:` comments, such as `src/cart.c:12`; a file name gettext writes between U+2068 and U+2069, as it does for one that holds a blank, stays one word |
+
+A record is literal: a fuzzy message is a record whose `flags` hold `fuzzy`, and `flags` hold the
+words of every flag comment, so they may hold `fuzzy` where the last one does not. Translator comments
+(`# `) and previous strings (`#|`) are read and not kept. This assert holds when the German
+catalog translates every message of the template, none of them fuzzy:
+
+```yaml
+assert: >-
+  template.filter(t, t.msgid != '').all(t, de.exists(e, e.msgctxt == t.msgctxt && e.msgid == t.msgid
+  && e.msgstr.all(s, s != '') && !('fuzzy' in e.flags)))
+```
+
+errata reads a file as GNU gettext 0.23.1's `msgfmt` reads it, held to it over a corpus of
+generated catalogs, and the rule is unknown, naming the file and the line, for each file `msgfmt`
+refuses: a syntax error, an escape other than `\a \b \f \n \r \t \v \\ \"`, an octal escape and a
+`\x` escape, a string left open at its line's end, a comment inside a message,
+previous strings (`#|`) not right before their message, a message obsolete (`#~`) in
+some lines and not in others, plural forms out of order or `msgstr[n]` without `msgid_plural`,
+two messages of one `msgctxt` and `msgid` (obsolete ones count), a translated message whose
+`msgid` starts or ends with a newline where its `msgid_plural` or a translation does not (or the
+reverse), a byte order mark, a character past ASCII outside a comment of a file whose header
+declares ASCII or one an escape writes in a translated message there or in
+its previous strings (`#|`), and one in a translated
+message, fuzzy or not, of a file whose header declares no charset or the template's placeholder
+`CHARSET`. Of the checks `msgfmt` makes of a translated
+message, errata makes those `msgfmt --use-fuzzy` makes, since it reads a fuzzy message too. An obsolete message is read, so its syntax error refuses the file, and left out of the
+values. An octal or `\x` escape writes the low byte of its value, as `msgfmt` does: `\x4142` is
+`B`. A `\` at the end of a line joins the next line to it wherever it stands, as `msgfmt` reads
+it: in a string, inside an escape, in a keyword, and in a comment, which then runs on over the
+next line, so a `msgid` written there is part of the comment. Before a CRLF a `\` joins nothing.
+The rule is also unknown for what `msgfmt` reads and errata cannot vouch for:
+
+| The file holds | Why errata refuses it |
+|---|---|
+| a header that declares a charset other than UTF-8 or ASCII (`US-ASCII`, `ANSI_X3.4-1968`), in any case | errata does not decode another charset; convert the file with `msgconv --to-code=UTF-8` |
+| bytes that are not UTF-8, or escapes that write them | a value is text, and errata does not guess the encoding |
+| an escape that writes NUL | `msgfmt` ends the string there, so the text gettext uses is not the text the file writes |
+| a CR that no LF follows | errata ends a line there, and `msgfmt` does not: in a comment it hides the lines after it |
+| a `domain` directive | it starts a second catalog in the file, so a `msgid` could name a message of either |
+| a header with `msgid_plural` | a header has one `msgstr` |
+| a binary MO file | errata reads the PO file `msgfmt` compiles it from |
+
+The plugin bounds its work by `max_bytes`: a file that holds more `msgid` keywords and `#`
+characters together than one for every 8 bytes of `max_bytes` is refused before it is read, and
+so are more than 100000 values across the files, each node of a record counted.
+
+### The `cue` plugin
+
+`errata-ext-cue` provides the kind `cue`, which loads and evaluates a CUE package with
+cuelang.org/go 0.18.1, the library the `cue` command is built on, and reads the values a path
+selects in what the package evaluates to: what `cue export -e <path> -t <tag> ... .:<package>`, run
+in the entry's directory, prints. A file that names no package is evaluated alone, as
+`cue export ./<file>` evaluates it. It speaks plugin protocol 3 alone, so errata sends the files
+the package and its imports are made of
+([ADR 0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)).
+
+```yaml
+extract:
+  replicas:
+    cue:
+      file: deploy/prod/main.cue
+      path: deployment.spec.replicas
+      tags: [cluster=prod]
+      imports: [deploy/lib]
+  api_image:
+    cue:
+      file: deploy/prod/main.cue
+      path: "deployment.spec.containers[?@.name == 'api'].image"
+      tags: [cluster=prod]
+      imports: [deploy/lib]
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file` | | errata's: a file of the package, as the `cue` command finds it in its directory |
+| `path` | string, required | the steps to the value in what the package evaluates to, as for the `jsonnet` plugin |
+| `tags` | list of strings | the `-t` arguments, each `name=value` or a bare name for `@if`; `tags: []` for none |
+| `imports` | list of strings | the directory of each package of the module the package imports, from the top of the repository; `.` is the top |
+
+A file reads its whole package: the files of the same package in its directory and in each
+directory above it up to the module's root, the one that holds `cue.mod/module.cue`, as the
+command reads them; a file whose name starts with `_` or `.`, a `_test.cue` and a `_tool.cue` file
+are left out. errata sends the `.cue` files and the module's files of the entry's directory and of
+each above it, stopping at the module's root. An import of a package of the same module needs its
+directory in `imports`, which sends that directory's files and those above it the same way. The
+path, the filter and the keys of matched values are the `jsonnet` plugin's. A filter compares a
+number by its exact decimal, as CUE's own `==` does: `1` selects `p: 1.0`, and
+`123456789012345678901234567890` selects only the integer written that way. A definition
+(`#D`), a hidden field (`_h`) and an optional field (`o?`) are not exported, so a path does not
+reach them.
+
+A path reads what `cue export -e <path>` reads. At the top the read is lazy: a top-level field the
+path does not reach, such as one that fails or one that is not concrete, does not stop it, where
+`cue export` of the whole package would fail. A name the top does not hold is unknown, not
+absent, when a value at the top fails or CUE cannot finish the top, since a comprehension or an
+`if` there could add it. Below the top the read is not lazy: the command evaluates each
+struct or list the path passes through, so a path into one that CUE cannot finish (a
+comprehension, an `if` or a dynamic field over a value that is not concrete) or one of whose
+values fails is unknown, as is a wildcard over it. A sibling that is only not concrete stops
+nothing: in `x: {a: 1, b: int}`, `x.a` reads 1.
+
+**Every value is literal**: it is what the command prints in JSON, a number in CUE's own decimal
+form (`1.0`, `1E+3`), `true`, `false`, `null`, a string's text, or bytes in base64. When the value
+comes from a literal that writes it, as a field's value, a conjunct (`port: int & 8080`), the
+default of a disjunction (`*"fast" | string`) or through a reference, the value is at that
+literal's line, in the file that holds it, as errata counts lines. Otherwise, for a value CUE
+computes, it is at the line CUE gives the expression or field that computes it, and failing that
+at the line of the deepest field the path passed through, or at line 1 of the entry's file.
+
+What errata cannot evaluate as the tool would makes the rule unknown, never a value:
+
+- A value that is not concrete, such as `replicas: int`, or that fails, naming CUE's error.
+- A package where a file the command reads uses `@if` or `@tag` and the entry gives no `tags`:
+  what it evaluates to depends on the `-t` arguments. A `_test.cue` or `_tool.cue` file, which
+  `cue export` never reads, does not count. `tags: []` evaluates it with none. A `-t` the package has no
+  `@tag` for is refused as the command refuses it.
+- A file that uses `@extern` or `@embed`, which read files the command finds by itself.
+- A dependency that `cue.mod/local-module.cue` replaces with a directory outside the repository,
+  absolute or above its top, which the command reads from the machine. A Windows drive (`C:`) or
+  share (`\\host\share`) counts as absolute, since the command may run on Windows.
+- An import whose directory errata did not look at: the message names the directory to add to
+  `imports`. A package of a module the entry's module depends on, which the command fetches from a
+  registry, since errata reads no registry.
+- A path errata looked for that the repository holds in another case alone.
+- The environment variable `CUE_EXPERIMENT` or `CUE_DEBUG` set where the plugin runs, each of which
+  changes what cuelang.org/go evaluates; errata passes a plugin neither.
+- An evaluation past 20 s, or past 512 MiB of heap and stack.
+
+Where the plugin's reading and the command's can still differ: a directory named `cue.mod` that
+holds no `module.cue`, or a `cue.mod` that is a file, reads as no module, and a package vendored
+under a module's `cue.mod/gen`, `cue.mod/usr` or `cue.mod/pkg` that `imports` does not name reads
+as absent, since errata's searches cannot look into a directory without a pattern.
+
+The error of an evaluation names the file and line CUE gives, which counts only line feeds as line
+ends.
+
+### The `turtle` plugin
+
+`errata-ext-turtle` provides the kind `turtle`, which reads the triples an RDF 1.1 Turtle file
+states, or the namespaces it binds a prefix to. It reads N-Triples (`.nt`) too, since N-Triples is
+a subset of Turtle.
+
+```yaml
+extract:
+  ontology_version:
+    turtle: {file: ontology/core.ttl, subject: 'ex:Core', predicate: 'owl:versionInfo'}
+  targets:
+    turtle: {files: ['shapes/*.ttl'], predicate: 'sh:targetClass'}
+  classes:
+    turtle: {files: ['ontology/*.ttl'], predicate: 'a', object: 'owl:Class'}
+  ex:
+    turtle: {files: ['ontology/*.ttl', 'shapes/*.ttl'], prefix: ex}
+```
+
+With these, `assert: targets.all(c, c in classes)` holds when every class a SHACL shape targets is
+declared in the ontology, and `assert: ex.all(n, n == ex[0])` holds when `ex:` names the same
+namespace in every file.
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind |
+| `subject` | string | a prefixed name such as `ex:Core`, or a full IRI in angle brackets such as `<http://example.org/Core>` |
+| `predicate` | string | a prefixed name, a full IRI, or `a` for `rdf:type` |
+| `object` | string | a prefixed name or a full IRI. A literal or a blank node cannot be written here |
+| `prefix` | string | a prefix without its colon, such as `ex`, or `""` for the empty prefix. It takes none of the other keys |
+| `prefixes` | map of strings | a namespace for each prefix the rule's names use that a file does not bind, as `namespaces:` does for `xml` |
+
+`subject`, `predicate` and `object` are a triple pattern, and the values are the position it
+leaves open:
+
+| Keys | Values |
+|---|---|
+| `subject` and `predicate` | the objects of the triples with that subject and predicate |
+| `predicate` | the objects of that predicate, across every subject, a blank node among them |
+| `predicate` and `object` | the subjects that state the predicate with the object, a blank node among them |
+| none | every subject, so `assert:` can count them |
+
+Any other combination leaves two positions open or none, and errata refuses the config: `subject`
+or `object` without `predicate`, and all three together.
+
+The rule's names expand with the file's own prefixes, wherever in the file the `@prefix` stands,
+so `ex:Core` and `<http://example.org/Core>` select the same triples. `prefixes:` applies only
+where the file binds the prefix nowhere; where it binds the prefix, the file's namespace is used.
+A prefix that a file binds to two namespaces, binds to a relative IRI it gives no base for, or
+that neither the file nor `prefixes:` binds makes the rule unknown, since the name then stands for
+no one IRI. Each file of the set expands the names on its own, so a set in which one file does
+not bind `owl:` needs `prefixes:` for an `object: 'owl:Class'`.
+
+Each value is at the line where its object starts:
+
+- a literal is its lexical form as written, with escapes decoded, and its datatype or language is
+  its condition, such as `datatype <http://www.w3.org/2001/XMLSchema#string>` or `language en`.
+  `42`, `1.5`, `1e3` and `true` are literals of `xsd:integer`, `xsd:decimal`, `xsd:double` and
+  `xsd:boolean`, as written;
+- an IRI is the expanded IRI, without angle brackets; `()` is `rdf:nil`;
+- a blank node, `[ ... ]` or a collection `( ... )` has no text a rule can compare, so it is not
+  literal; its text is `_:label`, `[]` or `(...)`.
+
+The key of each object is the predicate as the entry writes it. A triple the file states twice is
+one triple, so its object is one value, at the first line. A language tag is its condition in
+lower case, as RDF compares tags, whatever case the file writes it in. A node of a collection
+after its head is at the line of its item, and the `rdf:nil` that ends it at the `)`.
+
+Subjects are each once, at the line that first states them, with no key. With `predicate` and
+`object` a blank node subject is a value too, not literal as a blank node object is: a shape
+written `[] a sh:NodeShape` or an anonymous OWL class `[ a owl:Class ; owl:unionOf ( ... ) ]`
+is one of the values, and since a rule cannot compare its text, a rule over the entry is unknown
+and names its line, rather than holding over a list that leaves the node out. `skip_not_literal:`
+leaves those values out, so `size()` then counts the IRIs alone
+([Values a file only computes](#values-a-file-only-computes)). An ontology with an anonymous
+class needs `skip_not_literal: [classes]` for the check above. With no key the values are the IRI subjects
+alone, and a blank node subject gives none.
+
+With `prefix`, the values are the namespaces each file binds the prefix to with `@prefix` or
+`PREFIX`, resolved against the base, each at the line of its IRI and once in a file; a file that
+binds the prefix to two namespaces gives both. A file that does not bind the prefix gives no value,
+and a namespace that is a relative IRI with no absolute base makes the rule unknown.
+
+A relative IRI resolves against the file's `@base` or `BASE` by RFC 3986, as Turtle says. With
+no absolute base, RDF resolves it against the location the file was retrieved from, which errata
+does not know. Such an IRI makes the rule unknown where it could be the subject, the predicate or
+the object the entry names in a selected triple, or is the value or the datatype of one;
+elsewhere it changes nothing. So
+`<> owl:versionInfo "1.0"` with no `@base` makes an entry for `owl:versionInfo` unknown.
+
+A file that does not parse makes the rule unknown, naming the line. The plugin parses all of
+Turtle's grammar (W3C Recommendation, 2014): `@prefix`, `@base` and their SPARQL forms, prefixed
+names, `a`, predicate and object lists, blank node property lists and collections, typed and
+language tagged literals, and the numeric and boolean shorthands. It passes every test of the
+W3C Turtle test suite. It is held to raptor's `rapper` 2.0.16 and N3.js 1.26.0 over 2000
+generated documents, and refuses a few that one of them reads and the grammar does not allow:
+`[ ] .` with no predicate, an escape of a surrogate, a language tag ending in `-` or holding `_`,
+and `a` written against the object after it, such as `atrue`.
+
+Blank nodes and collections nest at most 1000 deep. The IRIs that prefixed names and relative
+IRIs expand to may hold 16 bytes for each byte of `max_bytes`; a file past either makes the rule
+unknown, and the message says to raise `max_bytes` for the second.
 
 ## Limits
 

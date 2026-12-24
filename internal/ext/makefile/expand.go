@@ -48,6 +48,14 @@ type variable struct {
 	// step is the line that last changed the variable, as the reader
 	// counts lines (reader's step).
 	step int
+	// heldWhy is why errata could not compute the text a GNU make simple
+	// variable holds, which make expands again where it expands the text
+	// itself, as with .EXTRA_PREREQS (snapExtra). why may name a
+	// conditional instead, which says nothing of the text.
+	heldWhy string
+	// printed marks a variable != set, whose value is what a shell
+	// printed, which make expands at each reference.
+	printed bool
 }
 
 // functions are GNU make 4.4's built in functions. A reference whose first
@@ -344,6 +352,7 @@ func (r *reader) lookup(name string) (string, string) {
 	if r.unresolved(name, v) {
 		return "", v.why
 	}
+	r.snapPrinted(name, v)
 	r.expanding[name] = true
 	defer delete(r.expanding, name)
 	text, why := r.expand(v.text)
@@ -380,7 +389,8 @@ func (r *reader) unsetWhy(name string, v *variable) string {
 // alternatives expands the recursive values v replaced inside
 // conditionals, which make expands instead where it skipped those lines,
 // as ones make may expand (expandMaybe): an eval in one, or a reference to
-// itself, makes every value unknown.
+// itself, makes every value unknown, and so does one != set where make
+// expands .EXTRA_PREREQS once it has read the files (snapPrinted).
 func (r *reader) alternatives(name string, v *variable) {
 	if v == nil {
 		return
@@ -389,6 +399,7 @@ func (r *reader) alternatives(name string, v *variable) {
 		if !p.recursive || p.undefined || r.unresolved(name, p) {
 			continue
 		}
+		r.snapPrinted(name, p)
 		r.maybe++
 		if r.expanding[name] {
 			r.selfReference(name)

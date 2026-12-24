@@ -264,6 +264,63 @@ func (r *reader) assign(a assignment) {
 	}
 	r.setValue(name, a.op, a.value, a.override)
 	r.markExport(name, a.export)
+	if a.op == "!=" {
+		r.extraShell(name)
+	}
+}
+
+// extraShell makes every value unknown where != sets name, when it is
+// .EXTRA_PREREQS: make holds what the shell prints as a recursive value
+// and expands it once it has read the files (snapExtra), where an eval in
+// it can define any variable.
+func (r *reader) extraShell(name string) {
+	if name == ".EXTRA_PREREQS" {
+		r.makeOpaque(r.at() + " sets .EXTRA_PREREQS to what a shell prints, which make expands once it has read the files")
+	}
+}
+
+// snapPrinted makes every value unknown where the expansion of
+// .EXTRA_PREREQS once make has read the files (snapExtra) reads v, the
+// variable name, when != set it: make expands what the shell printed
+// there, which errata cannot see.
+func (r *reader) snapPrinted(name string, v *variable) {
+	if r.snapping && v.printed {
+		r.makeOpaque(fmt.Sprintf("%s expands %s once make has read the files, which holds what a shell prints", r.at(), name))
+	}
+}
+
+// snapExtra expands each value of .EXTRA_PREREQS make may hold once it has
+// read the files, as GNU make expands it then to add the prerequisites it
+// names. The line that sets it expands no more than its operator does, so
+// an eval in its value, which can define any variable, runs only now. The
+// values are the global one, with those it replaced inside conditionals,
+// and each target-specific one; a := value was expanded where it was set,
+// and the text it holds is expanded a second time here. Where errata could
+// not compute that text, as when a shell printed it, every value is
+// unknown, and so where the expansion reads a variable != set (lookup),
+// whose text is what a shell printed. A shell run here prints text make
+// does not expand again, and the reading has ended (step), so it leaves
+// every value set before it as it was. A stop here is one make may not
+// reach, since it may hold another of these values (maybe); nothing
+// expands after this, so maybe stays raised.
+func (r *reader) snapExtra() {
+	if !r.s.dialect.functions {
+		return
+	}
+	held := r.scoped[".EXTRA_PREREQS"]
+	for v := r.vars[".EXTRA_PREREQS"]; v != nil; v = v.prev {
+		held = append(held, scopedValue{held: v.text, why: v.heldWhy, file: v.file, line: v.line})
+	}
+	r.step++
+	r.maybe++
+	r.snapping = true
+	for _, h := range held {
+		r.file, r.line = h.file, h.line
+		r.expand(h.held)
+		if h.why != "" {
+			r.makeOpaque(fmt.Sprintf("%s sets .EXTRA_PREREQS to text errata cannot compute (%s), which make expands once it has read the files", r.at(), h.why))
+		}
+	}
 }
 
 // markExport marks name exported for export, 1, or not for unexport, -1:
@@ -423,6 +480,7 @@ func (r *reader) assigned(op, value string) *variable {
 		v.text, v.recursive = value, true
 	case ":=", "::=":
 		v.text, v.why = r.expand(value)
+		v.heldWhy = v.why
 		v.recursive = !r.s.dialect.functions
 		if v.recursive && v.why != "" {
 			v.unresolved = r.at()
@@ -434,6 +492,7 @@ func (r *reader) assigned(op, value string) *variable {
 		r.expand(value)
 		r.shellRuns()
 		v.text, v.recursive, v.why = value, true, "as the shell prints it: != runs "+value
+		v.printed = true
 	}
 	return v
 }
@@ -468,6 +527,7 @@ func (r *reader) appended(name string, old *variable, cleared bool, value string
 	}
 	add, why := r.appendedText(old, value, makeSimple)
 	v.why = first(v.why, why)
+	v.heldWhy = first(v.heldWhy, why)
 	v.text = r.joined(v.text, add)
 	return v
 }
@@ -824,7 +884,7 @@ func (r *reader) ruleLine(raw string) {
 		recipe = s[stopAt+1:]
 	}
 	head = collapse(head)
-	colon := topLevel(head, ':')
+	colon := ruleColon(head)
 	if colon < 0 {
 		r.noColon(head)
 		return
@@ -884,7 +944,25 @@ func topLevel(s string, c byte) int {
 	return -1
 }
 
-// rule reads a rule line split at its first colon into the targets before
+// ruleColon is the offset of the colon that ends a rule's targets in s:
+// the first outside a reference that no backslash quotes, or -1. make
+// finds it with find_char_unquote, so a colon after an odd run of
+// backslashes is part of a target: t\:1 names the file t:1.
+func ruleColon(s string) int {
+	for from := 0; ; {
+		i := topLevel(s[from:], ':')
+		if i < 0 {
+			return -1
+		}
+		i += from
+		if (i-len(strings.TrimRight(s[:i], `\`)))%2 == 0 {
+			return i
+		}
+		from = i + 1
+	}
+}
+
+// rule reads a rule line split at that colon into the targets before
 // it and what follows, and returns the context its recipe lines add to:
 // none for a target-specific assignment, whose value make takes with the
 // ; and recipe after it (read.c, semip).
@@ -892,6 +970,8 @@ func topLevel(s string, c byte) int {
 // in the expanded prerequisites, and what follows it is the first recipe
 // line. A prerequisite list errata cannot see may hold a colon where the
 // part it does see holds one, which makes the rule a static pattern rule.
+// make expands the prerequisites whatever the targets are, so where errata
+// cannot see the targets it still expands them, for what they do.
 func (r *reader) rule(targets, after, recipe string, hasRecipe bool) *ruleCtx {
 	double := strings.HasPrefix(after, ":")
 	if double {
@@ -899,14 +979,13 @@ func (r *reader) rule(targets, after, recipe string, hasRecipe bool) *ruleCtx {
 	}
 	targets = strings.TrimRight(targets, " \t")
 	grouped := strings.HasSuffix(targets, "&")
-	names, why := r.expand(strings.TrimSuffix(targets, "&"))
-	why = escaped(names, why, "target")
-	if why != "" {
-		r.unsure(fmt.Sprintf("the targets of the rule at %s are computed %s", r.at(), why))
-		return r.ctx
-	}
-	if r.targetAssignment(strings.Join(strings.Fields(names), " "), after, recipe, hasRecipe) {
+	names, listed, why := r.ruleTargets(strings.TrimSuffix(targets, "&"))
+	if r.targetAssignment(listed, after, recipe, hasRecipe) {
 		return nil
+	}
+	if why != "" {
+		r.expand(after)
+		return r.ctx
 	}
 	prereqs, pwhy := r.expand(after)
 	pwhy = escaped(prereqs, pwhy, "prerequisite")
@@ -923,6 +1002,24 @@ func (r *reader) rule(targets, after, recipe string, hasRecipe bool) *ruleCtx {
 		r.addRecipe(recipe)
 	}
 	return ctx
+}
+
+// ruleTargets expands the targets of a rule: the names, those a
+// target-specific assignment is for (listed), and why errata cannot see
+// the names. make expands a target-specific value whatever its targets,
+// so the assignment is read even then; where errata cannot compute the
+// targets, they stand as written, and a word holding $ names files errata
+// cannot list (targetFiles).
+func (r *reader) ruleTargets(targets string) (names, listed, why string) {
+	names, why = r.expand(targets)
+	listed = names
+	if why != "" {
+		listed = targets
+	}
+	if why = escaped(names, why, "target"); why != "" {
+		r.unsure(fmt.Sprintf("the targets of the rule at %s are computed %s", r.at(), why))
+	}
+	return names, strings.Join(strings.Fields(listed), " "), why
 }
 
 // targetAssignment reads after, the text after a rule's colon, as a
@@ -1041,12 +1138,232 @@ func (r *reader) scope(names string, a assignment) {
 	if name == ".EXTRA_PREREQS" {
 		r.extraPrereqs = r.at()
 	}
+	sv := scopedValue{targets: names, op: a.op, text: a.value, held: a.value, override: a.override, maybe: r.condWhy() != "", file: r.file, line: r.line}
 	switch a.op {
-	case ":=", "::=", ":::=":
+	case ":=", "::=":
+		sv.held, sv.why = r.expand(a.value)
+	case ":::=":
 		r.expand(a.value)
+	case "+=":
+		r.appendScoped(name, &sv)
 	case "!=":
 		r.expand(a.value)
 		r.shellRuns()
+		r.extraShell(name)
 	}
-	r.scoped[name] = append(r.scoped[name], scopedValue{targets: names, text: a.value, file: r.file, line: r.line})
+	r.track(name, sv)
+	r.scoped[name] = append(r.scoped[name], sv)
+}
+
+// appendScoped sets what sv, a target-specific += to name, holds. make
+// reads the += against each target's own value alone (f_append): where
+// that is simple, it expands what the += appends there and then, even
+// where an override value refuses the result, which then holds the old
+// value. Where only some of what make may hold is simple, the expansion
+// is one make may not run (maybe). The held text keeps the written text
+// first, so it holds what make holds either way.
+func (r *reader) appendScoped(name string, sv *scopedValue) {
+	names, sure := targetFiles(sv.targets)
+	some, every, kept := r.slots[name].simpleIn(names, sure)
+	if !some {
+		return
+	}
+	if !every {
+		r.maybe++
+		defer func() { r.maybe-- }()
+	}
+	add, why := r.expand(sv.text)
+	if !kept || sv.override {
+		sv.held, sv.why = sv.text+" "+add, why
+	}
+}
+
+// slotState is a set of the states one target's own value of a variable
+// may be in while make reads: unset, or simple or recursive, set with or
+// without override.
+type slotState uint8
+
+const (
+	slotUnset slotState = 1 << iota
+	slotSimple
+	slotSimpleOverride
+	slotRecursive
+	slotRecursiveOverride
+
+	slotSimples    = slotSimple | slotSimpleOverride
+	slotOverridden = slotSimpleOverride | slotRecursiveOverride
+)
+
+// slots are the states each target's own value of one variable may be in
+// as make reads the target-specific lines that set it, each file's own
+// variable set (record_target_var). all holds every state any target took;
+// once a line names files errata cannot list (lost), any target may be in
+// any of them.
+type slots struct {
+	of   map[string]slotState
+	all  slotState
+	lost bool
+}
+
+// state is what t's own value may be.
+func (sl *slots) state(t string) slotState {
+	if sl.lost {
+		return sl.all
+	}
+	if s, ok := sl.of[t]; ok {
+		return s
+	}
+	return slotUnset
+}
+
+// simpleIn reports whether the value of some of the targets names may be
+// simple, whether that of one of them is simple wherever make reads it
+// (every), and whether each of them holds an override value a line
+// without override cannot replace (kept). Where a target word may name
+// files errata cannot list (sure unset), it may name one whose value is
+// simple.
+func (sl *slots) simpleIn(names []string, sure bool) (some, every, kept bool) {
+	if sl == nil {
+		return false, false, false
+	}
+	some, kept = !sure && sl.all&slotSimples != 0, sure
+	for _, t := range names {
+		s := sl.state(t)
+		some = some || s&slotSimples != 0
+		every = every || s&^slotSimples == 0
+		kept = kept && s&^slotOverridden == 0
+	}
+	return some, every, kept
+}
+
+// track records what sv does to the value of name for each target it
+// names. make reads t: undefine X as a rule, not a definition
+// (parse_var_assignment takes no undefine after a target), so it changes
+// no value. Inside a conditional make may skip, the state before stays
+// possible beside the one after.
+func (r *reader) track(name string, sv scopedValue) {
+	if sv.op == "" {
+		return
+	}
+	sl := r.slots[name]
+	if sl == nil {
+		sl = &slots{of: map[string]slotState{}, all: slotUnset}
+		r.slots[name] = sl
+	}
+	names, sure := targetFiles(sv.targets)
+	if !sure {
+		sl.lost = true
+		sl.all |= sv.after(sl.all)
+	}
+	for _, t := range names {
+		s := sl.state(t)
+		next := sv.after(s)
+		if sv.maybe {
+			next |= s
+		}
+		sl.of[t] = next
+		sl.all |= next
+	}
+}
+
+// after is every state sv leaves a value in that was in one of states.
+func (sv scopedValue) after(states slotState) slotState {
+	var out slotState
+	for s := slotUnset; s <= slotRecursiveOverride; s <<= 1 {
+		if states&s != 0 {
+			out |= sv.next(s)
+		}
+	}
+	return out
+}
+
+// next is the state sv leaves a value in that was in the state s. A ?=
+// sets nothing where the target's value or a global one exists
+// (f_conditional looks both up), and errata cannot see whether the
+// environment sets a global one; a line without override leaves an
+// override value as it is (define_variable_in_set); a += to a simple
+// value keeps it simple.
+func (sv scopedValue) next(s slotState) slotState {
+	switch {
+	case sv.op == "?=" && s != slotUnset, s&slotOverridden != 0 && !sv.override:
+		return s
+	case sv.op == "?=":
+		return slotUnset | sv.origin(slotRecursive)
+	case sv.op == ":=" || sv.op == "::=" || sv.op == "+=" && s&slotSimples != 0:
+		return sv.origin(slotSimple)
+	}
+	return sv.origin(slotRecursive)
+}
+
+// origin is the state of flavour s that sv sets, with override or not.
+func (sv scopedValue) origin(s slotState) slotState {
+	if sv.override {
+		return s << 1
+	}
+	return s
+}
+
+// targetFiles is the files a target-specific line names, as GNU make reads
+// its targets (parse_file_seq, then record_target_var): each without the
+// leading ./ make strips, and ./ where stripping leaves nothing. A word
+// holding a % no backslash quotes is a pattern (find_percent_cached) and
+// names no file. sure is unset where a word may name files errata cannot
+// list: make globs one holding ?, * or [, expands a leading ~, and reads
+// one holding ( or ) as an archive member; a $ stands in a word errata
+// could not compute, and a backslash not before a % in an escape errata
+// does not read.
+func targetFiles(names string) (files []string, sure bool) {
+	sure = true
+	for _, w := range strings.Fields(names) {
+		for len(w) > 2 && strings.HasPrefix(w, "./") {
+			w = strings.TrimLeft(w[2:], "/")
+		}
+		if w == "" {
+			w = "./"
+		}
+		if strings.HasPrefix(w, "~") || strings.ContainsAny(w, "?*[()$") || !quotesPercent(w) {
+			sure = false
+			continue
+		}
+		if file, ok := unquotePercent(w); ok {
+			files = append(files, file)
+		}
+	}
+	return files, sure
+}
+
+// quotesPercent reports whether each backslash of w stands before a %, as
+// errata reads no other escape in a target: make takes a blank after a
+// backslash into the name, for one.
+func quotesPercent(w string) bool {
+	for i := strings.IndexByte(w, '\\'); i >= 0; i = strings.IndexByte(w, '\\') {
+		rest := strings.TrimLeft(w[i:], `\`)
+		if !strings.HasPrefix(rest, "%") {
+			return false
+		}
+		w = rest[1:]
+	}
+	return true
+}
+
+// unquotePercent is the file w names, or false where w is a pattern: a %
+// after an even number of backslashes, none included, makes one, and
+// before a quoted % make keeps half the backslashes, rounded down
+// (find_percent_cached).
+func unquotePercent(w string) (string, bool) {
+	var b strings.Builder
+	for {
+		i := strings.IndexByte(w, '%')
+		if i < 0 {
+			b.WriteString(w)
+			return b.String(), true
+		}
+		n := i - len(strings.TrimRight(w[:i], `\`))
+		if n%2 == 0 {
+			return "", false
+		}
+		b.WriteString(w[:i-n+n/2])
+		b.WriteByte('%')
+		w = w[i+1:]
+	}
 }

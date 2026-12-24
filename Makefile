@@ -60,7 +60,7 @@ FUZZ_TARGETS = $(shell find internal -name testdata -prune -o -name '*_test.go' 
 	| xargs grep -HE '^func Fuzz[A-Za-z0-9_]*[(][A-Za-z_][A-Za-z0-9_]* \*testing\.F[)]' \
 	| sed 's|^\(.*\)/[^/]*_test\.go:func \(Fuzz[A-Za-z0-9_]*\).*|./\1:\2|' | LC_ALL=C sort -u)
 
-.PHONY: check gate precheck guards seat-check seat-tree land-mutation build tools lint fmt test test-reports cover slow fuzz fuzz-first fuzz-rest mutation vuln dogfood public-dry release-dry plugin-release-dry image-dry ci-local ci-test tool-sums hooks cli-doc cli-doc-check loc clean
+.PHONY: check gate precheck guards seat-check seat-tree truenas-differential land-mutation build tools lint fmt test test-reports cover slow fuzz fuzz-first fuzz-rest mutation vuln dogfood public-dry release-dry plugin-release-dry image-dry ci-local ci-test tool-sums hooks cli-doc cli-doc-check loc clean
 
 # ci/ is stripped from the public mirror, so a public clone runs the gate
 # without the publish and autopatch targets. CI's test job passes CI_TEST=apart
@@ -188,6 +188,24 @@ seat-tree:
 	$(MAKE) --no-print-directory precheck
 	$(MAKE) --no-print-directory guards
 	$(if $(wildcard ci/test-ci.sh),$(MAKE) --no-print-directory ci-test CI_TEST_SELECT=changed)
+
+# The TrueNAS plugin's check of a query's filters and options against the middleware's own
+# validators (#398): filters.py, options.py and filter_ops.py of github.com/truenas/middleware at
+# the tag TRUENAS_VALIDATORS names, and the ejson.py its requests are decoded with, of
+# github.com/truenas/api_client at the same tag (TRUENAS_EJSON), fetched here and run by python3
+# over generated filters and options. TestTheMiddlewaresValidatorAgrees refuses files whose SHA-256 is not the one it pins,
+# so a tag that moves fails the run. Run it in a pod, ci/run-suite.sh make truenas-differential:
+# the CI image's Debian carries python3, and the validators need nothing more. It never reads a
+# TrueNAS host.
+TRUENAS_VALIDATORS = https://raw.githubusercontent.com/truenas/middleware/TS-27.0.1/src/middlewared/middlewared/api/base/validators
+TRUENAS_EJSON = https://raw.githubusercontent.com/truenas/api_client/TS-27.0.1/truenas_api_client/ejson.py
+truenas-differential:
+	@rm -rf .cache/truenas-validators && mkdir -p .cache/truenas-validators
+	@for f in filters.py options.py filter_ops.py; do \
+		curl -sSfL --retry 5 --retry-max-time 120 -o .cache/truenas-validators/$$f '$(TRUENAS_VALIDATORS)/'$$f || exit 1; \
+	done
+	@curl -sSfL --retry 5 --retry-max-time 120 -o .cache/truenas-validators/ejson.py '$(TRUENAS_EJSON)'
+	ERRATA_TRUENAS_VALIDATOR=$(CURDIR)/.cache/truenas-validators $(GO) test -count=1 -v -run '^TestTheMiddlewaresValidatorAgrees$$' ./internal/ext/truenas/
 
 # The one mutation run of a branch before it lands: the review or verify seat that returns LAND
 # runs it once on the branch's head, LAND_BASE being the commit the branch starts from

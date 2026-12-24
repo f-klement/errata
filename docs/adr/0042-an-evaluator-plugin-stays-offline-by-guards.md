@@ -6,7 +6,8 @@ imports `os` and `path/filepath` for its `FileImporter`, which reads any path of
 the package that calls it cannot be held to `plugin-is-offline`, as the Kubernetes plugin's could
 not ([ADR 0024](0024-the-kubernetes-plugin-stays-offline-by-guards.md)). The owner decided on
 2026-12-21 that both evaluators run, each confined as ADR 0024 confines Helm and Kustomize. This
-record is how `errata-ext-jsonnet` (#404) is confined; `errata-ext-cue` (#405) follows it.
+record is how `errata-ext-jsonnet` (#404) is confined; `errata-ext-cue` (#405) follows it, and
+[ADR 0044](0044-the-cue-plugin-loads-through-the-files-errata-sent.md) adds what CUE needs.
 
 ## Its own import rule and its own rows
 

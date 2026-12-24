@@ -230,6 +230,9 @@ func (l *lookup) choose() (*doc, error) {
 			}
 		}
 	}
+	if l.s.tool.later != nil {
+		return l.s.tool.later(l)
+	}
 	return nil, nil
 }
 

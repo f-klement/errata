@@ -28,6 +28,7 @@ type reader struct {
 	dir     string
 	vars    map[string]*variable
 	scoped  map[string][]scopedValue
+	slots   map[string]*slots
 	targets map[string]*target
 	order   []string
 
@@ -108,12 +109,15 @@ type reader struct {
 	maybe        int
 	grouped      []*rule
 	extraPrereqs string
+	// snapping is set while the reader expands .EXTRA_PREREQS as make does
+	// once it has read the files (snapExtra).
+	snapping bool
 }
 
 // newReader is a reader of files for s, the request's files, each read
 // at most maxBytes together.
 func newReader(s spec, files *sentfiles.Files, dir string, maxBytes int64) *reader {
-	return &reader{s: s, files: files, dir: dir, vars: map[string]*variable{}, scoped: map[string][]scopedValue{},
+	return &reader{s: s, files: files, dir: dir, vars: map[string]*variable{}, scoped: map[string][]scopedValue{}, slots: map[string]*slots{},
 		targets: map[string]*target{}, expanding: map[string]bool{}, budget: maxBytes * expandCost,
 		maxText: int(min(maxBytes, 1<<30)), bound: map[string]int{}}
 }

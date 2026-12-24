@@ -68,8 +68,13 @@ type tool struct {
 	// readsRest is a tool that, having found its file, reads the later of
 	// its files in that directory too, so that one it refuses fails it.
 	readsRest bool
-	sources   []source
-	dialect   dialect
+	// later is where the tool looks once no directory of the search holds a
+	// file it takes: the file it takes there, nil when there is none, or an
+	// error when it looks where errata cannot see. Nil for a tool that
+	// looks nowhere else in the repository.
+	later   func(l *lookup) (*doc, error)
+	sources []source
+	dialect dialect
 	// twins is a tool that reads - and _ in a key's name as one, so that
 	// line-length and line_length are one setting.
 	twins bool
@@ -333,9 +338,10 @@ var tools = []*tool{
 			"spelling-private-dict-file": "$~", "import-graph": "$~", "ext-import-graph": "$~", "int-import-graph": "$~",
 			"source-roots": "$~*?[",
 		}),
+		later:       pylintLater,
 		computes:    pylintComputes,
 		stringifies: pylintStringifies,
-		none:        "pylint then looks for an rc file in the parent packages, a pyproject.toml above, $PYLINTRC, the home directory and /etc/pylintrc, which the plugin does not follow",
+		none:        "past dir, pylint looks for an rc file in each package dir is in and for the closest pyproject.toml above dir, and the entry's files hold none it takes there either; pylint then reads $PYLINTRC, the user's ~/.pylintrc or ~/.config/pylintrc, or /etc/pylintrc, or uses its defaults",
 	},
 }
 
