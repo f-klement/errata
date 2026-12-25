@@ -139,6 +139,9 @@ internal/ext/dotenv                85        85      5
 internal/ext/kubernetes            85        85      5
 # ext/kubernetes/cluster: new with the plugin's read (#17), held to the same floor.
 internal/ext/kubernetes/cluster    85        85      5
+# ext/python-deps: new with the Python package manifest plugin (#307), held to
+# the same floor.
+internal/ext/python-deps           85        85      5
 # ext/python-tool: new with the Python tool configuration plugin (#69), held to
 # the same floor.
 internal/ext/python-tool           85        85      5
@@ -165,6 +168,8 @@ internal/ext/meson                 85        85      5
 internal/ext/encrypted             85        85      5
 # ext/taskrunner: new with the task runner plugin (#60), held to the same floor.
 internal/ext/taskrunner            85        85      5
+# ext/helmfile: new with the Helmfile plugin (#94), held to the same floor.
+internal/ext/helmfile              85        85      5
 # ext/openapi: new with the OpenAPI plugin (#48), held to the same floor.
 internal/ext/openapi               85        85      5
 # ext/truenas: new with the TrueNAS plugin (#394), held to the same floor.
@@ -182,6 +187,8 @@ internal/ext/po                    85        85      5
 internal/ext/cue                   85        85      5
 # ext/turtle: new with the Turtle plugin (#306), held to the same floor.
 internal/ext/turtle                85        85      5
+# ext/azure-pipelines: new with the Azure Pipelines plugin (#312), held to the same floor.
+internal/ext/azure-pipelines       85        85      5
 # The facade: 100%, efficacy 100%, 22 of 22 covered since tool_version (#46) on
 # 2026-10-23. It read 65.00% before, 7 of its 20 mutants after the first func
 # literal of the kinds table, with a floor of 64, until the comparisons that say
@@ -217,6 +224,9 @@ internal/extract/core/htmlparse    85        85      5
 internal/extract/core/gomod        85        85      5
 # core/helmvalues: new in v0.6.0 (#93), held to the floor every package has.
 internal/extract/core/helmvalues   85        85      5
+# core/helmfilestate: new with the Helmfile plugin (#94), what Helmfile refuses in
+# one state file, which the plugin and the dependency reader share.
+internal/extract/core/helmfilestate 85       85      5
 internal/extract/core/lexer        85        85      5
 # lineend: new for the lone CR rule, where a line ends, split from core so
 # extracttest counts lines by it.
@@ -230,6 +240,9 @@ internal/extract/core/mdparse      85        85      5      from internal/extrac
 # pathstep: new (#384), the path step grammar the cfn, prometheus and hcl
 # plugins copied, and the characters a path holds, which core refuses by too.
 internal/extract/core/pathstep     85        85      5
+# pep508: split out of dependency (#307), the PEP 508 requirement and PEP 503
+# name the dependency kind and the python-deps plugin read.
+internal/extract/core/pep508       85        85      5      from internal/extract/dependency
 # groovylex: new with the Gradle readers (#401), the Groovy lexer moved out of
 # jenkins, which Gradle's scan reads too.
 internal/extract/core/groovylex    85        85      5      from internal/extract/jenkins

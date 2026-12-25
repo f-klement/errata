@@ -243,9 +243,17 @@ local `$ref`, with a JSON Pointer and a relative path resolution of its own chec
 `prometheus` and `alertmanager`, which read Prometheus's and Alertmanager's configurations, rule
 files and `PrometheusRule` objects with `yaml.v3`, apply what a job takes from `global` and a route
 from the route above it, and find the routes a label set reaches as Alertmanager's dispatcher does;
-and `taskrunner`, which reads the variables of a justfile, a Taskfile and a build.ninja as just,
+`taskrunner`, which reads the variables of a justfile, a Taskfile and a build.ninja as just,
 go-task and ninja resolve them, with ports of just's and ninja's lexers and parsers and the yaml
-kind's parser for a Taskfile.
+kind's parser for a Taskfile; `python-deps` (package `pythondeps`), which reads one package's
+range or resolved version in a Pipfile, a Pipfile.lock, a conda environment file, a pixi.toml, a
+pixi.lock, a pdm.lock and a setup.cfg as Pipenv, conda, pixi, PDM and setuptools read them, a conda
+match spec as a PEP 440 range only in the forms that mean the same; and `helmfile`, which reads a
+Helmfile state's releases, repositories and environments as Helmfile 1.9 merges its parts,
+documents, bases and release templates, holds each document to Helmfile's own types, generated from
+its source, and reads a `.gotmpl` state for its literal YAML through `text/template/parse`, the
+parser Helmfile renders with. What Helmfile refuses in one state file alone, the dependency kind's
+helmfile rows refuse too, through `core/helmfilestate`.
 Both kinds live in `internal/ext/prometheus`, which shares one reader between them;
 `internal/ext/alertmanager` holds only the second plugin's release and main, since a plugin's
 release sets the version of a package of the plugin's name, and it imports
@@ -267,9 +275,14 @@ the native syntax through `hcl`'s `Parse`, so the two plugins hold a file to one
 and plugin-is-offline allows `internal/ext/hcl` for that reason. `psd1` reads PowerShell data
 files, such as a module manifest, with a reader of the data subset of PowerShell's restricted
 language and runs no PowerShell; what PowerShell would look up or compute is not literal, as
-measured against PowerShell 7.4.6 and 7.6.11. A plugin package imports
+measured against PowerShell 7.4.6 and 7.6.11.
+`azure-pipelines` reads an Azure Pipelines YAML pipeline with `yaml.v3`, inserts the local
+templates its searches send, extends from them, and finds the value a job sees through the
+variables of the pipeline, its stage, the job and its matrix, the innermost first; an expression or
+a variable group that decides a value makes it not literal or unknown, as Azure's documentation
+says when each is evaluated. A plugin package imports
 `wire` and `serve`, `sent` when it looks up a file another names, and `core/lineend` when it
-numbers lines, so that it numbers them by errata's rule, and no other package of errata's, but for `cfn`, `prometheus` and `hcl`, which read their key
+numbers lines, so that it numbers them by errata's rule, and no other package of errata's, but for `cfn`, `prometheus`, `hcl` and `azure-pipelines`, which read their key
 or path with `core/pathstep`, `psd1`, which reads its path with it too, `webserver`, which takes the rule for a path's characters from it, `maven`, which imports `core/xmlparse`, itself importing only
 `core/clip` and `core/lineend`, and `jsonl`, which reads each line with errata's own JSON reader:
 the json kind's parser in `extract/json` and the path, map and record reading of `extract/core`,
@@ -281,7 +294,10 @@ reads YAML and JSON with the yaml and json kinds' parsers, a manifest's objects 
 `core/workload`, the object model the k8s kind reads with, and a path with `core`'s reading, under
 its own rule, `encrypted-is-offline`.
 `taskrunner` reads a Taskfile with the yaml kind's parser and `core`'s nodes, under its own rule,
-`taskrunner-is-offline`. The depguard rule `plugin-is-offline` in `.golangci.yml` holds the other
+`taskrunner-is-offline`, and `helmfile` reads a state the same way, under `helmfile-is-offline`.
+`python-deps` reads its files with the toml, json, yaml and ini kinds' readers, `core`'s nodes and
+`core/pep508`, which the dependency kind reads a requirement with too, under its own rule,
+`python-deps-is-offline`. The depguard rule `plugin-is-offline` in `.golangci.yml` holds the other
 plugins' packages, `wire`, `serve`, `sent`, `check/acted` and `core/lineend` to imports that open no file, start no program and use
 no network.
 
@@ -490,6 +506,8 @@ flowchart TB
     cmd_errata_ext_kubernetes["cmd/errata-ext-kubernetes"]
     extkubernetes["internal/ext/kubernetes"]
     extcluster["internal/ext/kubernetes/cluster"]
+    cmd_errata_ext_python_deps["cmd/errata-ext-python-deps"]
+    extpythondeps["internal/ext/python-deps"]
     cmd_errata_ext_python_tool["cmd/errata-ext-python-tool"]
     extpythontool["internal/ext/python-tool"]
     cmd_errata_ext_proto["cmd/errata-ext-proto"]
@@ -504,6 +522,8 @@ flowchart TB
     extalertmanager["internal/ext/alertmanager"]
     cmd_errata_ext_taskrunner["cmd/errata-ext-taskrunner"]
     exttaskrunner["internal/ext/taskrunner"]
+    cmd_errata_ext_helmfile["cmd/errata-ext-helmfile"]
+    exthelmfile["internal/ext/helmfile"]
     cmd_errata_ext_cmake["cmd/errata-ext-cmake"]
     extcmake["internal/ext/cmake"]
     cmd_errata_ext_meson["cmd/errata-ext-meson"]
@@ -522,6 +542,8 @@ flowchart TB
     extturtle["internal/ext/turtle"]
     cmd_errata_ext_psd1["cmd/errata-ext-psd1"]
     extpsd1["internal/ext/psd1"]
+    cmd_errata_ext_azure_pipelines["cmd/errata-ext-azure-pipelines"]
+    extazurepipelines["internal/ext/azure-pipelines"]
     extevaltree["internal/ext/evaltree"]
     cmd_errata_ext_encrypted["cmd/errata-ext-encrypted"]
     extencrypted["internal/ext/encrypted"]
@@ -530,9 +552,13 @@ flowchart TB
     json["internal/extract/json"]
     yaml["internal/extract/yaml"]
     workload["internal/extract/core/workload"]
+    helmfilestate["internal/extract/core/helmfilestate"]
     lineend["internal/extract/core/lineend"]
     xmlparse["internal/extract/core/xmlparse"]
     pathstep["internal/extract/core/pathstep"]
+    pep508["internal/extract/core/pep508"]
+    toml["internal/extract/toml"]
+    ini["internal/extract/ini"]
     cli["internal/cli"]
     config["internal/config"]
     engine["internal/engine"]
@@ -713,6 +739,16 @@ flowchart TB
     extprometheus --> pathstep
     cmd_errata_ext_alertmanager --> extalertmanager
     extalertmanager --> extprometheus
+    cmd_errata_ext_python_deps --> extpythondeps
+    extpythondeps --> wire
+    extpythondeps --> serve
+    extpythondeps --> core
+    extpythondeps --> lineend
+    extpythondeps --> pep508
+    extpythondeps --> toml
+    extpythondeps --> yaml
+    extpythondeps --> json
+    extpythondeps --> ini
     cmd_errata_ext_taskrunner --> exttaskrunner
     exttaskrunner --> wire
     exttaskrunner --> serve
@@ -720,6 +756,15 @@ flowchart TB
     exttaskrunner --> yaml
     exttaskrunner --> lineend
     exttaskrunner --> core
+    cmd_errata_ext_helmfile --> exthelmfile
+    exthelmfile --> wire
+    exthelmfile --> serve
+    exthelmfile --> sent
+    exthelmfile --> yaml
+    exthelmfile --> lineend
+    exthelmfile --> core
+    exthelmfile --> helmfilestate
+    helmfilestate --> core
     cmd_errata_ext_cmake --> extcmake
     extcmake --> wire
     extcmake --> serve
@@ -749,6 +794,12 @@ flowchart TB
     extpsd1 --> serve
     extpsd1 --> lineend
     extpsd1 --> pathstep
+    cmd_errata_ext_azure_pipelines --> extazurepipelines
+    extazurepipelines --> wire
+    extazurepipelines --> serve
+    extazurepipelines --> sent
+    extazurepipelines --> lineend
+    extazurepipelines --> pathstep
     cmd_errata_ext_jsonnet --> extjsonnet
     extjsonnet --> wire
     extjsonnet --> serve
@@ -874,8 +925,10 @@ flowchart TB
         litparse["internal/extract/core/litparse"]
         workload["internal/extract/core/workload"]
         helmvalues["internal/extract/core/helmvalues"]
+        helmfilestate["internal/extract/core/helmfilestate"]
         yaml11["internal/extract/core/yaml11"]
         gitopsres["internal/extract/core/gitopsres"]
+        pep508["internal/extract/core/pep508"]
     end
     subgraph testonly ["imported only by test files"]
         coretest["internal/extract/coretest"]
@@ -947,7 +1000,10 @@ flowchart TB
     gitops --> workload
     gitops --> repourl
     dependency --> gitopsres
+    dependency --> pep508
     dependency --> workload
+    dependency --> helmfilestate
+    helmfilestate --> core
     gitopsres --> check
     gitopsres --> workload
     k8s --> gitopsres
@@ -990,6 +1046,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-cfn` | the CloudFormation plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/cfn` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, from which `ci/plugin-notices.sh` writes its release's notices, and a test of `internal/plugin/install` holds the rows to the modules it links | anything else |
 | `cmd/errata-ext-maven` | the Maven plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/maven` and exits with its status | anything else |
 | `cmd/errata-ext-dotenv` | the dotenv plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/dotenv` and exits with its status | anything else |
+| `cmd/errata-ext-python-deps` | the Python package manifest plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/python-deps` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, from which `ci/plugin-notices.sh` writes its release's notices, and its tests build it and hold its executable's links to `testdata/beyond-offline.txt` | anything else |
 | `cmd/errata-ext-python-tool` | the Python tool configuration plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/python-tool` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, from which `ci/plugin-notices.sh` writes its release's notices, and a test of `internal/plugin/install` holds the rows to the modules it links | anything else |
 | `cmd/errata-ext-proto` | the Protocol Buffers plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/proto` and exits with its status; `licences.txt` holds the reviewed licence of emicklei/proto, the one module it links, and a test of `internal/plugin/install` holds the row to the modules it links | anything else |
 | `cmd/errata-ext-jsonl` | the JSON Lines plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/jsonl` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request | anything else |
@@ -1008,10 +1065,12 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-turtle` | the Turtle plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/turtle` and exits with its status | anything else |
 | `cmd/errata-ext-terraform` | the Terraform and OpenTofu plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/terraform` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, its `testdata/beyond-offline.txt` the rows of what it links beyond the offline set, and its tests run the ready-made rule through errata from a pin | anything else |
 | `cmd/errata-ext-psd1` | the PowerShell data file plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/psd1` and exits with its status | anything else |
+| `cmd/errata-ext-azure-pipelines` | the Azure Pipelines plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/azure-pipelines` and exits with its status; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
 | `cmd/errata-ext-jsonnet` | the Jsonnet plugin's `main`, as `cmd/errata-ext-webserver`'s; its tests hold what it links to the rows of `testdata/beyond-offline.txt` and evaluate through errata from a pin | anything else |
 | `cmd/errata-ext-cue` | the CUE plugin's `main`, as `cmd/errata-ext-jsonnet`'s; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
 | `cmd/errata-ext-alertmanager` | the Alertmanager plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/alertmanager` and exits with its status; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
 | `cmd/errata-ext-taskrunner` | the task runner plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/taskrunner` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, as `cmd/errata-ext-encrypted`'s do, and run a rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
+| `cmd/errata-ext-helmfile` | the Helmfile plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/helmfile` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, as `cmd/errata-ext-encrypted`'s do, and run a rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `internal/cli` | flags, wiring, the exit code contract (0 clean, 1 errata, 2 usage) | how a check runs or how output looks |
 | `internal/config` | the `errata.yaml` format, strict decoding, load errors, the line each check starts on; builds each rule's extractors and compiles its assert through `rule.Compile`, so a type error is a load error; the providers its checks name | running anything |
 | `internal/engine` | which checks run, in what order, and which are skipped; the run of each witness on its fixture | the check protocol's details, output formats |
@@ -1045,11 +1104,13 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/cfn` | the cfn kind of plugin protocol 1: its selectors, key and names, the parse of a template or buildspec in YAML or JSON and of a parameter file, which values are literal, SAM's `Globals` merge, the `Ref` and `Fn::FindInMap` it resolves from the template and its parameter files, the names its functions use and declare, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; deploying or calling AWS; files, programs and the network |
 | `internal/ext/maven` | the maven kind of plugin protocol 1: its path and context, the POM as Maven 3.9's reader reads it, the parent chain by relativePath, inheritance, `${...}` interpolation with maven.config's properties, dependencyManagement with its BOM imports, pluginManagement, which values a profile or the machine can change, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/xmlparse`; running Maven or reading a repository; files, programs and the network |
 | `internal/ext/dotenv` | the dotenv kind of plugin protocol 1: its spec and dialects, the read of a file as node's dotenv, dotenv-expand, Vite, python-dotenv and ruby's dotenv read it at the releases it pins, which values are literal, the bound on expansion, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; reading the environment; running a command; files, programs and the network |
+| `internal/ext/python-deps` | the python-deps kind of plugin protocol 1: its one field, the table of files it reads by base name, Pipenv's reading of a Pipfile and its lock, conda's and rattler's of a match spec, a conda environment file and pixi's manifest and lock, PDM's of its lock and setuptools' of setup.cfg, which values are literal, and the checks each tool makes before it reads an entry; it parses with the toml, json, yaml and ini kinds' readers and `core`'s nodes and reads a requirement with `core/pep508` | errata's other packages; running a tool; files, programs and the network |
 | `internal/ext/python-tool` | the python-tool kind of plugin protocol 1: its fields and the one way a spec is written, the table of tools with the files each looks for, in its order, and how it reads them, the search from a directory up to the root, ruff's extend and pyright's extends, the parse of TOML with go-toml's parser, of INI as configparser and iniconfig read it and of JSON with comments, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running a tool; files, programs and the network |
 | `internal/ext/proto` | the proto kind of plugin protocol 1: its path and the one way it is written, a lexer that reads a file as protoc's tokenizer does, the parse with emicklei/proto, the model read from both and checked against each other, the numbers and names protoc refuses, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; an imported file; files, programs and the network |
 | `internal/ext/cmake` | the cmake kind of plugin protocol 1: its command, argument and name, a lexer of CMake's command invocations with quoted, unquoted and bracket arguments and comments, the model of the commands and forms whose calls the walk follows, with the reason for each, which ends the reading at any other call and makes every value of a file not literal at a call either CMake may refuse, a walk of the file that resolves `${NAME}` from a literal `set()` before it and tracks blocks, `return()`, the policy version and definitions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running CMake; included files and subdirectories; files, programs and the network |
 | `internal/ext/meson` | the meson kind of plugin protocol 1: its call, argument and name, a lexer and a recursive descent parser of Meson's grammar after its `mparser.py`, which calls stand under `if`, `foreach`, `?:`, `and`, `or` or after `subdir_done()`, the model of options files and the `meson.build` a request carries beside one, outside which no option value is literal, the setups both Mesons refuse, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running Meson; subdirectories; files, programs and the network |
 | `internal/ext/terraform` | the terraform kind of plugin protocol 3: its spec and searches, which files of a directory make up the root module for Terraform and for OpenTofu, the primary files appended and the override files merged as Terraform's `configs.Module` does, the lock file's providers, required_providers and the addresses that match, a variable's value through its default and the tfvars layers in Terraform's order with its type's conversion, the bounds of a JSON file, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `ext/hcl`, whose `Parse` it parses the native syntax with; running Terraform or OpenTofu, reading the environment's `TF_VAR_` variables, following a module's source; files, programs and the network |
+| `internal/ext/azure-pipelines` | the azure-pipelines kind of plugin protocol 3: its spec, key grammar and searches, the parse of a pipeline and its templates with `yaml.v3`, the three shapes of a pipeline, template insertion and extends, variable levels, groups and the matrix, the three expression syntaxes, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `core/pathstep`; running a pipeline or reading Azure DevOps; files, programs and the network |
 | `internal/ext/webserver` | the webserver kind of plugin protocol 3: its spec, path grammar and searches, one tree of directives and the selection over it, ports of nginx's `ngx_conf_read_token` and include handling and of lua-nginx-module's lexer of a `*_by_lua_block`, Caddy's caddyfile lexer and parser with snippets, imports and placeholders, and HAProxy's `parse_line`, sections, `.if` blocks and defaults inheritance, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `core/pathstep`; running nginx, Caddy or HAProxy; files, programs and the network |
 | `internal/ext/po` | the po kind of plugin protocol 1: its spec, a lexer and a grammar that follow GNU gettext 0.23.1's msgfmt, the header's charset and fields, and the values of a message, a header field or a record of every entry | errata's other packages but `wire` and `serve`; files, programs and the network |
 | `internal/ext/psd1` | the psd1 kind of plugin protocol 1: its path and the one way it is written, a reader of the data subset of PowerShell's restricted language (hashtables, arrays, strings of each quoting, numbers, `$true`, `$false` and `$null`), what PowerShell refuses or computes there, the module specifications of `as: module`, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; running PowerShell; files, programs and the network |
@@ -1060,6 +1121,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/prometheus` | the prometheus and alertmanager kinds of plugin protocol 1, prometheus of 5 too, in which it reads a render: their selectors, key and names, the parse of a configuration, a rule file or a manifest with `yaml.v3`, which values are literal and which are templates, a job's scrape interval and timeout from `global`, the rule groups of a rule file and of a `PrometheusRule`, Alertmanager's route tree, its matchers and what a route inherits, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; running Prometheus, Alertmanager or PromQL; files, programs and the network |
 | `internal/ext/alertmanager` | the alertmanager plugin's release, which its release sets, and its `Main`, which answers through `internal/ext/prometheus` at that release | the kind itself, which is `internal/ext/prometheus`'s |
 | `internal/ext/taskrunner` | the taskrunner kind of plugin protocol 1: its spec, the lexers and parsers of just 1.43.1 and ninja 1.13.2, ported, the checks just's analyzer and resolvers and ninja's parser make before they run, which value each tool keeps for a variable, a recipe's parameter, a setting, a task or a build edge, go-task 3.45.5's order of vars and env across included Taskfiles, which values are literal, and each value's line as errata counts it | parsing YAML, which is `extract/yaml`'s; running just, go-task or ninja; files, programs and the network |
+| `internal/ext/helmfile` | the helmfile kind of plugin protocol 1: its spec, its parts, documents and bases merged as Helmfile 1.9 merges them, release templates inherited as Helmfile inherits them, the kube context each release takes, a `.gotmpl` state's skeleton read through `text/template/parse`, which values are literal, and each value's line | parsing YAML, which is `extract/yaml`'s; Helmfile's checks of one state file, which are `core/helmfilestate`'s; rendering a template or running Helmfile; files, programs and the network |
 | `internal/plugin/wire` | the messages of plugin protocols 1 and 2 and their strict decoding, and the checks of an entry's label and a search's paths, which errata and `serve` both apply | errata's other packages: it imports only the standard library and `check/acted`, so a plugin can import it |
 | `internal/check/acted` | the one set of runes errata refuses where a terminal or a viewer would act on them: C0 and C1 controls, direction controls, the line and paragraph separators; `check` hands it on as `ActedOn`, and it is kept apart so `wire`, and so every plugin, refuses a label by it without linking `check` | everything else: it imports only `unicode` |
 | `internal/plugin/sent` | the index of the files errata sent in one request: each file by its clean name, the refusal of a path that starts at / or of two that clean to one name, the clean name of a path relative to a file and its refusal when it leaves the repository, a lookup in any case, the directories of an upward walk, and the errors of a path outside the repository and of one not sent | what a plugin makes of a file not sent; which files errata sends; providers; errata's other packages but `wire` |
@@ -1076,6 +1138,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/extract/core/gitindex` | git's index, the list of files a clone holds (ADR [0008](adr/0008-an-extractor-reads-a-file-set-from-git-and-cel-groups-by-file.md)), reachable only through `Index`'s methods, whose every list leaves out the fixtures of witnesses; and the tags on HEAD, read from the refs and objects git writes, which `package_version`'s `tag` reads through core; and the url of each remote, read from git's config, which the `gitops` reader's `value_files` reads through core | any reader |
 | `internal/extract/core/clip` | cutting file text or a path for a message, kept apart so `gitindex`, which `core` imports, quotes as `core` does | everything else |
 | `internal/extract/core/lineend` | the one rule of where a line ends, at a LF, a CRLF or a lone CR, by which every reader numbers its lines and folds its text; `core` hands it on as `LineCursor`, `LineIndex`, `LineOf`, `LastLine`, `LineStart`, `NextLine` and `LineFeeds`, and it is kept apart so `extracttest`, which `core`'s own tests import, counts lines by it too | everything else |
+| `internal/extract/core/pep508` | the parts of a PEP 508 requirement that say which versions it takes, its name, URL and version specifier, the name as PEP 503 folds it, and where pip's comments and options start on a requirements line; the dependency kind and the python-deps plugin read with it, and it imports only the standard library, so that a plugin can link it | the marker after a `;`; a version's meaning, which `semver` holds |
 | `internal/extract/core/pathstep` | the step grammar by which the cfn, prometheus and hcl plugins read a key or a path, each with its own names and words, the one way to write one, and which characters a path holds, the rule `core`'s own paths refuse by too; kept apart so that a plugin can link it | everything else; `core`'s own grammar of `$`, filters and RFC 9535 escapes |
 | `internal/extract/yaml`, `internal/extract/json`, `internal/extract/toml` | one reader each that parses its format into core's tree, for core's path to select from; the yaml reader marks a scalar under a tag it does not know, such as `!Ref`, or below a node under one, not literal, but for the tags the calling reader names as its own (compose's `!override`, gitlab-ci's `!reference`), and hands a reader the tag the file wrote on each node | each other |
 | `internal/extract/jsonc` | the jsonc and json5 kinds: a parse of its own of JSONC and of JSON5 into core's tree, each kind reading every file in its own dialect | the other readers; which tool reads which file |
@@ -1099,6 +1162,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/extract/core/groovylex` | the Groovy lexer the jenkins reader and the Gradle readers share: names, numbers, operators, line ends and every string form with the code of its `${ }`, comments left out, in Groovy 2.4's dialect for Jenkins and Groovy 4's for Gradle 9, under a depth limit and a budget | any statement; core, so that a plugin can link it |
 | `internal/extract/core/kotlinlex` | the Kotlin lexer of the Gradle readers, of groovylex's shape for Kotlin 2.2: names, numbers, characters, operators, line ends and both string forms with their templates and a multi-dollar prefix, comments left out, under a depth limit and a budget | any statement; core, so that a plugin can link it |
 | `internal/extract/core/gradlescan` | one scan of a Gradle build script in either DSL, read with `core/groovylex` in Groovy 4's dialect or `core/kotlinlex`: assignments and Groovy command calls, `plugins {}`, the coordinates of `dependencies {}`, ext and extra, and the references a value makes to the catalog, a project property or a name, each declaration on its path of blocks and marked when it may run other than once | anything the script computes; core, so that a plugin can link it |
+| `internal/extract/core/helmfilestate` | what Helmfile 1.9 refuses in one state file alone, for the helmfile plugin and the dependency kind's helmfile rows: its checks of the order of the top keys, its strict decode of each document into its own types (`schema.go`, generated from Helmfile's source), the order in which it gives a release a kube context, and its refusal of two releases of one name, namespace and kube context | how a reader finds a release's fields, through templates, bases and `.gotmpl` parts; files, Helmfile and the network |
 | `internal/extract/core/helmvalues` | the container images a Helm chart's values name, as `helm create` and the Bitnami charts write them: a string under a key named `image` or ending in `Image`, and a mapping holding a `repository` joined with its `registry`, `tag` and `digest`, each at its line with its path of keys; what the chart's template computes or the charts render two ways, a missing tag, a digest, a key the shapes do not know, a part Helm's YAML 1.1 reads as other text, a `{{` and every image of a tree that sets `global.imageRegistry`, marked not literal; and the `helm-values` reader of a values file the image kind asks | any one reader; the chart's templates, Helm and the registries |
 | `internal/extract/core/yaml11` | what a loader that reads YAML with sigs.k8s.io/yaml, as Helm, kubectl and kustomize do, makes of a plain scalar, asked of that library itself: whether it keeps the text as a value printed or as a string field, whether a file's first document is empty, and the first plain key it renames | any one reader; errata's own YAML tree, and the files |
 | `internal/extract/core/gitopsres` | where each GitOps kind of Argo CD (`Application`, `ApplicationSet`, `AppProject`) and Flux (`GitRepository`, `OCIRepository`, `HelmRepository`, `HelmChart`, `HelmRelease`, `Kustomization`) writes its source, revision, chart and version, path, destination, namespace, sync options and interval, each kind told by its API group; an `Application`'s values files, each placed in its source's repository as Argo CD's repo server resolves it; an `ApplicationSet`'s placeholders filled from its list generators' elements, and marked not literal where another generator fills them; the charts each resource names with their versions, which the dependency extractor reads; which text a template or Flux's substitution computes; and whether Flux substitutes in a repository at all, a scan once a run of the YAML files git tracks for a Flux `Kustomization` whose `postBuild` substitutes (`Substitutes`), with the objects that turn it off | any one reader; files, the tools, and the repositories a source names |
@@ -1113,7 +1177,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/extract/packageversion` | the version a package gives itself in each of its manifests (package.json, pyproject.toml, Cargo.toml, a VERSION file), read by the file's name, with the versions the build computes marked not literal | the other readers, whose parsers it gets from the facade |
 | `internal/extract/gitlabci` | the value one job of a GitLab CI file sees: local includes, extends, `!reference`, defaults and the variable precedence, read with the YAML parser the facade hands it; and every job's image and services, for the image kind | the other readers, whose parser it gets from the facade; the network |
 | `internal/extract/githubactions` | the value one step or job of a GitHub Actions workflow sees: env: precedence, the matrix's jobs, and the values only GitHub evaluates marked or unknown, read with the YAML parser the facade hands it; and every job's container and services, for the image kind | the other readers, whose parser it gets from the facade; the network |
-| `internal/extract/dependency` | one package's version in every manifest and lockfile a rule lists (Go, npm, pnpm, Yarn, Python, Cargo, Bundler, Composer, Maven, Helm), each file read by the reader its base name chooses, a pom.xml's parents read from the repository for their dependencies, each value marked a range or a resolved version in its origin, and a range rewritten as its tool reads it; a go.mod's module path, go.mod and go.work read through core/gomod's parse; the Gemfile read through core's lexer table; and any other YAML file for the chart versions of its Argo CD and Flux resources, through core/gitopsres | the other readers, whose parsers it gets from the facade, and any registry or package manager |
+| `internal/extract/dependency` | one package's version in every manifest and lockfile a rule lists (Go, npm, pnpm, Yarn, Python, Cargo, Bundler, Composer, Maven, Helm), each file read by the reader its base name chooses, a pom.xml's parents read from the repository for their dependencies, each value marked a range or a resolved version in its origin, and a range rewritten as its tool reads it; a go.mod's module path, go.mod and go.work read through core/gomod's parse; the Gemfile read through core's lexer table; a Helmfile state's release versions, the file held to Helmfile's checks of one state through core/helmfilestate; and any other YAML file for the chart versions of its Argo CD and Flux resources, through core/gitopsres | the other readers, whose parsers it gets from the facade, and any registry or package manager |
 | `internal/extract/etc` | the keyword and value family of Unix configuration files (sshd, ssh, sysctl, resolv, limits, logrotate, nsswitch, modprobe, chrony, ntp) and apt's scoped apt.conf, each read in its tool's dialect, with the files a file includes inside the repository and the drop-ins of a directory read in the tool's order, each value's block as its condition, and OpenSSH's Match and Host blocks decided for one connection | the other readers; the host the files configure |
 | `internal/extract/sudoers` | sudoers and the drop-ins of sudoers.d, read as sudo reads them: Defaults settings with their scopes as conditions, and the commands user specifications grant one user list entry as records, with the four kinds of alias resolved and `#include`, `@include`, `#includedir` and `@includedir` followed inside the repository in sudo's order | the other readers; the host's users, groups and host name |
 | `internal/extract/table` | one column of the rows of a Unix field table (fstab, passwd, group, hosts, exports, crypttab), split into the columns its man page names as the table's tool splits a line, a row selected by the values its columns hold, a list column's items each one value, and a template's computed cells marked | the other readers; the host the tables configure, and what it resolves: a UUID or LABEL, a netgroup, an nss compat line |
@@ -1339,7 +1403,7 @@ A reader that needs another format's parser, such as `tool_version` reading a `p
 it from the facade in `core.Parsers` for the same reason. Wherever two kinds must share more than a
 parser, the shared code goes below `core`, as `core/gitindex`, `core/clip`, `core/markup`,
 `core/mdparse`, `core/htmlparse`, `core/xmlparse`, `core/gomod`, `core/workload`, `core/helmvalues`,
-`core/yaml11` and `core/gitopsres` do, never in a reader.
+`core/helmfilestate`, `core/yaml11` and `core/gitopsres` do, never in a reader.
 
 `core` holds these, in the order a read meets them:
 

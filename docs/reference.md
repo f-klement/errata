@@ -98,6 +98,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `truenas` plugin](#the-truenas-plugin)
   - [The `kubernetes` plugin](#the-kubernetes-plugin)
   - [The `python-tool` plugin](#the-python-tool-plugin)
+  - [The `python-deps` plugin](#the-python-deps-plugin)
   - [The `proto` plugin](#the-proto-plugin)
   - [The `jsonl` plugin](#the-jsonl-plugin)
   - [The `istio` plugin](#the-istio-plugin)
@@ -109,6 +110,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `msbuild` plugin](#the-msbuild-plugin)
   - [The `prometheus` and `alertmanager` plugins](#the-prometheus-and-alertmanager-plugins)
   - [The `taskrunner` plugin](#the-taskrunner-plugin)
+  - [The `helmfile` plugin](#the-helmfile-plugin)
   - [The `cmake` plugin](#the-cmake-plugin)
   - [The `meson` plugin](#the-meson-plugin)
   - [The `webserver` plugin](#the-webserver-plugin)
@@ -117,6 +119,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `cue` plugin](#the-cue-plugin)
   - [The `turtle` plugin](#the-turtle-plugin)
   - [The `psd1` plugin](#the-psd1-plugin)
+  - [The `azure-pipelines` plugin](#the-azure-pipelines-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -4507,6 +4510,7 @@ files only, and takes no `only`.
 | `packages.config` | packages.config | the `version` of each `<package>` whose `id` names it (resolved) |
 | `Chart.yaml` | Chart.yaml | the `version` of each of `dependencies` whose `name` is the package, never its `alias`, as the file writes it. Helm reads it with Masterminds semver as a constraint, whose syntax is not errata's (`~> 1.2` is below 1.3 there), so it is not literal unless it names one release: three numbers, with a `v` or not, and a SemVer pre-release or not, such as `17.3.14` or `v1.2.3-rc.1`. `1.2`, `~17.3.0`, `>= 1, < 2`, `1.2.3+build` and `1.2.3-01` are not literal. Neither is any version of a chart whose `apiVersion` is not `v2`, since Helm takes a `v1` chart's dependencies from its `requirements.yaml` when it has one. A dependency with no version, as a chart in a directory may have, gives nothing, and so does a file whose first document, the one Helm reads, is empty. |
 | `Chart.lock` | Chart.lock | the `version` of each of `dependencies` whose `name` is the package, not literal unless it names one release, as in `Chart.yaml`. In both files a plain version Helm's YAML 1.1 reads as other text, such as `1.10`, is not literal |
+| `helmfile.yaml`, and each `.yaml` and `.yml` file of a directory named `helmfile.d` | helmfile | the `version` of each release of `releases` whose `chart` names the package last, after a repository's name or an OCI path, as in `bitnami/nginx` or `oci://registry.example.com/charts/nginx`, each a range, since Helmfile hands it to Helm as one. It is literal only when it names one release and nothing else in the state may change it: a `{{ }}`, a release that inherits a template, and a file with `defaultInherit`, `bases`, a top `chart:` or releases in more than one document make it not literal, and so do two releases that may be one to Helmfile. A chart the file computes is read whatever its text. A local chart gives none, since Helm reads its version from the chart's directory: one under `./` or `../`, an absolute one, and one of a single name or of more than three names, as Helmfile tells them apart. The file is refused where Helmfile refuses it alone, by the same checks as the plugin's: the order of its top keys, a key or a value Helmfile's types do not take, and two releases of one name, namespace and kube context. The [`helmfile`](#the-helmfile-plugin) plugin reads a state as Helmfile resolves it |
 | `pom.xml` | pom.xml | the `version` of each `dependency` of `dependencies` and `dependencyManagement` named `groupId:artifactId`, each under a profile too; a version in brackets or parentheses, `[1.0,2.0)`, is a range, and any other is resolved. `${...}` expands from the file alone: its properties and the project's groupId, artifactId and version, or its parent element's. A version that reads anything else, such as a parent's property, `${env.X}` or the CI friendly `${revision}`, or a property a profile sets, is not literal and as written, and so is every version under a profile and one whose dependency a profile declares again in the same list, compared once both are expanded, an empty `<classifier/>` dropped in `dependencies`; when the coordinates of either do not expand, any dependency a profile declares in the list counts. In `dependencies` a version is not literal either when another dependency of the file names its artifact, compared the same way, or when a parent declares it under a key Maven does not merge, such as `<classifier/>` beside none: Maven keeps both and builds with the higher version. For that the reader follows a literal version's parents as Maven finds them in the repository: at `relativePath`, `../pom.xml` when it is left out, the `pom.xml` of a directory, with the parent element's groupId, artifactId and version as written and packaging `pom`, up to 32 deep, the parents' bytes counted in `max_bytes`. A parent at an empty `relativePath`, named by a version range, not in the repository or another POM, and a cycle or a deeper chain, are refused: Maven then reads the parent from a repository, which errata does not, or refuses the build. A dependency without a version gives none, and one whose groupId or artifactId errata cannot expand is refused. The [`maven` plugin](#the-maven-plugin) reads the effective version across parents and BOMs |
 | any other `*.yaml` or `*.yml` file that holds an Argo CD or Flux object | gitops | the chart versions of the Argo CD and Flux resources it holds, each a range, since both tools take a semver range there: the `targetRevision` of each source Argo CD syncs from of an `Application` or `ApplicationSet` whose `chart` is the package, filled from the list generators as [`gitops`](#gitops) reads it, and the `version` of a Flux `HelmRelease` (`chart.spec`) or `HelmChart` of it. A placeholder no element fills, a `{{ }}`, a `${name}` and a range other than one exact version of three numbers, which Masterminds semver reads otherwise, are not literal. So is a version under a tag errata does not know, and each version of a chart whose name is under one, which is read whatever its text; a document under such a tag that is no mapping, such as `--- !Include apps.yaml`, makes the rule unknown. A file only a glob matches that holds Kubernetes objects (each document has an `apiVersion` and a `kind`, and a null one, `~`, is passed over), none of them an Argo CD or Flux object, holds no dependency. Any other YAML file with no such object makes the rule unknown, as a file of no other row does: one an entry names outright, a values file, a file of no document. A row after gitops that matches the file's name reads a file the gitops row declines. A Flux chart's `version` from a `GitRepository` or a `Bucket` is not literal, since Flux builds the chart at the version its `Chart.yaml` writes |
 
@@ -12026,6 +12030,81 @@ arrays, JSON keys, arrays and nesting) parsed in at most 0.36 s. The densest, a 
 digit items, allocated 363 bytes a token and held 307, so a request at the limit allocates about 23
 times `max_bytes`.
 
+### The `python-deps` plugin
+
+`errata-ext-python-deps` provides the kind `python-deps`, which reads one package's versions in the
+files Pipenv, conda, pixi, PDM and setuptools keep them in: the range a manifest accepts and the
+version a lock resolved. It reads each file as its tool does, at the releases below, and runs none
+of them. Names compare as PEP 503 folds them, so `NumPy`, `numpy` and `Zope_Interface` against
+`zope.interface` match, and a rule can hold these files and the ones the `dependency` kind reads,
+such as `requirements.txt`, to one version.
+
+```yaml
+extract:
+  locked: {python-deps: {name: numpy, files: [Pipfile.lock, pixi.lock, pdm.lock]}}
+  declared: {python-deps: {name: numpy, files: [Pipfile, environment.yml, pixi.toml, setup.cfg]}}
+  required: {dependency: {name: numpy, files: [requirements.txt]}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: the files to read, each one of those in the table below by its base name |
+| `name` | string, required | the package, in letters, digits, `.`, `_` and `-`, as PyPI or conda name it |
+
+| File | Tool | What gives a value |
+|---|---|---|
+| `Pipfile` | Pipenv 2026.14 | each entry of `[packages]` and `[dev-packages]`: a string, or a table's `version` |
+| `Pipfile.lock` | Pipenv 2026.14 | each entry of `default` and `develop`: its `version`, `==1.26.4` read as `1.26.4` |
+| `environment.yml`, `environment.yaml` | conda 26.9 | each match spec of `dependencies`, and each requirement of its `pip:` list |
+| `pixi.toml` | pixi 0.87 | each entry of `[dependencies]` (a match spec) and `[pypi-dependencies]` (PEP 440) |
+| `pixi.lock` | pixi 0.87 | each package of `packages`, a conda archive's version read from its file name |
+| `pdm.lock` | PDM 2.30 | each `[[package]]`'s `version` |
+| `setup.cfg` | setuptools 84.2 | `install_requires` in `[options]` and each key of `[options.extras_require]`, as PEP 508 requirements |
+
+Each value is at the line of the entry that gives it. A version a file leaves open, such as
+Pipenv's `"*"` or a table with no version, comes as `*`, not literal. A requirement from a git
+repository, a path, a file or a URL comes as that location, not literal. Pipenv hands pip a bare
+version as `==`, so `numpy = "1.26"` reads as `==1.26`. A `pixi.lock` PyPI version comes as the
+file writes it, such as `1.0-1`, where rattler writes its normal form, `1.0.post1`; every `pep440`
+comparison gives the two the same answer, so only a rule that matches the text exactly sees them
+differ.
+
+A conda match spec is a PEP 440 range only in the forms that mean the same under both: `==X`,
+`>=X`, `<X` and those joined by commas, with X a release of digits and dots, and `=X`, which conda
+reads as `X.*` and the plugin gives as `==X.*`. A channel, as in `conda-forge::numpy`, is the
+value's condition. Any other form, a build string as in `numpy=1.26=py312_0`, an alternation with
+`|`, a bare `numpy 1.26`, `<=`, `!=`, `~=` or a version with letters, comes as written and is not
+literal, since conda's ordering of such versions is not PEP 440's. Generated match specs read the
+same under conda's `MatchSpec` and rattler's `NamelessMatchSpec`, which pixi reads with, as under
+errata's `pep440` syntax for every form the plugin gives as a range, on releases of digits and dots.
+On a pre, dev or local release they part, which matters when a rule checks a conda range against
+a PEP 440 lock's version, such as `2.0.0rc1` or torch `2.1.0+cu121` in a `pdm.lock`. errata's
+`pep440` leaves every pre and dev release out of a range none of whose clauses names one, and conda
+admits it: `>=1.0`, `<3` and `==2.*` admit `2.0.0rc1` under conda and not under `pep440`. Past that,
+conda's `<1.26` admits `1.26.0rc1`, `1.26.0.dev0` and `1.26.0+local`, which `pep440` leaves out, and
+conda's `>=1.26` and `==1.26` leave out `1.26.0+local`, which `pep440` admits. The plugin still
+gives these ranges as literal.
+
+setup.cfg is read as setuptools' `Distribution` reads it: keys of `[options]` in any case and with
+`-` for `_`, the keys of `[DEFAULT]` inherited, a value of one line split at each `;` and one of
+several lines split at every line end Python's `str.splitlines` takes (`\f` and U+2028 among
+them), comment lines left out and a comment from ` #` on dropped, as setuptools drops it, so
+`numpy>=1 # pinned` reads `>=1`. Each requirement is held to packaging 26.3's grammar, its name,
+extras, specifier and marker. setuptools reads the file with
+configparser's interpolation on, so a value that holds a `%` comes as written and is not literal,
+and so does a `file:` value, which names another file.
+
+The rule is unknown, with the plugin's message naming the file and line, for a file that is none of
+those in the table, for one that does not parse or that its tool refuses (a Pipfile entry with a
+key Pipenv does not know, or a dotted bare key such as `zope.interface = "*"`, which TOML reads as a
+table; a setup.cfg requirement that is no PEP 508 requirement, as a marker split off at a `;`; a
+conda dependency that is neither a string nor a mapping; a `pixi.lock` PyPI entry whose version is
+no PEP 440 version, such as `1:20`), and for a lock of a layout the
+plugin does not know: a `Pipfile.lock` of a `pipfile-spec` other than 6, a `pixi.lock` of a
+`version` other than 6 and 7, and a `pdm.lock` of a `lock_version` other than 4.0 to 4.6. A file
+that is not UTF-8, holds a NUL byte or a CR that ends no CRLF is refused too. The plugin reads no
+`[feature]` or `[target]` table of a pixi.toml and no Pipfile category besides the two above.
+
 ### The `proto` plugin
 
 `errata-ext-proto` provides the kind `proto`, which reads what a Protocol Buffers file declares: its
@@ -13614,6 +13693,86 @@ just variable two imports as deep define; and a Taskfile `env:` name no `env:` s
 that reads `dotenv:` files. An unstable just feature, such as `&&` in an expression, is refused
 unless the file sets `unstable`.
 
+### The `helmfile` plugin
+
+`errata-ext-helmfile` provides the kind `helmfile`, which reads a Helmfile state as Helmfile 1.9
+resolves it: its releases, its repositories and its environments. It never runs Helmfile or Helm.
+Each root file is read as `helmfile --file <file>` reads it, so an entry lists `helmfile.yaml`, or
+each file of a `helmfile.d` directory it means, and every base the state names. A sub-helmfile that
+`helmfiles:` names is a state of its own, which Helmfile reads after the root; the kind does not
+follow it, and an entry reads it by naming it.
+
+```yaml
+extract:
+  web_version: {helmfile: {file: helmfile.yaml, release: web, field: version}}
+  web_values: {helmfile: {files: [helmfile.yaml, bases/common.yaml], context: [bases/common.yaml], release: web, field: values}}
+  repo_url: {helmfile: {file: helmfile.d/10-repos.yaml, repository: bitnami, field: url}}
+  prod_values: {helmfile: {file: helmfile.yaml.gotmpl, environment: prod, field: values}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: the state files, and every base they name |
+| `release` | string | the release of that `name` |
+| `repository` | string | the repository of that `name` |
+| `environment` | string | the environment of that name |
+| `field` | string, required | for a release `chart`, `version`, `namespace` or `values`; for a repository `url`; for an environment `values` |
+| `context` | list of strings | the files among the entry's files that only help: a base. They give no values of their own |
+
+An entry gives exactly one of `release`, `repository` and `environment`. Each value is at the
+line of the key that sets it, in the file that holds it, which may be a base.
+
+The kind holds a state to Helmfile's own checks, and a state Helmfile refuses makes the rule
+unknown: a file of no top key, `bases` or `environments` after `releases`, `environments` and
+`releases` in one part, a key no Helmfile type declares, a value of the wrong type, a base with
+bases of its own, a release with no chart, and an `inherit` of a template the state lacks. A
+state's parts, split at `---`, merge as Helmfile merges them: a later part's `releases` replace
+the earlier ones. A release that inherits templates, the one `defaultInherit` names first and then
+its own in order, takes each field it does not set itself from the last of them that sets it, and
+their values files before its own, unless an inherit excepts `values`. A release with no chart is refused; past that check, the top `chart:` and `namespace:`
+set every release's, as Helmfile applies them when it deploys, though `helmfile list` prints a
+release's own chart. Two releases of one name, namespace and kube context are refused, as
+Helmfile refuses them; it compares the name and namespace trimmed and the context as written, so
+the contexts `a` and `' a'` are two. A release's kube context is the top `kubeContext:`, else its own, else the
+`default` environment's, else the one `helmDefaults` sets, as Helmfile gives it; when the file
+computes one of them, every value of a state where two releases may be one is not literal. A chart, version and namespace lose the blanks at their ends, and an empty one
+is no value.
+
+A `values` entry gives the values files as paths from the root. An inline mapping gives none. A
+path outside the repository is refused, and a remote one (`git::`, `s3://`) is not literal, since
+errata never fetches it. A glob, a path under `valuesPathPrefix`, and a path a base in another
+directory writes are not literal, since Helmfile resolves those against files the entry may not
+send. The kind assumes that every values file an environment names exists: Helmfile refuses the
+whole state when one the `default` environment names is missing, and the kind cannot see a file
+the entry does not send.
+
+A scalar that holds `{{` is not literal. A `.gotmpl` file is read for its literal YAML alone:
+the kind parses its template with Go's `text/template` and never executes it. A value an action
+writes, and one on a line inside an `if`, `with` or `range` block, is not literal; a comment
+action, or one that only sets a variable, changes nothing. Any other action that prints, even
+inside a scalar as in `version: {{ .Values.v }}`, makes every value of the file not literal, and a
+field its part may set is refused rather than read as unset, since what it prints may hold a line
+end (as `toYaml`, `nindent` or a value holding a newline gives) and write keys or releases.
+An action whose pipeline ends in `quote` or `toJson`, as `{{ .Values.v | quote }}`, prints one
+line and makes only its own value not literal. The rule is for a `.gotmpl` file; a plain `.yaml`
+file, which Helmfile renders only under `HELMFILE_RENDER_YAML` (below), is read without it. An
+action that prints where a key or
+an item would stand, a `template` call, and an `else` branch with text make every value of the
+file not literal, since what they write may make Helmfile refuse it, and a field such a part may
+set is refused rather than read as unset. A part
+whose trim markers join lines, or whose YAML around its actions does not parse, is refused.
+The kind reads a state as a plain `helmfile --file <file>` reads it, with none of the environment
+variables that change the reading set. `HELMFILE_RENDER_YAML` renders a `.yaml` state as a
+template too; a `{{` that stands outside every scalar of a `.yaml` part, as in a comment, makes
+every value of the file not literal, so that the kind's reading holds with the variable set or
+not. `HELMFILE_ENVIRONMENT` picks an environment other than `default`. `HELMFILE_NAMESPACE` and
+`HELMFILE_KUBE_CONTEXT` set every release's namespace and kube context, as the top keys do.
+`HELMFILE_GO_YAML_V3=false` decodes the state with yaml.v2 rather than yaml.v3.
+`HELMFILE_DISABLE_INSECURE_FEATURES` and `HELMFILE_DISABLE_INSECURE_TEMPLATE_FUNCTIONS` refuse a
+remote file and template functions such as `exec` and `readFile`. The kind assumes no flag on
+Helmfile's command line either, such as `--environment`, `--namespace`, `--kube-context`,
+`--chart` or `--selector`.
+
 ### The `cmake` plugin
 
 `errata-ext-cmake` provides the kind `cmake`, which reads an argument of each call of a CMake
@@ -14639,6 +14798,94 @@ and `mcr.microsoft.com/powershell@sha256:206a748b34deec1b64553fcfa92294fc871c2df
 each under its own culture, de-DE and tr-TR, on 3,996 files: the probes that set each rule above,
 the three files the example reads, a review's cases, and files a seeded generator writes and
 mutates. On none does it read a literal any of them does not give.
+
+### The `azure-pipelines` plugin
+
+`errata-ext-azure-pipelines` provides the kind `azure-pipelines`, which reads what one job of an
+Azure Pipelines YAML pipeline sees: a variable with `variable`, a key of the job with `key`, such as
+`pool.vmImage`, or with `step` a key of one of its steps, such as `inputs.versionSpec`; and a key of
+a container or repository resource. The plugin runs no pipeline and reads nothing from Azure
+DevOps, so it follows Microsoft's published schema and the rules its documentation gives for when
+each syntax is evaluated.
+
+```yaml
+extract:
+  node:
+    azure-pipelines: {file: azure-pipelines.yml, job: test, variable: NODE_VERSION}
+  image:
+    azure-pipelines: {file: azure-pipelines.yml, job: test, key: pool.vmImage}
+  setup:
+    azure-pipelines:
+      file: azure-pipelines.yml
+      job: test
+      step: setup_node
+      key: inputs.versionSpec
+      templates: [ci/*.yml]
+  build_image:
+    azure-pipelines: {file: azure-pipelines.yml, container: build, key: image}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `max_bytes` | | errata's, as for any kind: the pipeline |
+| `stage` | string | the stage of the job, needed when two stages hold a job of one name |
+| `job` | string | the job, by the id after `job:` or `deployment:`; left out for a pipeline of `steps` alone |
+| `step` | string | a step of the job, by its `name`, or by its `displayName` when one step alone has it |
+| `variable` | string | a variable, by its name with ASCII letters in any case |
+| `key` | string | a key below the job, the step or the resource, written as the `prometheus` plugin's keys are: `pool.vmImage`, `inputs.versionSpec`, `dependsOn[0]`, `env["MY.VAR"]` |
+| `container`, `repository` | string | a resource of `resources.containers` or `resources.repositories`, by its alias, read with `key`, such as `image`, `ref` or `endpoint` |
+| `templates` | list of strings | the template files the pipeline inserts or extends from, from the top of the repository, a `*` in the last name alone, such as `ci/*.yml`. errata sends each one that exists |
+
+An entry reads `variable` or `key`, not both, and a resource takes neither `stage`, `job` nor `step`.
+
+The plugin reads the three shapes Azure accepts: a pipeline of `stages`, one of `jobs` in an
+implicit stage, and one of `steps` in an implicit job, whose keys, such as `pool`, are the
+pipeline's own. A `template:` item of a list of stages, jobs, steps or variables is replaced by the
+template's own list, read from the including file's directory, or from the top of the repository
+for a path that starts with `/`. A path followed by `@self`, which names the pipeline's own
+repository, is read the same way. A pipeline that `extends:` a template runs the template's stages,
+jobs or steps. Azure's limits hold: at most 100 files and 100 levels of templates.
+
+A variable comes from the innermost level that sets it: a job's `variables`, else its stage's, else
+the pipeline's ("Expansion of variables" in Microsoft's [Define
+variables](https://learn.microsoft.com/azure/devops/pipelines/process/variables)). At one level the
+last that sets it wins, so a variable template inserted after a variable overrides it, and one
+inserted before is overridden. A job without `pool` runs in its stage's, else the pipeline's. Each
+job of a `strategy.matrix` sees its own variables, so a value that reads one gives a value for each
+job, with the condition `matrix <name>`; a value every job sees alike is one value. A variable is
+the value the job's YAML gives it when it starts.
+
+`$(name)` in a step's `inputs`, `env` or script, or in a job's `pool`, where the agent expands
+macros, is the variable's value. A value that is one macro alone is at the line that sets the
+variable, as the `gitlab-ci` reader places a variable's value; a value with text around its
+macros is at its own line. `${{ variables.name }}` and `${{ variables['name'] }}` alone are the
+variable's value too, read as Azure reads a template expression, at compile time.
+
+Some values are out of reach offline, and errata never guesses them:
+
+| What | Result |
+|---|---|
+| a runtime expression, `$[ ]`, and every other template expression, `${{ }}`, among them `${{ parameters.name }}`, which a run may set at queue time | not literal, as written |
+| `$(name)` of a variable no file sets, of a predefined one such as `$(Build.SourceVersion)` (any name whose first part before a dot is `Agent`, `Build`, `Checks`, `Environment`, `Pipeline`, `Release`, `Resources`, `System`, `Task` or `TF`), or of one whose value is not literal | not literal, as written |
+| a `$(` that no `)` of its own closes, such as `$($(A))`, which the agent reads otherwise (it takes the first `)` after `$(`) | not literal, as written |
+| `$(name)` anywhere else, such as a resource, a `container:` or a `displayName`, where the agent does not expand it | not literal, as written |
+| a variable whose value holds `$(`, `$[` or `${{` | not literal: errata does not expand one variable into another |
+| a variable a `- group:` may set: one at the variable's level after it, or at a level inside it | unknown, naming the group, since errata does not read the library |
+| `$(name)` in a step after a task, a step that runs one (such as `publish`), or a script whose text names `setvariable` in any case | unknown, naming that step: it may set the variable with `##vso[task.setvariable]` |
+| a template from another repository (`file.yml@alias`), one an expression names, one outside the repository, one `templates` does not send, and one it lists that is not there | unknown for what the template may hold, naming it; a value elsewhere in the pipeline is still read |
+| a conditional insertion or a loop, such as `${{ if ... }}:` or `${{ each ... }}:`, in a list or a mapping the value is read through, and a list item that is an expression, such as `- ${{ parameters.steps }}` | unknown for what it may set, naming it; a step, job or stage found by its name beside it is still read, since Azure refuses two of one name (its compile error for steps: "Step names must be unique within a job"), and so is a variable set after it |
+| a job or stage one of whose keys holds `${{`, such as a conditional `timeoutInMinutes:` under `${{ if ... }}:` | the whole job is unknown: the expression may write any key of it, its `variables` and `pool` among them |
+| a variable whose name holds `${{`, in a list's `name:` or anywhere in a mapping key such as `pre_${{ parameters.n }}`, after the variable read at its level or at a level inside it | unknown, naming it: the run may make it the variable read |
+| a step whose `name` or `displayName` holds `${{`, when the step read is not found by its `name` | unknown, naming it: the step may be the one read |
+| a variable name that matches the one read only by a case fold beyond ASCII letters, such as `k` and the Kelvin sign `K`. The agent keeps variables in a dictionary of `StringComparer.OrdinalIgnoreCase`, which folds `é` and `É` but not `k` and the Kelvin sign, nor `s` and the long s `ſ`, where Unicode folding matches all three | unknown, naming the name |
+| a matrix an expression writes, a variable the matrix and a level both set (Azure documents no order between them), and one the pipeline and the template it extends both set | unknown |
+| a plain scalar Azure's YAML reader may type as something other than a string: `3.10`, `010`, `1e3`, `0x1F`, `true`, `yes`, `off`, and a scalar under a tag other than `!!str`. Azure's own reader is not published. Its public copy in GitHub's runner, [YamlObjectReader.cs](https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/DTPipelines/Pipelines/ObjectTemplating/YamlObjectReader.cs) at 55f52e5, types a plain scalar by YAML 1.2's core schema, so `yes` and `off` are strings there; the plugin takes YAML 1.2's numbers and marks the booleans of YAML 1.1 and 1.2 alike not literal, the safe side | not literal, as written; quote it. A decimal integer such as `20` is literal |
+
+Keywords such as `pool` compare exactly, as the same copy's [MappingDefinition.cs](https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/DTObjectTemplating/ObjectTemplating/Schema/MappingDefinition.cs) does with `StringComparer.Ordinal`: Azure refuses `Pool:` as a key it does not know, and the plugin reads no pool from it.
+errata refuses a YAML alias, a merge key, a key repeated in one mapping and a second document. A
+deployment job's steps sit under its strategy, which the plugin does not read. A script that runs
+a file that writes `##vso[task.setvariable]` is not seen: the plugin looks only at the step's own
+text.
 
 ## Limits
 

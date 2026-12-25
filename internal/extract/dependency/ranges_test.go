@@ -81,9 +81,4 @@ func TestDependencyByteClassesAtTheirEdges(t *testing.T) {
 			t.Errorf("npmNotLiteral(%q) = %v, want %v", v, got, want)
 		}
 	}
-	for line, want := range map[string]int{"#c": 0, "a\t#c": 2, "a #c": 2, "a#b": -1, "": -1} {
-		if got := comment([]byte(line)); got != want {
-			t.Errorf("comment(%q) = %d, want %d", line, got, want)
-		}
-	}
 }

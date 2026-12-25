@@ -132,6 +132,19 @@ func (c configparser) undecodable() string {
 	return "which " + c.tool() + " refuses"
 }
 
+// ReadPlain reads data as the plain dialect does, Python's configparser
+// with its defaults and none of its refusals of a section or a key written
+// twice: it calls header with each section header's name and line, and
+// visit with each key, in the file's order, its value's lines joined as
+// configparser joins them. A key before the first header has SectionSeq 0.
+// The section, key and value visit gets are the reader's own buffers,
+// which the next line may overwrite, so visit copies what it keeps. m is
+// the read's work budget (core.NewMeter). The python-deps plugin reads
+// setup.cfg with it, so that plugin and the ini kind read one INI.
+func ReadPlain(data []byte, m *core.Meter, header func(section []byte, line int) error, visit func(*core.Entry) error) error {
+	return readConfigparser(data, configparser{header: header}, m, visit)
+}
+
 func readConfigparser(data []byte, c configparser, m *core.Meter, visit func(*core.Entry) error) error {
 	if err := notUTF8(data, c.undecodable()); err != nil {
 		return err

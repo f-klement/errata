@@ -59,6 +59,7 @@ unleash:
     - cmd/errata-ext-bazel/main.go
     - cmd/errata-ext-cfn/main.go
     - cmd/errata-ext-dotenv/main.go
+    - cmd/errata-ext-python-deps/main.go
     - cmd/errata-ext-python-tool/main.go
     - cmd/errata-ext-proto/main.go
     - cmd/errata-ext-maven/main.go
@@ -72,6 +73,7 @@ unleash:
     - cmd/errata-ext-alertmanager/main.go
     - cmd/errata-ext-encrypted/main.go
     - cmd/errata-ext-taskrunner/main.go
+    - cmd/errata-ext-helmfile/main.go
     - cmd/errata-ext-openapi/main.go
     # The CMake and Meson plugins (#61).
     - cmd/errata-ext-cmake/main.go
@@ -90,6 +92,8 @@ unleash:
     - cmd/errata-ext-terraform/main.go
     # The PowerShell data file plugin (#309).
     - cmd/errata-ext-psd1/main.go
+    # The Azure Pipelines plugin (#312).
+    - cmd/errata-ext-azure-pipelines/main.go
     # The heap watchdog every test binary links under the mutation tag: a
     # mutant of it would only change when other mutants stop.
     - ^internal/heapcap/

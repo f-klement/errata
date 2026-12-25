@@ -92,7 +92,8 @@ schedules as Vixie cron, cronie and busybox crond read them, `firewall` the rule
 iptables-restore file, such as ufw's `user.rules`, or of an nftables config as the tools load them,
 `dotenv` a dotenv file as Node, Python, Ruby or Vite reads it, `python-tool` the setting a Python
 tool such as ruff, mypy or pytest would use, from the file among `pyproject.toml`, `setup.cfg`,
-`tox.ini` and its own that the tool reads, `maven` the effective value of a pom.xml across its
+`tox.ini` and its own that the tool reads, `python-deps` a package's range or locked version in a
+Pipfile, a conda environment file, a pixi.toml, a setup.cfg and their locks, `maven` the effective value of a pom.xml across its
 parents and BOMs, `bazel` the literal arguments of the calls in Bazel's BUILD, MODULE.bazel and .bzl
 files, such as a `bazel_dep`'s version, `gemspec` the literals a Ruby gemspec assigns, `proto` what
 a Protocol Buffers file declares, `jsonl` a path in each document of a JSON Lines file, `istio` what
@@ -104,15 +105,17 @@ the variables, prerequisites and recipe lines of a Makefile as GNU make or BSD m
 `$ref`s, `msbuild` the properties and package versions of .NET projects, `prometheus` and
 `alertmanager` the scrape jobs, rules, receivers and routes of Prometheus and Alertmanager,
 `taskrunner` the variables of a justfile, a Taskfile and a build.ninja as just, go-task and ninja
-resolve them, `cmake` and `meson` the literal versions, options and dependencies a
+resolve them, `helmfile` the releases, chart versions, repositories and environments of a
+Helmfile state as Helmfile resolves them, `cmake` and `meson` the literal versions, options and dependencies a
 `CMakeLists.txt` or a `meson.build` names, `webserver` the hosts, ports, upstreams and paths of
 an nginx configuration, a Caddyfile or an HAProxy configuration, `jsonnet` the values a Jsonnet
 file evaluates to, `po` the translations, header fields and entries of a Gettext PO catalog, `cue`
 the values a CUE package evaluates to, `turtle` the triples an RDF Turtle file states and the
 namespaces it binds its prefixes to, `terraform` a Terraform or OpenTofu root module's
 provider pins, module versions and the value a variable takes from its default and tfvars files,
-and `psd1` the values of a PowerShell data file, such as a module manifest's version and
-required modules ([Plugins](docs/reference.md#plugins)). Install one before the first check
+`psd1` the values of a PowerShell data file, such as a module manifest's version and required
+modules, and `azure-pipelines` the variables, job keys and task inputs one job of an Azure
+Pipelines pipeline sees ([Plugins](docs/reference.md#plugins)). Install one before the first check
 that reads with it:
 
 ```bash

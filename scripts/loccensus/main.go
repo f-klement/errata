@@ -147,14 +147,15 @@ var rules = []rule{
 	// Written by a program and committed; nobody edits these lines.
 	// TestEveryGeneratedFileIsGenerated fails on a tracked file that says it is
 	// generated and that no rule here claims.
-	{bucket: generated, exact: "docs/cli.md"},                        // make cli-doc, from the help
-	{bucket: generated, exact: "internal/minimatch/unicode_node.go"}, // testdata/unicode/gen.mjs
-	{bucket: generated, exact: "internal/extract/audit/tables.go"},   // testdata/tables/gen.go
-	{bucket: generated, exact: "internal/extract/rsyslog/tables.go"}, // testdata/tables/gen.go
-	{bucket: generated, exact: "go.sum"},                             // go mod tidy
-	{bucket: generated, exact: "internal/rule/zoneinfo.zip"},         // copied from the Go toolchain
-	{bucket: generated, exact: "internal/rule/zoneinfo.version"},     // the toolchain's tz version line
-	{bucket: generated, exact: "internal/ext/cmake/modulewords.go"},  // TestRegenerateOracle, from two CMakes
+	{bucket: generated, exact: "docs/cli.md"},                                   // make cli-doc, from the help
+	{bucket: generated, exact: "internal/minimatch/unicode_node.go"},            // testdata/unicode/gen.mjs
+	{bucket: generated, exact: "internal/extract/audit/tables.go"},              // testdata/tables/gen.go
+	{bucket: generated, exact: "internal/extract/rsyslog/tables.go"},            // testdata/tables/gen.go
+	{bucket: generated, exact: "internal/extract/core/helmfilestate/schema.go"}, // internal/ext/helmfile/testdata/oracle/schema.go
+	{bucket: generated, exact: "go.sum"},                                        // go mod tidy
+	{bucket: generated, exact: "internal/rule/zoneinfo.zip"},                    // copied from the Go toolchain
+	{bucket: generated, exact: "internal/rule/zoneinfo.version"},                // the toolchain's tz version line
+	{bucket: generated, exact: "internal/ext/cmake/modulewords.go"},             // TestRegenerateOracle, from two CMakes
 
 	// The tree's own instruments: written by hand and maintained, and not
 	// the product. checks/ holds the claims errata.yaml makes about this

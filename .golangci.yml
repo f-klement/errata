@@ -147,7 +147,7 @@ linters:
         # above, so a package that reaches the disk or the network through a
         # path no deny list names is refused too. It holds the packages of
         # errata's a plugin imports as well: wire, serve, sent, check/acted,
-        # core/lineend, core/xmlparse, core/clip, core/pathstep and repourl. Its main,
+        # core/lineend, core/xmlparse, core/clip, core/pathstep, core/pep508 and repourl. Its main,
         # below, adds os for stdin, stdout and the exit status, and nothing
         # else. time gives wire the extract timeout and the hcl plugin its
         # deadline, for timers and durations; it reads the zone database in
@@ -179,6 +179,7 @@ linters:
             - "**/internal/extract/core/xmlparse/*.go"
             - "**/internal/extract/core/clip/*.go"
             - "**/internal/extract/core/pathstep/*.go"
+            - "**/internal/extract/core/pep508/*.go"
             - "**/internal/extract/core/groovylex/*.go"
             - "**/internal/extract/core/kotlinlex/*.go"
             - "**/internal/extract/core/gradlescan/*.go"
@@ -187,6 +188,8 @@ linters:
             - "!**/internal/ext/istio/*.go"
             - "!**/internal/ext/encrypted/*.go"
             - "!**/internal/ext/taskrunner/*.go"
+            - "!**/internal/ext/python-deps/*.go"
+            - "!**/internal/ext/helmfile/*.go"
             - "!**/internal/ext/baremetal/*.go"
             - "!**/internal/ext/truenas/*.go"
             - "!**/internal/ext/truenas/truenastest/*.go"
@@ -224,6 +227,7 @@ linters:
             - github.com/f-klement/errata/internal/extract/core/xmlparse$
             - github.com/f-klement/errata/internal/extract/core/clip$
             - github.com/f-klement/errata/internal/extract/core/pathstep$
+            - github.com/f-klement/errata/internal/extract/core/pep508$
             - github.com/f-klement/errata/internal/extract/core/groovylex$
             - github.com/f-klement/errata/internal/extract/core/kotlinlex$
             - github.com/f-klement/errata/internal/extract/core/gradlescan$
@@ -642,6 +646,75 @@ linters:
             - github.com/f-klement/errata/internal/plugin/sent$
             - github.com/f-klement/errata/internal/extract/core$
             - github.com/f-klement/errata/internal/extract/core/lineend$
+            - github.com/f-klement/errata/internal/extract/yaml$
+        # The python-deps plugin reads Pipfile, pixi.toml and pdm.lock with the toml kind's
+        # parser, Pipfile.lock with the json kind's, a conda environment file and pixi.lock with
+        # the yaml kind's and setup.cfg with the ini kind's configparser reader, as the ticket
+        # asks (#307), its trees with core's nodes and a requirement with core/pep508. core and
+        # ini also hold the reads of files a built in reader makes, so they import os and
+        # path/filepath; the plugin calls none of them, and the linker leaves each out. This
+        # rule holds the plugin's own package to these packages, and a test of
+        # cmd/errata-ext-python-deps holds every function it links from os, syscall,
+        # golang.org/x/sys, io/fs, path/filepath, net and the packages below them to what a
+        # baseline program built beside it links, as taskrunner-is-offline's test does.
+        python-deps-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/python-deps/*.go"
+            - "!$test"
+          allow:
+            - cmp$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - path$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - unicode$
+            - unicode/utf8$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/core/lineend$
+            - github.com/f-klement/errata/internal/extract/core/pep508$
+            - github.com/f-klement/errata/internal/extract/ini$
+            - github.com/f-klement/errata/internal/extract/json$
+            - github.com/f-klement/errata/internal/extract/toml$
+            - github.com/f-klement/errata/internal/extract/yaml$
+        # The helmfile plugin reads a state file with errata's own YAML reader and core's nodes,
+        # as taskrunner reads a Taskfile, and a .gotmpl state with text/template/parse, the
+        # standard library's template parser, which parses and runs nothing. Helmfile's checks of
+        # one state file are core/helmfilestate's, which the dependency kind shares. A test of cmd/errata-ext-helmfile holds every
+        # function it links as taskrunner's does.
+        helmfile-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/helmfile/*.go"
+            - "!$test"
+          allow:
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - math$
+            - path$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - text/template/parse$
+            - time$
+            - unicode$
+            - unicode/utf8$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/plugin/sent$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/core/lineend$
+            - github.com/f-klement/errata/internal/extract/core/helmfilestate$
             - github.com/f-klement/errata/internal/extract/yaml$
         # errata plugin install fetches, and a run never does (ADR 0021), so one package of
         # errata's binary reaches the network: internal/plugin/install. Every other package of

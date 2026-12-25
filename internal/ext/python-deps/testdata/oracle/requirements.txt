@@ -1,0 +1,5 @@
+pipenv==2026.14.4
+pdm==2.30.0
+py-rattler==0.28.1
+setuptools==84.2.1
+packaging==26.3

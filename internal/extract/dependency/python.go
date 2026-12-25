@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/core/pep508"
 )
 
 // readPyproject reads the ranges a pyproject.toml gives the package: the
@@ -109,65 +110,30 @@ func requirements(rd *reading, n *core.Node, section string) error {
 
 // requirement adds the range of the PEP 508 requirement s when it names
 // the package: the version specifiers after the name and its extras, up to
-// the marker after a ;, such as >=2.31,<3. The value is at the line at
-// gives for the offset in s its text starts at. A requirement of
-// the package from a URL, name @ https://..., names no version in the
-// file, and the URL is not literal. One without a specifier gives
-// nothing. In a requirements file, pip, a ${VAR} is one pip takes from the
+// the marker after a ;, such as >=2.31,<3 (pep508.Parse). The value is at
+// the line at gives for the offset in s its text starts at. A requirement
+// of the package from a URL, name @ https://..., names no version in the
+// file, and the URL is not literal. One without a specifier gives nothing.
+// In a requirements file, pip, a ${VAR} is one pip takes from the
 // environment, so it is not literal; and with pins, in a .txt file, a line
 // that pins one version, name==2.31.0, installs exactly that version, as
 // pip-compile writes the whole file, so it is that version, resolved.
 func requirement(rd *reading, s string, at func(off int) int, section string, pip, pins bool) error {
-	name, rest := pep508Name(s)
-	if name == "" || !rd.is(name) {
+	r := pep508.Parse(s)
+	if r.Name == "" || !rd.is(r.Name) {
 		return nil
 	}
-	// rest stays a suffix of s, so len(s)-len(rest) is where it starts in
-	// s, which at turns into the line that offset is on.
-	rest = afterExtras(strings.TrimLeftFunc(rest, unicode.IsSpace))
-	if url, ok := strings.CutPrefix(rest, "@"); ok {
-		url = strings.TrimLeftFunc(url, unicode.IsSpace)
-		text, _, _ := strings.Cut(url, ";")
-		return rd.add(found{text: strings.TrimSpace(text), section: section, role: Range, line: at(len(s) - len(url)), notLiteral: true})
+	if r.HasURL {
+		return rd.add(found{text: r.URL, section: section, role: Range, line: at(r.URLAt), notLiteral: true})
 	}
-	spec, start := specifier(s, rest)
-	if spec == "" {
+	if r.Spec == "" {
 		return nil
 	}
-	f := found{text: spec, section: section, role: Range, line: at(start), notLiteral: pip && strings.Contains(spec, "${")}
+	f := found{text: r.Spec, section: section, role: Range, line: at(r.SpecAt), notLiteral: pip && strings.Contains(r.Spec, "${")}
 	if pins && !f.notLiteral {
-		pin(&f, at, start)
+		pin(&f, at, r.SpecAt)
 	}
 	return rd.add(f)
-}
-
-// afterExtras is rest after the extras a requirement's name may take, such
-// as [socks], and the blanks after them.
-func afterExtras(rest string) string {
-	if r, ok := strings.CutPrefix(rest, "["); ok {
-		_, rest, _ = strings.Cut(r, "]")
-		rest = strings.TrimLeftFunc(rest, unicode.IsSpace)
-	}
-	return rest
-}
-
-// specifier is the version specifier of the requirement s whose suffix
-// rest follows its name and extras, up to any marker, without the
-// parentheses PEP 508 allows around it, and the offset in s it starts at.
-func specifier(s, rest string) (spec string, start int) {
-	p, paren := strings.CutPrefix(rest, "(")
-	if paren {
-		rest = strings.TrimLeftFunc(p, unicode.IsSpace)
-	}
-	// The specifier starts where rest does, the last time rest is a
-	// suffix of s: what follows cuts its end.
-	start = len(s) - len(rest)
-	rest, _, _ = strings.Cut(rest, ";")
-	spec = strings.TrimSpace(rest)
-	if paren {
-		spec = strings.TrimSpace(strings.TrimSuffix(spec, ")"))
-	}
-	return spec, start
 }
 
 // pin makes f, a range that starts at the offset start of its requirement,
@@ -181,25 +147,6 @@ func pin(f *found, at func(off int) int, start int) {
 	if t := strings.TrimSpace(v); t != "" && !strings.ContainsAny(t, "=*, \t") {
 		f.text, f.role, f.line = t, Resolved, at(start+2+len(v)-len(strings.TrimLeftFunc(v, unicode.IsSpace)))
 	}
-}
-
-// pep508Name cuts the name a PEP 508 requirement starts with, after any
-// blanks: a letter or digit, then letters, digits, -, _ and ., ending in a
-// letter or digit. It is "" for a line that starts with no name.
-func pep508Name(s string) (name, rest string) {
-	s = strings.TrimLeft(s, " \t")
-	end := 0
-	for end < len(s) && (isAlnum(s[end]) || s[end] == '-' || s[end] == '_' || s[end] == '.') {
-		end++
-	}
-	for end > 0 && !isAlnum(s[end-1]) {
-		end--
-	}
-	return s[:end], s[end:]
-}
-
-func isAlnum(c byte) bool {
-	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 // poetryTable adds the range a Poetry dependency table gives the package:
@@ -310,7 +257,7 @@ func (j *pipJoin) line(line []byte, n int) error {
 func (j *pipJoin) end() error {
 	whole := string(j.joined)
 	j.joined, j.pending = j.joined[:0], false
-	if i := comment([]byte(whole)); i >= 0 {
+	if i := pep508.CommentAt(whole); i >= 0 {
 		whole = whole[:i]
 	}
 	lead := len(whole) - len(strings.TrimLeftFunc(whole, unicode.IsSpace))
@@ -318,7 +265,7 @@ func (j *pipJoin) end() error {
 	if whole == "" || whole[0] == '-' {
 		return nil
 	}
-	if i := option(whole); i >= 0 {
+	if i := pep508.OptionAt(whole); i >= 0 {
 		whole = whole[:i]
 	}
 	at := func(off int) int { return j.lineAt(lead + off) }
@@ -332,29 +279,6 @@ func (j *pipJoin) lineAt(off int) int {
 		i++
 	}
 	return j.first + i
-}
-
-// option is where the options after a requirement start, such as
-// --hash=, -1 for none: a - after a blank, a space or a tab, as pip splits
-// options at any white space.
-func option(s string) int {
-	for i := 1; i < len(s); i++ {
-		if s[i] == '-' && (s[i-1] == ' ' || s[i-1] == '\t') {
-			return i
-		}
-	}
-	return -1
-}
-
-// comment is where a comment starts in line, -1 for none: a # at the
-// start or after a blank, as pip reads one.
-func comment(line []byte) int {
-	for i, c := range line {
-		if c == '#' && (i == 0 || line[i-1] == ' ' || line[i-1] == '\t') {
-			return i
-		}
-	}
-	return -1
 }
 
 // readPythonLock reads a poetry.lock or a uv.lock: an array of package

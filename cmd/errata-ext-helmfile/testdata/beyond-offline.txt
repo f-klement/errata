@@ -1,0 +1,33 @@
+# What the plugin links beyond the offline set and the baseline program
+# (internal/plugin/plugintest): "<package> <standard import>", "* <standard import>" for any
+# package, or "<package> assembly" or "<package> cgo", for an import of a linked package;
+# "links <function>" or "links <package>" for a function of a package that can reach out of a
+# request, linked beyond what the baseline links. A row joins only after a person has read why.
+# go test -run TestNoLinkedPackageReachesBeyondTheList -update rewrites the file for that
+# reading.
+#
+# The plugin reads through extract/core. core and core/gitindex hold the reads of files a built
+# in reader makes, and import os, syscall, io/fs and path/filepath for them; the plugin never
+# calls them and the linker leaves them out, which the function check holds: of path/filepath
+# the plugin links its init alone. context, math/bits, unicode/utf16, compress/zlib and
+# encoding/hex compute and open nothing. internal/ext/helmfile parses a .gotmpl state's template
+# with text/template/parse, which builds the tree and never executes it, so no function a
+# template names is linked or called.
+github.com/f-klement/errata/internal/check context
+github.com/f-klement/errata/internal/extract/core context
+github.com/f-klement/errata/internal/extract/core io/fs
+github.com/f-klement/errata/internal/extract/core math/bits
+github.com/f-klement/errata/internal/extract/core os
+github.com/f-klement/errata/internal/extract/core path/filepath
+github.com/f-klement/errata/internal/extract/core syscall
+github.com/f-klement/errata/internal/extract/core unicode/utf16
+github.com/f-klement/errata/internal/extract/core/gitindex compress/zlib
+github.com/f-klement/errata/internal/extract/core/gitindex context
+github.com/f-klement/errata/internal/extract/core/gitindex encoding/hex
+github.com/f-klement/errata/internal/extract/core/gitindex io/fs
+github.com/f-klement/errata/internal/extract/core/gitindex os
+github.com/f-klement/errata/internal/extract/core/gitindex path/filepath
+github.com/f-klement/errata/internal/extract/core/gitindex syscall
+github.com/f-klement/errata/internal/extract/yaml context
+github.com/f-klement/errata/internal/ext/helmfile text/template/parse
+links path/filepath.init

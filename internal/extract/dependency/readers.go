@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"path"
-	"regexp"
 	"strings"
 
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/core/pep508"
 )
 
 // reader is one row of the table: the file names it reads, how it compares
@@ -34,14 +34,14 @@ var readers = []*reader{
 	{name: "npm-shrinkwrap.json", pattern: "npm-shrinkwrap.json", fold: exact, read: readPackageLock},
 	{name: "pnpm-lock.yaml", pattern: "pnpm-lock.yaml", fold: exact, read: readPnpmLock},
 	{name: "yarn.lock", pattern: "yarn.lock", fold: exact, read: readYarnLock},
-	{name: "pyproject.toml", pattern: "pyproject.toml", fold: normalize, read: readPyproject},
-	{name: "requirements", pattern: "requirements*.txt", fold: normalize, read: readRequirements},
-	{name: "requirements", pattern: "requirements*.in", fold: normalize, read: readRequirements},
-	{name: "requirements", pattern: "requirements/*.txt", fold: normalize, read: readRequirements},
-	{name: "requirements", pattern: "requirements/*.in", fold: normalize, read: readRequirements},
-	{name: "requirements", pattern: "constraints.txt", fold: normalize, read: readRequirements},
-	{name: "poetry.lock", pattern: "poetry.lock", fold: normalize, read: readPythonLock},
-	{name: "uv.lock", pattern: "uv.lock", fold: normalize, read: readPythonLock},
+	{name: "pyproject.toml", pattern: "pyproject.toml", fold: pep508.Normalize, read: readPyproject},
+	{name: "requirements", pattern: "requirements*.txt", fold: pep508.Normalize, read: readRequirements},
+	{name: "requirements", pattern: "requirements*.in", fold: pep508.Normalize, read: readRequirements},
+	{name: "requirements", pattern: "requirements/*.txt", fold: pep508.Normalize, read: readRequirements},
+	{name: "requirements", pattern: "requirements/*.in", fold: pep508.Normalize, read: readRequirements},
+	{name: "requirements", pattern: "constraints.txt", fold: pep508.Normalize, read: readRequirements},
+	{name: "poetry.lock", pattern: "poetry.lock", fold: pep508.Normalize, read: readPythonLock},
+	{name: "uv.lock", pattern: "uv.lock", fold: pep508.Normalize, read: readPythonLock},
 	{name: "Cargo.toml", pattern: "Cargo.toml", fold: exact, read: readCargo},
 	{name: "Cargo.lock", pattern: "Cargo.lock", fold: exact, read: readCargoLock},
 	{name: "Gemfile", pattern: "Gemfile", fold: exact, read: readGemfile},
@@ -52,6 +52,9 @@ var readers = []*reader{
 	{name: "pom.xml", pattern: "pom.xml", fold: exact, read: readPom},
 	{name: "Chart.yaml", pattern: "Chart.yaml", fold: exact, read: readChart},
 	{name: "Chart.lock", pattern: "Chart.lock", fold: exact, read: readChartLock},
+	{name: "helmfile", pattern: "helmfile.yaml", fold: exact, read: readHelmfile},
+	{name: "helmfile", pattern: "helmfile.d/*.yaml", fold: exact, read: readHelmfile},
+	{name: "helmfile", pattern: "helmfile.d/*.yml", fold: exact, read: readHelmfile},
 	// gitops reads any other YAML file that holds an Argo CD or Flux
 	// object, and leaves any other to a row after it (errUnclaimed).
 	{name: "gitops", pattern: "*.yaml", fold: exact, read: readGitOps},
@@ -88,16 +91,6 @@ func readersFor(dirs []string, base string) []*reader {
 
 // exact compares names byte for byte, as Go, npm, Cargo and RubyGems do.
 func exact(name string) string { return name }
-
-// separators are the runs PEP 503 folds to one -.
-var separators = regexp.MustCompile(`[-_.]+`)
-
-// normalize is a Python name as PEP 503 normalizes it: in lower case, with
-// each run of -, _ and . read as one -, so Foo_Bar and foo-bar are one
-// package. Composer's names fold to lower case.
-func normalize(name string) string {
-	return separators.ReplaceAllString(strings.ToLower(name), "-")
-}
 
 // tree reads data with parse, after the node limit of format, and refuses
 // a tree that is not a mapping at its top.

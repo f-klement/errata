@@ -178,6 +178,10 @@ func rubyNameAt(code []byte, i int) bool {
 	return isAlnum(c) || c == '_' || c == '.' || c == ':' && i+1 < len(code) && code[i+1] == ':'
 }
 
+func isAlnum(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
 // key reports whether the string that ends at end is a key of a hash
 // argument, followed by => or :, as "require" => false is.
 func (g *gemfile) key(end int) bool {
