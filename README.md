@@ -108,9 +108,12 @@ resolve them, `cmake` and `meson` the literal versions, options and dependencies
 `CMakeLists.txt` or a `meson.build` names, `webserver` the hosts, ports, upstreams and paths of
 an nginx configuration, a Caddyfile or an HAProxy configuration, `jsonnet` the values a Jsonnet
 file evaluates to, `po` the translations, header fields and entries of a Gettext PO catalog, `cue`
-the values a CUE package evaluates to, and `turtle` the triples an RDF Turtle file states and the
-namespaces it binds its prefixes to ([Plugins](docs/reference.md#plugins)). Install one
-before the first check that reads with it:
+the values a CUE package evaluates to, `turtle` the triples an RDF Turtle file states and the
+namespaces it binds its prefixes to, `terraform` a Terraform or OpenTofu root module's
+provider pins, module versions and the value a variable takes from its default and tfvars files,
+and `psd1` the values of a PowerShell data file, such as a module manifest's version and
+required modules ([Plugins](docs/reference.md#plugins)). Install one before the first check
+that reads with it:
 
 ```bash
 errata plugin install csv

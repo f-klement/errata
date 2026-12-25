@@ -233,6 +233,12 @@ linters:
             - github.com/hashicorp/hcl/v2$
             - github.com/hashicorp/hcl/v2/hclsyntax$
             - github.com/zclconf/go-cty/cty$
+            # internal/ext/terraform parses the native syntax through the hcl plugin's Parse, the
+            # JSON syntax with hcl/v2's json package, and converts a variable's value to its type
+            # with go-cty's convert, as Terraform does (#313).
+            - github.com/f-klement/errata/internal/ext/hcl$
+            - github.com/hashicorp/hcl/v2/json$
+            - github.com/zclconf/go-cty/cty/convert$
             - go.yaml.in/yaml/v3$
             - github.com/pelletier/go-toml/v2/unstable$
             - github.com/emicklei/proto$

@@ -26,15 +26,33 @@ import (
 // max_bytes << joinShift to join, is an error before it is parsed.
 func (s spec) read(f wire.File, room int, maxBytes int64) ([]wire.Value, error) {
 	w := &walk{s: s, f: f, room: room, values: []wire.Value{}}
+	body, err := w.parse(maxBytes)
+	if err != nil {
+		return nil, err
+	}
+	w.body(body, s.steps, nil)
+	return w.values, w.err
+}
+
+// Parse is f parsed as HCL's native syntax, held to the bounds the hcl
+// kind holds a file to under maxBytes; an error names the file and the
+// line, as the hcl kind's does. The terraform plugin parses its files
+// through it, so a file one plugin reads the other reads alike, and no
+// second set of bounds can drift from these (#313).
+func Parse(f wire.File, maxBytes int64) (*hclsyntax.Body, error) {
+	return (&walk{f: f}).parse(maxBytes)
+}
+
+// parse is w's file parsed, after bounded passes it.
+func (w *walk) parse(maxBytes int64) (*hclsyntax.Body, error) {
 	if err := w.bounded(maxBytes); err != nil {
 		return nil, err
 	}
-	parsed, diags := hclsyntax.ParseConfig(f.Data, f.Path, hclv2.InitialPos)
+	parsed, diags := hclsyntax.ParseConfig(w.f.Data, w.f.Path, hclv2.InitialPos)
 	if diags.HasErrors() {
 		return nil, w.parseError(diags)
 	}
-	w.body(parsed.Body.(*hclsyntax.Body), s.steps, nil)
-	return w.values, w.err
+	return parsed.Body.(*hclsyntax.Body), nil
 }
 
 // bounded is an error naming the first bound w's file passes that the

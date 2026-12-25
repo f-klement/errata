@@ -260,10 +260,17 @@ them. `po` reads a Gettext PO or POT catalog with a lexer and a grammar of its o
 GNU gettext 0.23.1's msgfmt, held to it over a corpus of generated catalogs, and refuses a file
 msgfmt refuses or whose text errata cannot vouch for. `turtle` reads an RDF Turtle or N-Triples
 file with a parser of its own, held to the W3C Turtle test suite, and returns the position a
-triple pattern leaves open, or the namespaces a file binds a prefix to. A plugin package imports
+triple pattern leaves open, or the namespaces a file binds a prefix to. `terraform` reads a root
+module as Terraform and OpenTofu load it, its override files merged and its variables' values
+taken through the tfvars layers in Terraform's order, from the files its searches send; it parses
+the native syntax through `hcl`'s `Parse`, so the two plugins hold a file to one set of bounds,
+and plugin-is-offline allows `internal/ext/hcl` for that reason. `psd1` reads PowerShell data
+files, such as a module manifest, with a reader of the data subset of PowerShell's restricted
+language and runs no PowerShell; what PowerShell would look up or compute is not literal, as
+measured against PowerShell 7.4.6 and 7.6.11. A plugin package imports
 `wire` and `serve`, `sent` when it looks up a file another names, and `core/lineend` when it
 numbers lines, so that it numbers them by errata's rule, and no other package of errata's, but for `cfn`, `prometheus` and `hcl`, which read their key
-or path with `core/pathstep`, `webserver`, which takes the rule for a path's characters from it, `maven`, which imports `core/xmlparse`, itself importing only
+or path with `core/pathstep`, `psd1`, which reads its path with it too, `webserver`, which takes the rule for a path's characters from it, `maven`, which imports `core/xmlparse`, itself importing only
 `core/clip` and `core/lineend`, and `jsonl`, which reads each line with errata's own JSON reader:
 the json kind's parser in `extract/json` and the path, map and record reading of `extract/core`,
 with `check` for the values they return. Its depguard rule, `jsonl-is-offline`, allows those three.
@@ -505,12 +512,16 @@ flowchart TB
     extwebserver["internal/ext/webserver"]
     cmd_errata_ext_po["cmd/errata-ext-po"]
     extpo["internal/ext/po"]
+    cmd_errata_ext_terraform["cmd/errata-ext-terraform"]
+    extterraform["internal/ext/terraform"]
     cmd_errata_ext_jsonnet["cmd/errata-ext-jsonnet"]
     extjsonnet["internal/ext/jsonnet"]
     cmd_errata_ext_cue["cmd/errata-ext-cue"]
     extcue["internal/ext/cue"]
     cmd_errata_ext_turtle["cmd/errata-ext-turtle"]
     extturtle["internal/ext/turtle"]
+    cmd_errata_ext_psd1["cmd/errata-ext-psd1"]
+    extpsd1["internal/ext/psd1"]
     extevaltree["internal/ext/evaltree"]
     cmd_errata_ext_encrypted["cmd/errata-ext-encrypted"]
     extencrypted["internal/ext/encrypted"]
@@ -727,6 +738,17 @@ flowchart TB
     cmd_errata_ext_po --> extpo
     extpo --> wire
     extpo --> serve
+    cmd_errata_ext_terraform --> extterraform
+    extterraform --> wire
+    extterraform --> serve
+    extterraform --> sent
+    extterraform --> lineend
+    extterraform --> exthcl
+    cmd_errata_ext_psd1 --> extpsd1
+    extpsd1 --> wire
+    extpsd1 --> serve
+    extpsd1 --> lineend
+    extpsd1 --> pathstep
     cmd_errata_ext_jsonnet --> extjsonnet
     extjsonnet --> wire
     extjsonnet --> serve
@@ -984,6 +1006,8 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-webserver` | the web server plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/webserver` and exits with its status | anything else |
 | `cmd/errata-ext-po` | the Gettext PO plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/po` and exits with its status | anything else |
 | `cmd/errata-ext-turtle` | the Turtle plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/turtle` and exits with its status | anything else |
+| `cmd/errata-ext-terraform` | the Terraform and OpenTofu plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/terraform` and exits with its status; `licences.txt` holds the reviewed licence of each module it links, its `testdata/beyond-offline.txt` the rows of what it links beyond the offline set, and its tests run the ready-made rule through errata from a pin | anything else |
+| `cmd/errata-ext-psd1` | the PowerShell data file plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/psd1` and exits with its status | anything else |
 | `cmd/errata-ext-jsonnet` | the Jsonnet plugin's `main`, as `cmd/errata-ext-webserver`'s; its tests hold what it links to the rows of `testdata/beyond-offline.txt` and evaluate through errata from a pin | anything else |
 | `cmd/errata-ext-cue` | the CUE plugin's `main`, as `cmd/errata-ext-jsonnet`'s; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
 | `cmd/errata-ext-alertmanager` | the Alertmanager plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/alertmanager` and exits with its status; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
@@ -1011,7 +1035,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/istio` | the istio kind of plugin protocols 1 and 5, in which it reads a render: its selectors, key and names, which kinds and versions of `networking.istio.io` it reads, the references a VirtualService's routes make, Istio's rules for a short host, a wildcard, a gateway's name and `exportTo`, the DestinationRule Istio applies to a host, what answers each reference, and which are not literal | parsing a manifest and reading a path, which are `core/workload`'s, the yaml and json readers' and `core`'s; a cluster or Istio's control plane; files, programs and the network |
 | `internal/ext/encrypted` | the encrypted kind of plugin protocol 1: its fields and specs, each file's format by its name as sops chooses it, sops 3.13.3's dotenv and INI readers and its unflattening of their metadata, what sops refuses in a file's metadata, which values sops holds encrypted, the master keys as sops names them, a SealedSecret's keys, scope and template as sealed-secrets unseals them, and the Secret keys a Secret source makes and a workload reads | parsing YAML and JSON, walking a manifest's objects to their pod specs and reading a path, which are `extract/yaml`'s, `extract/json`'s, `core/workload`'s and `core`'s; decrypting, keys, sops and kubeseal; files, programs and the network |
 | `internal/ext/openapi` | the openapi kind of plugin protocol 1: its path and selectors, the parse of a document or a file a `$ref` names in YAML or JSON, each version's rules, the resolution of a local `$ref` as a URI reference and a JSON Pointer, where the tools read a `$ref` apart and so refuse, the paths, operationIds and server URLs the selectors read, and each value's line in the file that writes it | errata's other packages but `wire`, `serve` and `core/lineend`; a remote `$ref`; files, programs and the network |
-| `internal/ext/hcl` | the hcl kind of plugin protocol 1: its path and the one way it is written, the parse of a file with `hclsyntax`, the walk of a path through blocks, attributes, objects and lists, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; evaluating an expression; files, programs and the network |
+| `internal/ext/hcl` | the hcl kind of plugin protocol 1: its path and the one way it is written, the parse of a file with `hclsyntax`, the walk of a path through blocks, attributes, objects and lists, which values are literal, and each value's line as errata counts it; `Parse`, the parse under its bounds, which the terraform plugin calls | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; evaluating an expression; files, programs and the network |
 | `internal/ext/bazel` | the bazel kind of plugin protocol 1: its spec of a call, an arg and where, the parse of a file with buildtools' `build`, the checks of what Bazel refuses that buildtools reads, the calls that match and run once, which arguments are literal as Bazel reads them, a MODULE.bazel's includes, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `sent` and `core/lineend`; evaluating Starlark; files, programs and the network |
 | `internal/ext/msbuild` | the msbuild kind of plugin protocol 3: its property and package fields, the searches for the files MSBuild reads beside a project without its naming them, the parse of a project, props or targets file with `encoding/xml`, the evaluation of each project's properties through its imports, `Directory.Build.props`, `Directory.Build.targets` and `Directory.Packages.props` in MSBuild's order, which conditions it decides, the items pass of package references and central versions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running MSBuild, an SDK or NuGet; files, programs and the network |
 | `internal/ext/editorconfig` | the editorconfig kind of plugin protocol 3: its spec, the search for `.editorconfig` from a path's directory up, the files up to `root = true` as editorconfig-core-c, -py and -js read them, their globs, the keys the cores derive, what the cores read differently and so refuse, and the value's line | errata's other packages but `wire` and `serve`; files, programs and the network |
@@ -1025,8 +1049,10 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/proto` | the proto kind of plugin protocol 1: its path and the one way it is written, a lexer that reads a file as protoc's tokenizer does, the parse with emicklei/proto, the model read from both and checked against each other, the numbers and names protoc refuses, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; an imported file; files, programs and the network |
 | `internal/ext/cmake` | the cmake kind of plugin protocol 1: its command, argument and name, a lexer of CMake's command invocations with quoted, unquoted and bracket arguments and comments, the model of the commands and forms whose calls the walk follows, with the reason for each, which ends the reading at any other call and makes every value of a file not literal at a call either CMake may refuse, a walk of the file that resolves `${NAME}` from a literal `set()` before it and tracks blocks, `return()`, the policy version and definitions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running CMake; included files and subdirectories; files, programs and the network |
 | `internal/ext/meson` | the meson kind of plugin protocol 1: its call, argument and name, a lexer and a recursive descent parser of Meson's grammar after its `mparser.py`, which calls stand under `if`, `foreach`, `?:`, `and`, `or` or after `subdir_done()`, the model of options files and the `meson.build` a request carries beside one, outside which no option value is literal, the setups both Mesons refuse, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running Meson; subdirectories; files, programs and the network |
+| `internal/ext/terraform` | the terraform kind of plugin protocol 3: its spec and searches, which files of a directory make up the root module for Terraform and for OpenTofu, the primary files appended and the override files merged as Terraform's `configs.Module` does, the lock file's providers, required_providers and the addresses that match, a variable's value through its default and the tfvars layers in Terraform's order with its type's conversion, the bounds of a JSON file, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `ext/hcl`, whose `Parse` it parses the native syntax with; running Terraform or OpenTofu, reading the environment's `TF_VAR_` variables, following a module's source; files, programs and the network |
 | `internal/ext/webserver` | the webserver kind of plugin protocol 3: its spec, path grammar and searches, one tree of directives and the selection over it, ports of nginx's `ngx_conf_read_token` and include handling and of lua-nginx-module's lexer of a `*_by_lua_block`, Caddy's caddyfile lexer and parser with snippets, imports and placeholders, and HAProxy's `parse_line`, sections, `.if` blocks and defaults inheritance, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `core/pathstep`; running nginx, Caddy or HAProxy; files, programs and the network |
 | `internal/ext/po` | the po kind of plugin protocol 1: its spec, a lexer and a grammar that follow GNU gettext 0.23.1's msgfmt, the header's charset and fields, and the values of a message, a header field or a record of every entry | errata's other packages but `wire` and `serve`; files, programs and the network |
+| `internal/ext/psd1` | the psd1 kind of plugin protocol 1: its path and the one way it is written, a reader of the data subset of PowerShell's restricted language (hashtables, arrays, strings of each quoting, numbers, `$true`, `$false` and `$null`), what PowerShell refuses or computes there, the module specifications of `as: module`, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; running PowerShell; files, programs and the network |
 | `internal/ext/jsonnet` | the jsonnet kind of plugin protocol 3: its spec and searches, the importer of the files errata sent in the jsonnet command's order, the guard every file passes before it evaluates, the lazy selection through go-jsonnet, the walk of the syntax that places each value, and the bounds of an evaluation | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `ext/evaltree`; go-jsonnet's file importer, native functions and the network |
 | `internal/ext/cue` | the cue kind of plugin protocol 3: its spec and searches, the file system of the files errata sent that answers only what errata looked at, the registry that refuses every module, the guard of `@extern`, `@embed`, `@if` and `@tag`, the lazy selection through cuelang.org/go, the placing of each value at its literal or its field, and the bounds of an evaluation | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `ext/evaltree`; a registry, the embed injection, tool tasks, the machine's files and the network |
 | `internal/ext/turtle` | the turtle kind of plugin protocol 1: its spec, a parser of RDF 1.1 Turtle and N-Triples written here, RFC 3986's resolution of relative IRIs, the expansion of the rule's names with each file's prefixes, the triples a spec selects, the namespaces a file binds a prefix to, which relative IRIs make a read unknown, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; files, programs and the network |

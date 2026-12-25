@@ -88,6 +88,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `firewall` plugin](#the-firewall-plugin)
   - [The `csv` plugin](#the-csv-plugin)
   - [The `hcl` plugin](#the-hcl-plugin)
+  - [The `terraform` plugin](#the-terraform-plugin)
   - [The `bazel` plugin](#the-bazel-plugin)
   - [The `gemspec` plugin](#the-gemspec-plugin)
   - [The `cfn` plugin](#the-cfn-plugin)
@@ -115,6 +116,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `po` plugin](#the-po-plugin)
   - [The `cue` plugin](#the-cue-plugin)
   - [The `turtle` plugin](#the-turtle-plugin)
+  - [The `psd1` plugin](#the-psd1-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -9329,6 +9331,168 @@ not, so at the top of `max_bytes`, 64 MiB, the slowest templates the bounds allo
 on the 2 core machine: a heredoc of 2040 lines of 32 KiB, 66.8 MB, parses in 20.5 s there and is
 refused with the plugin's message, and a string of 8150 `$${` and 1040000 `${a}` parses in 16.6 s.
 
+### The `terraform` plugin
+
+`errata-ext-terraform` provides the kind `terraform`, which reads a fact of a Terraform or OpenTofu
+root module with the tool's meaning: the provider version the lock file pins, the constraint
+`required_providers` writes, a module call's source and version, `required_version`, the backend,
+and the value a variable takes from its default and the tfvars files. The [`hcl`](#the-hcl-plugin)
+kind reads an attribute as a file writes it; this one reads the module as the tool loads it. It
+parses with HashiCorp's `hcl/v2`, the native syntax through the `hcl` plugin's parser and bounds,
+and runs neither tool.
+
+```yaml
+extract:
+  aws_pin:      {terraform: {dir: infra/prod, provider: hashicorp/aws, key: version}}
+  aws_wanted:   {terraform: {dir: infra/prod, provider: hashicorp/aws, key: constraint}}
+  vpc_version:  {terraform: {dir: infra/prod, module: vpc, key: version}}
+  region:       {terraform: {dir: infra/prod, variable: region}}
+  prod_region:  {terraform: {dir: infra/prod, variable: region, var_files: [envs/prod.tfvars]}}
+  core_version: {terraform: {dir: infra/prod, key: required_version}}
+  state_bucket: {terraform: {dir: infra/prod, key: backend.bucket}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `dir` | string, required | the root module's directory, from the top of the repository, such as `infra/prod`, or `.` for the top |
+| `tool` | string | `terraform` or `opentofu`; needed when the directory holds a `.tofu` or `.tofu.json` file, which OpenTofu reads and Terraform does not |
+| `provider` | string | a provider's source address, `hashicorp/aws` or `registry.terraform.io/hashicorp/aws`, in any case; with `key` `version`, `constraints` or `hashes` from the lock file, or `constraint` or `source` from `required_providers` |
+| `module` | string | the name of a `module` block; with `key` `source` or `version` |
+| `variable` | string | the name of a `variable` block; its value is what the entry reads |
+| `var_files` | list of strings | with `variable`: the `-var-file` arguments, relative to `dir`, as `terraform -chdir=<dir>` reads them, in their order on the command line |
+| `key` | string | with `provider` or `module`, above; alone, `required_version`, `backend` for the backend's type, `backend.<argument>` or `cloud.<argument>`, with a nested block's name before the argument, such as `cloud.workspaces.name` |
+
+An entry names no file: the plugin's searches send it each `.tf`, `.tf.json`, `.tofu`, `.tofu.json`,
+`*.auto.tfvars` and `*.auto.tfvars.json` file of `dir`, its `terraform.tfvars`,
+`terraform.tfvars.json` and `.terraform.lock.hcl`, and each var file, when they exist (see
+[Protocol 3](plugin-protocol.md#protocol-3)). A file the request lacks is one the directory lacks.
+A var file that is not there makes the rule unknown, since Terraform refuses a `-var-file` it cannot
+read.
+
+#### The module
+
+The module is every `.tf` and `.tf.json` file of `dir` whose name does not start with a dot, which
+Terraform takes for a hidden file. For OpenTofu, each `.tofu` and `.tofu.json` file is one too, in
+place of the `.tf` or `.tf.json` file of the same name: `main.tofu` replaces `main.tf`. Override
+files, `override.tf`, `override.tf.json` and those whose name before the extension ends in
+`_override`, merge after the others in the order of their names, as Terraform's documentation (Override
+files) says: an override's `required_version` takes the place of every other, its backend the place
+of the backend and of a cloud block, each `required_providers` entry the place of the entry of its
+local name, and each argument of a `variable` or `module` block the place of that argument alone.
+What Terraform refuses to load makes the rule unknown: a variable, a module, a backend, a cloud
+block or a `required_providers` block declared twice, a backend beside a cloud block, an override
+of a block no other file declares, a default that is no constant or that its type refuses, and a
+file that does not parse. errata does not check the rest of the module, such as an argument
+Terraform does not know.
+
+#### A variable's value
+
+Terraform's documentation (Input variables, Variable definition precedence) gives the order a
+variable's value comes from, each later source in place of the one before:
+
+| Order | Source | errata |
+|---|---|---|
+| 1 | `TF_VAR_<name>` in the environment | not read: errata never reads the environment |
+| 2 | `terraform.tfvars` | read |
+| 3 | `terraform.tfvars.json` | read |
+| 4 | `*.auto.tfvars` and `*.auto.tfvars.json`, in the order of their names' bytes | read, a hidden one too, as Terraform loads it |
+| 5 | `-var` and `-var-file`, in their order on the command line | `var_files` read, in the entry's order; `-var` not read |
+
+Below them all is the variable's `default`. The value is the last of these the files set, at the
+line of its expression in the file that set it. Because `TF_VAR_` and `-var` stay outside errata's
+view, the value is the files' value: a `TF_VAR_region` set in CI changes what Terraform uses and
+not what errata reads. A rule that must hold whatever the environment sets checks the environment
+on its own, such as a CI file's `TF_VAR_` entries with the `env` kind.
+
+The value is converted to the variable's type as Terraform converts it: a number in its shortest
+form, so `1.50` is `1.5` and `1e3` is `1000` under `type = string` or no type; `"07"` is `7` under
+`type = number`; and `"true"` is `true` under `type = bool`. A value the type refuses makes the rule
+unknown. Under any other type, such as `list(string)`, the value is not literal. A list or an
+object makes the rule unknown, since it is no value to compare.
+
+A string with an interpolation or a directive, a heredoc's text aside, and a reference or a
+function call is not literal, and so is `null`. Terraform refuses a run in which the value any
+declared variable ends up with refers to anything or calls a function, so such a value makes the
+rule unknown, whichever variable it belongs to; one that a later layer sets again is never read,
+as in Terraform. In a JSON file a string that holds `${` or `%{` is not literal, though both tools were seen to read
+it as written. A variable with no default that no file sets finds
+no value, and says so.
+
+On a file system that ignores case, as macOS and Windows have by default, Terraform opens
+`Terraform.tfvars` for `terraform.tfvars`, and on Linux it does not. When `dir` holds a file whose
+name differs from `terraform.tfvars`, `terraform.tfvars.json`, a var file's or
+`.terraform.lock.hcl` in case alone, what that file could set is not literal.
+
+#### Providers and the lock file
+
+A provider's address matches in any case. An address of two parts, `hashicorp/aws`, matches the
+same namespace and type on Terraform's registry, `registry.terraform.io`, and on OpenTofu's,
+`registry.opentofu.org`; an address of three parts matches its own host, and a source of two parts
+in `required_providers` on either default registry. An entry of `required_providers` with no
+`source` stands for `hashicorp/` and its local name, as Terraform implies it, and its old form, a
+constraint alone (`aws = "~> 5.0"`), is the entry's constraint. `hashes` gives a value for each
+hash. The lock file's `constraints` is the constraint as `terraform init` normalised it when it
+wrote the file (`>= 3.5, < 4.0` becomes `>= 3.5.0, < 4.0.0`), so compare a pin with
+`required_providers`' `constraint`, which is the module's own.
+
+A ready-made rule checks that the version the lock file pins satisfies the module's constraint, as
+`terraform init` requires. Terraform's constraints read as RubyGems' requirements do: `~> 5.40`
+stops below 6.0, `~> 5.40.1` below 5.41, a bare version is `=`, and the operators are `=`, `!=`,
+`>`, `>=`, `<`, `<=` and `~>`.
+
+```yaml
+checks:
+  - id: lock-satisfies-constraint
+    reason: terraform init refuses a lock file whose version the constraint does not allow
+    scope: repo
+    extract:
+      locked: {terraform: {dir: infra/prod, provider: hashicorp/aws, key: version}}
+      wanted: {terraform: {dir: infra/prod, provider: hashicorp/aws, key: constraint}}
+    agree: [locked, wanted]
+    compare: semver
+    syntax: rubygems
+```
+
+When the pin falls outside the constraint, the rule fails naming both lines:
+
+```text
+FALSE lock-satisfies-constraint (repo)
+  why:  terraform init refuses a lock file whose version the constraint does not allow
+  said: agree: the version "6.0.0" does not satisfy the range "~> 5.40"
+          "6.0.0" (version 6.0.0) at infra/prod/.terraform.lock.hcl:2 key "version" (locked)
+          "~> 5.40" (range >=5.40 <6-0) at infra/prod/main.tf:5 key "constraint" (wanted)
+```
+
+A pre-release pin, which Terraform takes only for a constraint that names it exactly, may read
+otherwise under `rubygems`.
+
+#### What is not read
+
+A module call's `source` is read as written; the plugin does not follow a local path into the
+module, nor read a registry. `module.x.variable`, a variable of a called module, is not a key. The
+backend and cloud settings are read as written, and a setting OpenTofu reads from a variable is
+not literal.
+
+#### Bounds
+
+A native file is held to the [`hcl`](#the-hcl-plugin) plugin's bounds, the same code. A JSON file
+is held to like bounds before it is parsed: nesting past 1000 levels, counting each bracket and
+brace, a number longer than 1000 bytes, and more than one token for every 16 bytes of `max_bytes`,
+a string, a number and every other byte but a blank one counting one each, each make the rule
+unknown, naming the line. The plugin gives the files of one request 20 s, as the `hcl` plugin does.
+
+#### Measured against the tools
+
+`testdata/generated.txtar` beside the plugin's package holds 400 root modules a seeded generator
+composed, each with what `terraform console` (Terraform 1.17.3) and `tofu console` (OpenTofu
+1.13.13) printed for `jsonencode(var.v)` there, run in a container: defaults and types, override
+files, `.tofu` files, every tfvars layer, hidden files and var files, among them files that do not
+parse and values Terraform refuses. Of the 800 answers, the plugin gives 218 a literal value, each
+the tool's own, and none a literal the tool did not print. The other answers are unknown or no
+value: 468 where the tool refused the module and 114 where it printed a value the plugin leaves
+not literal, such as `null`, a list, an interpolation or a JSON string holding `${`. The lock files
+in `testdata/lock` are the ones `terraform providers lock` and `tofu providers lock` wrote.
+
 ### The `bazel` plugin
 
 `errata-ext-bazel` provides the kind `bazel`, which reads an argument of a call in a Bazel file: a
@@ -14376,6 +14540,105 @@ and `a` written against the object after it, such as `atrue`.
 Blank nodes and collections nest at most 1000 deep. The IRIs that prefixed names and relative
 IRIs expand to may hold 16 bytes for each byte of `max_bytes`; a file past either makes the rule
 unknown, and the message says to raise `max_bytes` for the second.
+
+### The `psd1` plugin
+
+`errata-ext-psd1` provides the kind `psd1`, which reads a value of a PowerShell data file: a
+module manifest, PSScriptAnalyzer's settings, PSDepend's `requirements.psd1`, or any other `.psd1`
+that `Import-PowerShellDataFile` loads. It reads the data subset of PowerShell's restricted
+language itself and runs no PowerShell.
+
+```yaml
+extract:
+  version:
+    psd1: {file: src/Tools/Tools.psd1, path: ModuleVersion}
+  tags:
+    psd1: {file: src/Tools/Tools.psd1, path: "PrivateData.PSData.Tags[*]"}
+  required:
+    psd1: {file: src/Tools/Tools.psd1, path: "RequiredModules[*]", as: module}
+  line_length:
+    psd1: {file: PSScriptAnalyzerSettings.psd1, path: Rules.PSAvoidLongLines.MaximumLineLength}
+  vendored:
+    psd1: {file: requirements.psd1, path: "['Example/tools'].Version"}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file` | | errata's: the data file |
+| `path` | string, required | the steps to the value from the file's hashtable, below |
+| `as` | string | `module` reads each selected value as a module specification, below |
+
+A path is steps after one another, written as the `hcl` plugin's path: `.Name`, or `["Name"]`
+for a key that holds more than letters, digits, `_` and `-`, for a key of a hashtable, `[n]` for an item of an array from 0, and `[*]` for every item of an array or every
+value of a hashtable. A key matches in any ASCII case, as PowerShell compares keys; a key with a
+letter outside ASCII matches only in ASCII case. `[*]` on a lone value takes that value, since a
+manifest takes one value where it takes a list, so `Tags[*]` reads `Tags = 'solo'` too. A value's
+key is the path it matched, with each key as the file writes it. A path that selects nothing finds
+no value, so `allow_empty` decides; a path that ends at an array or a hashtable makes the rule
+unknown, saying to add `[*]`.
+
+A value's text is what PowerShell makes of it, written as `[string]` writes it:
+
+- A single quoted string drops its doubled `''`, and a double quoted string decodes its backtick
+  escapes (`` `t ``, `` `n ``, `` `u{263A} `` and the rest) and its doubled `""`. A here-string,
+  `@' '@` or `@" "@`, is its lines between the opening and closing ones. PowerShell's curly quotes
+  count as quotes.
+- A number is its value: `0x10` is `16`, `1kb` is `1024`, `0xFFFFFFFF` is `-1` as PowerShell types
+  a hexadecimal of eight digits as a 32 bit integer, and `1.50` is `1.5`. A real is written as
+  .NET writes a double, rounded to 15 digits, so `1e15` is `1E+15`, `0.00001` is `1E-05` and
+  `5e-324`, which a double holds to fewer than 15 digits, is `4.94065645841247E-324`.
+- `$true` is `True`, `$false` is `False` and `$null` is the empty text, as `[string]` writes them
+  for a PowerShell script that reads the file. The `yaml` and `json` kinds write `true` and
+  `false`, so a rule that compares a psd1 boolean with one of theirs sets `normalize: lower`.
+  `null` stays `null` there and the empty text here, which no normalize makes one.
+
+Each value is at the line its first character is on, as errata counts lines; a module
+specification is at the line it starts on, and each of its fields at its own.
+
+A value PowerShell computes or looks up is not literal, and its text is the file's: a variable
+such as `$PSScriptRoot`, a double quoted string or here-string that names one, such as
+`"v$Version"`, an `@( )` that unrolls a variable, a number whose exact text errata does not
+vouch for, such as an integer past 64 bits or a double past 15 digits, and a string that holds a
+UTF-16 surrogate, `` `u{D800} ``, which UTF-8 cannot carry.
+
+With `as: module`, each selected value is a record of the fields `MaximumVersion`, `ModuleName`,
+`ModuleVersion` and `RequiredVersion`, as `RequiredModules` and `NestedModules` take them: a string
+is a module's name with no version, and a hashtable gives its fields. A field the hashtable leaves
+out is the empty text. A selected array gives a record for each item, keyed `[n]`, and `$null`
+gives none, as `Test-ModuleManifest` lists no module for it. As `Test-ModuleManifest` does, the
+kind refuses a hashtable with no `ModuleName` or an empty one, with none of the three versions,
+with `RequiredVersion` beside one of the others, with a key no module specification takes, with a
+version `System.Version` does not parse (two to four numbers between points, such as `1.0` or
+`1.2.3.4`; a `MaximumVersion` may end in `*`, as `1.*` does), or with a `GUID` that is none. A
+record is not literal where a field is not a quoted string, where a version is not written as
+PowerShell writes it (`' 1.0 '` and `'01.00'` are version `1.0` to PowerShell), where a GUID has
+blanks around it or the `{0x...}` form, and where a name in quotes is empty, for which
+`Test-ModuleManifest` lists no module.
+
+What PowerShell refuses, and what errata does not read, makes the rule unknown, never a value. The
+message names the file and the line:
+
+- a key written twice in one hashtable in any case, which PowerShell refuses; a key outside
+  printable ASCII beside another key in its hashtable, since PowerShell compares such keys by its
+  culture's rules, which count `'ﬁ'` equal to `fi` and `'Ⅰ'` to `I`, and under tr-TR `'İ'` to
+  `i`;
+- a word outside quotes, which PowerShell runs as a command; a sub-expression `$( )` in a double
+  quoted string, and `$:` there with no name after it; a cast, a parenthesis or an operator;
+- a backtick right after a number, which makes one word of the two; a line continuation after a
+  blank, or after a string, is read;
+- a number with a type suffix other than `l`, such as `5d`, or past the range PowerShell takes;
+- a key that is not a name or a quoted string, such as a number;
+- a file whose hashtable is not the first thing in it after space and comments, or that holds more
+  than space and comments after it;
+- a file that is not UTF-8, values nested more than 512 levels deep, and more values than one for
+  each 8 bytes of `max_bytes`.
+
+The reader was held to `Import-PowerShellDataFile` and `Test-ModuleManifest` in PowerShell 7.6.11
+and 7.4.6, from the images `mcr.microsoft.com/dotnet/sdk@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e`
+and `mcr.microsoft.com/powershell@sha256:206a748b34deec1b64553fcfa92294fc871c2df5855e9f340df172756bef201f`,
+each under its own culture, de-DE and tr-TR, on 3,996 files: the probes that set each rule above,
+the three files the example reads, a review's cases, and files a seeded generator writes and
+mutates. On none does it read a literal any of them does not give.
 
 ## Limits
 

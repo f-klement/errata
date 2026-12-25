@@ -86,6 +86,10 @@ unleash:
     - cmd/errata-ext-po/main.go
     # The Turtle plugin (#306).
     - cmd/errata-ext-turtle/main.go
+    # The Terraform and OpenTofu plugin (#313).
+    - cmd/errata-ext-terraform/main.go
+    # The PowerShell data file plugin (#309).
+    - cmd/errata-ext-psd1/main.go
     # The heap watchdog every test binary links under the mutation tag: a
     # mutant of it would only change when other mutants stop.
     - ^internal/heapcap/
