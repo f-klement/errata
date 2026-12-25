@@ -12,6 +12,7 @@ import (
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/core/npmrange"
 )
 
 // pools are lines each reader's files are drawn from, some naming the
@@ -152,7 +153,7 @@ func TestPropertyPackageJSONRangeSitsAtItsLine(t *testing.T) {
 		var b strings.Builder
 		b.WriteString("{\n")
 		var want []string
-		for i, section := range npmSections {
+		for i, section := range npmrange.Sections {
 			b.WriteString("  \"" + section + "\": {")
 			n := rapid.IntRange(0, 3).Draw(t, "deps")
 			at := rapid.IntRange(-1, n-1).Draw(t, "x at")
@@ -171,7 +172,7 @@ func TestPropertyPackageJSONRangeSitsAtItsLine(t *testing.T) {
 				}
 			}
 			b.WriteString("\n  }")
-			if i < len(npmSections)-1 {
+			if i < len(npmrange.Sections)-1 {
 				b.WriteString(",")
 			}
 			b.WriteString("\n")

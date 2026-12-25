@@ -257,7 +257,12 @@ func exactNames(data []byte, v any) error {
 	if err != nil {
 		return err
 	}
-	tags := jsonNames(reflect.TypeOf(v).Elem())
+	return namesWritten(names, jsonNames(reflect.TypeOf(v).Elem()))
+}
+
+// namesWritten refuses names, an object's member names in their order,
+// when one is written twice or names one of tags in another case.
+func namesWritten(names, tags []string) error {
 	seen := make(map[string]bool, len(names))
 	for _, n := range names {
 		if seen[n] {
@@ -1027,24 +1032,6 @@ type Node struct {
 	List   []Node  `json:"list,omitempty"`
 }
 
-// UnmarshalJSON reads a node that holds its line and exactly one of scalar, map and list.
-func (n *Node) UnmarshalJSON(data []byte) error {
-	type plain Node
-	if err := strict(data, (*plain)(n), "line"); err != nil {
-		return err
-	}
-	// A map or a list that is set and empty decodes as an empty slice, not
-	// nil, so only the count of members is left to check.
-	m, err := members(data)
-	if err != nil {
-		return err
-	}
-	if len(m) != 2 {
-		return errors.New("a node holds line and exactly one of scalar, map and list")
-	}
-	return nil
-}
-
 // MarshalJSON writes n with its line and its one kind, a map or a list even
 // when it is empty.
 func (n Node) MarshalJSON() ([]byte, error) {
@@ -1076,10 +1063,17 @@ type Pair struct {
 	Value Node   `json:"value"`
 }
 
-// UnmarshalJSON reads a pair of a mapping node strictly, with its key and value.
+// UnmarshalJSON reads a node that holds its line and exactly one of
+// scalar, map and list, and every node below it, in one pass (treeReader).
+// A map or a list that is set and empty decodes as an empty slice, not nil.
+func (n *Node) UnmarshalJSON(data []byte) error {
+	return readTree(data, n, (*treeReader).node)
+}
+
+// UnmarshalJSON reads a pair of a mapping node strictly, with its key and
+// value, and every node below it, in one pass (treeReader).
 func (p *Pair) UnmarshalJSON(data []byte) error {
-	type plain Pair
-	return strict(data, (*plain)(p), "key", "value")
+	return readTree(data, p, (*treeReader).pair)
 }
 
 // KeyValue is one key of a field of type map in a spec: {"key": k,

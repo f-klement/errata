@@ -1,0 +1,12 @@
+{
+  // comment
+  "imports": {
+    "zod": "npm:zod@^3.22.0",
+    "react": "npm:react@18",
+    "rdom": "npm:react-dom@18.3.1",
+    "@std/assert": "jsr:@std/assert@^1.0.0",
+    "@std/path": "jsr:@std/path@1",
+    "local/": "./src/",
+  },
+  "tasks": {"dev": "deno run main.ts"}
+}

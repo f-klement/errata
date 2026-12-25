@@ -114,9 +114,10 @@ the values a CUE package evaluates to, `turtle` the triples an RDF Turtle file s
 namespaces it binds its prefixes to, `terraform` a Terraform or OpenTofu root module's
 provider pins, module versions and the value a variable takes from its default and tfvars files,
 `psd1` the values of a PowerShell data file, such as a module manifest's version and required
-modules, and `azure-pipelines` the variables, job keys and task inputs one job of an Azure
-Pipelines pipeline sees ([Plugins](docs/reference.md#plugins)). Install one before the first check
-that reads with it:
+modules, `azure-pipelines` the variables, job keys and task inputs one job of an Azure
+Pipelines pipeline sees, and `js-deps` a package's ranges and versions in pnpm's catalogs, Bun's
+`bun.lock` and Deno's `deno.json` and `deno.lock` ([Plugins](docs/reference.md#plugins)). Install
+one before the first check that reads with it:
 
 ```bash
 errata plugin install csv

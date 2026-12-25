@@ -120,6 +120,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `turtle` plugin](#the-turtle-plugin)
   - [The `psd1` plugin](#the-psd1-plugin)
   - [The `azure-pipelines` plugin](#the-azure-pipelines-plugin)
+  - [The `js-deps` plugin](#the-js-deps-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -2295,7 +2296,7 @@ is silent, in the code that parses the file:
 | `renovate.json`, `.github/renovate.json`, `.gitlab/renovate.json`, `.renovaterc`, `.renovaterc.json` | `jsonc` | [Renovate](https://docs.renovatebot.com/configuration-options/) |
 | `renovate.json5`, `.renovaterc.json5` | `json5` | [Renovate](https://docs.renovatebot.com/configuration-options/) |
 | `.babelrc`, `.babelrc.json`, `babel.config.json` | `json5` | [Babel](https://babeljs.io/docs/config-files) |
-| `deno.jsonc` | `jsonc` | [Deno](https://docs.deno.com/runtime/fundamentals/configuration/); `deno.json` is strict JSON, read with `json` |
+| `deno.json`, `deno.jsonc` | `jsonc` | [Deno](https://docs.deno.com/runtime/fundamentals/configuration/), which reads both names with comments and trailing commas (Deno 1.46.3, 2.2.12 and 2.6.0 each read a `deno.json` of both) |
 | `.eslintrc.json` | not covered whole | [ESLint](https://eslint.org/docs/latest/use/configure/configuration-files-deprecated) takes comments but no trailing comma. `json` reads one with no comment; `jsonc` reads one with comments, and also a trailing comma ESLint refuses, so a rule can hold on a config ESLint does not load |
 
 A number keeps the text the file wrote, as in `json`: `0x1F` stays `0x1F` and `+1` stays `+1`. A
@@ -4492,7 +4493,7 @@ files only, and takes no `only`.
 |---|---|---|
 | `go.mod` | go.mod | each `require` of the package (resolved), and each `replace` of it, with the version it is replaced by; a replace by a directory, or by another module such as a fork, whose version is not the package's, is not literal, and a replace of one version, `replace x v1.1.0 => ...`, gives nothing when the file requires no such version, since it then does nothing. A version written in a form that is not canonical, such as `v1`, `v1.2` or `v1.2.3+meta`, is a query the go command resolves through the module proxy and writes back, `v1` to the latest v1 release: errata gives it as written and not literal, and a replace whose own or required version is such a query may apply, so it is not literal either. Go keeps no lockfile: since Go 1.17 a module's go.mod requires every module its build needs at the version the build selects, so both are resolved. Parsed with golang.org/x/mod/modfile, as the go command parses it |
 | `go.work` | go.work | each `replace` of the package, which overrides it in every module of the workspace; a go.work requires nothing, so a replace of one version counts whichever version the modules require. A version written in a form that is not canonical, such as `v1`, which the go command reads as `v1.0.0`, is given as written and not literal |
-| `package.json` | package.json | the range `dependencies`, `devDependencies`, `peerDependencies` and `optionalDependencies` give it. A protocol, such as `workspace:*`, `file:`, `npm:` or `git+https:`, a GitHub shorthand such as `user/repo`, and a dist-tag such as `latest` are not literal, and so is an empty range, which npm reads as any version and errata writes as `""`. An alias, `"zod-old": "npm:zod@^3.20.0"`, installs zod under another key and gives `^3.20.0` for zod. The package's own `version` is `package_version`'s |
+| `package.json` | package.json | the range `dependencies`, `devDependencies`, `peerDependencies` and `optionalDependencies` give it. A protocol, such as `workspace:*`, `file:`, `npm:` or `git+https:`, a GitHub shorthand such as `user/repo`, and a dist-tag such as `latest` are not literal, and so is an empty range, which npm reads as any version and errata writes as `""`. An alias, `"zod-old": "npm:zod@^3.20.0"`, installs zod under another key and gives `^3.20.0` for zod. The package's own `version` is `package_version`'s. A pnpm catalog range, `catalog:` or `catalog:<name>`, is a protocol too; the [`js-deps`](#the-js-deps-plugin) plugin reads the range its catalog gives |
 | `package-lock.json`, `npm-shrinkwrap.json` | package-lock.json | from lockfile version 2 on, the version of each copy `packages` installs, such as `node_modules/zod` or `node_modules/a/node_modules/zod`, and of the package's own entry, `""`, or a workspace's, which name it by `name`; in version 1, each entry of the nested `dependencies`. The `name` and `version` at the top are the package's own too. An alias's entry names the package it installs, by its `name` from version 2 on and by a version `npm:zod@3.20.2` in version 1. A version that is a URL, as a package from git records, is not literal |
 | `pnpm-lock.yaml` | pnpm-lock.yaml | each key of `packages` that names the package: `/zod/3.22.4` in lockfile version 5, `/zod@3.22.4` in 6 and `zod@3.22.4` from 9 on, without the peers a key ends in. A key from a path, git or a tarball, such as `foo@file:../foo`, names no version and is not literal |
 | `yarn.lock` | yarn.lock | the `version` of each entry whose descriptors name the package, in Yarn 1's own format and in the YAML of Yarn 2 and later. A workspace's, a link's or a portal's entry, `name@workspace:.`, `name@link:../foo` or `name@portal:../foo`, records `0.0.0-use.local`, no version, and is passed over. An alias, `zod-old@npm:zod@^3`, names zod |
@@ -14886,6 +14887,93 @@ errata refuses a YAML alias, a merge key, a key repeated in one mapping and a se
 deployment job's steps sit under its strategy, which the plugin does not read. A script that runs
 a file that writes `##vso[task.setvariable]` is not seen: the plugin looks only at the step's own
 text.
+
+### The `js-deps` plugin
+
+`errata-ext-js-deps` provides the kind `js-deps`, which reads one package's ranges and resolved
+versions where the [`dependency`](#dependency) kind does not: the catalogs of a pnpm workspace and
+the `package.json` ranges that name them, Bun's text lockfile, and Deno's configuration and
+lockfile. Its values sit beside `dependency`'s in one rule, so a config can say that a package's
+range and its resolved version agree across a pnpm workspace, a Bun project and a Deno project:
+
+```yaml
+extract:
+  zod: {js-deps: {name: zod, files: [package.json, pnpm-workspace.yaml, bun.lock, deno.json, deno.lock]}}
+agree: [zod]
+compare: semver
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `files`, `max_bytes` | | errata's, as for any kind: a list or glob of the files below |
+| `name` | string, required | the package, as its registry names it; a JSR package keeps its scope, such as `@std/assert` |
+
+It reads each file by its name, with errata's own readers, and refuses any other name:
+
+| File | What it gives |
+|---|---|
+| `package.json` | each range `dependency` reads there, read the same way. A range `catalog:` or `catalog:<name>` is the range that catalog gives, at the catalog's line in the workspace file, with the `package.json` line in the condition, such as `catalog default of web/package.json:4` |
+| `pnpm-workspace.yaml` | the range under `catalog:` and under each catalog of `catalogs:`, with the catalog's name as the condition, such as `catalog react17`; `catalog:` is the catalog named `default` |
+| `bun.lock` | the version of each entry of `packages` that installs the package, keyed by the name it installs under: `zod`, an alias such as `zod-old`, or a copy nested below another package, such as `parent/zod` |
+| `bun.lockb` | nothing: Bun's binary lockfile makes the rule unknown, with a message that says to run `bun install --save-text-lockfile` and list `bun.lock` |
+| `deno.json`, `deno.jsonc` | the range of each entry of `imports` written `npm:<name>@<range>` or `jsr:<name>@<range>`, a subpath after it or not, keyed by the import and with the registry, `npm` or `jsr`, as the condition, so an npm and a JSR package of one name stay apart. Deno reads both names as JSON with comments and trailing commas, and the entry as a URL, which drops a blank at its end and a tab or a line break anywhere |
+| `deno.lock` | the version each entry of `specifiers` resolved the package to, in lockfile versions 3, 4 and 5, keyed by the specifier, such as `npm:zod@^3.22.0`, with the registry as the condition |
+
+A catalog range is resolved as pnpm resolves it: from the `pnpm-workspace.yaml` among the files in
+the `package.json`'s directory or the nearest directory above it, the workspace's root as pnpm
+finds it. The name after `catalog:` is trimmed as JavaScript trims it, and an empty one is
+`default`. All of these make the rule unknown, naming the `package.json`'s line, when the range is
+the package's: no workspace file among the files governs the `package.json`, the catalog is one the
+workspace file does not define, the catalog holds no entry for the package, and the catalog's range
+is one pnpm refuses there (a `catalog:` range again, or one of the `workspace:`, `link:` or `file:`
+protocol). A catalog range of another package that pnpm would refuse is passed over, since it
+cannot install the package. errata sends a plugin the files an entry lists and no other, so list
+the workspace file whose catalog a `package.json` names: a `pnpm-workspace.yaml` nearer the
+`package.json` that the entry leaves out would give pnpm another catalog.
+
+A value is not literal where the file names no version: a range `dependency` marks so, such as
+`workspace:*` or `latest`; an import with no range, written `""`, since Deno takes the latest
+version; an import whose range is a tag, such as `latest` or `v3`, which Deno looks up in the npm
+registry's dist-tags; an import of the package's name that maps to a URL or a path, which is its text; a Bun
+entry resolved from git, GitHub, a tarball or a path; and a lock version of the same kinds. A Bun
+entry of the repository's own, a workspace's, a link's or the root's, records no version and gives
+no value. An npm version in `deno.lock` drops the peers Deno writes after it, so
+`18.3.1_react@18.3.1` is `18.3.1`.
+
+The rule is unknown, naming the file and the line, where the tool refuses the file or errata
+cannot read it as the tool does:
+
+| The file holds | Why errata refuses it |
+|---|---|
+| a `pnpm-workspace.yaml` that is no mapping, a `packages` that is no list of strings, a catalog that is no mapping, a range that is no string, such as `3` or a date, a named catalog that is null, or the default catalog under both `catalog:` and `catalogs.default` | pnpm 10's `readWorkspaceManifest` and `getCatalogsFromWorkspaceManifest` refuse each; quote a range that YAML reads as a number |
+| a YAML tag anywhere in a `pnpm-workspace.yaml` other than `!!str` on a scalar, `!!map` on a mapping, `!!seq` on a list and the non-specific `!`, on a value or on a key, in a block or a flow mapping, however the tag is written (`!!seq`, `!<tag:yaml.org,2002:seq>` or a `%TAG` handle); and a merge key `<<` written under `!`, with an anchor, or as an explicit `? <<` key in a block mapping | pnpm's loader refuses a tag it does not know, such as `!custom`, and one of YAML's own on a node of another shape; it refuses an `!!int`, `!!float`, `!!bool`, `!!null` or `!!timestamp` whose text its own resolver does not read, such as `!!int 1_0`, so errata refuses each of those, and `!!merge`, wherever they are; it reads `!!binary`, `!!set`, `!!omap` and `!!pairs` into values no catalog holds, and refuses a `!!binary` key. errata's reader merges `! <<: *b` and a block `? <<` key where pnpm's loader reads a key named `<<`. pnpm reads some of these, such as `!!int 10:` and `!!merge <<:` on a key, or `!!int 10` as a value outside a catalog: errata refuses them all the same, on the safe side |
+| a catalog name or a package of a catalog that js-yaml, pnpm's YAML loader, reads as a number, a boolean, null or a date when it is not quoted, such as `1.10`, `0o17`, `true`, `~` or `2001-01-01`, quoted or not | pnpm's loader makes such a key a name with JavaScript's `String()`, so the catalog `1.10` is `1.1` to pnpm, and `~` and `null` are one key, which it refuses; errata does not yet see whether a key is quoted, so rename the key |
+| a `bun.lock` whose `lockfileVersion` is not 0 or 1 | Bun refuses another version, and a later one may key its packages otherwise |
+| a `bun.lock` whose `workspaces` holds no root workspace, a mapping under `""`, a workspace that is no mapping, a `name` that is no string, a workspace other than the root's with no `name` or a `version` that is no string or that Bun's semver parser refuses, such as `latest`, `~1` or `1.2.3.4`, an `optionalPeers` that is no list of strings, or a `dependencies`, `devDependencies`, `optionalDependencies` or `peerDependencies` that is no mapping of strings, or that holds a URL of a scheme Bun does not fetch from, such as `ftp://x/y.tgz`, or a folder whose range holds a colon, such as `./a:b`, `C:/x` or an alias `npm:x@./a` | Bun refuses the file; every `bun.lock` Bun writes has a root workspace. Under `lockfileVersion` 0 Bun reads the dependency sections of a workspace other than the root's whatever they hold, and errata refuses them all the same, on the safe side |
+| a `bun.lock` entry with fewer items than its resolution's, an item of another kind, a resolution of no form Bun reads, such as `npm:x`, or a workspace the file's `workspaces` does not declare; under `lockfileVersion` 0, a workspace's entry with no mapping after its first item, such as `["a@workspace:packages/a"]` | Bun refuses the file for each |
+| a `\u` escape in a `bun.lock` | Bun keeps it as written in a key where JSON reads the character; Bun never writes one. An escaped backslash before a `u`, as in `"C:\\users"`, is no escape |
+| a `deno.json` import of the package whose range Deno refuses: anything but a version, a `~` or `^` range of one, an x range such as `3.x`, or a tag, so npm's `>=1 <2`, `^1 \|\| ^2` and hyphen ranges among others, and a tag in a `jsr:` specifier | Deno refuses the import, and writes no lock |
+| a `deno.json` that names an import map of its own in `importMap` | the imports are in a file the entry does not read; move them into `imports` |
+| a `deno.lock` of a version other than 3, 4 and 5, or with none | a version errata does not know may key its specifiers otherwise |
+| a key written twice, in any of the files | readers differ on which of the two counts, as for `json`, `jsonc` and `yaml` |
+
+errata reads two kinds of `bun.lock` that Bun 1.3.4 refuses (InvalidPackageInfo), since it does
+not check them: a workspace that lists a dependency, a devDependency or a peerDependency with no
+entry in `packages`, and, under `lockfileVersion` 0, a workspace other than the root's with no
+entry in `packages`. Bun writes neither, and errata gives the versions the entries hold.
+
+Each file's other refusals are its reader's: `package.json` and `deno.lock` the [`json`](#json)
+kind's, `bun.lock`, `deno.json` and `deno.jsonc` the [`jsonc`](#jsonc-and-json5) kind's, and
+`pnpm-workspace.yaml` the [`yaml`](#yaml) kind's. A file that could hold more nodes than its
+reader allows for `max_bytes` is refused before it is parsed, and so are values past `max_bytes`
+in all, their keys and conditions counted, and more than 100000 values across the files.
+
+Each reading was compared with the tool's over generated projects: pnpm 10.26's catalog code over
+800 workspaces, Bun 1.3.4's `bun pm ls` over 800 lockfiles, and Deno 1.46.3, 2.2.12 and 2.6.0
+resolving 40 projects each from the registries. The plugin does not read Deno's `scopes`, a
+`deno.json`'s `tasks` or `bunfig.toml`, which names no version. Bun reads a `catalog:` range from
+catalogs in the root `package.json`, which the plugin does not read: such a range makes the rule
+unknown, as one no `pnpm-workspace.yaml` governs.
 
 ## Limits
 

@@ -59,8 +59,8 @@ func TestDependencyRangesReadAsTheirTools(t *testing.T) {
 	}
 }
 
-// The byte classes and npm's test for a range it reads from elsewhere hold
-// at each edge of the classes they test.
+// The byte classes hold at each edge of the classes they test; npm's test
+// for a range it reads from elsewhere is core/npmrange's.
 func TestDependencyByteClassesAtTheirEdges(t *testing.T) {
 	for _, c := range []struct {
 		b            byte
@@ -71,14 +71,6 @@ func TestDependencyByteClassesAtTheirEdges(t *testing.T) {
 	} {
 		if isAlnum(c.b) != c.alnum || isDigit(c.b) != c.digit {
 			t.Errorf("%q: alnum %v digit %v, want %v %v", c.b, isAlnum(c.b), isDigit(c.b), c.alnum, c.digit)
-		}
-	}
-	for v, want := range map[string]bool{
-		"a": true, "zed": true, "{1": false, "@1": false, "x": false, "x.1": false, "x 1": false, "xa": true,
-		"v": true, "v0": false, "v9": false, "va": true, "v.": true, "1.0": false, "^1": false,
-	} {
-		if got := npmNotLiteral(v); got != want {
-			t.Errorf("npmNotLiteral(%q) = %v, want %v", v, got, want)
 		}
 	}
 }

@@ -5,11 +5,8 @@ import (
 	"strings"
 
 	"github.com/f-klement/errata/internal/extract/core"
+	"github.com/f-klement/errata/internal/extract/core/npmrange"
 )
-
-// npmSections are the parts of a package.json that name a range of each
-// package, in the order npm documents them.
-var npmSections = []string{"dependencies", "devDependencies", "peerDependencies", "optionalDependencies"}
 
 // readPackageJSON reads the range each section of a package.json gives
 // the package. A range that names no version in the file is not literal: a
@@ -25,7 +22,7 @@ func readPackageJSON(rd *reading, data []byte) error {
 	if err != nil {
 		return err
 	}
-	for _, section := range npmSections {
+	for _, section := range npmrange.Sections {
 		if err := npmSection(rd, section, t.Member(section)); err != nil {
 			return err
 		}
@@ -51,7 +48,7 @@ func npmSection(rd *reading, section string, deps *core.Node) error {
 // when the entry names the package, under its key or as an alias.
 func npmEntry(rd *reading, section, key string, n *core.Node) error {
 	v := n.Text
-	if alias, r, ok := npmAlias(v); ok && n.Type == core.TypeString {
+	if alias, r, ok := npmrange.Alias(v); ok && n.Type == core.TypeString {
 		if !rd.is(alias) {
 			return nil
 		}
@@ -63,49 +60,11 @@ func npmEntry(rd *reading, section, key string, n *core.Node) error {
 	} else {
 		v = s
 	}
-	f := found{text: v, section: section, role: Range, line: n.Line, notLiteral: npmNotLiteral(v)}
+	f := found{text: v, section: section, role: Range, line: n.Line, notLiteral: npmrange.NotLiteral(v)}
 	if v == "" {
 		f.text = `""`
 	}
 	return rd.add(f)
-}
-
-// npmAlias is the package and the range of an npm alias, npm:name@range,
-// which installs name under another key; false for any other text.
-func npmAlias(v string) (name, r string, ok bool) {
-	rest, ok := strings.CutPrefix(v, "npm:")
-	if !ok {
-		return "", "", false
-	}
-	name, r = splitAt(rest)
-	return name, r, name != ""
-}
-
-// npmNotLiteral reports whether npm reads the range v from somewhere
-// other than the text: a protocol or a path holds a : or a /, which no
-// range of versions holds, and a dist-tag starts with a letter, which a
-// range starts with only as x, as in x or x.1, or as the v of v1.2.
-func npmNotLiteral(v string) bool {
-	if v == "" || strings.ContainsAny(v, ":/") {
-		return true
-	}
-	c := v[0] | 0x20 // lower case, for a letter
-	if c < 'a' || c > 'z' {
-		return false
-	}
-	return npmTag(c, v)
-}
-
-// npmTag reports whether v, a range whose first byte is the letter c in
-// lower case, is a dist-tag: any word but x or v as a range writes them.
-func npmTag(c byte, v string) bool {
-	switch c {
-	case 'x':
-		return len(v) > 1 && v[1] != '.' && v[1] != ' '
-	case 'v':
-		return len(v) == 1 || v[1] < '0' || v[1] > '9'
-	}
-	return true
 }
 
 // readPackageLock reads a package-lock.json, or an npm-shrinkwrap.json,
@@ -227,7 +186,7 @@ func lockV1Alias(rd *reading, entry *core.Node) (bool, error) {
 	if v == nil || v.Type != core.TypeString {
 		return false, nil
 	}
-	alias, version, ok := npmAlias(v.Text)
+	alias, version, ok := npmrange.Alias(v.Text)
 	if !ok {
 		return false, nil
 	}
@@ -290,18 +249,7 @@ func pnpmKey(key string, v5 bool) (name, version string) {
 		return key[:i], version
 	}
 	key, _, _ = strings.Cut(key, "(")
-	return splitAt(key)
-}
-
-// splitAt splits a descriptor such as name@1.2.3 or @scope/name@npm:^1 at
-// the @ after the name, which a scoped name starts with too; "" for none.
-func splitAt(d string) (name, rest string) {
-	i := strings.IndexByte(d[min(1, len(d)):], '@')
-	if i < 0 {
-		return "", ""
-	}
-	i += min(1, len(d))
-	return d[:i], d[i+1:]
+	return npmrange.SplitAt(key)
 }
 
 // yamlTree is the first document of a YAML file, after the node limit, nil
@@ -376,8 +324,8 @@ func (y *yarnV1) line(line []byte, n int) error {
 // each quoted or not, names the package other than as a workspace.
 func yarnDescribes(rd *reading, head string) bool {
 	for d := range strings.SplitSeq(head, ",") {
-		name, rest := splitAt(strings.Trim(strings.TrimSpace(d), `"`))
-		if alias, _, ok := npmAlias(rest); ok {
+		name, rest := npmrange.SplitAt(strings.Trim(strings.TrimSpace(d), `"`))
+		if alias, _, ok := npmrange.Alias(rest); ok {
 			name = alias
 		}
 		if name != "" && rd.is(name) && !localProtocol(rest) {

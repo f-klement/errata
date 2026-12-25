@@ -1,0 +1,10 @@
+{
+  "name": "errata-js-deps-pnpm-oracle",
+  "private": true,
+  "description": "pnpm 10's reading of a workspace's catalogs, which the js-deps plugin's pnpm corpus comes from; see oracle.mjs.",
+  "dependencies": {
+    "@pnpm/catalogs.config": "1000.0.6",
+    "@pnpm/catalogs.resolver": "1000.0.5",
+    "@pnpm/workspace.read-manifest": "1000.3.2"
+  }
+}

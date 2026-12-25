@@ -248,12 +248,14 @@ go-task and ninja resolve them, with ports of just's and ninja's lexers and pars
 kind's parser for a Taskfile; `python-deps` (package `pythondeps`), which reads one package's
 range or resolved version in a Pipfile, a Pipfile.lock, a conda environment file, a pixi.toml, a
 pixi.lock, a pdm.lock and a setup.cfg as Pipenv, conda, pixi, PDM and setuptools read them, a conda
-match spec as a PEP 440 range only in the forms that mean the same; and `helmfile`, which reads a
+match spec as a PEP 440 range only in the forms that mean the same; `helmfile`, which reads a
 Helmfile state's releases, repositories and environments as Helmfile 1.9 merges its parts,
 documents, bases and release templates, holds each document to Helmfile's own types, generated from
 its source, and reads a `.gotmpl` state for its literal YAML through `text/template/parse`, the
 parser Helmfile renders with. What Helmfile refuses in one state file alone, the dependency kind's
-helmfile rows refuse too, through `core/helmfilestate`.
+helmfile rows refuse too, through `core/helmfilestate`; and `js-deps`, which reads one package's
+ranges and versions in the files of pnpm's catalogs, Bun and Deno, a `package.json` range `catalog:`
+as the catalog gives it.
 Both kinds live in `internal/ext/prometheus`, which shares one reader between them;
 `internal/ext/alertmanager` holds only the second plugin's release and main, since a plugin's
 release sets the version of a package of the plugin's name, and it imports
@@ -297,7 +299,10 @@ its own rule, `encrypted-is-offline`.
 `taskrunner-is-offline`, and `helmfile` reads a state the same way, under `helmfile-is-offline`.
 `python-deps` reads its files with the toml, json, yaml and ini kinds' readers, `core`'s nodes and
 `core/pep508`, which the dependency kind reads a requirement with too, under its own rule,
-`python-deps-is-offline`. The depguard rule `plugin-is-offline` in `.golangci.yml` holds the other
+`python-deps-is-offline`. `js-deps` reads a `package.json` and a `deno.lock` with the json kind's
+parser, a `pnpm-workspace.yaml` with the yaml kind's, and its keys' tags from yaml.v3's nodes, which that parser does not note, and a `bun.lock`, a `deno.json` and a
+`deno.jsonc` with the jsonc kind's, all into `core`'s nodes, and a range as the dependency reader
+does, with `core/npmrange`, under its own rule, `js-deps-is-offline`. The depguard rule `plugin-is-offline` in `.golangci.yml` holds the other
 plugins' packages, `wire`, `serve`, `sent`, `check/acted` and `core/lineend` to imports that open no file, start no program and use
 no network.
 
@@ -549,8 +554,12 @@ flowchart TB
     extencrypted["internal/ext/encrypted"]
     cmd_errata_ext_openapi["cmd/errata-ext-openapi"]
     extopenapi["internal/ext/openapi"]
+    cmd_errata_ext_js_deps["cmd/errata-ext-js-deps"]
+    extjsdeps["internal/ext/js-deps"]
     json["internal/extract/json"]
+    jsonc["internal/extract/jsonc"]
     yaml["internal/extract/yaml"]
+    npmrange["internal/extract/core/npmrange"]
     workload["internal/extract/core/workload"]
     helmfilestate["internal/extract/core/helmfilestate"]
     lineend["internal/extract/core/lineend"]
@@ -833,6 +842,17 @@ flowchart TB
     extopenapi --> serve
     extopenapi --> sent
     extopenapi --> lineend
+    cmd_errata_ext_js_deps --> extjsdeps
+    extjsdeps --> wire
+    extjsdeps --> serve
+    extjsdeps --> sent
+    extjsdeps --> acted
+    extjsdeps --> core
+    extjsdeps --> json
+    extjsdeps --> jsonc
+    extjsdeps --> yaml
+    extjsdeps --> lineend
+    extjsdeps --> npmrange
     engine --> protocol
     engine --> rule
     engine --> provider
@@ -922,6 +942,7 @@ flowchart TB
         kotlinlex["internal/extract/core/kotlinlex"]
         gradlescan["internal/extract/core/gradlescan"]
         gomod["internal/extract/core/gomod"]
+        npmrange["internal/extract/core/npmrange"]
         litparse["internal/extract/core/litparse"]
         workload["internal/extract/core/workload"]
         helmvalues["internal/extract/core/helmvalues"]
@@ -981,6 +1002,7 @@ flowchart TB
     gomod --> core
     toolversion --> gomod
     dependency --> gomod
+    dependency --> npmrange
     litparse --> core
     literal --> litparse
     code --> litparse
@@ -1053,6 +1075,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-istio` | the Istio routing plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/istio` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, and `licences.txt` holds the reviewed licence of yaml.v3, the one module it links | anything else |
 | `cmd/errata-ext-encrypted` | the encrypted secrets plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/encrypted` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, and run the ready-made rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `cmd/errata-ext-openapi` | the OpenAPI plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/openapi` and exits with its status; `licences.txt` holds the reviewed licence of yaml.v3, the one module it links | anything else |
+| `cmd/errata-ext-js-deps` | the JavaScript package managers plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/js-deps` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, and `licences.txt` holds the reviewed licence of yaml.v3, the one module it links | anything else |
 | `cmd/errata-ext-editorconfig` | the EditorConfig plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/editorconfig` and exits with its status | anything else |
 | `cmd/errata-ext-codeowners` | the CODEOWNERS plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/codeowners` and exits with its status | anything else |
 | `cmd/errata-ext-make` | the Makefile plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/makefile` and exits with its status | anything else |
@@ -1094,7 +1117,8 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/istio` | the istio kind of plugin protocols 1 and 5, in which it reads a render: its selectors, key and names, which kinds and versions of `networking.istio.io` it reads, the references a VirtualService's routes make, Istio's rules for a short host, a wildcard, a gateway's name and `exportTo`, the DestinationRule Istio applies to a host, what answers each reference, and which are not literal | parsing a manifest and reading a path, which are `core/workload`'s, the yaml and json readers' and `core`'s; a cluster or Istio's control plane; files, programs and the network |
 | `internal/ext/encrypted` | the encrypted kind of plugin protocol 1: its fields and specs, each file's format by its name as sops chooses it, sops 3.13.3's dotenv and INI readers and its unflattening of their metadata, what sops refuses in a file's metadata, which values sops holds encrypted, the master keys as sops names them, a SealedSecret's keys, scope and template as sealed-secrets unseals them, and the Secret keys a Secret source makes and a workload reads | parsing YAML and JSON, walking a manifest's objects to their pod specs and reading a path, which are `extract/yaml`'s, `extract/json`'s, `core/workload`'s and `core`'s; decrypting, keys, sops and kubeseal; files, programs and the network |
 | `internal/ext/openapi` | the openapi kind of plugin protocol 1: its path and selectors, the parse of a document or a file a `$ref` names in YAML or JSON, each version's rules, the resolution of a local `$ref` as a URI reference and a JSON Pointer, where the tools read a `$ref` apart and so refuse, the paths, operationIds and server URLs the selectors read, and each value's line in the file that writes it | errata's other packages but `wire`, `serve` and `core/lineend`; a remote `$ref`; files, programs and the network |
-| `internal/ext/hcl` | the hcl kind of plugin protocol 1: its path and the one way it is written, the parse of a file with `hclsyntax`, the walk of a path through blocks, attributes, objects and lists, which values are literal, and each value's line as errata counts it; `Parse`, the parse under its bounds, which the terraform plugin calls | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; evaluating an expression; files, programs and the network |
+| `internal/ext/js-deps` | the js-deps kind of plugin protocol 1: its name, the catalogs of a `pnpm-workspace.yaml` and the checks pnpm makes of them, a `package.json` range `catalog:` resolved as pnpm resolves it against the nearest workspace file sent, the entries of a `bun.lock` and the shapes Bun reads, the imports of a `deno.json` or `deno.jsonc` and the specifiers of a `deno.lock` of versions 3 to 5, which values are literal, and each value's line | parsing JSON, JSONC and YAML and npm's reading of a range, which are the json, jsonc and yaml readers' and `core/npmrange`'s, but for a second walk of a workspace file's yaml.v3 nodes for the tags on its keys; running pnpm, Bun or Deno; files, programs and the network |
+| `internal/ext/hcl` | the hcl kind of plugin protocol 1: its path and the one way it is written, the parse of a file with `hclsyntax`, the walk of a path through blocks, attributes, objects and lists, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; evaluating an expression; files, programs and the network |
 | `internal/ext/bazel` | the bazel kind of plugin protocol 1: its spec of a call, an arg and where, the parse of a file with buildtools' `build`, the checks of what Bazel refuses that buildtools reads, the calls that match and run once, which arguments are literal as Bazel reads them, a MODULE.bazel's includes, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `sent` and `core/lineend`; evaluating Starlark; files, programs and the network |
 | `internal/ext/msbuild` | the msbuild kind of plugin protocol 3: its property and package fields, the searches for the files MSBuild reads beside a project without its naming them, the parse of a project, props or targets file with `encoding/xml`, the evaluation of each project's properties through its imports, `Directory.Build.props`, `Directory.Build.targets` and `Directory.Packages.props` in MSBuild's order, which conditions it decides, the items pass of package references and central versions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running MSBuild, an SDK or NuGet; files, programs and the network |
 | `internal/ext/editorconfig` | the editorconfig kind of plugin protocol 3: its spec, the search for `.editorconfig` from a path's directory up, the files up to `root = true` as editorconfig-core-c, -py and -js read them, their globs, the keys the cores derive, what the cores read differently and so refuse, and the value's line | errata's other packages but `wire` and `serve`; files, programs and the network |
@@ -1140,6 +1164,7 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/extract/core/lineend` | the one rule of where a line ends, at a LF, a CRLF or a lone CR, by which every reader numbers its lines and folds its text; `core` hands it on as `LineCursor`, `LineIndex`, `LineOf`, `LastLine`, `LineStart`, `NextLine` and `LineFeeds`, and it is kept apart so `extracttest`, which `core`'s own tests import, counts lines by it too | everything else |
 | `internal/extract/core/pep508` | the parts of a PEP 508 requirement that say which versions it takes, its name, URL and version specifier, the name as PEP 503 folds it, and where pip's comments and options start on a requirements line; the dependency kind and the python-deps plugin read with it, and it imports only the standard library, so that a plugin can link it | the marker after a `;`; a version's meaning, which `semver` holds |
 | `internal/extract/core/pathstep` | the step grammar by which the cfn, prometheus and hcl plugins read a key or a path, each with its own names and words, the one way to write one, and which characters a path holds, the rule `core`'s own paths refuse by too; kept apart so that a plugin can link it | everything else; `core`'s own grammar of `$`, filters and RFC 9535 escapes |
+| `internal/extract/core/npmrange` | how npm reads a range in a `package.json`: the sections that name one, an alias `npm:<name>@<range>`, and a range npm reads from elsewhere, which is not literal; the dependency reader's, kept apart so that the js-deps plugin can link it | reading a file; any one reader's files |
 | `internal/extract/yaml`, `internal/extract/json`, `internal/extract/toml` | one reader each that parses its format into core's tree, for core's path to select from; the yaml reader marks a scalar under a tag it does not know, such as `!Ref`, or below a node under one, not literal, but for the tags the calling reader names as its own (compose's `!override`, gitlab-ci's `!reference`), and hands a reader the tag the file wrote on each node | each other |
 | `internal/extract/jsonc` | the jsonc and json5 kinds: a parse of its own of JSONC and of JSON5 into core's tree, each kind reading every file in its own dialect | the other readers; which tool reads which file |
 | `internal/extract/regex` | the regex extractor, which is core's search over the file | the other readers |

@@ -80,6 +80,8 @@ unleash:
     - cmd/errata-ext-meson/main.go
     # The TrueNAS plugin (#394).
     - cmd/errata-ext-truenas/main.go
+    # The JavaScript package managers plugin (#308).
+    - cmd/errata-ext-js-deps/main.go
     # The web server plugin (#42).
     - cmd/errata-ext-webserver/main.go
     - cmd/errata-ext-jsonnet/main.go

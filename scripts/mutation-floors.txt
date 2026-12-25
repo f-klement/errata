@@ -172,6 +172,9 @@ internal/ext/taskrunner            85        85      5
 internal/ext/helmfile              85        85      5
 # ext/openapi: new with the OpenAPI plugin (#48), held to the same floor.
 internal/ext/openapi               85        85      5
+# ext/js-deps: new with the plugin of pnpm's catalogs, Bun and Deno (#308), held
+# to the same floor.
+internal/ext/js-deps               85        85      5
 # ext/truenas: new with the TrueNAS plugin (#394), held to the same floor.
 internal/ext/truenas               85        85      5
 # ext/webserver: new with the web server plugin (#42), held to the same floor.
@@ -243,6 +246,9 @@ internal/extract/core/pathstep     85        85      5
 # pep508: split out of dependency (#307), the PEP 508 requirement and PEP 503
 # name the dependency kind and the python-deps plugin read.
 internal/extract/core/pep508       85        85      5      from internal/extract/dependency
+# npmrange: new (#308), npm's reading of a package.json range, moved out of
+# dependency so that the js-deps plugin links it too.
+internal/extract/core/npmrange     85        85      5      from internal/extract/dependency
 # groovylex: new with the Gradle readers (#401), the Groovy lexer moved out of
 # jenkins, which Gradle's scan reads too.
 internal/extract/core/groovylex    85        85      5      from internal/extract/jenkins

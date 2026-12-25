@@ -147,7 +147,7 @@ linters:
         # above, so a package that reaches the disk or the network through a
         # path no deny list names is refused too. It holds the packages of
         # errata's a plugin imports as well: wire, serve, sent, check/acted,
-        # core/lineend, core/xmlparse, core/clip, core/pathstep, core/pep508 and repourl. Its main,
+        # core/lineend, core/xmlparse, core/clip, core/pathstep, core/pep508, core/npmrange and repourl. Its main,
         # below, adds os for stdin, stdout and the exit status, and nothing
         # else. time gives wire the extract timeout and the hcl plugin its
         # deadline, for timers and durations; it reads the zone database in
@@ -180,6 +180,7 @@ linters:
             - "**/internal/extract/core/clip/*.go"
             - "**/internal/extract/core/pathstep/*.go"
             - "**/internal/extract/core/pep508/*.go"
+            - "**/internal/extract/core/npmrange/*.go"
             - "**/internal/extract/core/groovylex/*.go"
             - "**/internal/extract/core/kotlinlex/*.go"
             - "**/internal/extract/core/gradlescan/*.go"
@@ -198,6 +199,7 @@ linters:
             - "!**/internal/ext/kubernetes/cluster/**/*.go"
             - "!**/internal/ext/jsonnet/*.go"
             - "!**/internal/ext/cue/*.go"
+            - "!**/internal/ext/js-deps/*.go"
             - "!$test"
           allow:
             - bytes$
@@ -229,6 +231,7 @@ linters:
             - github.com/f-klement/errata/internal/extract/core/pathstep$
             - github.com/f-klement/errata/internal/extract/core/pep508$
             - github.com/f-klement/errata/internal/extract/core/groovylex$
+            - github.com/f-klement/errata/internal/extract/core/npmrange$
             - github.com/f-klement/errata/internal/extract/core/kotlinlex$
             - github.com/f-klement/errata/internal/extract/core/gradlescan$
             # internal/ext/alertmanager holds only the alertmanager plugin's release and main;
@@ -715,6 +718,44 @@ linters:
             - github.com/f-klement/errata/internal/extract/core$
             - github.com/f-klement/errata/internal/extract/core/lineend$
             - github.com/f-klement/errata/internal/extract/core/helmfilestate$
+            - github.com/f-klement/errata/internal/extract/yaml$
+        # The js-deps plugin reads package.json and deno.lock with the json kind's parser,
+        # pnpm-workspace.yaml with the yaml kind's, and bun.lock, deno.json and deno.jsonc with
+        # the jsonc kind's, into core's nodes, and a range with core/npmrange, the dependency
+        # reader's. It walks a pnpm-workspace.yaml's yaml.v3 nodes again for the tags on its
+        # keys, which the yaml reader does not note; yaml.v3 opens no file. core holds the reads of files a built in reader makes, and the plugin calls
+        # none of them: a test of cmd/errata-ext-js-deps builds the plugin and holds every
+        # function it links from os, syscall, golang.org/x/sys, io/fs, path/filepath, net and
+        # the packages below them to what a baseline program built beside it links, as
+        # taskrunner-is-offline's test does.
+        js-deps-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/js-deps/*.go"
+            - "!$test"
+          allow:
+            - bytes$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - path$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - unicode$
+            - unicode/utf8$
+            - go.yaml.in/yaml/v3$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/plugin/sent$
+            - github.com/f-klement/errata/internal/check/acted$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/core/lineend$
+            - github.com/f-klement/errata/internal/extract/core/npmrange$
+            - github.com/f-klement/errata/internal/extract/json$
+            - github.com/f-klement/errata/internal/extract/jsonc$
             - github.com/f-klement/errata/internal/extract/yaml$
         # errata plugin install fetches, and a run never does (ADR 0021), so one package of
         # errata's binary reaches the network: internal/plugin/install. Every other package of

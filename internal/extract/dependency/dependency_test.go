@@ -184,7 +184,7 @@ func TestDependencyModulePath(t *testing.T) {
 // package.json gives the range of each section; one npm resolves from
 // elsewhere is not literal. package-lock.json gives the version of each
 // copy installed, and the package's own; pnpm and Yarn give theirs. An
-// alias answers to the package it installs. Planted breaks: npmNotLiteral
+// alias answers to the package it installs. Planted breaks: npmrange.NotLiteral
 // marking v1.2 and x.1 not literal, the lock reading node_modules/@a/x as x,
 // pnpm's file: key read as literal, an alias read by its key, a Yarn link
 // read as a version.
