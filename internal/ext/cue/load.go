@@ -221,11 +221,15 @@ func (s spec) loadEntry(x *sent.Files, entry string) (*build.Instance, *guard, e
 	}
 	dir := path.Dir(entry)
 	arg := "./" + path.Base(entry)
-	if pkg := head.PackageName(); pkg != "" && pkg != "_" {
+	pkg := head.PackageName()
+	if pkg != "" && pkg != "_" {
 		arg = ".:" + pkg
+	} else {
+		pkg = ""
 	}
 	g := &guard{files: map[string]parsed{}}
-	insts := load.Instances([]string{arg}, newConfig(newTree(x, s, dir), dir, s.tags, g))
+	t := newTree(x, s, dir)
+	insts := load.Instances([]string{arg}, newConfig(t, dir, s.tags, g))
 	if len(insts) != 1 {
 		return nil, nil, fmt.Errorf("the cue loader made %d instances of %s", len(insts), entry)
 	}
@@ -236,10 +240,87 @@ func (s spec) loadEntry(x *sent.Files, entry string) (*build.Instance, *guard, e
 	if err := checkReplacements(x, inst.Root); err != nil {
 		return nil, nil, err
 	}
+	if err := s.checkRoot(x, t, dir, pkg, inst.Root); err != nil {
+		return nil, nil, err
+	}
 	if inst.Err != nil {
 		return nil, nil, inst.Err
 	}
 	return inst, g, nil
+}
+
+// checkRoot refuses a read whose module root the cue command may find
+// elsewhere: the loader, in the entry's directory dir, took root for it,
+// and pkg is the entry's package, or "" for a file read alone. The command
+// takes the nearest directory at or above dir that holds a cue.mod of any
+// kind for the root, and errata's searches can show a cue.mod that is a
+// file (not_dirs) or that holds a file they sent, but never one with no
+// module.cue: the walk only stops there. So a cue.mod with no module.cue
+// is assumed to be none, and the read is refused where that assumption
+// could change it:
+//   - with imports, the root has a module.cue, and not_dirs does not name
+//     it through throughModule: the entry's own walk stopped below it, at
+//     such a cue.mod, and the module.cue came from a walk of imports;
+//   - with imports and a root that has no module.cue, or with no root, a
+//     file of the package stands in a directory above dir, up to the root
+//     or to the top when there is none: the command reads it when such a
+//     cue.mod stands at or above it.
+//
+// Without imports every file came from the entry's own walk, so a root it
+// found is the command's: the walk reached it, and stops at any cue.mod.
+func (s spec) checkRoot(x *sent.Files, t *tree, dir, pkg, root string) error {
+	root = path.Clean(strings.TrimPrefix(root, "/"))
+	if root == "" {
+		root = "."
+	}
+	if _, err := t.Stat(path.Join(root, modDir)); err != nil {
+		root = ""
+	}
+	switch {
+	case root != "" && len(s.imports) == 0:
+		// Every file came from the entry's own walk, which reached root.
+		return nil
+	case root != "":
+		if _, ok := x.File(path.Join(root, moduleFile)); ok {
+			if x.NotDir(path.Join(root, moduleFile)) {
+				return nil
+			}
+			return fmt.Errorf("errata's search from %s stopped below the module's root %s, whose %s it did not reach, at a cue.mod with no module.cue, which the cue command takes for the root instead, and errata cannot see which directory holds it: the value is unknown", dir, root, moduleFile)
+		}
+	}
+	if pkg == "" {
+		return nil
+	}
+	return packageAbove(x, dir, pkg, root)
+}
+
+// packageAbove is the error of a CUE file errata sent from a directory
+// above dir, up to root, or to the top when root is "", that names the
+// package pkg or does not parse.
+func packageAbove(x *sent.Files, dir, pkg, root string) error {
+	for _, name := range x.Names() {
+		d := path.Dir(name)
+		if path.Ext(name) != ".cue" || !strictlyAbove(d, dir) || root != "" && !within(d, root) {
+			continue
+		}
+		f, _ := x.File(name)
+		head, err := parser.ParseFile(name, f.Data, parser.PackageClauseOnly)
+		if err == nil && head.PackageName() != pkg {
+			continue
+		}
+		return fmt.Errorf("the cue command reads %s, above %s, into package %s when a cue.mod with no module.cue stands at or above it, and errata's searches cannot see such a directory: the value is unknown", name, dir, pkg)
+	}
+	return nil
+}
+
+// strictlyAbove reports whether the directory d is above the directory dir.
+func strictlyAbove(d, dir string) bool {
+	return d != dir && within(dir, d)
+}
+
+// within reports whether the directory d is root or below it.
+func within(d, root string) bool {
+	return root == "." || d == root || strings.HasPrefix(d, root+"/")
 }
 
 // checkReplacements refuses a module whose cue.mod/local-module.cue, at

@@ -1147,7 +1147,7 @@ all, `[1, 2, 3, 4, 5, 6, 7]` today. An extractor plugin needs nothing protocol 2
 one whose tool searches for its configuration speaks 3, one that reads Kubernetes objects speaks 5,
 and one that reads only the files its entry lists, as csv and hcl do, stays on 1.
 errata-ext-kubernetes speaks 2, 4 and 6, errata-ext-baremetal speaks 4 and 7, errata-ext-istio and
-errata-ext-prometheus speak 1 and 5, and errata-ext-jsonnet speaks 7 alone.
+errata-ext-prometheus speak 1 and 5, and errata-ext-jsonnet and errata-ext-cue speak 7 alone.
 
 | Version | Adds | Section |
 |---|---|---|

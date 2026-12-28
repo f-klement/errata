@@ -2,6 +2,8 @@ package cue
 
 import (
 	"encoding/json"
+	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -12,7 +14,7 @@ import (
 
 // ext is the plugin under test, through errata's acceptance of its
 // replies.
-var ext = accepttest.Plugin{Respond: Respond, Protocol: wire.Protocol3}
+var ext = accepttest.Plugin{Respond: Respond, Protocol: wire.Protocol7}
 
 // opts are the optional members of a spec.
 type opts struct {
@@ -65,10 +67,36 @@ func files(pathsAndTexts ...string) []wire.File {
 	return out
 }
 
-// read is the cells of an extract of spec over fs.
+// read is the cells of an extract of spec over fs, with the not_dirs
+// errata's walk from the entry's directory reports when fs are the
+// repository's files (reached).
 func read(t *testing.T, spec string, fs ...wire.File) []string {
 	t.Helper()
-	return cells(ext.Extract(t, spec, fs...))
+	return cells(ext.WithNotDirs(reached(fs)...).Extract(t, spec, fs...))
+}
+
+// reached is the not_dirs of a request of fs, the entry first, when fs
+// are the repository's files: the walk from the entry's directory stops
+// at the nearest directory whose cue.mod holds a file of fs, and names its
+// module.cue there through throughModule, when it holds one.
+func reached(fs []wire.File) []string {
+	if len(fs) == 0 {
+		return nil
+	}
+	for d := path.Dir(path.Clean(fs[0].Path)); ; d = path.Dir(d) {
+		mod := path.Join(d, modDir) + "/"
+		for _, f := range fs {
+			if strings.HasPrefix(path.Clean(f.Path), mod) {
+				if slices.ContainsFunc(fs, func(g wire.File) bool { return path.Clean(g.Path) == path.Join(d, moduleFile) }) {
+					return []string{path.Join(d, moduleFile)}
+				}
+				return nil
+			}
+		}
+		if d == "." {
+			return nil
+		}
+	}
 }
 
 // want fails t unless got is want.

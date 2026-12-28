@@ -20,8 +20,9 @@ func settle(t *testing.T) {
 	}
 }
 
-// heavy is a package whose v takes 40000 list items to compute: a third of a
-// second and near 90 MiB, under the mutation run's heap cap.
+// heavy is a package whose v takes 40000 list items to compute: some tens
+// of milliseconds on a fast node and near 90 MiB, under the mutation
+// run's heap cap.
 const heavy = "package p\n\nimport \"list\"\n\nv: len([for i in list.Range(0, 200, 1) for j in list.Range(0, 200, 1) {i + j}])\n"
 
 // Garbage does not count against the cap: the watchdog does not fire
@@ -47,23 +48,68 @@ func TestGarbageDoesNotCountAgainstTheCap(t *testing.T) {
 	_ = junk
 }
 
+// blocked is the error bounded returns for an evaluation that holds
+// held bytes live and does not end until the test lets it go, so a bound
+// it reaches is reached first on any node however fast it evaluates; the
+// minute is how long the test waits for a bound of 50 ms or one poll.
+func blocked(t *testing.T, held int) error {
+	t.Helper()
+	defer settle(t)
+	release := make(chan struct{})
+	defer close(release)
+	got := make(chan error, 1)
+	go func() {
+		_, err := bounded("main.cue", func() (int, error) {
+			live := make([]byte, held)
+			<-release
+			runtime.KeepAlive(live)
+			return len(live), nil
+		})
+		got <- err
+	}()
+	select {
+	case err := <-got:
+		return err
+	case <-time.After(time.Minute):
+		t.Fatal("the evaluation was still waited on a minute past its bounds")
+		return nil
+	}
+}
+
 // An evaluation past the deadline is unknown, naming the deadline.
-// Planted break: watch never arming its timer.
+// Planted break: watch never arming its timer, which waited for the
+// whole evaluation.
 func TestAnEvaluationPastTheDeadlineIsUnknown(t *testing.T) {
 	defer func(d time.Duration) { deadline = d }(deadline)
 	deadline = 50 * time.Millisecond
-	defer settle(t)
-	wantContains(t, read(t, specOf("v", opts{}), files("main.cue", heavy)...), "error: ", "main.cue: not read within 50ms")
+	if err := blocked(t, 0); err == nil || !strings.Contains(err.Error(), "main.cue: not read within 50ms,") {
+		t.Fatalf("got %v, want the deadline named", err)
+	}
 }
 
 // An evaluation whose heap passes the cap is unknown, naming the cap, and
-// errata does not wait for it to end. Planted break: watch reading only
-// the stacks.
+// errata does not wait for it to end. The deadline is 2 s, 200 polls, so a
+// cap that never fires fails on the deadline's message within mutation's
+// limit for one mutant rather than at the default 20 s. Planted breaks:
+// watch reading only the stacks; the cap's second look negated.
 func TestAnEvaluationPastTheMemoryCapIsUnknown(t *testing.T) {
-	defer func(c uint64) { memCap = c }(memCap)
-	memCap = 32 << 20
+	defer func(c uint64, d time.Duration) { memCap, deadline = c, d }(memCap, deadline)
+	memCap, deadline = 32<<20, 2*time.Second
+	if err := blocked(t, 64<<20); err == nil || !strings.Contains(err.Error(), "past the plugin's cap of 32 MiB") {
+		t.Fatalf("got %v, want the cap named", err)
+	}
+}
+
+// A request is evaluated under the bounds: one past a deadline of a
+// nanosecond is unknown, naming the deadline. The evaluation takes tens of
+// milliseconds on a fast node and the timer fires at once, so only a
+// read that does not go through bounded finishes first. Planted break:
+// the request read without bounded.
+func TestARequestIsEvaluatedUnderTheBounds(t *testing.T) {
+	defer func(d time.Duration) { deadline = d }(deadline)
+	deadline = time.Nanosecond
 	defer settle(t)
-	wantContains(t, read(t, specOf("v", opts{}), files("main.cue", heavy)...), "error: ", "past the plugin's cap of 32 MiB")
+	wantContains(t, read(t, specOf("v", opts{}), files("main.cue", heavy)...), "error: ", "main.cue: not read within 1ns")
 }
 
 // A panic in an evaluation is unknown, naming it. Planted break: bounded

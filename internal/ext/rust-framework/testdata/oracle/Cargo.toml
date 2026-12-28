@@ -1,0 +1,13 @@
+# The oracle of the rust-framework plugin's corpora (oracle_test.go): each framework's own loader,
+# pinned to the release the corpora came from.
+[package]
+name = "rust-framework-oracle"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+rocket = { version = "=0.5.4", default-features = false }
+tauri-utils = { version = "=2.11.1", features = ["config-json5", "config-toml"] }
+figment = "=0.10.19"
+serde_json = "1"

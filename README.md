@@ -102,7 +102,9 @@ keys of SOPS files and SealedSecrets, never decrypted, `editorconfig` the value 
 key for a path, `codeowners` the owners GitHub or GitLab assigns a path in its CODEOWNERS, `make`
 the variables, prerequisites and recipe lines of a Makefile as GNU make or BSD make reads it,
 `openapi` the paths, operationIds and server URLs of an OpenAPI or Swagger document past its local
-`$ref`s, `msbuild` the properties and package versions of .NET projects, `prometheus` and
+`$ref`s, `msbuild` the properties and package versions of .NET projects, `grafana` the
+datasources, dashboard providers and alerting of Grafana's provisioning files and the uids, panels
+and datasources of its dashboards, `prometheus` and
 `alertmanager` the scrape jobs, rules, receivers and routes of Prometheus and Alertmanager,
 `taskrunner` the variables of a justfile, a Taskfile and a build.ninja as just, go-task and ninja
 resolve them, `helmfile` the releases, chart versions, repositories and environments of a
@@ -115,9 +117,15 @@ namespaces it binds its prefixes to, `terraform` a Terraform or OpenTofu root mo
 provider pins, module versions and the value a variable takes from its default and tfvars files,
 `psd1` the values of a PowerShell data file, such as a module manifest's version and required
 modules, `azure-pipelines` the variables, job keys and task inputs one job of an Azure
-Pipelines pipeline sees, and `js-deps` a package's ranges and versions in pnpm's catalogs, Bun's
-`bun.lock` and Deno's `deno.json` and `deno.lock` ([Plugins](docs/reference.md#plugins)). Install
-one before the first check that reads with it:
+Pipelines pipeline sees, `js-deps` a package's ranges and versions in pnpm's catalogs, Bun's
+`bun.lock` and Deno's `deno.json` and `deno.lock`, `rego` the constant rules, defaults and
+packages of Open Policy Agent policies and Gatekeeper ConstraintTemplates, `rust-framework` the
+setting Rocket, Tauri or Trunk would use, from the files it reads, merged as it merges them,
+`dockerbuild` a buildx bake file's targets and variables as bake resolves them, a Dockerfile's
+parser directives, and what a `.dockerignore` leaves out of a build, and `cluster-config` the pod
+CIDR, version, node labels and the other common facts of a kind, k3d, minikube, k3s, kubeadm or
+Talos config as the tool loads it ([Plugins](docs/reference.md#plugins)). Install one before the
+first check that reads with it:
 
 ```bash
 errata plugin install csv

@@ -23,9 +23,10 @@
 // a file that reads files by itself through @extern or @embed is refused,
 // the plugin refuses to run with CUE_EXPERIMENT or CUE_DEBUG set, and an
 // evaluation is bounded in time, memory and stack (bound.go). It speaks
-// plugin protocol 3 (docs/plugin-protocol.md), so errata sends the CUE
+// plugin protocol 7 (docs/plugin-protocol.md), so errata sends the CUE
 // files of the package's directory and those above it up to the module's
-// root, and of each directory of imports.
+// root, and of each directory of imports, and names in not_dirs each
+// cue.mod its searches found to be a file.
 package cue
 
 import (
@@ -69,10 +70,12 @@ func Main(stdin io.Reader, stdout, stderr io.Writer) int { return served().Main(
 func Respond(request []byte) ([]byte, error) { return served().Respond(request) }
 
 // served is the plugin as package serve answers for it, at Version. It
-// speaks protocol 3 alone: protocol 1 sends only the files an entry lists,
-// which cannot show that a file of the package is not there.
+// speaks protocol 7 alone: protocol 1 sends only the files an entry lists,
+// which cannot show that a file of the package is not there, and before 7
+// a cue.mod that is a file reads as none, and the plugin cannot tell where
+// the entry's walk stopped.
 func served() serve.Kind[spec] {
-	return serve.Kind[spec]{Name: Name, Version: Version, Speaks: []int{wire.Protocol3}, Where: wire.WhereFile, Fields: fields,
+	return serve.Kind[spec]{Name: Name, Version: Version, Speaks: []int{wire.Protocol7}, Where: wire.WhereFile, Fields: fields,
 		Parse: parseSpec, Written: spec.written, Description: describe, Extract: extract}
 }
 
@@ -114,7 +117,7 @@ func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
 		return serve.Failed(errNoFile)
 	}
 	entry := path.Clean(req.Files[0].Path)
-	values, err := bounded(entry, func() ([]wire.Value, error) { return s.read(req.Files) })
+	values, err := bounded(entry, func() ([]wire.Value, error) { return s.read(req) })
 	switch {
 	case err != nil:
 		return serve.Failed(brief(err))
@@ -130,12 +133,12 @@ var errNoFile = errors.New("errata sent no file; name the entry's CUE file with 
 
 // read loads and evaluates the request's files, the entry's first, and
 // returns the values the path selects, each placed.
-func (s spec) read(files []wire.File) ([]wire.Value, error) {
-	x, err := sent.Index(files)
+func (s spec) read(req wire.ExtractRequest) ([]wire.Value, error) {
+	x, err := sent.Request(req)
 	if err != nil {
 		return nil, err
 	}
-	entry := path.Clean(files[0].Path)
+	entry := path.Clean(req.Files[0].Path)
 	inst, _, err := s.loadEntry(x, entry)
 	if err != nil {
 		return nil, err

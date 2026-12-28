@@ -157,6 +157,8 @@ internal/ext/codeowners            85        85      5
 internal/ext/makefile              85        85      5
 # ext/istio: new with the Istio routing plugin (#317), held to the same floor.
 internal/ext/istio                 85        85      5
+# ext/cluster-config: new with the cluster config plugin (#97), held to the same floor.
+internal/ext/cluster-config        85        85      5
 # ext/prometheus and ext/alertmanager: new with the Prometheus and Alertmanager plugins (#314),
 # held to the same floor.
 internal/ext/prometheus            85        85      5
@@ -175,6 +177,8 @@ internal/ext/openapi               85        85      5
 # ext/js-deps: new with the plugin of pnpm's catalogs, Bun and Deno (#308), held
 # to the same floor.
 internal/ext/js-deps               85        85      5
+# ext/grafana: new with the Grafana plugin (#315), held to the same floor.
+internal/ext/grafana               85        85      5
 # ext/truenas: new with the TrueNAS plugin (#394), held to the same floor.
 internal/ext/truenas               85        85      5
 # ext/webserver: new with the web server plugin (#42), held to the same floor.
@@ -192,6 +196,12 @@ internal/ext/cue                   85        85      5
 internal/ext/turtle                85        85      5
 # ext/azure-pipelines: new with the Azure Pipelines plugin (#312), held to the same floor.
 internal/ext/azure-pipelines       85        85      5
+# ext/rego: new with the Rego plugin (#318), held to the same floor.
+internal/ext/rego                  85        85      5
+# ext/rust-framework: new with the Rust framework configuration plugin (#82), held to the same floor.
+internal/ext/rust-framework        85        85      5
+# ext/dockerbuild: new with the Docker build configs plugin (#96), held to the same floor.
+internal/ext/dockerbuild           85        85      5
 # The facade: 100%, efficacy 100%, 22 of 22 covered since tool_version (#46) on
 # 2026-10-23. It read 65.00% before, 7 of its 20 mutants after the first func
 # literal of the kinds table, with a floor of 64, until the comparisons that say

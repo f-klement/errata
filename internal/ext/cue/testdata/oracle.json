@@ -2,9 +2,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 0.1\ns0: \"api\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\n#D: {x: int, y: *2 | int}\nb: math.Floor(-0.5)\nname: 14\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 7\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
@@ -122,7 +122,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"strings\"\n)\n\n#D: {x: int, y: *2 | int}\na: div(19, 3)\nc: n0\nname: strings.ToUpper(\"api\") + s0\nspec: \"\"\nb: number \u0026 \u003e=0 \u0026 3\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/other.cue": "package other\n\nnope: 5\n",
    "m/top.cue": "package cfg\n\nn0: 0\ns0: \"\u003ca\u0026b\u003e\"\na: _\n"
   },
@@ -150,9 +150,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\na: \"\"\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 1\ns0: \"db\"\na: _\n"
   },
@@ -230,7 +230,7 @@
    "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 6\ns0: \"\"\n",
    "env/main.cue": "package cfg\n\nspec: *15 | int\nv: null\nitems: [{name: \"api0\", v: \"a\" == \"b\"}, {name: \"db1\", v: {a: 3, \"x-y\": 18, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}}]\nbad: 1 \u0026 2\n",
-   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -268,9 +268,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nname: 10 / 4\nb: 4\no?: 1\n_hidden: 2\nn0: 10\ns0: \"web\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
   "entry": "m/env/main.cue",
@@ -343,9 +343,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 0\ns0: \"web\"\n",
    "env/main.cue": "package cfg\n\nc: *5 | string\nitems: #\"raw\\n\"#\nb: {a: 2Ki, b: \"api\", items: n0, \"x-y\"?: 1_000}\nobj: \"\u003ca\u0026b\u003e\"\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
    "env/x_test.cue": "package cfg\n\nnope: 3\n",
    "env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
@@ -377,7 +377,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 19\ns0: \"api\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"strings\"\n)\n\nb: \"q \\\"x\\\"\"\nc: {a: n0, \"x-y\": \"été\", spec: strings.ToUpper(\"\")}\nname: {a: 18, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\nu: _\nus: string\nt0: {k: 1, w: [{a: 1, if u \u003e 1 {b: 2}}, {k: 1}]}\nif u.on {top: 1}\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -424,7 +424,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\na: *15 | string\nname: [null, \"\", \"api\"]\ninc: int\nu: _\nus: string\nt0: [[{a: 1}, {b: 1 \u0026 2}], {k: 1}]\nn0: 9\ns0: \"db\"\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "m/env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "m/env/main.cue",
   "tags": null,
@@ -506,9 +506,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 0\ns0: \"db\"\n",
-   "env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\n#D: {x: int, y: *2 | int}\nb: math.Floor(2)\nspec: n0\no?: 1\n_hidden: 2\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\n#D: {x: int, y: *2 | int}\nb: math.Floor(2)\nspec: n0\no?: 1\n_hidden: 2\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -528,9 +528,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 1\ns0: \"\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nenv: *\"dev\" | string @tag(env)\nv: {a: n0, name: {a: 14, c: n0, b?: 5, items?: 4}, \"x-y\": (16 + 8)}\nlist: {a: math.Floor(-0.5), if 1 \u003c 2 {cond: \"yes\"}}\ninc: string\no?: 1\n_hidden: 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
@@ -668,8 +668,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"list\"\n\t\"strings\"\n)\n\nspec: strings.ToUpper(\"v-\\(n0)\")\nlist: 9\nb: [{name: \"api0\", v: *2 | number}, {name: \"db1\", v: [0, \"web\"]}, {name: \"web0\", v: list.Concat([[1], [n0]])}]\nbad: 1 \u0026 2\nu: _\nus: string\nt0: {k: 1, w: [{a: 1}, {b: 1 \u0026 2}]}\nif u.on {top: 1}\nn0: 0\ns0: \"été\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "m/env/main.cue",
@@ -694,8 +694,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nitems: \"api\"\nv: *lib.n | int\nspec: 2\nobj: {a: 14, spec?: {a: 17, \"x-y\": 2Ki, _h: 1}, b: n0, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\nbad: 1 \u0026 2\nlibobj: lib.obj\nn0: 3\ns0: \"\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -736,9 +736,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 2\ns0: \"\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nname: *6 | int\nc: int \u0026 \u003e=0 \u0026 2\nitems: {a: 13, v: int \u0026 \u003e=0 \u0026 2}\nobj: int \u0026 \u003e=0 \u0026 5\nlibobj: lib.obj\nu: _\nus: string\nt0: [1, 1 \u0026 2]\nt1: {k: 1, w: {k: 1, w: [1, for x in u {x}]}}\nif u.on {top: 1}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 2\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -954,7 +954,7 @@
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nb: {a: 2.5 * 2, \"x-y\": int \u0026 \u003e=0 \u0026 4, b?: *2 | int, c: 13}\nspec: \"\"\na: int \u0026 \u003e=0 \u0026 5\ninc: string\nu: _\nus: string\nt0: {a: *1 | 2, b: 2 | 3}\nfor k, x in u {(k): x}\nn0: 7\ns0: \"web\"\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "m/env/main.cue",
   "tags": [],
@@ -991,7 +991,7 @@
    "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 9\ns0: \"db\"\n",
    "m/env/main.cue": "package cfg\n\nv: 18\nbad: 1 \u0026 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 7\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -1105,8 +1105,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nlist: {a: 6, spec: 16, v: \"db\", for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\nb: {a: n0, _h: 1}\nitems: \"web\"\na: {a: (n0 - 9), spec?: int \u0026 \u003e=0 \u0026 1}\nlibobj: lib.obj\nn0: 18\ns0: \"db\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -1314,7 +1314,7 @@
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/extra.cue": "package cfg\n\nn0: 3\ns0: \"db\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"math\"\n)\n\n#D: {x: int, y: *2 | int}\nlist: 1 \u003c 2\nc: math.Floor(-0.5)\nb: (lib.n - 100)\nspec: #D \u0026 {x: 7}\nbad: 1 \u0026 2\no?: 1\n_hidden: 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -1347,8 +1347,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nobj: {a: (1.25 + 4), v: 4}\nspec: \"v-\\(n0)\"\nc: {a: 1 / 3, \"x-y\": [for i in [1, 2, 3] {i * 2}], spec: \"v-\\(n0)\"}\nv: *16 | int\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/top.cue": "package cfg\n\nn0: 17\ns0: \"\"\n"
   },
   "entry": "m/env/main.cue",
@@ -1510,7 +1510,7 @@
   "files": {
    "env/extra.cue": "package cfg\n\nn0: 15\ns0: \"web\"\n",
    "env/main.cue": "package cfg\n\nitems: {a: len(\"abc\"), for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\nv: \"\"\nname: true\nbad: 1 \u0026 2\n",
-   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -1562,7 +1562,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"list\"\n)\n\n#D: {x: int, y: *2 | int}\nobj: *0.5 | number\nitems: list.Concat([[1], [11]])\nn0: 1\ns0: \"\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n"
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "m/env/main.cue",
   "tags": [],
@@ -1635,9 +1635,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nobj: null\nlist: {a: 1 / 3, spec?: (6 * 1)}\nitems: 123456789012345678901234567890\nv: 16\no?: 1\n_hidden: 2\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 7\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 10\ns0: \"\u003ca\u0026b\u003e\"\n"
@@ -1741,8 +1741,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nname: \"q \\\"x\\\"\"\nv: \"db\"\nlist: #D \u0026 {x: 0}\nobj: null\nn0: 0\ns0: \"db\"\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -1774,8 +1774,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nenv: *\"dev\" | string @tag(env)\nb: n0\nname: n0\nlist: math.Floor(2)\no?: 1\n_hidden: 2\nn0: 8\ns0: \"api\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
@@ -1804,8 +1804,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nspec: {a: lib.n, items: *0 | number, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\nobj: {a: (3 - 18), b?: {a: 2, \"x-y\"?: s0, v: 12}, c: 19, if 1 \u003c 2 {cond: \"yes\"}}\no?: 1\n_hidden: 2\nn0: 13\ns0: \"q \\\"x\\\"\"\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -1895,8 +1895,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\n#D: {x: int, y: *2 | int}\nspec: div(15, 3)\nobj: lib.n\nname: #D \u0026 {x: 3}\nlibobj: lib.obj\no?: 1\n_hidden: 2\nn0: 15\ns0: \"web\"\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -2003,8 +2003,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\n#D: {x: int, y: *2 | int}\nspec: {a: lib.n, if 1 \u003c 2 {cond: \"yes\"}}\nname: 2.5 * 2\nitems: [for i in [1, 2, 3] {i * 2}]\nc: null\nn0: 4\ns0: \"api\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -2228,7 +2228,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 12\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\n#D: {x: int, y: *2 | int}\nitems: number \u0026 \u003e=0 \u0026 1\nv: #D \u0026 {x: 6}\na: *n0 | string\nlist: (div(18, 3) * math.Floor(1.5))\nbad: 1 \u0026 2\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
   "entry": "m/env/main.cue",
@@ -2258,8 +2258,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nb: n0\nitems: \"web\" + \"\"\nname: {a: lib.n, v?: div(4, 3), items?: number \u0026 \u003e=0 \u0026 2, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\nlibobj: lib.obj\nu: _\nus: string\nt0: [{if u.on {x: 1}, b: 3}, {k: 1}]\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 3\ns0: \"\"\"\n\tblock\n\t\"\"\"\n"
   },
@@ -2495,7 +2495,7 @@
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/extra.cue": "package cfg\n\nn0: 8\ns0: \"été\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"strings\"\n)\n\nname: 0\nb: [{name: \"api0\", v: strings.ToUpper(\"\")}, {name: \"db1\", v: 1.25}, {name: \"api0\", v: true}]\nv: *2 | int\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
   "entry": "m/env/main.cue",
@@ -2531,8 +2531,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nspec: 12\nname: true\nobj: *1.0 | int\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 5\ns0: \"web\"\n"
@@ -2557,8 +2557,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\na: [for i in [1, 2, 3] {i * 2}]\nobj: \"web\"\nspec: true\nc: len(\"\")\nlist: #D \u0026 {x: 0}\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {a: 1, b: 1 \u0026 2}\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/top.cue": "package cfg\n\nn0: 6\ns0: \"api\"\n"
   },
   "entry": "m/env/main.cue",
@@ -2597,9 +2597,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 18\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nenv: *\"dev\" | string @tag(env)\na: {a: 13, \"x-y\"?: 17}\nitems: {a: lib.n, c: \"\"}\nlibobj: lib.obj\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -2737,9 +2737,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 12\ns0: env\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nenv: *\"dev\" | string @tag(env)\nv: [{name: \"web0\", v: int \u0026 \u003e=0 \u0026 6}]\nlist: 8\nitems: (2 + len(\"abc\"))\nb: *10 | int\nlibobj: lib.obj\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -2778,8 +2778,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nspec: 9\nc: \"a\" == \"b\"\nu: _\nus: string\nt0: {(us): 1, b: 2}\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/top.cue": "package cfg\n\nn0: 14\ns0: \"api\"\n"
   },
@@ -2838,7 +2838,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nobj: true\na: int \u0026 \u003e=0 \u0026 8\nbad: 1 \u0026 2\no?: 1\n_hidden: 2\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 6\ns0: \"api\"\na: _\n"
   },
@@ -2866,7 +2866,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nspec: false\nv: \"\"\na: {a: 8, v: \"web\"}\nb: 6\ninc: int\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {for k, x in u {(k): x}, b: 1}\nfor k, x in u {(k): x}\nn0: 8\ns0: \"\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n"
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "m/env/main.cue",
   "tags": null,
@@ -2930,8 +2930,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nobj: lib.n\nv: number \u0026 \u003e=0 \u0026 1\nlist: null\nc: 17\nbad: 1 \u0026 2\nlibobj: lib.obj\nu: _\nus: string\nt0: [1, for x in u {x}]\nt1: [1, if u.on {2}]\nfor k, x in u {(k): x}\nn0: 7\ns0: \"api\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -2969,9 +2969,9 @@
  },
  {
   "files": {
-   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 8\ns0: \"web\"\na: _\n",
    "env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\n#D: {x: int, y: *2 | int}\nspec: \"q \\\"x\\\"\"\na: [{a: 19, v: *19 | number, b?: \"api\", _h: 1}, math.Floor(2)]\n",
+   "env/other.cue": "package other\n\nnope: 1\n",
    "env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "env/main.cue",
@@ -3000,8 +3000,8 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nv: 1 \u003c 2\nobj: 2\no?: 1\n_hidden: 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 17\ns0: \"api\"\n"
   },
@@ -3094,9 +3094,9 @@
  },
  {
   "files": {
-   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 19\ns0: \"web\"\n",
-   "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nenv: *\"dev\" | string @tag(env)\nc: \"\"\nobj: (14 - 4)\nspec: \"v-\\(n0)\"\n"
+   "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nenv: *\"dev\" | string @tag(env)\nc: \"\"\nobj: (14 - 4)\nspec: \"v-\\(n0)\"\n",
+   "env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -3144,7 +3144,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\na: {a: div(17, 3)}\nc: 19\ninc: int\no?: 1\n_hidden: 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
@@ -3265,8 +3265,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"math\"\n)\n\n#D: {x: int, y: *2 | int}\nenv: *\"dev\" | string @tag(env)\nname: 1 \u003c 2\nc: math.Floor(1.5)\nbad: 1 \u0026 2\nlibobj: lib.obj\nu: _\nus: string\nt0: [[{a: 1, b: [for x in u {x}]}, {k: 1}], {k: 1}]\nif u.on {top: 1}\nn0: 1_000\ns0: env\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 7\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -3313,7 +3313,7 @@
    "env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "env/extra.cue": "package cfg\n\nn0: 15\ns0: \"api\"\n",
    "env/main.cue": "package cfg\n\nc: [s0, {a: 16, spec: 13, c: false}]\nb: *16 | int\nbad: 1 \u0026 2\no?: 1\n_hidden: 2\n",
-   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "env/main.cue",
   "tags": [],
@@ -3343,7 +3343,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nspec: (18 + 10 / 4)\na: {a: n0, _h: 1}\nbad: 1 \u0026 2\nu: _\nus: string\nt0: {k: 1, w: [{a: 1, b: int}, {k: 1}]}\nfor k, x in u {(k): x}\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
    "m/top.cue": "package cfg\n\nn0: 16\ns0: \"web\"\n"
@@ -3385,9 +3385,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 8\ns0: \"api\"\n",
-   "m/env/main.cue": "package cfg\n\nobj: -2\nb: *n0 | number\nitems: [{name: \"db0\", v: \"web\"}, {name: \"api1\", v: 19}, {name: \"api0\", v: div(7, 3)}]\nv: number \u0026 \u003e=0 \u0026 8\nbad: 1 \u0026 2\nu: _\nus: string\nt0: [*[1] | [2, 3], {k: 1}]\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n"
+   "m/env/main.cue": "package cfg\n\nobj: -2\nb: *n0 | number\nitems: [{name: \"db0\", v: \"web\"}, {name: \"api1\", v: 19}, {name: \"api0\", v: div(7, 3)}]\nv: number \u0026 \u003e=0 \u0026 8\nbad: 1 \u0026 2\nu: _\nus: string\nt0: [*[1] | [2, 3], {k: 1}]\n"
   },
   "entry": "m/env/main.cue",
   "tags": null,
@@ -3445,10 +3445,10 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 9\ns0: \"api\"\n",
    "m/env/main.cue": "package cfg\n\nitems: 0\nlist: true\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: [1, if u.on {2}]\nif u.on {top: 1}\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -3517,7 +3517,7 @@
    "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 12\ns0: \"\u003ca\u0026b\u003e\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nlist: lib.s\nname: 1 \u003c 2\ninc: int\nlibobj: lib.obj\no?: 1\n_hidden: 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -3549,7 +3549,7 @@
   "files": {
    "env/extra.cue": "package cfg\n\nn0: 1\ns0: \"\"\n",
    "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nlist: int \u0026 \u003e=0 \u0026 5\nitems: \"\"\"\n\tblock\n\t\"\"\"\nu: _\nus: string\nt0: {a: 1, b: [for x in u {x}]}\nt1: [{a: 1, z: {for k, x in u {(k): x}}}, {k: 1}]\nif u.on {top: 1}\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
+   "env/x_test.cue": "package cfg\n\nnope: 3\n",
    "env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "env/main.cue",
@@ -3634,8 +3634,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nb: div(10, 3)\nc: len(\"\")\nname: {a: lib.n}\na: {a: lib.n}\nbad: 1 \u0026 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 12\ns0: \"api\"\na: _\n"
   },
@@ -3666,9 +3666,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 17\ns0: \"api\"\n",
-   "env/main.cue": "package cfg\n\nspec: \"\"\nv: \"a\" == \"b\"\nname: s0\ninc: int\nu: _\nus: string\nt0: {k: 1, w: {k: 1, w: *[1] | [2, 3]}}\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/main.cue": "package cfg\n\nspec: \"\"\nv: \"a\" == \"b\"\nname: s0\ninc: int\nu: _\nus: string\nt0: {k: 1, w: {k: 1, w: *[1] | [2, 3]}}\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -3800,8 +3800,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"list\"\n\t\"math\"\n)\n\nenv: *\"dev\" | string @tag(env)\nitems: {a: 2, c: [for i in [1, 2, 3] {i * 2}]}\nlist: list.Concat([[1], [2Ki]])\nv: {a: div(12, 3), v: true}\nc: math.Floor(1.5)\na: lib.n\nbad: 1 \u0026 2\nlibobj: lib.obj\nn0: 13\ns0: \"\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\na: _\n"
   },
@@ -3864,9 +3864,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nv: {a: len({p: 1}), if 1 \u003c 2 {cond: \"yes\"}}\nlist: 18\nb: {a: math.Floor(1.5), items: \"db\", name: 11, v: \"web\"}\nbad: 1 \u0026 2\nu: _\nus: string\nt0: *{a: 1} | {b: 2}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/top.cue": "package cfg\n\nn0: 0\ns0: \"api\"\n"
   },
   "entry": "m/env/main.cue",
@@ -3906,9 +3906,9 @@
  },
  {
   "files": {
-   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 13\ns0: \"web\"\n",
-   "env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nitems: \"v-\\(n0)\"\nname: (div(10, 3) * 0.5)\na: math.Floor(1.5)\nc: math.Floor(-0.5)\nbad: 1 \u0026 2\n"
+   "env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nitems: \"v-\\(n0)\"\nname: (div(10, 3) * 0.5)\na: math.Floor(1.5)\nc: math.Floor(-0.5)\nbad: 1 \u0026 2\n",
+   "env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -3934,8 +3934,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nc: \"a\" == \"b\"\na: n0\nb: lib.n\nspec: 1 \u003c 2\nobj: len({p: 1})\nbad: 1 \u0026 2\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
    "m/top.cue": "package cfg\n\nn0: 4\ns0: \"\"\n"
@@ -3991,9 +3991,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 7\ns0: \"api\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nobj: lib.s + \"tab\\t\"\nname: {a: 2.5 * 2, spec: int \u0026 \u003e=0 \u0026 6}\nb: {a: 17, items: 4, \"x-y\": len(\"abc\")}\nbad: 1 \u0026 2\nlibobj: lib.obj\nu: _\nus: string\nt0: {k: 1, w: [{for k, x in u {(k): x}, b: 1}, {k: 1}]}\nt1: {k: 1, w: [1, if u.on {2}]}\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -4045,8 +4045,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nv: 2Ki\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 2\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 3\ns0: \"web\"\n"
   },
@@ -4069,8 +4069,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nc: (div(6, 3) - lib.n)\no?: 1\n_hidden: 2\nn0: 100\ns0: \"web\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 7\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -4305,8 +4305,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\n#D: {x: int, y: *2 | int}\nlist: len([1, 2])\nb: {a: n0, spec?: lib.s, b?: {a: lib.n, b?: -2}}\nitems: \"q \\\"x\\\"\"\nobj: 16\nlibobj: lib.obj\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 6\ns0: \"web\"\n"
@@ -4343,8 +4343,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
-   "m/env/main.cue": "package cfg\n\nobj: 6\nc: len([1, 2])\ninc: int\nn0: 10\ns0: \"\"\n"
+   "m/env/main.cue": "package cfg\n\nobj: 6\nc: len([1, 2])\ninc: int\nn0: 10\ns0: \"\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "m/env/main.cue",
   "tags": [],
@@ -4650,7 +4650,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nname: true\nlist: *18 | int\nbad: 1 \u0026 2\no?: 1\n_hidden: 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/top.cue": "package cfg\n\nn0: 1\ns0: \"api\"\n"
   },
   "entry": "m/env/main.cue",
@@ -4672,8 +4672,8 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nname: {a: math.Floor(2)}\nobj: [for i in [1, 2, 3] {i * 2}]\nn0: 19\ns0: \"db\"\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
    "env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "env/main.cue",
@@ -4700,9 +4700,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nspec: 2\nlist: {a: 2.5 * 2, \"x-y\": *8 | string, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 5\ns0: \"db\"\n"
   },
@@ -4833,8 +4833,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nobj: \"tab\\t\"\nc: 1 \u003c 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/top.cue": "package cfg\n\nn0: 0\ns0: \"api\"\n"
   },
@@ -4983,7 +4983,7 @@
   "files": {
    "env/extra.cue": "package cfg\n\nn0: 0.1\ns0: \"db\"\n",
    "env/main.cue": "package cfg\n\nobj: *0x1f | number\na: 2.5 * 2\ninc: int\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {k: 1, w: {a: 1} | {b: 2}}\nfor k, x in u {(k): x}\n",
-   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -5012,10 +5012,10 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 6\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nitems: {a: 13, v?: {a: 11, \"x-y\": 1.0}, b: {a: 1_000}, items: \"api\"}\na: {a: n0, b?: #D \u0026 {x: 1}}\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
   "entry": "m/env/main.cue",
@@ -5131,9 +5131,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nv: 1 \u003c 2\nitems: (len({p: 1}) + 10)\nobj: [for i in [1, 2, 3] {i * 2}]\nbad: 1 \u0026 2\nn0: 8\ns0: \"\"\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -5250,8 +5250,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nlist: {a: lib.n, v: number \u0026 \u003e=0 \u0026 8}\na: {a: n0, b: 11}\nb: [for i in [1, 2, 3] {i * 2}]\nbad: 1 \u0026 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 18\ns0: \"api\"\na: _\n"
   },
@@ -5290,9 +5290,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 0\ns0: \"db\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"math\"\n)\n\nname: lib.s\nb: len({p: 1})\nc: math.Floor(2)\nspec: {a: 2Ki, \"x-y\": *16 | number}\nbad: 1 \u0026 2\nu: _\nus: string\nt0: [{for k, x in u {(k): x}, b: 1}, {k: 1}]\nt1: [{a: 1}, {b: 1 \u0026 2}]\nif u.on {top: 1}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -5335,10 +5335,10 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "env/extra.cue": "package cfg\n\nn0: 6\ns0: \"\u003ca\u0026b\u003e\"\n",
    "env/main.cue": "package cfg\n\nimport (\n\t\"list\"\n)\n\nenv: *\"dev\" | string @tag(env)\nlist: {a: (9 + n0), b?: list.Concat([[1], [14]])}\nitems: {a: 100, \"x-y\": 11, _h: 1}\nv: *1 | number\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
    "env/x_test.cue": "package cfg\n\nnope: 3\n",
    "env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
@@ -5400,10 +5400,10 @@
  },
  {
   "files": {
-   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "env/extra.cue": "package cfg\n\nn0: 16\ns0: \"web\"\n",
-   "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nb: 9\nspec: {a: n0}\ninc: int\nu: _\nus: string\nt0: {k: 1, w: *[1] | [2, 3]}\n"
+   "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nb: 9\nspec: {a: n0}\ninc: int\nu: _\nus: string\nt0: {k: 1, w: *[1] | [2, 3]}\n",
+   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -5597,8 +5597,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\na: *10 | string\nname: n0\nbad: 1 \u0026 2\no?: 1\n_hidden: 2\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
    "m/top.cue": "package cfg\n\nn0: 5\ns0: \"\"\na: _\n"
@@ -5626,10 +5626,10 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/extra.cue": "package cfg\n\nn0: 15\ns0: \"\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nv: \"api\"\nspec: null\nlibobj: lib.obj\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -5659,8 +5659,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nname: \"web\"\nitems: len({p: 1})\nspec: null\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: [{for k, x in u {(k): x}, b: 1}, {k: 1}]\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
    "m/top.cue": "package cfg\n\nn0: 1\ns0: \"api\"\n"
@@ -5712,10 +5712,10 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/extra.cue": "package cfg\n\nn0: 17\ns0: \"api\"\n",
    "m/env/main.cue": "package cfg\n\nspec: {a: 5, if 1 \u003c 2 {cond: \"yes\"}}\nname: \"\"\nv: #\"raw\\n\"#\nc: *18 | int\no?: 1\n_hidden: 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -5743,8 +5743,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nenv: *\"dev\" | string @tag(env)\nobj: n0\nb: [number \u0026 \u003e=0 \u0026 5]\nn0: 6\ns0: \"\"\"\n\tblock\n\t\"\"\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 2\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -5798,7 +5798,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nname: (n0 * n0)\nspec: int \u0026 \u003e=0 \u0026 1\nbad: 1 \u0026 2\nn0: 5\ns0: \"\"\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 2\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -5852,7 +5852,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 10\ns0: \"db\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nenv: *\"dev\" | string @tag(env)\nname: lib.n\nb: null\ninc: int\nlibobj: lib.obj\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -5957,9 +5957,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nspec: {a: 1e3, spec?: number \u0026 \u003e=0 \u0026 0, c?: null}\nc: s0 + \"api\"\ninc: string\nn0: 12\ns0: \"db\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
@@ -6138,8 +6138,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nlist: (1.25 + n0)\na: true\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/top.cue": "package cfg\n\nn0: 4\ns0: \"db\"\n"
   },
   "entry": "m/env/main.cue",
@@ -6160,10 +6160,10 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 3\ns0: \"db\"\na: _\n",
    "m/env/main.cue": "package cfg\n\na: 12\nv: len([1, 2])\nitems: len(\"abc\")\ninc: string\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
   "entry": "m/env/main.cue",
@@ -6215,7 +6215,7 @@
    "m/env/extra.cue": "package cfg\n\nn0: 19\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nc: (math.Floor(1.5) * math.Floor(-0.5))\nspec: len({p: 1})\nname: 3\nu: _\nus: string\nt0: {for k, x in u {(k): x}, b: 1}\nfor k, x in u {(k): x}\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -6246,8 +6246,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nc: number \u0026 \u003e=0 \u0026 8\nitems: 8\nspec: 10\nlist: int \u0026 \u003e=0 \u0026 3\nu: _\nus: string\nt0: {a: 1} | {b: 2}\nt1: {k: 1, w: {a: 1, b: int}}\nif u.on {top: 1}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/top.cue": "package cfg\n\nn0: 10\ns0: \"api\"\n"
   },
   "entry": "m/env/main.cue",
@@ -6342,8 +6342,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nenv: *\"dev\" | string @tag(env)\nitems: int \u0026 \u003e=0 \u0026 4\nlist: int \u0026 \u003e=0 \u0026 1\na: div(18, 3)\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: [[[1, int], {k: 1}], {k: 1}]\nif u.on {top: 1}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 2\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
@@ -6463,8 +6463,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
-   "m/env/main.cue": "package cfg\n\nobj: number \u0026 \u003e=0 \u0026 7\nc: 1 \u003c 2\nu: _\nus: string\nt0: {a: 1, b: int}\nn0: 2\ns0: \"\"\n"
+   "m/env/main.cue": "package cfg\n\nobj: number \u0026 \u003e=0 \u0026 7\nc: 1 \u003c 2\nu: _\nus: string\nt0: {a: 1, b: int}\nn0: 2\ns0: \"\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "m/env/main.cue",
   "tags": [],
@@ -6493,7 +6493,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nlist: *0 | string\nspec: [{name: \"api0\", v: [{name: \"web0\", v: 7}, {name: \"api1\", v: lib.s}, {name: \"db0\", v: 10}]}]\ninc: \u003e=1\nn0: 0\ns0: \"web\"\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -6537,10 +6537,10 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 2\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nname: *7 | number\nc: {a: n0, items: true}\nobj: \"db\"\nb: lib.n\ninc: int\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -6654,7 +6654,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 12\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nb: div(16, 3)\nc: number \u0026 \u003e=0 \u0026 0\ninc: int\nlibobj: lib.obj\nu: _\nus: string\nt0: [[{a: *1 | 2, b: 2 | 3}, {k: 1}], {k: 1}]\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -6695,9 +6695,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 0\ns0: \"\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nenv: *\"dev\" | string @tag(env)\nname: {a: 16, name?: 7}\nlist: math.Floor(2)\nc: true\nobj: int \u0026 \u003e=0 \u0026 7\ninc: string\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
   "entry": "m/env/main.cue",
@@ -6841,7 +6841,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nv: {a: len([1, 2]), if 1 \u003c 2 {cond: \"yes\"}}\na: \"api\"\nspec: \"api\"\nobj: 15\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {a: 1, b: 1 \u0026 2}\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/other.cue": "package other\n\nnope: 5\n",
    "m/top.cue": "package cfg\n\nn0: 12\ns0: \"db\"\na: _\n"
   },
@@ -6991,10 +6991,10 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"math\"\n)\n\nc: \"v-\\(n0)\"\nspec: \"\"\nlist: math.Floor(-0.5)\nname: lib.n\ninc: string\nu: _\nus: string\nt0: {k: 1, w: {a: 1, z: {for k, x in u {(k): x}}}}\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 0\ns0: \"web\"\n"
   },
@@ -7034,9 +7034,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 3\ns0: \"web\"\na: _\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nc: math.Floor(2)\nname: 11\nobj: {a: math.Floor(1.5), b?: 4, c: 13, \"x-y\": {a: 12}}\na: \"api\"\nitems: int \u0026 \u003e=0 \u0026 8\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "m/env/main.cue",
@@ -7069,8 +7069,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"list\"\n)\n\nenv: *\"dev\" | string @tag(env)\nname: list.Concat([[1], [18]])\nc: 1\nobj: (19 + -2)\nn0: 17\ns0: \"web\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -7181,8 +7181,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nv: \"v-\\(n0)\"\nobj: div(18, 3)\nb: true\nbad: 1 \u0026 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
@@ -7354,8 +7354,8 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nitems: math.Floor(2)\nc: 19\na: true\nlist: (10 / 4 * div(12, 3))\nbad: 1 \u0026 2\nn0: 6\ns0: \"api\"\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
    "env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "env/main.cue",
@@ -7381,9 +7381,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 1.0\ns0: \"web\"\n",
    "env/main.cue": "package cfg\n\nb: false\nspec: null\ninc: \u003e=1\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
    "env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "env/main.cue",
@@ -7494,9 +7494,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nitems: (2.5 * 2 - len(\"abc\"))\nc: \"\"\nspec: \"db\"\nv: n0\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/top.cue": "package cfg\n\nn0: 18\ns0: \"\"\n"
   },
   "entry": "m/env/main.cue",
@@ -7521,9 +7521,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"strings\"\n)\n\n#D: {x: int, y: *2 | int}\nspec: int \u0026 \u003e=0 \u0026 4\nb: strings.ToUpper(\"v-\\(n0)\")\nname: 1e3\nobj: false\ninc: \u003e=1\nu: _\nus: string\nt0: [[1, 2] | [3], {k: 1}]\nif u.on {top: 1}\nn0: 18\ns0: \"api\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -7598,7 +7598,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nname: {a: 0}\nobj: math.Floor(1.5)\nspec: *17 | string\nitems: {a: 1 / 3, name: int \u0026 \u003e=0 \u0026 7}\nu: _\nus: string\nt0: {k: 1, w: [*[1] | [2, 3], {k: 1}]}\nfor k, x in u {(k): x}\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 7\ns0: \"db\"\n"
   },
@@ -7666,9 +7666,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 15\ns0: \"api\"\na: _\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nenv: *\"dev\" | string @tag(env)\nspec: 2Ki\nb: int \u0026 \u003e=0 \u0026 3\nitems: div(1, 3)\na: [{name: \"api0\", v: number \u0026 \u003e=0 \u0026 1}, {name: \"db1\", v: []}]\nbad: 1 \u0026 2\nu: _\nus: string\nt0: {k: 1, w: *{a: 1} | {b: 2}}\nt1: {(us): 1, b: 2}\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -7728,9 +7728,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 16\ns0: \"q \\\"x\\\"\"\n",
    "m/env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\nspec: number \u0026 \u003e=0 \u0026 0\nc: *5 | number\nbad: 1 \u0026 2\no?: 1\n_hidden: 2\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "m/env/main.cue",
@@ -7896,9 +7896,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 7\ns0: \"db\"\n",
-   "m/env/main.cue": "package cfg\n\nname: int \u0026 \u003e=0 \u0026 4\no?: 1\n_hidden: 2\n"
+   "m/env/main.cue": "package cfg\n\nname: int \u0026 \u003e=0 \u0026 4\no?: 1\n_hidden: 2\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "m/env/main.cue",
   "tags": [],
@@ -8066,7 +8066,7 @@
    "env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "env/extra.cue": "package cfg\n\nn0: 7\ns0: \"\"\na: _\n",
    "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nspec: #D \u0026 {x: 0}\na: \"v-\\(n0)\" + \"\u003ca\u0026b\u003e\"\n",
-   "env/x_test.cue": "package cfg\n\nnope: 3\n"
+   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -8088,10 +8088,10 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 2Ki\ns0: \"été\"\n",
    "env/main.cue": "package cfg\n\nimport (\n\t\"strings\"\n)\n\nobj: 1e3\nc: 18\nb: strings.ToUpper(\"v-\\(n0)\")\nname: {a: div(0, 3)}\n",
-   "env/x_test.cue": "package cfg\n\nnope: 3\n",
-   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -8406,8 +8406,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nv: int \u0026 \u003e=0 \u0026 0\nc: *2 | number\no?: 1\n_hidden: 2\nn0: 18\ns0: \"web\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "m/env/main.cue",
@@ -8471,9 +8471,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 7\ns0: \"\"\n",
    "m/env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\na: 17\nobj: n0\nspec: len({p: 1})\ninc: \u003e=1\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "m/env/main.cue",
@@ -8501,7 +8501,7 @@
    "m/env/extra.cue": "package cfg\n\nn0: 15\ns0: \"web\"\na: _\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"list\"\n)\n\nname: {a: div(5, 3), spec: 2.5 * 2}\nv: {a: lib.n, name: {a: -2, b?: \"web\", \"x-y\": *11 | string, spec: s0}, b: n0}\na: list.Concat([[1], [7]])\nlibobj: lib.obj\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -8619,9 +8619,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 7\ns0: \"\"\n",
-   "env/main.cue": "package cfg\n\nb: {a: 1 / 3}\nobj: \"db\"\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/main.cue": "package cfg\n\nb: {a: 1 / 3}\nobj: \"db\"\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -8691,9 +8691,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 10\ns0: \"db\"\na: _\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"list\"\n\t\"math\"\n)\n\nobj: lib.n\na: [{name: \"db0\", v: math.Floor(1.5)}, {name: \"web1\", v: list.Concat([[1], [lib.n]])}]\ninc: string\nlibobj: lib.obj\nu: _\nus: string\nt0: [[{a: 1, b: int}, {k: 1}], {k: 1}]\nif u.on {top: 1}\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -8819,8 +8819,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\na: int \u0026 \u003e=0 \u0026 2\nspec: 1.0\nitems: \"api\"\nc: false\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
@@ -8887,8 +8887,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"list\"\n)\n\nenv: *\"dev\" | string @tag(env)\nc: []\nobj: list.Concat([[1], [0.5]])\nb: \"web\"\nitems: *lib.n | int\nn0: 11\ns0: \"api\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -8924,7 +8924,7 @@
   "files": {
    "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/main.cue": "package cfg\n\nb: {a: len(\"abc\"), _h: 1}\nitems: int \u0026 \u003e=0 \u0026 0\nlist: 123456789012345678901234567890\ninc: int\nu: _\nus: string\nt0: [[1, for x in u {x}], {k: 1}]\nfor k, x in u {(k): x}\nn0: 8\ns0: \"db\"\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
+   "env/x_test.cue": "package cfg\n\nnope: 3\n",
    "env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "env/main.cue",
@@ -8990,7 +8990,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nb: {a: 2.5 * 2}\nv: int \u0026 \u003e=0 \u0026 4\nc: number \u0026 \u003e=0 \u0026 6\nu: _\nus: string\nt0: {k: 1, w: [1, 2] | [3]}\nt1: [[{a: 1}, {b: 1 \u0026 2}], {k: 1}]\nif u.on {top: 1}\nn0: 16\ns0: \"q \\\"x\\\"\"\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -9211,9 +9211,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nenv: *\"dev\" | string @tag(env)\nname: *4 | int\nb: {a: 19, b: 4}\nitems: lib.n\na: n0\nlibobj: lib.obj\nu: _\nus: string\nt0: [{k: 1, w: [{a: 1}, {b: 1 \u0026 2}]}, {k: 1}]\nn0: 18\ns0: \"db\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -9262,8 +9262,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\na: s0\nname: {a: n0, spec: *123456789012345678901234567890 | int, b: [number \u0026 \u003e=0 \u0026 6, 0x1f], c?: (lib.n - 2Ki), if 1 \u003c 2 {cond: \"yes\"}}\nv: 0.5\nitems: n0\nlist: \"a\" == \"b\"\nlibobj: lib.obj\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {k: 1, w: {if u.on {x: 1}, b: 3}}\nfor k, x in u {(k): x}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 14\ns0: \"api\"\na: _\n"
@@ -9350,8 +9350,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nobj: {a: (14 - 18), b?: 2.5 * 2}\nspec: 1e3\nlist: 16\na: \"\"\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: [1, for x in u {x}]\nfor k, x in u {(k): x}\nn0: 5\ns0: \"\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/top.cue": "package cfg\n\na: _\n"
@@ -9418,11 +9418,11 @@
  },
  {
   "files": {
-   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "env/extra.cue": "package cfg\n\nn0: 17\ns0: env\n",
    "env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\nb: -2\nname: true\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/other.cue": "package other\n\nnope: 1\n",
+   "env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "env/main.cue",
   "tags": [
@@ -9447,8 +9447,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nitems: #D \u0026 {x: 0}\nspec: {a: 6}\nc: [{name: \"api0\", v: (0.1 * 8)}, {name: \"db1\", v: {a: 14, name: *10 | int}}]\nlist: number \u0026 \u003e=0 \u0026 5\nu: _\nus: string\nt0: [[[1, 2] | [3], {k: 1}], {k: 1}]\nn0: 10\ns0: \"web\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -9540,8 +9540,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nlist: null\nv: 2.5 * 2\nn0: 15\ns0: \"api\"\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -9621,9 +9621,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 1.25\ns0: \"web\"\n",
-   "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nc: {a: div(9, 3), items: false}\nlist: int \u0026 \u003e=0 \u0026 7\nspec: \"db\"\ninc: int\n",
-   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nc: {a: div(9, 3), items: false}\nlist: int \u0026 \u003e=0 \u0026 7\nspec: \"db\"\ninc: int\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -9721,8 +9721,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"strings\"\n)\n\nlist: true\nb: {a: 8, spec?: strings.ToUpper(\"api\")}\no?: 1\n_hidden: 2\nn0: 5\ns0: \"web\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "m/env/main.cue",
@@ -9746,7 +9746,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nv: 10 / 4\nname: 2.5 * 2\nn0: 12\ns0: \"api\"\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 7\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -9770,9 +9770,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nenv: *\"dev\" | string @tag(env)\nlist: {a: 10, b: \"v-\\(n0)\", items?: {a: lib.n, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}}\nb: [{a: n0, v?: number \u0026 \u003e=0 \u0026 6, b: 18}, int \u0026 \u003e=0 \u0026 0]\nobj: [{name: \"db0\", v: [{name: \"api0\", v: number \u0026 \u003e=0 \u0026 6}, {name: \"web1\", v: 2Ki}]}]\no?: 1\n_hidden: 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
    "m/top.cue": "package cfg\n\nn0: 18\ns0: \"\"\"\n\tblock\n\t\"\"\"\n"
@@ -9885,7 +9885,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 1\ns0: \"db\"\n",
    "m/env/main.cue": "package cfg\n\nb: n0\nlist: *16 | number\nc: 0\nv: 1 / 3\nbad: 1 \u0026 2\no?: 1\n_hidden: 2\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "m/env/main.cue",
   "tags": null,
@@ -10269,8 +10269,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\na: int \u0026 \u003e=0 \u0026 5\nlist: *n0 | string\nv: len([1, 2])\nb: *1 | int\nlibobj: lib.obj\nu: _\nus: string\nt0: {k: 1, w: {k: 1, w: {a: 1, if u \u003e 1 {b: 2}}}}\nt1: {k: 1, w: [1, for x in u {x}]}\nif u.on {top: 1}\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 4\ns0: \"db\"\n"
@@ -10321,8 +10321,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nv: div(17, 3)\nobj: \"q \\\"x\\\"\"\nname: {a: math.Floor(1.5), \"x-y\": *9 | int, v: [6], if 1 \u003c 2 {cond: \"yes\"}}\ninc: int\nu: _\nus: string\nt0: [{k: 1, w: [1, 1 \u0026 2]}, {k: 1}]\nt1: *{a: 1} | {b: 2}\nn0: 5\ns0: \"web\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -10411,9 +10411,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 4\ns0: \"api\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nc: {a: (17 - 0)}\nobj: *lib.n | int\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -10519,7 +10519,7 @@
    "env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "env/extra.cue": "package cfg\n\nn0: -2\ns0: \"db\"\n",
    "env/main.cue": "package cfg\n\nimport (\n\t\"list\"\n)\n\n#D: {x: int, y: *2 | int}\nname: len({p: 1})\nitems: true\nlist: list.Concat([[1], [19]])\ninc: \u003e=1\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: [{for k, x in u {(k): x}, b: 1}, {k: 1}]\nfor k, x in u {(k): x}\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -10646,9 +10646,9 @@
  },
  {
   "files": {
-   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 19\ns0: \"api\"\n",
-   "env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\nitems: null\nc: \"a\" == \"b\"\n"
+   "env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\nitems: null\nc: \"a\" == \"b\"\n",
+   "env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -10773,9 +10773,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 11\ns0: \"db\"\n",
-   "env/main.cue": "package cfg\n\nv: {a: n0, b: {a: 3, if 1 \u003c 2 {cond: \"yes\"}}, name: (1 + 14), c: (9 * 9)}\nspec: 2\n",
-   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "env/main.cue": "package cfg\n\nv: {a: n0, b: {a: 3, if 1 \u003c 2 {cond: \"yes\"}}, name: (1 + 14), c: (9 * 9)}\nspec: 2\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -10805,7 +10805,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nlist: -2\na: number \u0026 \u003e=0 \u0026 8\nname: 0.1\nb: {a: lib.n, items?: {a: 1, spec?: 15, c: 19}}\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
    "m/top.cue": "package cfg\n\nn0: 15\ns0: \"api\"\na: _\n"
@@ -10839,7 +10839,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 11\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\nlist: {a: 0.5, c: 0}\nitems: 2.5 * 2\nv: 3\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 2\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -10914,9 +10914,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 2Ki\ns0: \"web\"\na: _\n",
    "m/env/main.cue": "package cfg\n\nc: \"v-\\(n0)\"\na: {a: n0, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\nitems: {a: 9, b: \"db\", c: (2Ki * 8), for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "m/env/main.cue",
@@ -10949,9 +10949,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nenv: *\"dev\" | string @tag(env)\nv: {a: math.Floor(2), for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\nc: \"\u003ca\u0026b\u003e\"\nname: true\no?: 1\n_hidden: 2\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 19\ns0: \"web\"\n"
   },
@@ -11019,9 +11019,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 15\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\nlist: {a: 6, c: \"a\" == \"b\"}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
   "entry": "m/env/main.cue",
@@ -11066,9 +11066,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 3\ns0: \"\"\"\n\tblock\n\t\"\"\"\n",
-   "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nv: {a: (13 + 2)}\nc: number \u0026 \u003e=0 \u0026 7\nname: 10 / 4\nb: \"db\"\no?: 1\n_hidden: 2\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nv: {a: (13 + 2)}\nc: number \u0026 \u003e=0 \u0026 7\nname: 10 / 4\nb: \"db\"\no?: 1\n_hidden: 2\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -11115,7 +11115,7 @@
   "files": {
    "env/extra.cue": "package cfg\n\nn0: 5\ns0: \"q \\\"x\\\"\"\n",
    "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nobj: \"web\"\nc: int \u0026 \u003e=0 \u0026 5\nspec: #D \u0026 {x: 5}\nitems: int \u0026 \u003e=0 \u0026 4\nu: _\nus: string\nt0: [{a: *1 | 2, b: 2 | 3}, {k: 1}]\n",
-   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "env/main.cue",
   "tags": [],
@@ -11185,7 +11185,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nitems: number \u0026 \u003e=0 \u0026 8\nspec: math.Floor(2)\nc: 3\nlist: 11\nbad: 1 \u0026 2\nu: _\nus: string\nt0: [{a: 1, if 1 \u003c 2 {b: 2}}, {k: 1}]\nt1: {k: 1, w: [*[1] | [2, 3], {k: 1}]}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 7\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 0\ns0: \"db\"\n"
   },
@@ -11270,9 +11270,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 16\ns0: \"api\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"math\"\n)\n\nitems: {a: math.Floor(-0.5), if 1 \u003c 2 {cond: \"yes\"}}\na: *2 | number\nname: {a: div(7, 3), c: *12 | string, v: 1, items: 10 / 4, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\nlibobj: lib.obj\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -11441,8 +11441,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\na: #D \u0026 {x: 7}\nc: #D \u0026 {x: 4}\nspec: \"db\"\ninc: int\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 13\ns0: \"\"\"\n\tblock\n\t\"\"\"\na: _\n"
   },
@@ -11540,7 +11540,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\nname: [for i in [1, 2, 3] {i * 2}]\ninc: int\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/top.cue": "package cfg\n\nn0: 15\ns0: \"api\"\n"
   },
   "entry": "m/env/main.cue",
@@ -11708,8 +11708,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nspec: div(6, 3)\nc: 12\nname: \"web\"\nlist: (1 / 3 * lib.n)\nbad: 1 \u0026 2\nu: _\nus: string\nt0: {if u.on {x: 1}, b: 3}\nfor k, x in u {(k): x}\nn0: 7\ns0: \"db\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 2\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -11765,7 +11765,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"list\"\n\t\"math\"\n)\n\nv: {a: len({p: 1}), c: list.Concat([[1], [1_000]])}\nobj: math.Floor(1.5)\nb: lib.n\nc: list.Concat([[1], [3]])\nlibobj: lib.obj\nu: _\nus: string\nt0: [*{a: 1} | {b: 2}, {k: 1}]\nif u.on {top: 1}\nn0: 18\ns0: \"api\"\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -11829,7 +11829,7 @@
   "files": {
    "env/extra.cue": "package cfg\n\nn0: 1\ns0: \"db\"\n",
    "env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nitems: {a: div(8, 3), \"x-y\": \"web\"}\nname: {a: math.Floor(2), b: math.Floor(2), c?: \"\"}\n",
-   "env/x_test.cue": "package cfg\n\nnope: 3\n"
+   "env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -11888,9 +11888,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 0\ns0: #\"raw\\n\"#\n",
    "m/env/main.cue": "package cfg\n\nname: false\nitems: \"db\"\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {a: 1, b: [for x in u {x}]}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -12051,10 +12051,10 @@
  },
  {
   "files": {
-   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "env/extra.cue": "package cfg\n\na: _\n",
-   "env/main.cue": "package cfg\n\nobj: 4\na: s0\nspec: n0\nn0: 2\ns0: \"tab\\t\"\n"
+   "env/main.cue": "package cfg\n\nobj: 4\na: s0\nspec: n0\nn0: 2\ns0: \"tab\\t\"\n",
+   "env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "env/main.cue",
   "tags": [],
@@ -12076,8 +12076,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/main.cue": "package cfg\n\nobj: [for i in [1, 2, 3] {i * 2}]\na: n0\nn0: 12\ns0: \"api\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n"
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
+   "m/env/main.cue": "package cfg\n\nobj: [for i in [1, 2, 3] {i * 2}]\na: n0\nn0: 12\ns0: \"api\"\n"
   },
   "entry": "m/env/main.cue",
   "tags": [],
@@ -12205,9 +12205,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"math\"\n)\n\nc: true\na: {a: math.Floor(-0.5), b: [{name: \"db0\", v: 2}], c: lib.n, v: 1 \u003c 2, _h: 1}\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {k: 1, w: [1, if u.on {2}]}\nt1: {a: 1, if u \u003e 1 {b: 2}}\nfor k, x in u {(k): x}\nn0: 17\ns0: \"q \\\"x\\\"\"\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 7\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\na: _\n"
   },
@@ -12282,8 +12282,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"strings\"\n)\n\na: strings.ToUpper(strings.ToUpper(\"api\"))\ninc: int\nn0: 10\ns0: \"\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -12308,9 +12308,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 12\ns0: \"db\"\na: _\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nobj: 2\nv: {a: 0, c: 18, b?: number \u0026 \u003e=0 \u0026 7}\na: lib.n\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -12653,8 +12653,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nname: len([1, 2])\na: {a: 1_000, \"x-y\": *4 | number}\nb: [for i in [1, 2, 3] {i * 2}]\nv: 1_000\nlibobj: lib.obj\nn0: 1\ns0: \"api\"\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -12900,9 +12900,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nobj: *9 | number\nb: 10 / 4\nlist: 10 / 4\nv: number \u0026 \u003e=0 \u0026 6\nu: _\nus: string\nt0: {k: 1, w: {k: 1, w: {a: 1, if u \u003e 1 {b: 2}}}}\nfor k, x in u {(k): x}\nn0: 0\ns0: \"api\"\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -13045,9 +13045,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\na: #\"raw\\n\"#\nobj: {a: 2.5 * 2, v: *n0 | number, spec: *19 | int}\nc: {a: 11, b: 4, \"x-y\": math.Floor(-0.5)}\nv: {a: 10 / 4, v: len(\"abc\")}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
@@ -13094,7 +13094,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nv: 14\nb: n0\nn0: 16\ns0: \"api\"\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n"
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "m/env/main.cue",
   "tags": null,
@@ -13114,8 +13114,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nobj: \"api\"\nspec: (11 - len({p: 1}))\nname: \"v-\\(n0)\"\nv: false\nlibobj: lib.obj\nu: _\nus: string\nt0: *{a: 1} | {b: 2}\nt1: {a: *1 | 2, b: 2 | 3}\nif u.on {top: 1}\nn0: 123456789012345678901234567890\ns0: \"db\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
@@ -13387,10 +13387,10 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\n#D: {x: int, y: *2 | int}\nenv: *\"dev\" | string @tag(env)\nc: [for i in [1, 2, 3] {i * 2}]\nv: div(18, 3)\nlibobj: lib.obj\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
@@ -13531,10 +13531,10 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/extra.cue": "package cfg\n\nn0: 11\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nenv: *\"dev\" | string @tag(env)\nobj: {a: n0, \"x-y\": {a: 7, name: 1, c: 17, if 1 \u003c 2 {cond: \"yes\"}}, b: *13 | string, _h: 1}\nname: {a: 1.25}\nlist: {a: div(9, 3), \"x-y\": len([1, 2]), spec: lib.n}\nitems: {a: (18 - 19)}\nu: _\nus: string\nt0: {k: 1, w: {k: 1, w: [1, for x in u {x}]}}\nt1: {k: 1, w: [*{a: 1} | {b: 2}, {k: 1}]}\nfor k, x in u {(k): x}\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 7\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -13618,8 +13618,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\na: number \u0026 \u003e=0 \u0026 0\nspec: \"q \\\"x\\\"\" + \"\" + \"web\"\nitems: div(16, 3)\nlist: {a: len({p: 1}), name: n0, if 1 \u003c 2 {cond: \"yes\"}}\nu: _\nus: string\nt0: {for k, x in u {(k): x}, b: 1}\nn0: 15\ns0: \"api\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\na: _\n"
   },
@@ -13704,10 +13704,10 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "env/extra.cue": "package cfg\n\nn0: 1_000\ns0: \"\"\n",
-   "env/main.cue": "package cfg\n\nname: \"v-\\(n0)\"\nu: _\nus: string\nt0: {a: 1, if u \u003e 1 {b: 2}}\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/main.cue": "package cfg\n\nname: \"v-\\(n0)\"\nu: _\nus: string\nt0: {a: 1, if u \u003e 1 {b: 2}}\n"
   },
   "entry": "env/main.cue",
   "tags": [
@@ -13734,7 +13734,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 16\ns0: \"\"\"\n\tblock\n\t\"\"\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nv: 3\nitems: \"a\" == \"b\"\nspec: lib.n\nlibobj: lib.obj\nu: _\nus: string\nt0: {a: 1, b: 1 \u0026 2}\nt1: [[1, 1 \u0026 2], {k: 1}]\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -13800,9 +13800,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 19\ns0: \"api\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"math\"\n)\n\n#D: {x: int, y: *2 | int}\nspec: lib.s\nb: {a: math.Floor(1.5), name: math.Floor(2)}\nu: _\nus: string\nt0: {k: 1, w: {k: 1, w: [1, int]}}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -13878,8 +13878,8 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/main.cue": "package cfg\n\nimport (\n\t\"list\"\n)\n\nb: [{name: \"api0\", v: {a: 3, b: \"web\", spec: 100, c: \"api\"}}, {name: \"api1\", v: 1 / 3}, {name: \"web0\", v: list.Concat([[1], [5]])}]\nitems: \"db\"\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {a: 1, b: 1 \u0026 2}\nn0: 3\ns0: \"web\"\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
    "env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "env/main.cue",
@@ -13950,7 +13950,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 3\ns0: \"\"\n",
    "m/env/main.cue": "package cfg\n\nitems: \"q \\\"x\\\"\"\nspec: s0\nlist: len({p: 1})\no?: 1\n_hidden: 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -14017,7 +14017,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 17\ns0: #\"raw\\n\"#\na: _\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\na: 0.5\nspec: s0\nlibobj: lib.obj\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 7\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -14046,9 +14046,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\na: {a: n0, \"x-y\": {a: 12, name: 5, b: *9 | int, v?: \"db\"}, b: \"v-\\(n0)\", _h: 1}\nv: s0\ninc: \u003e=1\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {k: 1, w: [*[1] | [2, 3], {k: 1}]}\nif u.on {top: 1}\nn0: 4\ns0: #\"raw\\n\"#\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
@@ -14117,8 +14117,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nc: false\nv: number \u0026 \u003e=0 \u0026 1\nitems: 11\nlibobj: lib.obj\nn0: 1\ns0: \"db\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -14239,7 +14239,7 @@
    "env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "env/extra.cue": "package cfg\n\nn0: 7\ns0: \"\"\na: _\n",
    "env/main.cue": "package cfg\n\nspec: null\na: div(16, 3)\nc: false\no?: 1\n_hidden: 2\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "env/main.cue",
   "tags": [
@@ -14389,9 +14389,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 18\ns0: \"web\"\na: _\n",
    "m/env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\na: *16 | string\nspec: number \u0026 \u003e=0 \u0026 1\nitems: number \u0026 \u003e=0 \u0026 6\ninc: int\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {a: 1, b: [for x in u {x}]}\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 2\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -14426,7 +14426,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nitems: 2Ki\nobj: *lib.n | int\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
    "m/top.cue": "package cfg\n\nn0: 12\ns0: \"db\"\n"
@@ -14452,9 +14452,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"strings\"\n)\n\n#D: {x: int, y: *2 | int}\nitems: {a: 10 / 4, b: strings.ToUpper(\"api\")}\na: *15 | number\no?: 1\n_hidden: 2\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 2\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 2\ns0: \"web\"\na: _\n"
@@ -14483,9 +14483,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\na: s0\nn0: 7\ns0: \"api\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/other.cue": "package other\n\nnope: 5\n",
    "m/top.cue": "package cfg\n\na: _\n"
   },
@@ -14561,7 +14561,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 6\ns0: \"db\"\n",
    "m/env/main.cue": "package cfg\n\nname: {a: 10 / 4, c?: number \u0026 \u003e=0 \u0026 7, b: 3}\nc: {a: 2Ki, b: {a: n0, name: n0, spec: 6, c: 1}, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\nu: _\nus: string\nt0: *{a: 1} | {b: 2}\nif u.on {top: 1}\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -14639,7 +14639,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 6\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"strings\"\n)\n\n#D: {x: int, y: *2 | int}\nc: \"web\" + \"q \\\"x\\\"\" + strings.ToUpper(\"\")\nobj: #D \u0026 {x: 5}\nlibobj: lib.obj\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -14669,7 +14669,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\na: {a: n0, b: number \u0026 \u003e=0 \u0026 3}\nitems: false\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/other.cue": "package other\n\nnope: 5\n",
    "m/top.cue": "package cfg\n\nn0: 2Ki\ns0: \"db\"\na: _\n"
   },
@@ -14694,9 +14694,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 4\ns0: \"tab\\t\"\n",
    "m/env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\nitems: div(3, 3)\nspec: len(\"abc\")\nobj: []\no?: 1\n_hidden: 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "m/env/main.cue",
@@ -14764,8 +14764,8 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nspec: \"v-\\(n0)\"\nb: [for i in [1, 2, 3] {i * 2}]\nc: 14\na: true\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {k: 1, w: {a: 1, b: [for x in u {x}]}}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 0x1f\ns0: \"api\"\n"
   },
@@ -14807,9 +14807,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 1.25\ns0: \"api\"\na: _\n",
-   "env/main.cue": "package cfg\n\nimport (\n\t\"list\"\n\t\"math\"\n)\n\n#D: {x: int, y: *2 | int}\nv: \"\"\"\n\tblock\n\t\"\"\"\na: \"api\"\nspec: \"\"\nlist: {a: math.Floor(1.5), \"x-y\": list.Concat([[1], [7]]), for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\n",
-   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "env/main.cue": "package cfg\n\nimport (\n\t\"list\"\n\t\"math\"\n)\n\n#D: {x: int, y: *2 | int}\nv: \"\"\"\n\tblock\n\t\"\"\"\na: \"api\"\nspec: \"\"\nlist: {a: math.Floor(1.5), \"x-y\": list.Concat([[1], [7]]), for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\n"
   },
   "entry": "env/main.cue",
   "tags": [],
@@ -14951,9 +14951,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 1_000\ns0: \"\"\na: _\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"math\"\n)\n\na: {a: n0, \"x-y\": null, _h: 1}\nspec: {a: 4, c: {a: 13, b?: n0, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}, spec: 15, if 1 \u003c 2 {cond: \"yes\"}}\nv: (math.Floor(1.5) * lib.n)\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -15075,8 +15075,8 @@
  },
  {
   "files": {
-   "env/main.cue": "package cfg\n\nitems: 14\nv: \"\"\nspec: {a: len({p: 1})}\nobj: [false]\no?: 1\n_hidden: 2\nn0: 6\ns0: \"web\"\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
+   "env/main.cue": "package cfg\n\nitems: 14\nv: \"\"\nspec: {a: len({p: 1})}\nobj: [false]\no?: 1\n_hidden: 2\nn0: 6\ns0: \"web\"\n"
   },
   "entry": "env/main.cue",
   "tags": [],
@@ -15296,9 +15296,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 19\ns0: \"api\"\na: _\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\na: \"db\"\nv: \"a\" == \"b\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 7\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -15439,9 +15439,9 @@
  },
  {
   "files": {
-   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 3\ns0: \"web\"\n",
-   "env/main.cue": "package cfg\n\nname: 15\nspec: true\nbad: 1 \u0026 2\nu: _\nus: string\nt0: [{for k, x in u {(k): x}, b: 1}, {k: 1}]\n"
+   "env/main.cue": "package cfg\n\nname: 15\nspec: true\nbad: 1 \u0026 2\nu: _\nus: string\nt0: [{for k, x in u {(k): x}, b: 1}, {k: 1}]\n",
+   "env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -15472,7 +15472,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nenv: *\"dev\" | string @tag(env)\nc: number \u0026 \u003e=0 \u0026 5\nb: {a: div(11, 3), name: div(8, 3), items: env, v?: *1 | string}\nspec: math.Floor(1.5)\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {k: 1, w: {k: 1, w: *{a: 1} | {b: 2}}}\nif u.on {top: 1}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 6\ns0: \"web\"\n"
   },
@@ -15566,7 +15566,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nlist: {a: n0, v: 10 / 4, items: len(\"abc\"), if 1 \u003c 2 {cond: \"yes\"}}\nspec: #D \u0026 {x: 6}\nu: _\nus: string\nt0: [1, int]\nn0: 18\ns0: \"\"\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -15688,10 +15688,10 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/extra.cue": "package cfg\n\nn0: 10\ns0: \"été\"\n",
    "m/env/main.cue": "package cfg\n\nb: n0\nname: *5 | int\nc: 123456789012345678901234567890\nitems: div(17, 3)\nv: n0\nbad: 1 \u0026 2\nu: _\nus: string\nt0: {k: 1, w: {k: 1, w: {if u.on {x: 1}, b: 3}}}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
@@ -15790,9 +15790,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 1\ns0: \"db\"\n",
-   "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nlist: len(\"abc\")\nspec: {a: 1.25, items: *6 | number, c: \"api\"}\nv: *6 | number\nc: \"db\"\nbad: 1 \u0026 2\n"
+   "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nlist: len(\"abc\")\nspec: {a: 1.25, items: *6 | number, c: \"api\"}\nv: *6 | number\nc: \"db\"\nbad: 1 \u0026 2\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "m/env/main.cue",
   "tags": [],
@@ -15859,9 +15859,9 @@
  },
  {
   "files": {
-   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 0\ns0: \"api\"\n",
-   "env/main.cue": "package cfg\n\nimport (\n\t\"strings\"\n)\n\nenv: *\"dev\" | string @tag(env)\na: strings.ToUpper(\"api\")\nlist: *n0 | number\nspec: *19 | int\no?: 1\n_hidden: 2\n"
+   "env/main.cue": "package cfg\n\nimport (\n\t\"strings\"\n)\n\nenv: *\"dev\" | string @tag(env)\na: strings.ToUpper(\"api\")\nlist: *n0 | number\nspec: *19 | int\no?: 1\n_hidden: 2\n",
+   "env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "env/main.cue",
   "tags": [
@@ -15886,9 +15886,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nitems: false\nb: number \u0026 \u003e=0 \u0026 1\nobj: (11 * 0.5)\na: div(4, 3)\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/top.cue": "package cfg\n\nn0: 14\ns0: \"api\"\na: _\n"
   },
   "entry": "m/env/main.cue",
@@ -15913,8 +15913,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\nspec: 1 \u003c 2\nc: 1 / 3\nn0: 13\ns0: \"\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "m/env/main.cue",
@@ -16091,7 +16091,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"math\"\n)\n\nname: true\nb: {a: math.Floor(1.5), \"x-y\"?: {a: 12, if 1 \u003c 2 {cond: \"yes\"}}, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\nobj: \"a\" == \"b\"\nlist: \"web\"\ninc: int\nlibobj: lib.obj\nn0: 19\ns0: \"api\"\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -16131,8 +16131,8 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nitems: 4\nb: true\nlist: \"a\" == \"b\"\nbad: 1 \u0026 2\nlibobj: lib.obj\nn0: 9\ns0: \"\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -16201,8 +16201,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nspec: math.Floor(2)\nname: \"db\"\nb: 5\nn0: 0.5\ns0: \"db\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "m/env/main.cue",
@@ -16225,10 +16225,10 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/extra.cue": "package cfg\n\nn0: 10\ns0: \"db\"\na: _\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\n#D: {x: int, y: *2 | int}\na: {a: lib.n, c: [], \"x-y\": #D \u0026 {x: 4}, _h: 1}\nb: 3\nlibobj: lib.obj\no?: 1\n_hidden: 2\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -16352,7 +16352,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"strings\"\n)\n\n#D: {x: int, y: *2 | int}\nitems: \"web\"\nspec: \"api\" + strings.ToUpper(\"\")\nn0: 16\ns0: \"api\"\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -16437,9 +16437,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 8\ns0: \"api\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nspec: int \u0026 \u003e=0 \u0026 6\nobj: {a: div(0, 3), name?: lib.s, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -16464,8 +16464,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\na: *12 | string\nname: len(\"abc\")\ninc: \u003e=1\nu: _\nus: string\nt0: {for k, x in u {(k): x}, b: 1}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 10\ns0: \"\"\n"
   },
@@ -16534,7 +16534,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nspec: *11 | number\nobj: {a: n0, name: *12 | string}\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: [1, 1 \u0026 2]\nif u.on {top: 1}\nn0: 4\ns0: \"\u003ca\u0026b\u003e\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 2\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -16655,9 +16655,9 @@
  },
  {
   "files": {
-   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 15\ns0: \"db\"\na: _\n",
-   "env/main.cue": "package cfg\n\nitems: \"a\" == \"b\"\na: *2Ki | string\nv: *10 | string\nbad: 1 \u0026 2\no?: 1\n_hidden: 2\n"
+   "env/main.cue": "package cfg\n\nitems: \"a\" == \"b\"\na: *2Ki | string\nv: *10 | string\nbad: 1 \u0026 2\no?: 1\n_hidden: 2\n",
+   "env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -16844,9 +16844,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 4\ns0: \"api\"\n",
    "env/main.cue": "package cfg\n\nlist: -2\nitems: [11, []]\na: 1 \u003c 2\nc: {a: 6, if 1 \u003c 2 {cond: \"yes\"}}\nbad: 1 \u0026 2\no?: 1\n_hidden: 2\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
    "env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "env/main.cue",
@@ -16979,9 +16979,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nitems: int \u0026 \u003e=0 \u0026 8\nlist: [{name: \"db0\", v: lib.s}, {name: \"api1\", v: false}]\ninc: int\nn0: 13\ns0: \"\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -17016,9 +17016,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 6\ns0: \"api\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"strings\"\n)\n\n#D: {x: int, y: *2 | int}\na: lib.n\nv: \"a\" == \"b\"\nspec: 0\nlist: strings.ToUpper(#\"raw\\n\"#)\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 4\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -17195,8 +17195,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nenv: *\"dev\" | string @tag(env)\nspec: len({p: 1})\nv: *n0 | int\nlibobj: lib.obj\no?: 1\n_hidden: 2\nn0: 9\ns0: \"\u003ca\u0026b\u003e\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -17283,9 +17283,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 0.5\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\nobj: *18 | string\nv: *n0 | string\nname: (1.0 + 2.5 * 2)\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 2\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -17540,9 +17540,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 12\ns0: \"web\"\n",
    "env/main.cue": "package cfg\n\nb: [for i in [1, 2, 3] {i * 2}]\nname: \"api\"\ninc: string\nu: _\nus: string\nt0: {k: 1, w: [{a: 1, b: 1 \u0026 2}, {k: 1}]}\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
    "env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "env/main.cue",
@@ -17733,7 +17733,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"strings\"\n)\n\nname: {a: n0, \"x-y\"?: {a: 2, name: 14, items: number \u0026 \u003e=0 \u0026 0, v?: lib.n, _h: 1}, c: strings.ToUpper(\"db\"), if 1 \u003c 2 {cond: \"yes\"}}\nobj: lib.n\nc: 1e3\nb: div(16, 3)\nu: _\nus: string\nt0: [1, 1 \u0026 2]\nt1: [{a: 1, if 1 \u003c 2 {b: 2}}, {k: 1}]\nn0: 4\ns0: \"\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -17788,11 +17788,11 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/extra.cue": "package cfg\n\nn0: 4\ns0: \"db\"\na: _\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nb: number \u0026 \u003e=0 \u0026 0\nc: [for i in [1, 2, 3] {i * 2}]\na: 5\nlist: 19\nbad: 1 \u0026 2\nlibobj: lib.obj\nu: _\nus: string\nt0: [{k: 1, w: *{a: 1} | {b: 2}}, {k: 1}]\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -17915,7 +17915,7 @@
   "files": {
    "env/extra.cue": "package cfg\n\nn0: 15\ns0: \"\"\na: _\n",
    "env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nitems: len({p: 1})\nlist: (div(10, 3) - 19)\na: {a: math.Floor(2), for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\no?: 1\n_hidden: 2\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -17987,7 +17987,7 @@
    "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"math\"\n)\n\nenv: *\"dev\" | string @tag(env)\nc: len(\"abc\")\nb: math.Floor(1.5)\na: math.Floor(-0.5)\nv: lib.n\nlibobj: lib.obj\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: {k: 1, w: {k: 1, w: {a: 1, b: [for x in u {x}]}}}\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 16\ns0: \"web\"\n"
   },
@@ -18033,8 +18033,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nc: {a: -2, name: 19, items?: {a: 2, v?: 19, \"x-y\": 14, c: 1 \u003c 2, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}, for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\nobj: \"web\"\nb: {a: n0, b: lib.n, v?: {a: 5, c: *19 | int}, name?: \"db\" + \"api\", _h: 1}\na: 5\nname: *0x1f | number\no?: 1\n_hidden: 2\nn0: 11\ns0: \"web\"\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -18174,9 +18174,9 @@
  },
  {
   "files": {
-   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\na: _\n",
    "env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\nc: 2\nlist: *11 | int\na: \"q \\\"x\\\"\"\no?: 1\n_hidden: 2\nn0: 2\ns0: \"web\"\n",
+   "env/other.cue": "package other\n\nnope: 1\n",
    "env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "env/main.cue",
@@ -18202,9 +18202,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 2\ns0: \"api\"\n",
    "m/env/main.cue": "package cfg\n\nobj: 4\nspec: {a: 4, \"x-y\": [], v: 5, _h: 1}\nname: 2.5 * 2\nitems: *7 | number\nv: div(9, 3)\nbad: 1 \u0026 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
   "entry": "m/env/main.cue",
@@ -18237,9 +18237,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"strings\"\n)\n\nenv: *\"dev\" | string @tag(env)\nb: int \u0026 \u003e=0 \u0026 1\na: 2Ki\nc: 2.5 * 2\nobj: strings.ToUpper(\"db\")\nbad: 1 \u0026 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/top.cue": "package cfg\n\nn0: 8\ns0: \"web\"\n"
   },
   "entry": "m/env/main.cue",
@@ -18381,8 +18381,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nitems: \"\"\"\n\tblock\n\t\"\"\"\nc: len(\"abc\")\nspec: []\ninc: int\nn0: 16\ns0: \"api\"\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -18446,7 +18446,7 @@
   "files": {
    "env/extra.cue": "package cfg\n\nn0: 6\ns0: #\"raw\\n\"#\n",
    "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nname: 15\nspec: ((1e3 * 18) * (11 + 0x1f))\nb: s0\nc: \"a\" == \"b\"\nbad: 1 \u0026 2\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -18500,8 +18500,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nlist: len(\"\")\nitems: 12\nb: {a: 0}\nspec: *15 | int\ninc: string\no?: 1\n_hidden: 2\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 9\ns0: \"api\"\n"
@@ -18534,9 +18534,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 14\ns0: \"été\"\n",
    "env/main.cue": "package cfg\n\nitems: *n0 | int\nname: 12\ninc: int\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
    "env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "env/main.cue",
@@ -18559,9 +18559,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\n#D: {x: int, y: *2 | int}\nb: {a: 8, spec?: *2 | string, \"x-y\"?: {a: 12, b: lib.n}, if 1 \u003c 2 {cond: \"yes\"}}\nitems: 4\nname: \"a\" == \"b\"\nv: {a: 1 / 3, c: \"\"\"\n\tblock\n\t\"\"\"}\nc: #D \u0026 {x: 7}\ninc: int\nlibobj: lib.obj\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 18\ns0: \"db\"\n"
@@ -18609,8 +18609,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\nlist: 1 \u003c 2\nc: \"api\"\nu: _\nus: string\nt0: [[{a: *1 | 2, b: 2 | 3}, {k: 1}], {k: 1}]\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/top.cue": "package cfg\n\nn0: 1\ns0: \"web\"\n"
   },
   "entry": "m/env/main.cue",
@@ -18663,7 +18663,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"strings\"\n)\n\nobj: true\na: 1 \u003c 2\nitems: strings.ToUpper(\"\u003ca\u0026b\u003e\")\nlibobj: lib.obj\no?: 1\n_hidden: 2\nu: _\nus: string\nt0: [*{a: 1} | {b: 2}, {k: 1}]\nt1: {k: 1, w: {a: 1} | {b: 2}}\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
    "m/top.cue": "package cfg\n\nn0: 15\ns0: \"api\"\n"
@@ -18720,9 +18720,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 2\ns0: \"api\"\na: _\n",
-   "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\na: s0\nitems: len([1, 2])\nc: \"a\" == \"b\"\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\na: s0\nitems: len([1, 2])\nc: \"a\" == \"b\"\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -18745,7 +18745,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nname: len({p: 1})\nc: [number \u0026 \u003e=0 \u0026 1, [17, \"\"]]\nspec: 100\nitems: 19\nv: n0\ninc: int\nu: _\nus: string\nt0: [*{a: 1} | {b: 2}, {k: 1}]\nt1: [*[1] | [2, 3], {k: 1}]\nif u.on {top: 1}\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 11\ns0: \"été\"\n"
   },
@@ -18850,7 +18850,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\na: *17 | int\nb: {a: div(19, 3), b?: 10 / 4, if 1 \u003c 2 {cond: \"yes\"}}\nlibobj: lib.obj\no?: 1\n_hidden: 2\nn0: 12\ns0: \"api\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -19014,9 +19014,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nenv: *\"dev\" | string @tag(env)\nlist: {a: 2.5 * 2, items: {a: 4, c: \"web\", b: \"db\", v: \"api\"}, if 1 \u003c 2 {cond: \"yes\"}}\nspec: env\nobj: len(\"abc\")\nlibobj: lib.obj\nu: _\nus: string\nt0: [1, if u.on {2}]\n",
-   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 8\ns0: \"\"\n"
   },
@@ -19167,7 +19167,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 7\ns0: \"db\"\n",
    "m/env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\nlist: []\nc: 10\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -19357,9 +19357,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nname: 6\nitems: 1 \u003c 2\nc: [for i in [1, 2, 3] {i * 2}]\nn0: 8\ns0: \"web\"\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
-   "env/x_tool.cue": "package cfg\n\nnope: 4\n"
+   "env/other.cue": "package other\n\nnope: 1\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -19547,9 +19547,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\na: (1_000 - (lib.n - 12))\nc: 1.0\nname: {a: 1.0}\nb: \"\"\"\n\tblock\n\t\"\"\"\nu: _\nus: string\nt0: [{a: 1}, {b: 1 \u0026 2}]\nfor k, x in u {(k): x}\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 11\ns0: \"\"\"\n\tblock\n\t\"\"\"\na: _\n"
   },
@@ -19611,9 +19611,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 15\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\nspec: 14\nname: 1_000\ninc: \u003e=1\nu: _\nus: string\nt0: [{a: 1, z: {for k, x in u {(k): x}}}, {k: 1}]\nfor k, x in u {(k): x}\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "m/env/main.cue",
@@ -19770,9 +19770,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"math\"\n)\n\nitems: {a: lib.n, v: div(3, 3), _h: 1}\nc: {a: 1.25, items: {a: 16, items: *15 | int, if 1 \u003c 2 {cond: \"yes\"}}, _h: 1}\nobj: math.Floor(1.5)\nu: _\nus: string\nt0: {k: 1, w: {k: 1, w: {a: 1, b: int}}}\nt1: [1, 1 \u0026 2]\nfor k, x in u {(k): x}\nn0: 6\ns0: \"db\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -19864,8 +19864,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nb: lib.n\nspec: {a: div(12, 3), spec: []}\ninc: string\nn0: 3\ns0: \"web\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 3\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
@@ -19896,8 +19896,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"math\"\n)\n\nenv: *\"dev\" | string @tag(env)\nc: math.Floor(2)\nspec: \"v-\\(n0)\"\nname: 8\ninc: \u003e=1\no?: 1\n_hidden: 2\nn0: 1\ns0: \"\"\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 8\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -19926,8 +19926,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nc: len([1, 2])\nspec: div(5, 3)\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n",
@@ -19956,7 +19956,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 17\ns0: \"api\"\n",
    "m/env/main.cue": "package cfg\n\nenv: *\"dev\" | string @tag(env)\nlist: *n0 | int\nc: true\nspec: *13 | int\no?: 1\n_hidden: 2\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 5\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/other.cue": "package other\n\nnope: 5\n"
   },
@@ -20087,10 +20087,10 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/debug.cue": "@if(debug)\n\npackage cfg\n\ndebugging: true\n",
    "m/env/extra.cue": "package cfg\n\nn0: 19\ns0: \"\"\na: _\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"strings\"\n)\n\n#D: {x: int, y: *2 | int}\nspec: lib.s\nitems: 14\na: strings.ToUpper(strings.ToUpper(\"\"))\nbad: 1 \u0026 2\nlibobj: lib.obj\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -20153,8 +20153,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nenv: *\"dev\" | string @tag(env)\na: *5 | number\nitems: n0\nu: _\nus: string\nt0: [[{a: *1 | 2, b: 2 | 3}, {k: 1}], {k: 1}]\nt1: {k: 1, w: *{a: 1} | {b: 2}}\nfor k, x in u {(k): x}\nn0: 2\ns0: \"api\"\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 2\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -20244,7 +20244,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 3\ns0: \"\"\n",
    "m/env/main.cue": "package cfg\n\n#D: {x: int, y: *2 | int}\nenv: *\"dev\" | string @tag(env)\nc: {a: (13 * 12), items: #D \u0026 {x: 3}}\nobj: {a: len(\"\"), \"x-y\"?: \"db\", spec: [s0], name?: 10}\ninc: \u003e=1\nu: _\nus: string\nt0: {for k, x in u {(k): x}, b: 1}\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n"
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n"
   },
   "entry": "m/env/main.cue",
   "tags": [
@@ -20282,9 +20282,9 @@
  },
  {
   "files": {
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
    "env/extra.cue": "package cfg\n\nn0: 4\ns0: \"db\"\na: _\n",
    "env/main.cue": "package cfg\n\nv: \"api\"\nb: \"\" + #\"raw\\n\"#\na: [{name: \"api0\", v: s0 + \"\"}, {name: \"db1\", v: div(12, 3)}, {name: \"api0\", v: [for i in [1, 2, 3] {i * 2}]}]\nobj: \"v-\\(n0)\"\ninc: string\no?: 1\n_hidden: 2\n",
-   "env/other.cue": "package other\n\nnope: 1\n",
    "env/x_test.cue": "package cfg\n\nnope: 3\n"
   },
   "entry": "env/main.cue",
@@ -20329,7 +20329,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"list\"\n)\n\nenv: *\"dev\" | string @tag(env)\nc: 17\nb: 2\nv: [env, {a: 10, \"x-y\"?: *9 | string}, *-2 | string]\nname: lib.n\nitems: {a: (14 + 7), name: list.Concat([[1], [13]]), for k, x in {p: 1, q: 2} {\"f\\(k)\": x}}\ninc: string\no?: 1\n_hidden: 2\nn0: 3\ns0: \"api\"\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -20374,8 +20374,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nb: \"api\"\nc: 8\nn0: 7\ns0: \"web\"\n",
+   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -20399,7 +20399,7 @@
    "m/env/extra.cue": "package cfg\n\nn0: 3\ns0: #\"raw\\n\"#\na: _\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"list\"\n)\n\na: \"api\"\nitems: \"v-\\(n0)\"\nname: 10\nobj: list.Concat([[1], [3]])\nlibobj: lib.obj\no?: 1\n_hidden: 2\n",
    "m/env/other.cue": "package other\n\nnope: 1\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -20539,8 +20539,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nitems: lib.n\nspec: 1.25\nname: {a: len([1, 2]), \"x-y\": 9, c?: {a: 18, name: 18}}\nobj: [{name: \"web0\", v: false}]\na: n0\nlibobj: lib.obj\nu: _\nus: string\nt0: {k: 1, w: {k: 1, w: {a: 1, b: 1 \u0026 2}}}\nt1: [1, if u.on {2}]\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 3\ns0: \"web\"\n"
@@ -20743,9 +20743,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 16\ns0: \"web\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\n#D: {x: int, y: *2 | int}\nv: #D \u0026 {x: 5}\nobj: number \u0026 \u003e=0 \u0026 3\nb: (lib.n - (15 + 0.5))\nlibobj: lib.obj\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -20802,9 +20802,9 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/extra.cue": "package cfg\n\nn0: 123456789012345678901234567890\ns0: \"api\"\na: _\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"strings\"\n)\n\na: lib.n\nc: strings.ToUpper(lib.s)\nu: _\nus: string\nt0: {a: 1, z: {for k, x in u {(k): x}}}\nt1: *{a: 1} | {b: 2}\nif u.on {top: 1}\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 6\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
@@ -20932,7 +20932,7 @@
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n)\n\nlist: 19\nv: div(6, 3)\nspec: 1 \u003c 2\nlibobj: lib.obj\n",
-   "m/env/other.cue": "package other\n\nnope: 1\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 7\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 6\ns0: \"api\"\n"
   },
@@ -20964,8 +20964,8 @@
  {
   "files": {
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
-   "m/env/_skip.cue": "package cfg\n\nnope: 2\n",
    "m/env/main.cue": "package cfg\n\nimport (\n\t\"ex.com/m/lib\"\n\t\"list\"\n)\n\nspec: list.Concat([[1], [9]])\nbad: 1 \u0026 2\nlibobj: lib.obj\n",
+   "m/env/other.cue": "package other\n\nnope: 1\n",
    "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 1\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n",
    "m/top.cue": "package cfg\n\nn0: 19\ns0: \"\"\n"
@@ -21001,7 +21001,7 @@
    "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
    "m/env/extra.cue": "package cfg\n\nn0: 18\ns0: \"\"\n",
    "m/env/main.cue": "package cfg\n\nb: (2Ki * n0)\nlist: 4\nc: \"\"\nobj: len([1, 2])\ninc: int\nu: _\nus: string\nt0: [{k: 1, w: [1, for x in u {x}]}, {k: 1}]\nt1: [*{a: 1} | {b: 2}, {k: 1}]\nif u.on {top: 1}\n",
-   "m/env/x_test.cue": "package cfg\n\nnope: 3\n",
+   "m/env/x_tool.cue": "package cfg\n\nnope: 4\n",
    "m/lib/lib.cue": "package lib\n\nn: 0\ns: \"lib\"\nobj: {a: 1, b: \"two\"}\n"
   },
   "entry": "m/env/main.cue",
@@ -21057,8 +21057,8 @@
  },
  {
   "files": {
-   "env/main.cue": "package cfg\n\nb: 16\nspec: 10\nc: \"web\"\nitems: int \u0026 \u003e=0 \u0026 0\nn0: 123456789012345678901234567890\ns0: \"web\"\n",
-   "env/other.cue": "package other\n\nnope: 1\n"
+   "env/_skip.cue": "package cfg\n\nnope: 2\n",
+   "env/main.cue": "package cfg\n\nb: 16\nspec: 10\nc: \"web\"\nitems: int \u0026 \u003e=0 \u0026 0\nn0: 123456789012345678901234567890\ns0: \"web\"\n"
   },
   "entry": "env/main.cue",
   "tags": null,
@@ -21222,5 +21222,288 @@
    "n0": 5,
    "s0": ""
   }
+ },
+ {
+  "files": {
+   "m/cue.mod": "module: \"ex.com/m\"\n",
+   "m/env/main.cue": "package cfg\n\na: 1\n",
+   "m/top.cue": "package cfg\n\nb: 2\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "fields": [
+   "a",
+   "b"
+  ],
+  "output": {
+   "a": 1,
+   "b": 2
+  },
+  "shape": "cue.mod a file above"
+ },
+ {
+  "files": {
+   "m/cue.mod": "module: \"ex.com/m\"\n",
+   "m/env/main.cue": "package cfg\n\na: 1\n",
+   "m/lib/lib.cue": "package lib\n\nn: 7\n",
+   "m/top.cue": "package cfg\n\nb: 2\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "imports": [
+   "m/lib"
+  ],
+  "fields": [
+   "a",
+   "b"
+  ],
+  "output": {
+   "a": 1,
+   "b": 2
+  },
+  "shape": "cue.mod a file above, with imports"
+ },
+ {
+  "files": {
+   "m/cue.mod": "module: \"ex.com/m\"\n",
+   "m/env/main.cue": "package cfg\n\nimport \"ex.com/m/lib\"\n\na: lib.n\n",
+   "m/lib/lib.cue": "package lib\n\nn: 7\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "imports": [
+   "m/lib"
+  ],
+  "fields": [
+   "a"
+  ],
+  "failed": true,
+  "shape": "cue.mod a file above, importing"
+ },
+ {
+  "files": {
+   "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/cue.mod": "",
+   "m/env/main.cue": "package cfg\n\na: 1\n",
+   "m/top.cue": "package cfg\n\nb: 2\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "fields": [
+   "a",
+   "b"
+  ],
+  "output": {
+   "a": 1
+  },
+  "shape": "cue.mod a file in the entry's directory"
+ },
+ {
+  "files": {
+   "cue.mod": "",
+   "env/main.cue": "package cfg\n\na: 1\n",
+   "top.cue": "package cfg\n\nb: 2\n"
+  },
+  "entry": "env/main.cue",
+  "tags": null,
+  "fields": [
+   "a",
+   "b"
+  ],
+  "output": {
+   "a": 1,
+   "b": 2
+  },
+  "shape": "cue.mod a file at the top"
+ },
+ {
+  "files": {
+   "m/cue.mod/README": "x\n",
+   "m/env/main.cue": "package cfg\n\na: 1\n",
+   "m/top.cue": "package cfg\n\nb: 2\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "fields": [
+   "a",
+   "b"
+  ],
+  "output": {
+   "a": 1,
+   "b": 2
+  },
+  "shape": "cue.mod without module.cue above"
+ },
+ {
+  "files": {
+   "m/cue.mod/README": "x\n",
+   "m/env/main.cue": "package cfg\n\na: 1\n",
+   "m/top.cue": "package other\n\nnope: 1\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "fields": [
+   "a"
+  ],
+  "output": {
+   "a": 1
+  },
+  "shape": "cue.mod without module.cue above, other package"
+ },
+ {
+  "files": {
+   "cue.mod/README": "x\n",
+   "env/main.cue": "package cfg\n\na: 1\n",
+   "top.cue": "package cfg\n\nb: 2\n"
+  },
+  "entry": "env/main.cue",
+  "tags": null,
+  "fields": [
+   "a",
+   "b"
+  ],
+  "output": {
+   "a": 1,
+   "b": 2
+  },
+  "shape": "cue.mod without module.cue at the top"
+ },
+ {
+  "files": {
+   "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/cue.mod/README": "x\n",
+   "m/env/main.cue": "package cfg\n\na: 1\n",
+   "m/top.cue": "package cfg\n\nb: 2\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "fields": [
+   "a",
+   "b"
+  ],
+  "output": {
+   "a": 1
+  },
+  "shape": "cue.mod without module.cue in the entry's directory"
+ },
+ {
+  "files": {
+   "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/cue.mod/README": "x\n",
+   "m/env/main.cue": "package cfg\n\nimport \"ex.com/m/lib\"\n\na: lib.n\n",
+   "m/lib/lib.cue": "package lib\n\nn: 7\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "imports": [
+   "m/lib"
+  ],
+  "fields": [
+   "a"
+  ],
+  "failed": true,
+  "shape": "cue.mod without module.cue in the entry's directory, importing"
+ },
+ {
+  "files": {
+   "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/cue.mod/README": "x\n",
+   "m/env/main.cue": "package cfg\n\na: 1\n",
+   "m/lib/lib.cue": "package lib\n\nn: 7\n",
+   "m/top.cue": "package cfg\n\nb: 2\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "imports": [
+   "m/lib"
+  ],
+  "fields": [
+   "a",
+   "b"
+  ],
+  "output": {
+   "a": 1
+  },
+  "shape": "cue.mod without module.cue in the entry's directory, with imports"
+ },
+ {
+  "files": {
+   "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/main.cue": "package cfg\n\nimport \"ex.com/m/lib\"\n\na: lib.n\n",
+   "m/lib/lib.cue": "package lib\n\nn: 7\n",
+   "m/top.cue": "package cfg\n\nb: 2\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "imports": [
+   "m/lib"
+  ],
+  "fields": [
+   "a",
+   "b"
+  ],
+  "output": {
+   "a": 7,
+   "b": 2
+  },
+  "shape": "a module with imports"
+ },
+ {
+  "files": {
+   "m/cue.mod/gen/ex.com/x/x.cue": "package x\n\nn: 3\n",
+   "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/main.cue": "package cfg\n\nimport \"ex.com/x\"\n\na: x.n\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "fields": [
+   "a"
+  ],
+  "output": {
+   "a": 3
+  },
+  "shape": "vendored under gen, imports not naming it"
+ },
+ {
+  "files": {
+   "m/cue.mod/gen/ex.com/x/x.cue": "package x\n\nn: 3\n",
+   "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/env/main.cue": "package cfg\n\nimport \"ex.com/x\"\n\na: x.n\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "imports": [
+   "m/cue.mod/gen/ex.com/x"
+  ],
+  "fields": [
+   "a"
+  ],
+  "output": {
+   "a": 3
+  },
+  "shape": "vendored under gen, imports naming it"
+ },
+ {
+  "files": {
+   "m/cue.mod/gen/ex.com/x/x.cue": "package x\n\nn: 3\n",
+   "m/cue.mod/module.cue": "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n",
+   "m/cue.mod/usr/ex.com/x/x.cue": "package x\n\nk: 4\n",
+   "m/env/main.cue": "package cfg\n\nimport \"ex.com/x\"\n\na: x.n\nb: x.k\n"
+  },
+  "entry": "m/env/main.cue",
+  "tags": null,
+  "imports": [
+   "m/cue.mod/gen/ex.com/x",
+   "m/cue.mod/usr/ex.com/x"
+  ],
+  "fields": [
+   "a",
+   "b"
+  ],
+  "output": {
+   "a": 3,
+   "b": 4
+  },
+  "shape": "vendored under gen and usr, imports naming both"
  }
 ]

@@ -1,0 +1,22 @@
+# The licence of each module errata-ext-dockerbuild links besides errata's, by SPDX identifier,
+# as the module's licence file reads. A module comes in only after a person has read its licence
+# and written its row here. The release writes errata-ext-dockerbuild_NOTICES.txt from these rows
+# and the module cache (ci/plugin-notices.sh). TestEveryLinkedModuleHasALicenceRow, in
+# internal/plugin/install, and the release refuse a linked module with no row and a row for a
+# module the plugin no longer links. patternmatcher ships a NOTICE beside its LICENSE.
+# go-digest's LICENSE.docs (CC-BY-SA-4.0) covers its documentation alone, which the plugin
+# does not carry.
+github.com/agext/levenshtein             Apache-2.0
+github.com/apparentlymart/go-textseg/v17 MIT
+github.com/containerd/typeurl/v2         Apache-2.0
+github.com/distribution/reference        Apache-2.0
+github.com/hashicorp/hcl/v2              MPL-2.0
+github.com/mitchellh/go-wordwrap         MIT
+github.com/moby/buildkit                 Apache-2.0
+github.com/moby/patternmatcher           Apache-2.0
+github.com/opencontainers/go-digest      Apache-2.0
+github.com/pkg/errors                    BSD-2-Clause
+github.com/planetscale/vtprotobuf        BSD-3-Clause
+github.com/zclconf/go-cty                MIT
+golang.org/x/text                        BSD-3-Clause
+google.golang.org/protobuf               BSD-3-Clause

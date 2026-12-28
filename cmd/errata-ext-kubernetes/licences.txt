@@ -4,7 +4,9 @@
 # its row here. The release writes errata-ext-kubernetes_NOTICES.txt from these rows and the
 # module cache (ci/plugin-notices.sh). TestEveryLinkedModuleHasALicenceRow, in
 # internal/plugin/install, and the release refuse a linked module with no row and a row for a
-# module the plugin no longer links.
+# module the plugin no longer links. kube-openapi is Apache-2.0, and the copy of Go's
+# go-json-experiment it vendors, pkg/internal/third_party/go-json-experiment/json, keeps Go's
+# BSD-3-Clause in a LICENSE of its own, which the notices carry beside kube-openapi's.
 dario.cat/mergo                               BSD-3-Clause
 github.com/BurntSushi/toml                    MIT
 github.com/Masterminds/goutils                Apache-2.0
@@ -66,7 +68,7 @@ k8s.io/apiextensions-apiserver                Apache-2.0
 k8s.io/apimachinery                           Apache-2.0
 k8s.io/client-go                              Apache-2.0
 k8s.io/klog/v2                                Apache-2.0
-k8s.io/kube-openapi                           Apache-2.0
+k8s.io/kube-openapi                           Apache-2.0 AND BSD-3-Clause
 k8s.io/utils                                  Apache-2.0
 sigs.k8s.io/json                              Apache-2.0 AND BSD-3-Clause
 sigs.k8s.io/kustomize/api                     Apache-2.0

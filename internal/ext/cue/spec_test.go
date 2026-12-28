@@ -59,9 +59,11 @@ func TestASpecTheKindCannotReadIsRefused(t *testing.T) {
 
 // The description searches the package's directory and each above it for
 // the module's files and its CUE files, stopping at the module's root, and
-// the same for each directory of imports; it marks no value not literal,
-// and writes the spec back as given. Planted break: packageSearch without
-// its stop, which sent the files of a module above.
+// the same for each directory of imports; only the entry's own search
+// names throughModule. It marks no value not literal, and writes the spec
+// back as given. Planted breaks: packageSearch without its stop, which
+// sent the files of a module above; searches naming throughModule in
+// every search.
 func TestTheDescriptionSearchesThePackageAndItsImports(t *testing.T) {
 	b := ext.Build(t, specOf("a", opts{imports: []string{"m/lib", "."}, tags: []string{}}))
 	if b.Error != nil {
@@ -73,7 +75,8 @@ func TestTheDescriptionSearchesThePackageAndItsImports(t *testing.T) {
 	}
 	got, _ := json.Marshal(d.Searches)
 	one := `"names":["cue.mod/module.cue","cue.mod/local-module.cue"],"patterns":["*.cue"],"up":true,"stop":["cue.mod"]}`
-	want := `[{` + one + `,{"dir":"m/lib",` + one + `,{"dir":".",` + one + `]`
+	own := `"names":["cue.mod/module.cue","cue.mod/local-module.cue","cue.mod/module.cue/errata-walk-reached"],"patterns":["*.cue"],"up":true,"stop":["cue.mod"]}`
+	want := `[{` + own + `,{"dir":"m/lib",` + one + `,{"dir":".",` + one + `]`
 	if string(got) != want {
 		t.Fatalf("searches\n got %s\nwant %s", got, want)
 	}

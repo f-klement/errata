@@ -48,13 +48,16 @@ Each guard has a test that was seen failing on a planted break:
 
 ## What the search cannot see
 
-A protocol 3 search walks up from a directory, but the plugin does not learn where it stopped,
-and a directory matched by a pattern is not sent. So a `cue.mod` without `module.cue`, a
-`cue.mod` that is a file, and a package vendored under `cue.mod/gen`, `usr` or `pkg` read as
-absent where the command would read them: the first two make the plugin read the package as one
-outside any module, and the last differs only for a package both in the module and vendored
-there, which the command refuses as ambiguous. A search that reports
-where its walk stopped (#407) would close them.
+A search walks up from a directory, but the plugin does not learn where it stopped, and a
+directory matched by a pattern is not sent. Protocol 7's `not_dirs` names a `cue.mod` that is a
+file, so the plugin reads it as the command does: the root of a module with no `module.cue`. The
+entry's own search also names a path through `cue.mod/module.cue`, which only `not_dirs` can
+answer, so the plugin learns that this walk, and not a walk of `imports`, reached the module's
+root. A `cue.mod` directory with no `module.cue` still shows only as the place a walk stopped,
+so the plugin refuses a read it could change (`checkRoot` in `load.go`). A package vendored
+under `cue.mod/gen`, `usr` or `pkg` still reads as absent unless `imports` names it: no search
+can list it without knowing the module's path, and it differs only for a package both in the
+module and vendored there, which the command refuses as ambiguous.
 
 ## Consequences
 

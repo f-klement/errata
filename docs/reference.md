@@ -102,12 +102,14 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `proto` plugin](#the-proto-plugin)
   - [The `jsonl` plugin](#the-jsonl-plugin)
   - [The `istio` plugin](#the-istio-plugin)
+  - [The `cluster-config` plugin](#the-cluster-config-plugin)
   - [The `encrypted` plugin](#the-encrypted-plugin)
   - [The `openapi` plugin](#the-openapi-plugin)
   - [The `editorconfig` plugin](#the-editorconfig-plugin)
   - [The `codeowners` plugin](#the-codeowners-plugin)
   - [The `make` plugin](#the-make-plugin)
   - [The `msbuild` plugin](#the-msbuild-plugin)
+  - [The `grafana` plugin](#the-grafana-plugin)
   - [The `prometheus` and `alertmanager` plugins](#the-prometheus-and-alertmanager-plugins)
   - [The `taskrunner` plugin](#the-taskrunner-plugin)
   - [The `helmfile` plugin](#the-helmfile-plugin)
@@ -121,6 +123,9 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `psd1` plugin](#the-psd1-plugin)
   - [The `azure-pipelines` plugin](#the-azure-pipelines-plugin)
   - [The `js-deps` plugin](#the-js-deps-plugin)
+  - [The `rego` plugin](#the-rego-plugin)
+  - [The `rust-framework` plugin](#the-rust-framework-plugin)
+  - [The `dockerbuild` plugin](#the-dockerbuild-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -12489,6 +12494,98 @@ FALSE subsets-exist (repo)
           2 more values not shown: errata check --all-values prints every value
 ```
 
+### The `cluster-config` plugin
+
+`errata-ext-cluster-config` provides the kind `cluster-config`, which reads the config file of a
+local or bootstrap Kubernetes tool as the tool loads it, so the pod CIDR, the version or the node
+labels a cluster is built with can be compared with the manifests that assume them. It never runs
+the tool.
+
+```yaml
+extract:
+  pods:    {cluster-config: {file: k3s/config.yaml, tool: k3s, fact: pod_cidr}}
+  mirrors: {cluster-config: {file: k3s/registries.yaml, tool: k3s-registries, fact: registry_mirrors}}
+  flag:    {cluster-config: {file: k3s/config.yaml, tool: k3s, key: node-name}}
+  version: {cluster-config: {file: kind.yaml, tool: kind, fact: kubernetes_version}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind |
+| `tool` | string | required: `kind`, `k3d`, `minikube`, `k3s`, `k3s-registries`, `kubeadm` or `talos` |
+| `fact` | string | one of the facts below |
+| `key` | string | instead of `fact`: a k3s server flag, or a minikube setting, by its name |
+
+An entry takes `fact` or `key`, not both. The facts are `kubernetes_version`, `pod_cidr`,
+`service_cidr`, `api_server_port`, `node_labels`, `node_taints` and `registry_mirrors`. A fact a
+tool's file cannot state is refused when the entry loads, naming where the tool takes it from: k3s's
+version and minikube's CIDRs, for example. A label is returned whole, `key=value`, under its key; a
+taint whole, `key=value:Effect`, under its key; a mirror under its registry's name with an
+endpoint as the text; a CIDR list such as `10.42.0.0/16,fd00::/56` as one value for each
+CIDR. An item of such a list with a blank at either end is not literal: the tools parse a CIDR
+untrimmed and refuse it. Nor is a label the kubelet holds otherwise than it is written. The kubelet
+trims a blank from either end of a label's key and of its value. kind joins its labels into one
+`--node-labels`, so a kind label whose key holds a comma or `=`, or whose value holds a comma,
+becomes other labels in the kubelet. A label whose key a later label sets again is not literal,
+since the kubelet keeps the last; in kind, which writes the labels in no known order, neither is.
+In k3d, which keeps a node's labels in a map and passes them in no known order, a label is not
+literal when another `nodeLabels` item or `--node-label` arg sets any of its keys, whatever the
+node filters of either. Nor is a taint whose key, value or effect has a blank at either end, whose
+effect is none of `NoSchedule`, `PreferNoSchedule` and `NoExecute`, or whose value holds `=`: the
+kubelet refuses each.
+A fact the file does not set gives no value, with a reason that the tool's default applies:
+the plugin does not guess the default of a release it does not know.
+
+What each tool reads:
+
+- `kind`: a `kind.x-k8s.io/v1alpha4` `Cluster`, its first document only. The version is the tag
+  of each node's `image`, under the condition `node N (role)`; the labels are each node's `labels`.
+  A `kubeadmConfigPatches` entry that names a fact's field, and any `kubeadmConfigPatchesJSON6902`,
+  may change what kind passes kubeadm, so that fact is unknown. Taints and mirrors are refused.
+- `k3d`: a `k3d.io/v1alpha5` or `v1alpha4` `Simple` config. k3d expands `$VAR` over the whole
+  file before it reads it, so every value of a file that holds a `$` is not literal. A key written
+  in another case than the schema's is refused, since k3d's viper reads keys in any case. The
+  version is `image`'s tag, the port `kubeAPI.hostPort`, the CIDRs, labels and taints the k3s flags
+  of `options.k3s.extraArgs` and `nodeLabels` under their node filters, and the mirrors those of
+  `registries.config` written as a `|` block, each at its line in the file. `registries.create` and
+  `registries.use` make k3d add mirrors of its own, so the mirrors are unknown with them. An
+  `extraArgs` or `nodeLabels` item with no `nodeFilters`, or an empty list of them, is refused, as k3d
+  refuses it unless `servers` and `agents` sum to 1 and `options.k3d.disableLoadbalancer` is true;
+  an item filtered to `loadbalancer` alone is not literal, since that node runs no k3s.
+- `minikube`: `config.json`, as `minikube config set` writes it and `minikube start` reads it
+  through viper: a key in any case. It states the version alone; `key` reads any setting
+  `minikube config` lists.
+- `k3s`: a server's `config.yaml`, and the files of `config.yaml.d` beside it whose names end in
+  `.yaml` or `.yml`, which the entry finds itself: k3s reads them after the file in the order of
+  their names. A key replaces the value of the files before it, and `key+` appends to it. The keys
+  are the flags of `k3s server` v1.37.4+k3s1; a key k3s does not know, which it drops with a
+  warning, and an alias such as `t` for `token` are refused when the entry names them. A key whose
+  value is a mapping, such as `cluster-cidr` written under `kubelet-arg`, configures nothing in
+  k3s, which turns the mapping into one odd string; the plugin gives it no fact. A `*-arg` flag that
+  sets the same thing for one component, such as `kube-controller-manager-arg: cluster-cidr=...`,
+  makes the fact unknown, since the component reads that in place of k3s's own. These make the
+  rule unknown: a merge key (`<<`) in a file's mapping, whose keys k3s's loader drops, and a flag
+  set by two of its names, such as `token` in `config.yaml` and `t` in a drop in, which k3s
+  refuses to start with.
+- `k3s-registries`: `registries.yaml`, as k3s's agent reads it, the endpoints of each mirror.
+- `kubeadm`: the `kubeadm.k8s.io/v1beta4` documents, `ClusterConfiguration` for the version and
+  the CIDRs, `InitConfiguration` for the port, and both `InitConfiguration` and
+  `JoinConfiguration` for the labels and taints, under the kind as condition. kubeadm v1.38.0
+  refuses `v1beta3`, and so does the plugin. A field kubeadm does not know is passed over, as
+  `kubeadm init` does with a warning. A version that names no release, such as `stable-1.38`,
+  and one kubeadm rewrites, such as `1.38.0`, are not literal.
+- `talos`: a machine config, its `v1alpha1` document and the documents that take a part of it
+  over (`KubeNetworkConfig`, `KubeNodeConfig`, `KubeAPIServerConfig`, `RegistryMirrorConfig` and
+  the others of the machinery v1.14.9), each read where Talos reads it. The version is the tag of
+  each component's image, under the component's name.
+
+A file YAML 1.1 reads, as k3s and kubeadm do through their YAML libraries, keeps a value literal
+only when the library keeps its text: `on` is a boolean there. These make the rule unknown, naming
+the file and the line: a file that does not parse, a document of another shape than the tool reads,
+a value of another type than the tool's field, and a second document of a kind the tool reads
+once. A templated value, such as `{{ .Values.cidr }}`, is not literal. Each tool's reading is held
+to the tool's own loader over 1500 generated files each, run in a pod at the release named above.
+
 ### The `encrypted` plugin
 
 `errata-ext-encrypted` provides the kind `encrypted`, which reads what a repository states about
@@ -13445,6 +13542,233 @@ The other files of a .NET repository are read by built in kinds. `global.json`'s
 `.config/dotnet-tools.json` is `json: {file: .config/dotnet-tools.json, path:
 'tools["dotnet-ef"].version'}`. The [`dependency`](#dependency) kind reads the packages of
 projects, `packages.lock.json` and `packages.config`.
+
+### The `grafana` plugin
+
+`errata-ext-grafana` provides the kind `grafana`, which reads Grafana's provisioning files (the
+YAML of `apiVersion: 1` under `provisioning/datasources`, `provisioning/dashboards` and
+`provisioning/alerting`), the same files inside a Helm values file under the keys the Grafana
+chart takes them by, and dashboards in Grafana's JSON model. Grafana names a datasource in a
+dashboard by its uid, which a provisioning file defines; a uid renamed in one place leaves panels
+that show "datasource not found", and Grafana logs nothing when it loads them. The plugin parses
+with `yaml.v3` and `encoding/json` and never runs Grafana.
+
+```yaml
+extract:
+  uid: {grafana: {file: provisioning/datasources/ds.yaml, datasource: Mimir, key: uid}}
+  cpu: {grafana: {files: [dashboards/*.json], dashboard: node-overview, panel: CPU, key: datasource.uid}}
+  path: {grafana: {file: provisioning/dashboards/default.yaml, provider: default, key: options.path}}
+  chart: {grafana: {file: grafana-values.yaml, values: datasources, datasource: Loki, key: url}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: one file, or a list or glob of files |
+| `datasource` | string | the `name` of an item of `datasources` the key starts from; `"*"` for every one |
+| `provider` | string | the `name` of an item of a dashboards file's `providers` |
+| `contact_point` | string | the `name` of an item of an alerting file's `contactPoints` |
+| `group` | string | the `name` of an alert rule group, an item of an alerting file's `groups` |
+| `dashboard` | string | the `uid` of a dashboard the key starts from, or that `panel` and `variable` look in; `"*"` for every one |
+| `panel` | string | the `title` of a panel of the dashboards; `"*"` for every one. A collapsed row's panels are among them, and so are the panels of `rows`, the layout before schema version 16 |
+| `variable` | string | the `name` of a dashboard variable, an item of `templating.list` |
+| `values` | string | the files are Helm values files, and the provisioning files are the values of this key of the Grafana chart: `datasources`, `dashboardProviders` or `alerting` |
+| `key` | string | the steps from there to the value, written as the `prometheus` plugin's key: `.name`, `["name"]`, `[n]` and `[*]`. Without a selector it starts at the top of each provisioning file. Required but with `names` |
+| `names` | string | in place of a selector and a key, for the ready-made rules below: `datasource_names`, `datasource_uids`, `dashboard_uids`, `panel_datasource_uids` or `panel_datasource_names` |
+
+An entry sets at most one of `datasource`, `provider`, `contact_point` and `group`, which read
+provisioning files, or reads dashboards with `dashboard`, `panel` and `variable`, `panel` and
+`variable` not together. An entry that reads dashboards, or lists `dashboard_uids` or a panel's
+datasources, reads each file as a dashboard, but a file that does not open with `{` and whose top
+holds `datasources`, `deleteDatasources` or `providers`: that is a provisioning file of datasources
+or of dashboard providers, which gives no value and tells the entry which datasources there are in
+which organization, and which organization each dashboard loads into, for its datasource variables.
+Every other entry reads each file as a provisioning file. Grafana reads only the files of a
+provisioning directory that end in `.yaml` or `.yml`; the plugin reads every file the entry names,
+whatever it ends in, so name only those. Each value is at the line it starts on, with the key it is set under as its key; a value of
+`"*"`, of a panel, of a variable or of a key with `[*]` names its place in its condition, such as
+`dashboard "node-overview", panel "CPU", datasource.uid`. Values come in the files' order.
+
+A dashboard a values file holds as a string, as the chart's `dashboards.<provider>.<name>.json`,
+is read with the `yaml` kind's `embedded` step, which sends each string to the plugin as a file
+([Documents in strings](#documents-in-strings)); a `gnetId` or a `url` names a dashboard Grafana
+downloads, which no file holds.
+
+**What is literal.** Grafana expands most strings of a provisioning file when it loads them: it
+splits a string at each `$$`, expands `$__env{NAME}`, `$__file{path}` and `$__vault{...}` in each
+part, then `$NAME` and `${NAME}` as Go's `os.ExpandEnv` does, and joins the parts with `$`. So
+`$$` is a `$`, and a `$` at the end of a part or before a byte that starts no name, such as `$.`
+or `$ `, stays as written: `"$${__value.raw}"` gives `${__value.raw}`, literal. A string in which a
+part reads the environment or a file, or in which the expansion drops bytes, as `${}`, an unclosed
+`${` and `$1` do, is not literal. Grafana reads an expanded setting of a contact point again as
+YAML, so `"1$UNSET"` becomes the number 1; a string the expansion changed and YAML reads as other
+than a string is not literal. Which strings Grafana expands was read from an instance of Grafana
+12.3.1, each case of the plugin's oracle provisioned into it and read back through its HTTP API:
+
+- every string of a datasource, `jsonData` at any depth among them, but not its keys; a value of
+  `secureJsonData`, `password` or `basicAuthPassword` is a secret and never literal;
+- every string of a dashboard provider, `options.path` and `folder` among them. Grafana trims the
+  white space at both ends of a folder's title, of a provider's and of a rule group's, so a folder
+  that begins or ends in white space is not literal;
+- every string of a contact point, its settings among them, where `{{` is a template Grafana fills
+  per notification, so not literal;
+- of a notification policy, `receiver` and `group_by`, and those of each of its `routes`; any other
+  string of a policy that holds a `$`, a route's matchers and a route below a route among them, is
+  not literal, since the oracle has not shown what Grafana does there;
+- of a rule group, `name` and `folder`, and of each rule `title`, `labels` and the `datasourceUid`
+  of each query. A rule's `annotations` and the `model` of each query are kept as
+  written: `{{ $labels.pod }}` is that text, and `$$` stays `$$`. A `{{` in a label or an
+  annotation is a template, so not literal. Any other string of a group that holds a `$` is not
+  literal.
+
+A key read from a file's top follows the same table. A string elsewhere, such as `apiVersion` or
+`deleteDatasources`, is not literal when it holds a `$`.
+
+yaml.v3 types a plain scalar as Grafana does: `on` and `yes` are strings, and a number or a
+boolean is literal only when written as Grafana writes it back, `true`, `false`, a decimal integer
+of at most 15 digits, or a decimal fraction without trailing zeros. `010`, `0x1F`, `1e3`, `1.50`,
+`1_000`, `True` and `-0` are not literal; quote them to make them strings. A scalar under a tag is
+not literal. A null adds no value. In a values file Helm reads the blocks as YAML 1.1 and writes
+them out again, so `on`, `yes` and the like are not literal there either, and the chart runs `tpl`
+over the blocks, so a scalar that holds `{{` is not literal. Helm types a plain key the same way and
+the chart writes it back typed, so `n` becomes the key `false` and `010` the key `8`; such a key in
+a block the entry reads makes the rule unknown, naming it. Quote it to keep it a string.
+
+In a dashboard a string that refers to a dashboard variable (`$name`, `${name}`, `${name:format}`,
+`[[name]]`) is not literal, `$__rate_interval` and `$__all` among them. A datasource is the
+exception: a `datasource`, or its `uid`, that is one reference to a variable, with no field path
+and no format, is the variable's value when the file decides it, at the line of the reference. A
+`constant` variable's value is its `query`. A `datasource` variable's value is its `current.value`
+when that is the `value` of its one item of `options` and the `uid` of a datasource that a
+provisioning file among the entry's files provisions in the dashboard's organization, whose `type`
+is the variable's `query` and a type the page lists, and the variable sets no `regex`.
+
+A datasource is in the organization of its `orgId`, 1 when it sets none or 0, and a dashboard in the
+organization of the providers among the entry's files that load it, read the same way. A file
+provider, one of `type: file` or of no type, loads every `.json` file below its `options.path`, or
+its `options.folder`, which Grafana 12.3.1 reads when there is no `path`, but those below a
+directory whose name begins with a dot, which it skips, its own included. The entry has its files by
+their place in the repository, not in Grafana's file system, so the plugin takes a provider to load
+the files below a directory of the entry named as the last element of that path: a provider of
+`/var/lib/grafana/dashboards` loads `dashboards/node.json` and `grafana/dashboards/team/a.json`, and
+no file outside a directory named `dashboards`. A variable is not literal when no provider among the
+entry's files loads its dashboard, when the entry's providers are of more than one organization or
+one of them has an `orgId` written other than as a number, and when a provider that may load it has
+a `type` other than `file`; a provider whose path the file does not decide may load any dashboard.
+Grafana's file provider loads the files below its path at any depth, so a provider of another
+organization whose path holds the dashboard's directory loads it too, under a path the entry need not
+show. The
+page lists a datasource variable's options from the datasources of the dashboard's organization, so
+a datasource of another organization is not among them (measured on Grafana 12.3.1 with providers
+and datasources of `orgId` 1 and 2). The types the page lists are those of Grafana 12.3.1's own
+datasource plugins that list metrics: `prometheus`, `loki`, `tempo`, `mysql`,
+`grafana-postgresql-datasource`, `mssql`, `elasticsearch`, `influxdb`, `graphite`, `opentsdb`,
+`jaeger`, `zipkin`, `cloudwatch`, `stackdriver`, `grafana-azure-monitor-datasource`,
+`grafana-pyroscope-datasource`, `parca` and `grafana-testdata-datasource`. The page lists no
+`alertmanager` datasource, whose plugin lists no metrics, and none of a plugin Grafana does not
+ship, so a variable of such a type is not literal. A type is the plugin's id, not the name of its
+directory: a datasource of type `azuremonitor` or `cloud-monitoring` is of no plugin.
+
+Grafana 12.3.1 drops the stored `options` when it loads a dashboard
+and keeps `current`, and the page lists the options again from the datasources of the variable's
+type that the regex matches: it keeps the current value when it is among them and picks another
+when it is not, which no file shows. So a variable whose current value names a datasource that is
+gone, of another type or of another organization is not literal, and so is every datasource
+variable of an entry whose files hold no provisioning file of datasources, or no provider that
+loads its dashboard. Any other variable, a variable two items name,
+and a variable the file does not define are not literal. A library panel (one with `libraryPanel`) takes
+everything but its `id`, its `gridPos` and its `libraryPanel` from the library, which is not in the
+file, so every other key of it is not literal.
+
+**Unknown.** The rule is unknown, naming the file and the line, for a file Grafana would read
+apart from what the plugin reads: a provisioning file that sets no `apiVersion`, which Grafana reads
+by its older schema, or an `apiVersion` other than the number 1; a file of more than one YAML
+document; a key written twice in one mapping or object; a YAML alias or merge key; a key that is
+no plain string; a file that is not UTF-8, or holds NEL, LS or PS; an item of `datasources`,
+`providers`, `contactPoints` or `groups` that is no mapping or has no `name`; two items of one of
+them whose names are one, across the entry's files, so the entry cannot tell which Grafana keeps
+(two rule groups of one name are one only in one folder of one organization; groups of one name in
+two folders are both read, and each value's condition names its folder); two datasources of one
+`uid` in one organization, with which Grafana refuses to start, and a datasource that one file
+provisions and another file of the entry deletes by `deleteDatasources`. Grafana refuses to start
+when the delete is in a later file, and the plugin refuses either order, since the entry's order of
+the files need not be Grafana's, which is by name; a delete and a datasource of one name in one file
+are fine, as Grafana runs a file's deletes first;
+and, where the entry names an item, an item whose name the expansion decides. A dashboard is
+unknown when it is not JSON, has no `title`, which Grafana refuses to load (the export of the API's
+reply and a Kubernetes object are such files), has a `uid` that is no string, for which Grafana
+makes up a uid, or holds a panel or a datasource of a shape Grafana does not read. A key that ends
+at a mapping or a list, or a step the value's shape cannot take, is unknown too. A list Grafana
+reads, such as `datasources` or `panels`, written as another shape is refused, not read as left
+out. In a values file, a block the chart takes from elsewhere, one that sets `file`, `secret` or
+`secretFile`, is unknown too: the chart reads it from a file of the chart or a Secret, which the
+entry does not read, so read that file with an entry of its own.
+
+**Ready-made rules.** `datasource_names` and `datasource_uids` list each datasource's `name` and
+`uid` from the provisioning files; a datasource that sets no uid gets one Grafana makes up, which
+no file holds. `dashboard_uids` lists each dashboard's `uid`, two that share one both; one that sets
+none gets a uid Grafana makes up, and is left out. `panel_datasource_uids` lists the `uid` each panel
+and each query of a panel names in the object form of a datasource, and `panel_datasource_names`
+the datasource each names as a string, the form before Grafana 8.3, which Grafana takes as a
+datasource's name or its uid. A datasource
+Grafana provides itself is left out: `-- Mixed --`, `-- Dashboard --`, `-- Grafana --`, `grafana`,
+`__expr__` and `default`. A panel that names none, or names `""`, uses the default datasource and is
+left out too.
+A library panel's datasource comes from the library: its value is the library panel's uid, not
+literal, so a rule over it is unknown unless `skip_not_literal` lists the extractor.
+
+```yaml
+checks:
+  - id: panel-datasources-provisioned
+    reason: a panel whose datasource uid is not provisioned shows "datasource not found"
+    scope: repo
+    extract:
+      named: {grafana: {files: ["dashboards/*.json", "provisioning/datasources/*.yaml", "provisioning/dashboards/*.yaml"], names: panel_datasource_uids}}
+      provisioned: {grafana: {files: ["provisioning/datasources/*.yaml"], names: datasource_uids}}
+    allow_empty: [named]
+    assert: subset(named, provisioned)
+  - id: panel-datasource-names-provisioned
+    reason: a dashboard of the form before Grafana 8.3 names its datasources by a string, which Grafana takes as a name or a uid
+    scope: repo
+    extract:
+      named: {grafana: {files: ["dashboards/*.json", "provisioning/datasources/*.yaml", "provisioning/dashboards/*.yaml"], names: panel_datasource_names}}
+      names: {grafana: {files: ["provisioning/datasources/*.yaml"], names: datasource_names}}
+      uids: {grafana: {files: ["provisioning/datasources/*.yaml"], names: datasource_uids}}
+    allow_empty: [named]
+    assert: subset(named, names + uids)
+  - id: dashboard-uids-unique
+    reason: of two dashboards that share a uid Grafana loads one, and the provider stops writing to its database
+    scope: repo
+    extract:
+      uids: {grafana: {files: ["dashboards/**/*.json"], names: dashboard_uids}}
+    assert: size(uids.distinct()) == size(uids)
+```
+
+The `named` extractors list the datasource files and the dashboard provider files beside the
+dashboards so that a panel whose datasource is a datasource variable resolves; without them such a
+panel is not literal.
+
+For a chart, read the dashboards from their strings and the datasources from the values (a
+dashboard read this way sees no datasource file, so its datasource variables are not literal):
+
+```yaml
+    extract:
+      named: {yaml: {file: grafana-values.yaml, path: "dashboards.default[*].json", embedded: [{format: grafana, names: panel_datasource_uids}]}}
+      provisioned: {grafana: {file: grafana-values.yaml, values: datasources, names: datasource_uids}}
+```
+
+A panel may also write a datasource's name in the `uid` of the object form. Grafana finds the
+datasource by that name, but the first rule flags the panel as naming a uid that is not provisioned,
+and does so on purpose: the reference breaks as soon as someone renames the datasource, while a
+real uid keeps working. Write the uid there.
+Two datasources of one name are two of one name to the plugin even in two organizations, so the
+rule is unknown. The plugin takes every organization a file names to exist: Grafana refuses to start
+on a datasource of an organization its database does not hold, which no file shows.
+
+The plugin holds its work to the entry's `max_bytes` as the built in readers do: a file may hold
+one node for every 7 bytes of YAML or 8 of JSON, counted before it is parsed; nesting past 1000
+levels is refused; the values may spend `max_bytes` on their text, keys and conditions in all, and
+the walks visit at most one node for each byte of it. More than 100000 values, and files not read
+within 20 s, below errata's 30 s for an extract, make the rule unknown with the plugin's message.
 
 ### The `prometheus` and `alertmanager` plugins
 
@@ -14515,9 +14839,10 @@ so are more than 100000 values across the files, each node of a record counted.
 cuelang.org/go 0.18.1, the library the `cue` command is built on, and reads the values a path
 selects in what the package evaluates to: what `cue export -e <path> -t <tag> ... .:<package>`, run
 in the entry's directory, prints. A file that names no package is evaluated alone, as
-`cue export ./<file>` evaluates it. It speaks plugin protocol 3 alone, so errata sends the files
+`cue export ./<file>` evaluates it. It speaks plugin protocol 7 alone, so errata sends the files
 the package and its imports are made of
-([ADR 0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)).
+([ADR 0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)), and
+names each `cue.mod` its searches found to be a file.
 
 ```yaml
 extract:
@@ -14591,10 +14916,23 @@ What errata cannot evaluate as the tool would makes the rule unknown, never a va
   changes what cuelang.org/go evaluates; errata passes a plugin neither.
 - An evaluation past 20 s, or past 512 MiB of heap and stack.
 
-Where the plugin's reading and the command's can still differ: a directory named `cue.mod` that
-holds no `module.cue`, or a `cue.mod` that is a file, reads as no module, and a package vendored
-under a module's `cue.mod/gen`, `cue.mod/usr` or `cue.mod/pkg` that `imports` does not name reads
-as absent, since errata's searches cannot look into a directory without a pattern.
+The command takes the nearest directory that holds a `cue.mod` of any kind for the module's root.
+A `cue.mod` that is a file is the root of a module with no `module.cue`: the package's files up
+to it are read, and no import is. errata's searches cannot show a `cue.mod` directory that holds
+no `module.cue`, so the plugin makes the rule unknown where one could change the read:
+
+- With `imports`, when the entry's own search stopped below the module's root, which it does only
+  at such a `cue.mod`.
+- With `imports` and no `module.cue` at the root, or with no root at all, when a file of the
+  package stands in a directory above the entry's, since the command reads it once such a
+  `cue.mod` stands at or above it. Outside any module that makes a package with files of the same
+  package above it unknown.
+
+Where the plugin's reading and the command's can still differ: a package vendored under a
+module's `cue.mod/gen`, `cue.mod/usr` or `cue.mod/pkg` that `imports` does not name reads as
+absent, since errata's searches cannot look into a directory without a pattern. So a package of
+the module that is also vendored there reads from the module, where the command refuses the
+import as ambiguous.
 
 The error of an evaluation names the file and line CUE gives, which counts only line feeds as line
 ends.
@@ -14974,6 +15312,389 @@ resolving 40 projects each from the registries. The plugin does not read Deno's 
 `deno.json`'s `tasks` or `bunfig.toml`, which names no version. Bun reads a `catalog:` range from
 catalogs in the root `package.json`, which the plugin does not read: such a range makes the rule
 unknown, as one no `pnpm-workspace.yaml` governs.
+
+### The `rego` plugin
+
+`errata-ext-rego` provides the kind `rego`, which reads a rule of an Open Policy Agent policy by its
+name, from `.rego` files and from the Rego that a Gatekeeper ConstraintTemplate embeds in YAML. It
+parses with the parser of OPA 1.23.3, `github.com/open-policy-agent/opa/v1/ast`, and compiles the
+modules of an entry together with OPA's compiler, offline, but evaluates nothing: no policy is
+run, and no built in function is called, so `time.now_ns`, `http.send` and `opa.runtime` are never
+reached. It speaks plugin protocol 1.
+
+```yaml
+extract:
+  registries: {rego: {file: policy/images.rego, rule: allowed_registries}}
+  allow:      {rego: {file: policy/images.rego, rule: allow, default: true}}
+  package:    {rego: {files: [gatekeeper/*.yaml], template: k8sallowedrepos, rule: violation, key: package}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files` | | errata's: the `.rego` files, and the `.yaml`, `.yml` or `.json` files that may hold ConstraintTemplates. Any other name makes the rule unknown |
+| `rule` | string | the rule to read, its name as its head writes it: `allow`, or names joined by dots, such as `labels.team` |
+| `default` | bool | read the rule's `default` value in place of its value |
+| `template` | string | read only the ConstraintTemplate of this `metadata.name`, which Gatekeeper sets to the template's kind in lower case; every `.rego` file is then refused |
+| `key` | string | read in place of the rule's value: `package`, the package of each module; `imports`, each import, keyed by its alias, or `import`; or `kind`, each template's `spec.crd.spec.names.kind`. With `rule`, `package` and `imports` read only the modules that define it |
+| `syntax` | string | `v1` or `v0`: the Rego every module is parsed as. A `.rego` file is v1 by default, as OPA 1.0 reads it, and a template's Rego v0, as Gatekeeper reads it; `v0` reads as `opa --v0-compatible` does. `import rego.v1` reads v1 in a v0 module, and `import future.keywords` gives v0 the keywords `if`, `contains`, `in` and `every` |
+
+One of `rule` and `key` is required. A spec names no rule by a pattern: a rule's name is one value.
+
+**What a rule's value gives.** A rule whose value is a constant gives each element of a set or an
+array, each entry of an object keyed by its key, or the scalar, each at the line its term is
+written on, in the order the file writes them. A string's value is its text, a number is as the
+file writes it (`1e3`, not `1000`), and an element that is itself an array, a set or an object is
+its JSON, as `opa eval` prints it. Each definition of a rule defined more than once (`deny contains
+"a"`, `labels["app"] := "web"`, `labels.team := "core"`) gives its own values, each at its line.
+Rules of the same name in two packages are two rules. A rule with no definition but its `default`
+gives the default's value. A `_test.rego` file is read only when every file of the entry is one,
+so a glob over a policy's directory reads the policy and not the values its tests mock.
+
+**What is literal.** A rule's values are literal when every definition of it in its package has a
+constant value and a body that always holds: none, or `true`. A value that depends on `input`,
+`data`, a call, a comprehension or a variable is not, and neither is one under a body that tests
+anything, a function, or a rule whose definitions OPA gives no one value together: a complete rule
+with two values, two values for one key of an object, or a deeper ref head such as `p.b.c := 2`
+beside `p.a := 1` when the rule read is `p`. The definitions OPA's compiler refuses together, a set
+beside an object, two defaults, or `p.a := 1` beside `p := {...}`, are refused (below). An object that writes a key twice, or two keys equal by
+value such as `1` and `1.0`, is not literal either, since OPA keeps one entry for them. A rule that
+is not literal still returns its name's values at their lines, each as the file writes it, so a
+check that a rule exists holds. `allow if { ... }` returns `true` at its line, not literal. A rule
+whose name is longer than a rule's head, as `p.q` beside `p := {"q": 1}`, returns that head's value,
+not literal.
+
+**What is refused.** The modules of an entry, every `.rego` file and every template's Rego, are
+compiled together as `opa check` and `opa eval -d` compile them, and a set OPA's compiler refuses
+makes the rule unknown with the compiler's first message, at its line: an unsafe variable, a
+recursion, a type error, a rule that conflicts with another or with a package, two defaults, a
+rule that shadows `input`, an import that shadows another, a `print` of an undeclared variable. A
+call to a function OPA does not know passes, as Gatekeeper's `external_data` and conftest's
+`parse_config` do; a rule that makes one is not literal. `opa check --strict` is not applied: an
+unused import or variable is read, as `opa eval` reads it. Gatekeeper compiles each template
+alone, and errata compiles an entry's modules together, so two templates of one entry that both set
+`default allow` in one package are refused here; an entry that names one `template` reads it alone.
+
+A module whose METADATA declares `schemas` is refused at the block's line, whatever the schema: a
+definition written inline, one holding `$ref` or `$schema`, or a path such as `schema.input`.
+`opa check` and `opa eval` type check the rules against those schemas, and fetch a `$ref` over HTTP
+or read it from a file; errata does not type check against annotation schemas, so it refuses
+rather than read a rule OPA would refuse.
+
+**ConstraintTemplates.** A YAML document whose `apiVersion` is in `templates.gatekeeper.sh` and
+whose `kind` is `ConstraintTemplate` is a template, and every other document is passed over, a
+Constraint among them: its `parameters` are the `k8s` kind's. The Rego of each target's `rego` and
+each of its `libs` is a module. Rego in a literal block scalar (`|`) is read at the lines of the
+YAML file; Rego in any other string, whose lines YAML folds or escapes, is placed at the line the
+string starts on. A target whose `code` holds the `Rego` engine makes the rule unknown, since the
+plugin does not read that source. An alias or a merge key on the way to a template's Rego, a key
+written twice there, and a `rego` that is no string are refused too, each naming its line.
+
+A file that does not parse makes the rule unknown with OPA's first message, at its line as errata
+counts lines, and for a template the place of the string in it, such as
+`spec.targets[0].rego`. A file that holds only comments is refused as OPA refuses it, as an empty
+module.
+
+The plugin bounds its work by the entry's `max_bytes`. The Rego of one request, every `.rego` file
+and every string of a template together, may be one byte for every 128 of `max_bytes`, 256 KiB at
+the default 32 MiB: its two parses and the compile held up to 1353 bytes of heap for each byte of
+Rego, so a request at the bound stays near 400 MiB, and the shapes whose cost grows with the file
+took up to 9 s at the bound on a CI node of 1.5 CPUs. OPA's compiler takes time that grows with the
+square of a rule's comprehensions, its else chain, the refs into it and its `some` declarations, so
+such a rule near the bound can reach the deadline below. A module whose parse nests past 10000 of OPA's levels is
+refused before its annotations are read, which lets calls nest 999 levels deep and arrays nearly
+5000, and so is a METADATA block whose YAML holds an alias, which OPA's parser would expand once for
+each use. A YAML file may hold one node for every 7 bytes of `max_bytes`, as the `prometheus` plugin
+counts them. More than 100000 values, and files not read within 20 s, below errata's 30 s for an
+extract, make the rule unknown with the plugin's message.
+
+The ready-made rule below holds when every image the manifests run comes from a registry of the
+policy's set:
+
+```yaml
+checks:
+  - id: images-from-allowed-registries
+    reason: the admission policy refuses an image from any other registry
+    scope: repo
+    extract:
+      images: {image: {files: ["deploy/*.yaml"]}}
+      allowed: {rego: {file: policy/images.rego, rule: allowed_registries}}
+    assert: images.all(i, image_ref(i).registry in allowed)
+```
+
+### The `rust-framework` plugin
+
+`errata-ext-rust-framework` provides the kind `rust-framework`, which reads the setting a Rust
+framework would use from the configuration files it reads: Rocket's `Rocket.toml`, Tauri's
+`tauri.conf.json` with a platform's file merged over it, and Trunk's `Trunk.toml`. Each framework
+looks for its files in an order of its own and merges some of them; the plugin finds them as the
+framework does and returns the value at the line that set it. Each file is parsed by errata's own
+reader of its format, so it gives the values the `toml`, `json`, `json5` and `yaml` kinds give, with
+the same refusals. The plugin never runs a framework. It speaks plugin protocol 3, so errata sends
+every file the framework tries
+([ADR 0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)), and an
+entry lists no files.
+
+```yaml
+extract:
+  port:
+    rust-framework: {framework: rocket, dir: api, profile: release, key: port}
+  identifier:
+    rust-framework: {framework: tauri, dir: src-tauri, platform: linux, key: identifier}
+  title:
+    rust-framework: {framework: tauri, dir: src-tauri, platform: linux, key: app.windows.0.title}
+  dist:
+    rust-framework: {framework: trunk, dir: web, key: build.dist}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `framework` | string, required | `rocket`, `tauri` or `trunk` |
+| `key` | string, required | the setting, its parts joined by dots as the framework's file nests them: `port`, `limits.json`, `app.security.csp`, `serve.port`. A part that is a number selects an item of a list: `app.windows.0.title` |
+| `dir` | string, default `.` | the directory the framework starts in, relative to the root: where Rocket runs, Tauri's `src-tauri`, where `trunk` runs. A path that is absolute or holds `..` is refused |
+| `profile` | string | Rocket's profile, required for Rocket and refused for the others: `debug` or `release`, as the build is, or the `ROCKET_PROFILE` it runs with. Its case does not matter |
+| `platform` | string | the platform Tauri builds for: `linux`, `macos`, `windows`, `android` or `ios`. Tauri only |
+
+A key selects a scalar, whose value is its text as the file writes it, or a list of scalars, whose
+values are its items. A key that selects a table, or a list that holds a table or a list, makes the
+rule unknown. When the files the framework reads set no such key, the extractor finds no value and
+says that the framework uses its default or a value from its environment.
+
+| Framework | Files, in order | What it reads |
+|---|---|---|
+| Rocket 0.5 | `Rocket.toml` in `dir`, then in each directory above it up to the root | the first it finds. Each top-level table is a profile, in any case. The value is that of the profile named, merged over `default`, with `global` merged over both |
+| Tauri 2 | `tauri.conf.json` (read as JSON5, which Tauri tries first; below), `tauri.conf.json5`, `Tauri.toml` in `dir`; then the platform's `tauri.<platform>.conf.json`, `tauri.<platform>.conf.json5`, `Tauri.<platform>.toml` | the first of each three. The platform's file is merged over the first as a JSON merge patch (RFC 7396): a table merges key by key, a `null` removes its key, and anything else, a list included, replaces what it patches |
+| Trunk 0.22 | `Trunk.toml`, `.trunk.toml`, `Trunk.yaml`, `.trunk.yaml`, `Trunk.json`, `.trunk.json`, then `Cargo.toml` in `dir` | the first it finds; from `Cargo.toml`, the table `[package.metadata.trunk]` |
+
+Rocket's merge is figment's: two tables merge key by key, so `[release.limits]` keeps the `form`
+that `[default.limits]` sets, and anything else, a list included, is the later profile's. Trunk moves
+three deprecated settings when it loads its file, and the plugin moves them too: `clean.dist`
+becomes `dist`, over any `dist` the file sets; `serve.address` joins the end of `serve.addresses`;
+and `serve.proxy_backend` becomes an entry of `proxies`, which the plugin does not make (below). A
+key Trunk moves has no value of its own, and the message names where it went. Trunk's model also reads `proxy` as `proxies`,
+`trunk-version` as `trunk_version`, and `no-system-proxy` as `no_system_proxy` in an entry of
+`proxies`, and the plugin reads each either way. Tauri's model reads most of its settings in
+camelCase and in kebab-case, as `productName` and `product-name`, but not every key, such as a
+plugin's. The plugin reads a key only as it is written; when the key is not there and its other
+spelling is, the message names it, and when the merged configuration sets both, the rule is
+unknown. A JSON5 `Infinity` or `NaN` is read as Tauri reads it, as a `null`, so in a platform's
+file it removes the key it patches. Trunk has two settings named `dist`: `trunk build` writes to
+`build.dist`, and `trunk clean` removes the top-level `dist`, which `clean.dist` moves to.
+
+The CLI reads `tauri.conf.json` as JSON5 first, and so does tauri-build when the app enables its
+`config-json5` feature. Without that feature tauri-build reads the file as JSON alone, refuses a
+`tauri.conf.json5`, and refuses a platform's `.json5` file beside its `Tauri.<platform>.toml` but
+passes over one that is the platform's only file. A file that is valid JSON gives the same values
+either way.
+
+Trunk refuses its whole file when one setting holds a value its model does not read, and so does
+the plugin, whatever key the rule names: it holds every setting the file writes to its type in
+trunk 0.22.3's model. A boolean takes `true` or `false`, so YAML's `yes`, a string to serde_yaml,
+is refused; `serve.port` takes an integer from 0 to 65535; a setting with named values, such as
+`build.minify`, one of its names in lower case; `serve.addresses` a list of IP addresses, as Go's
+`netip` and Rust both read them, so one with a zone is refused; a list, a table of strings and a
+table their own shape; and a setting the model requires, such as `backend` in an entry of
+`proxies`, must be there. TOML and JSON hold a string setting to a string, so a TOML date there is
+refused. YAML gives a string setting any scalar as the text it wrote: `dist: 5` under `build` is
+`5`, and `dist: ~` there is `~`. The top-level `dist` and `trunk_version`, and the `windows`,
+`macos` and `linux` tables of a hook, which Trunk reads through serde's flatten, take a YAML
+scalar only as YAML types it, so a top-level `dist: 5` is refused. A null in a setting the model
+reads as optional, such as `serve.address`, `clean.dist` or `tools.sass`, leaves it unset, as a
+missing key does; a null anywhere else is refused, but for YAML's string settings above and an
+empty YAML value of a list or a table, which serde_yaml reads as an empty one. A key the model does
+not name is passed over, as Trunk passes over it.
+
+Each table above comes from the framework's source: rocket 0.5.4 (`Config::figment`), figment
+0.10.19 (`Data::file`, `Figment::merged`, `Coalescible`), tauri-utils 2.11.1
+(`config/parse.rs`) and tauri-cli 2.13.1 (`load_config`), and trunk 0.22.3
+(`config/models/source`, `Configuration::migrate`). The plugin's tests compare it with each
+framework's own loader over generated trees: Rocket's `Config::figment()`, tauri-utils'
+`read_from` for each platform, and `trunk config show`.
+
+What only the running program decides is out of reach, and the plugin returns the files' value:
+
+- environment variables that override a file: `ROCKET_PORT` and every other `ROCKET_` variable,
+  `TRUNK_` variables, and `TAURI_CONFIG`. A rule reads one of them where it is set, with the
+  [`env`](#env) extractor, as `{env: {name: ROCKET_PORT, files: [compose.yaml]}}`;
+- a file named elsewhere: `ROCKET_CONFIG`, Trunk's `--config` and `TRUNK_CONFIG`, Tauri's
+  `--config`;
+- a `Rocket.toml` above the root, which Rocket would read when none is found below it, and the
+  figment an application builds itself instead of Rocket's;
+- a version that is not a semantic version, which Tauri reads as the path of a `package.json`
+  whose version it takes: its value is the path as written, marked not literal, and so is a TOML
+  date, which each framework reads as a table of its own;
+- a Trunk value whose reading the plugin does not hold to Trunk's: a YAML `serve.port` written as
+  `0x1F90`, `0o17`, `0b11` or `+8080`, which serde_yaml reads as the number; a `trunk_version`
+  other than one comparison of up to three numbers, such as `^0.22`, or `*`, since the plugin does
+  not parse the semver crate's grammar; and a URI in `proxies` other than a plain `http` or
+  `https` address, a path, or both. Each is its text as written, marked not literal.
+
+The rule is unknown, with a message that names the file, when the plugin cannot tell what the
+framework takes: a file the framework reads that does not parse; for Rocket, a top-level key that is
+not a table, which Rocket refuses, a top-level date, which figment reads as a profile of a key of the toml
+crate's own, and two tables that name one profile in different cases; for Rocket and Tauri, a key
+at or under a TOML date merged with a table, either over the other, which figment and Tauri merge
+key by key, since the toml crate hands each a date as a table (any other key is read); for Tauri
+and Trunk, a
+number in a JSON or JSON5 file beyond the range of a 64-bit float, such as `1e400`; for
+Tauri, a platform's file in `dir` when the entry names no platform, since the value then depends on
+the platform; for Trunk, a `Cargo.toml` with no `[package]`, a YAML file of more or fewer than one
+document or one with a merge key `<<`, which serde_yaml reads as a key and errata as a merge (a `<<`
+in a comment, a string or a quoted key is no merge key), a value Trunk's model does not read
+(above), a setting with named values written as a table, such as `minify = { always = {} }`, which
+Trunk reads and the plugin does not follow, a setting the file writes under its name and under its
+alias, and a key of `proxies` or of the `serve.proxy_` settings while `serve.proxy_backend` is set.
+
+#### Go and Viper
+
+Go has no dominant configuration framework, and its most common configuration library, Viper, reads
+plain files, so no plugin is needed: a rule reads Viper's file with the `yaml`, `toml` or `json` kind, naming the
+file Viper takes. A `config.env` or `config.dotenv` file is a dotenv file, which the
+[`dotenv`](#the-dotenv-plugin) plugin or [`envfile`](#envfile) reads; Viper parses it with
+gotenv, which is none of the loaders they follow, so a value that quotes or escapes may read
+differently. The rules below were measured with Viper 1.21.0 and read in its source:
+
+- An application names its file's base and the directories it looks in: `SetConfigName("config")`
+  and `AddConfigPath` once for each directory. Viper takes the first directory, in the order they
+  were added, that holds a file of that base with one of its extensions, and in it the first such
+  file in the order `json`, `toml`, `yaml`, `yml`, `properties`, `props`, `prop`, `hcl`, `tfvars`,
+  `dotenv`, `env`, `ini`. So with `config.json` and `config.yaml` side by side, Viper reads
+  `config.json`, and a rule on `config.yaml` reads a file Viper ignores.
+- Since Viper 1.20 its core decodes only `json`, `toml`, `yaml` and `yml`, and `dotenv` and `env`.
+  A `properties`, `props`, `prop`, `hcl`, `tfvars` or `ini` file is still found in that order, but
+  read only with a codec the application registers; without one, `ReadInConfig` fails. So with
+  `config.hcl` and `config.env` side by side, Viper takes `config.hcl`, and the application reads
+  it with a codec or does not start.
+- Viper looks for each extension in lower case. On a case-sensitive file system, Linux's default,
+  a file named `config.YAML` is not found; on macOS's and Windows' defaults it is.
+- With `SetConfigType`, Viper reads the file it finds in that format whatever its extension, and a
+  file named `config` with no extension too, when no file with an extension is there.
+- `SetConfigFile("deploy/app.yaml")` names the file outright: Viper reads that path and searches
+  no directory, in the format its extension names, or the one `SetConfigType` gives. Either must
+  be in lower case: `ReadInConfig` checks it against its list as written, so `app.YAML`, or
+  `SetConfigType("YAML")`, fails with an unsupported config type.
+- Viper reads keys in any case: `Server.Port` and `server.port` are one key. errata's readers read
+  a key in the case the file writes, so write the path as the file does. A file that writes one key
+  in two cases, or a key holding a dot such as `"a.b"` beside a table `a` holding `b`, is read in an
+  order errata does not know; such a file is better changed than checked.
+- `AutomaticEnv`, `BindEnv` and flags override the file at run time, as environment variables do for
+  the frameworks above.
+
+### The `dockerbuild` plugin
+
+`errata-ext-dockerbuild` provides the kind `dockerbuild`, which reads what configures a docker
+build besides the Dockerfile's instructions, which the built in `dockerfile` kind reads: a buildx
+bake file, a Dockerfile's parser directives, and a `.dockerignore`. It runs neither docker nor
+buildx. It parses a bake file with the `hcl` plugin's parser or the `json` kind's, a Dockerfile
+with BuildKit's parser and the `dockerfile` kind's reader, and matches a `.dockerignore` with
+moby/patternmatcher, the matcher BuildKit's client uses.
+
+```yaml
+extract:
+  tags: {dockerbuild: {files: [docker-bake.hcl, docker-bake.override.hcl], target: app, key: "tags[*]"}}
+  go: {dockerbuild: {file: docker-bake.hcl, target: "*", key: args.GO_VERSION}}
+  tag: {dockerbuild: {file: docker-bake.json, variable: TAG}}
+  syntax: {dockerbuild: {file: Containerfile, directive: syntax}}
+  patterns: {dockerbuild: {file: .dockerignore, ignored: patterns}}
+  ignored: {dockerbuild: {file: build/Dockerfile, ignored: copies, context: .}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind |
+| `target` | string | a bake target's name, or `*` for each target in the order the files define them |
+| `variable` | string | a bake variable's name, or `*` for each |
+| `key` | string | with `target`, required: the attribute to read and the path below it, such as `tags[0]`, `tags[*]`, `args.GO_VERSION` or `args[*]`. It starts at `context`, `contexts`, `dockerfile`, `args`, `labels`, `tags`, `target` or `platforms`. With `variable`, the path below a variable whose default is a list or an object |
+| `directive` | string | `syntax`, `escape`, `check`, or `*` for each the Dockerfile sets |
+| `ignored` | string | `patterns`: each pattern of a `.dockerignore`. `copies`: each path the entry's Dockerfile copies from the build context that its ignore file excludes |
+| `context` | string | with `ignored: copies`: the build context's directory, from the root, such as `.`; the Dockerfile's own directory when not given |
+
+An entry gives exactly one of `target`, `variable`, `directive` and `ignored`. With `*` or `[*]`
+each value has its name or key as its key, and the path it was found at as its condition, such as
+`target.app.args.GO_VERSION`.
+
+**Bake files.** The entry's files are one definition, read in order as `docker buildx bake -f a -f
+b` reads them: a file named `.json` is JSON, `.hcl` is HCL, and any other is HCL, else JSON. A
+target is what `docker buildx bake --print` resolves for it: each target it `inherits` merged
+first, then each block the files define for it, a list or a string replacing the one before and
+`args`, `labels` and `contexts` merged key by key, a `null` dropping a key; repeated and empty
+`tags` and `platforms` dropped, an empty `contexts` value dropped; and a `context` of `.` and a
+`dockerfile` of `Dockerfile` where the target sets none or an empty one, at the line of its first
+block. A value
+is at the line of the block that sets it, in the file that holds it.
+
+`${NAME}` and a bare `NAME` are resolved from the variable's default, converted to its `type`, as
+bake converts it; a top level attribute is a variable too, and wins over a `variable` block of the
+same name. A later file's top level attribute replaces an earlier file's, as bake merges them.
+The environment docker buildx bake runs in replaces a variable that a `variable` block declares,
+even where a top level attribute of its name gives the value. So each value read through such a
+variable, directly or through another's default, holds under a condition that names it, such as
+`unless the environment docker buildx bake runs in sets TAG or TAG_JSON` (bake also reads
+`NAME_JSON`). With `*` or `[*]` it follows the path, after a comma. A bare top level attribute
+has no such condition, since the environment does not replace it. A `null` the environment may
+replace comes as the text the file wrote, not literal. A variable with no default and no type, `BAKE_CMD_CONTEXT`, `BAKE_LOCAL_PLATFORM`, a function call, a
+conditional, an operator other than a sign, and a `for` comes as the text the file wrote and is
+not literal. So is every tag or platform of a list that holds one, since bake may drop any of them
+as a repeat of it, and every value of a target that inherits through a computed name.
+
+A variable with a type and no default is null, as bake has it: read alone it is not literal, and a
+string template or a list of strings that holds it is refused, as bake refuses it. A target whose
+platform bake refuses, such as `linux/x y`, makes the rule unknown: the kind checks each literal
+platform as containerd's parser does, with the checks copied from it.
+
+The rule is unknown, with the plugin's message naming the file and the line, for a file that does
+not parse, a block bake does not know, an attribute a target cannot set, a target with a `matrix`,
+which the plugin does not expand, a target that inherits one no file defines, a variable that
+refers to itself, a value bake would refuse, such as a list for `context`, and a key at a list or
+an object, where a rule needs a value.
+
+**Directives.** A Dockerfile's or a Containerfile's parser directives are read as BuildKit reads
+them: `syntax` and `check` from the comments at the top, past a `#!` line, and `escape` as the
+parser reads it, which a `#!` line ends. `check` is its first word, the part BuildKit's linter
+reads, so `# check=skip=all error=true` gives `skip=all`, and `syntax` is its first word, the image
+BuildKit runs as the frontend, so `# syntax=docker/dockerfile:1.7 --foo` gives
+`docker/dockerfile:1.7`. The build arguments `BUILDKIT_SYNTAX` and `BUILDKIT_DOCKERFILE_CHECK`
+override the two directives from the build's command line, as `--build-arg` and `--set` override
+other values, so no value carries a condition for them. Each is at its line, and a directive
+written twice, an `escape` other than `\` and `` ` ``, a `check` the linter refuses, such as
+`skip=JSONArgsRecommended; error=true`, or a `syntax` that is no image reference, such as `UPPER`
+or `df:`, which the builder refuses as distribution/reference's `ParseNormalizedNamed` does, makes
+the rule unknown. BuildKit counts only line feeds as
+line ends, so a value runs on past a lone carriage return.
+
+**.dockerignore.** `patterns` gives each pattern as BuildKit's client reads the file: a line
+that starts with `#` is a comment, a pattern is trimmed and cleaned as a path, a leading `/`
+dropped and a leading `!` kept.
+
+`copies` reads the entry's Dockerfile, its first file, and the ignore file BuildKit reads for it,
+which errata sends: `<Dockerfile>.dockerignore` beside the Dockerfile, else the context's
+`.dockerignore`, else none. An empty `<Dockerfile>.dockerignore` excludes nothing in BuildKit's own
+dockerfile frontend, while a frontend image (a `# syntax=` directive or `BUILDKIT_SYNTAX`) reads the
+context's `.dockerignore` in its place; what that file excludes then comes not literal, with a
+condition that says so. Each path a `COPY` or an `ADD` reads from the context, after
+its `ARG`s are expanded, is judged as BuildKit's client walks the context: a path the patterns
+exclude, with no `!` pattern that can bring back a file below it, gives a literal value; one that
+a `!` pattern may bring back gives a value that is not literal, since whether the context then
+holds it depends on what lies below it. A path with a wildcard comes not literal when a pattern
+may exclude what it matches, and gives nothing when none can. A path with a `\`, which BuildKit
+reads as an escape, one naming an `ARG` with no default, and an `ADD` source that may be a git URL
+always come, not literal. A `COPY --from`, a heredoc and an `ADD` of a URL read nothing from the context
+and give nothing. An ignore file whose name differs from `.dockerignore` in case alone makes the
+rule unknown: docker build may read it where the file system ignores case, as macOS's does, and
+does not on Linux.
+
+A ready-made rule holds when nothing the Dockerfile copies is ignored, so a build does not fail on
+a `COPY` of an excluded path:
+
+```yaml
+checks:
+  - id: copies-not-ignored
+    reason: a COPY of a path the .dockerignore excludes fails the build
+    scope: repo
+    extract:
+      ignored: {dockerbuild: {file: Dockerfile, ignored: copies}}
+    allow_empty: [ignored]
+    assert: size(ignored) == 0
+```
 
 ## Limits
 

@@ -1,0 +1,5731 @@
+What fsutil's FilterFS sends of a context for each case's patterns (walkoracle).
+-- 000/patterns --
+b
+[ab]/[ab]
+-- 000/tree --
+d c
+f c/c
+-- 000/sent --
+c	c=sent
+c	c=sent
+c	c=sent
+-- 001/patterns --
+y.*
+/c
+-- 001/tree --
+d b
+f b/b
+f b/z.txt
+d x.md
+f x.md/c
+d y.go
+d y.go/x.md
+f y.go/x.md/y.go
+d z.txt
+d z.txt/a
+f z.txt/a/a
+f z.txt/z.txt
+-- 001/sent --
+b/?	b/b=sent
+-- 002/patterns --
+/b/c
+-- 002/tree --
+f z.txt
+-- 002/sent --
+z.txt	z.txt=sent
+*/b/[ab]	
+z.txt	z.txt=sent
+-- 003/patterns --
+?/[ab]
+**/x.md/
+a
+a/[ab]/c
+-- 003/tree --
+d a
+d a/a
+f a/a/z.txt
+-- 003/sent --
+a	a=absent
+a/a	a/a=absent
+-- 004/patterns --
+!x.md
+-- 004/tree --
+d a
+d a/z.txt
+f a/z.txt/x.md
+f b
+d z.txt
+d z.txt/z.txt
+f z.txt/z.txt/y.go
+-- 004/sent --
+z.txt/z.txt/y.go	z.txt/z.txt/y.go=sent
+a/z.txt/x.md	a/z.txt/x.md=sent
+a/z.txt	a/z.txt=sent
+z.txt/z.txt	z.txt/z.txt=sent
+-- 005/patterns --
+!c/y.*
+c/*.md
+x.md/
+-- 005/tree --
+d b
+f b/x.md
+-- 005/sent --
+b/x.md	b/x.md=sent
+b/x.md	b/x.md=sent
+-- 006/patterns --
+b/*.md/*.md
+/?
+a
+-- 006/tree --
+d b
+f b/a
+f c
+d y.go
+d y.go/b
+f y.go/b/x.md
+f z.txt
+-- 006/sent --
+b	b=absent
+y.go/b/x.md	y.go/b/x.md=sent
+-- 007/patterns --
+a/**
+-- 007/tree --
+d a
+d a/x.md
+f a/x.md/c
+d b
+f b/z.txt
+f c
+d y.go
+d y.go/z.txt
+f y.go/z.txt/b
+d z.txt
+d z.txt/b
+f z.txt/b/y.go
+-- 007/sent --
+z.txt/b/y.go	z.txt/b/y.go=sent
+b	b=sent
+-- 008/patterns --
+/b
+-- 008/tree --
+d a
+d a/c
+f a/c/z.txt
+d a/z.txt
+f a/z.txt/a
+f z.txt
+-- 008/sent --
+z.txt	z.txt=sent
+-- 009/patterns --
+?
+y.*/*/*
+/a/y.*/**
+-- 009/tree --
+f y.go
+d z.txt
+f z.txt/x.md
+-- 009/sent --
+z.txt/x.md	z.txt/x.md=sent
+-- 010/patterns --
+[ab]/x.md/*
+y.*/x.md/**
+!x.md/y.*
+-- 010/tree --
+d a
+f a/x.md
+d b
+d b/a
+f b/a/x.md
+d c
+f c/a
+d y.go
+f y.go/a
+d z.txt
+f z.txt/b
+f z.txt/x.md
+-- 010/sent --
+b	b=sent
+-- 011/patterns --
+**
+/[ab]/x.md/**
+-- 011/tree --
+d x.md
+d x.md/z.txt
+f x.md/z.txt/a
+d z.txt
+f z.txt/b
+-- 011/sent --
+?/a	
+x.md/z.txt	x.md/z.txt=absent
+x.md/z.txt/a	x.md/z.txt/a=absent
+x.md/z.txt/a	x.md/z.txt/a=absent
+-- 012/patterns --
+-- 012/tree --
+d b
+d b/z.txt
+f b/z.txt/x.md
+-- 012/sent --
+b	b=sent
+b/z.txt	b/z.txt=sent
+[ab]	b=sent
+-- 013/patterns --
+x.md/*.md/
+-- 013/tree --
+d c
+d c/c
+f c/c/x.md
+f y.go
+-- 013/sent --
+c	c=sent
+c	c=sent
+-- 014/patterns --
+b/a/?/
+**/?/*
+!**
+*.md/?/y.*/
+-- 014/tree --
+f b
+d c
+d c/b
+f c/b/y.go
+d y.go
+f y.go/x.md
+-- 014/sent --
+*/a	
+y.go/x.md	y.go/x.md=sent
+-- 015/patterns --
+*/x.md/a
+a/[ab]/b
+-- 015/tree --
+f c
+-- 015/sent --
+[ab]/b	
+-- 016/patterns --
+![ab]
+**/b
+?/*
+y.*
+-- 016/tree --
+d b
+f b/a
+f z.txt
+-- 016/sent --
+b	b=absent
+a	
+z.txt	z.txt=sent
+-- 017/patterns --
+[ab]/a
+x.md/a/*
+!x.md/*.md
+-- 017/tree --
+d x.md
+f x.md/b
+d y.go
+d y.go/z.txt
+f y.go/z.txt/x.md
+d z.txt
+d z.txt/y.go
+f z.txt/y.go/y.go
+-- 017/sent --
+a/b/*.md	
+y.go/z.txt	y.go/z.txt=sent
+-- 018/patterns --
+!?/*.md/c
+/b/[ab]
+*
+!*/a
+-- 018/tree --
+d c
+f c/a
+f z.txt
+-- 018/sent --
+*.md	
+*.md/[ab]	
+c	c=sent
+-- 019/patterns --
+**/?/
+?/**/b
+[ab]/b
+!*/a/?
+-- 019/tree --
+f b
+d x.md
+f x.md/b
+d y.go
+f y.go/b
+d z.txt
+f z.txt/z.txt
+-- 019/sent --
+b	b=absent
+*/b	x.md/b=absent y.go/b=absent
+y.go/b	y.go/b=absent
+-- 020/patterns --
+-- 020/tree --
+d a
+d a/x.md
+f a/x.md/y.go
+f b
+d c
+f c/b
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/a
+-- 020/sent --
+*.md/?	
+z.txt	z.txt=sent
+a/x.md/y.go	a/x.md/y.go=sent
+-- 021/patterns --
+[ab]
+!?/**
+-- 021/tree --
+d b
+f b/b
+d x.md
+f x.md/z.txt
+-- 021/sent --
+x.md	x.md=sent
+b	b=sent
+-- 022/patterns --
+/**
+!x.md/**/b
+-- 022/tree --
+f a
+d b
+f b/a
+d z.txt
+d z.txt/y.go
+f z.txt/y.go/b
+-- 022/sent --
+b/a	b/a=absent
+b	b=absent
+a	a=absent
+z.txt	z.txt=absent
+-- 023/patterns --
+/?
+-- 023/tree --
+d c
+d c/b
+f c/b/x.md
+d y.go
+f y.go/c
+-- 023/sent --
+c/b/x.md	c/b/x.md=absent
+-- 024/patterns --
+x.md
+a/
+y.*/a
+-- 024/tree --
+d x.md
+f x.md/c
+-- 024/sent --
+x.md/c	x.md/c=absent
+x.md	x.md=absent
+x.md	x.md=absent
+-- 025/patterns --
+y.*
+-- 025/tree --
+d x.md
+d x.md/x.md
+f x.md/x.md/a
+f x.md/z.txt
+-- 025/sent --
+*/*/*.md	
+x.md/x.md	x.md/x.md=sent
+x.md/x.md/a	x.md/x.md/a=sent
+?/?	
+-- 026/patterns --
+a
+/x.md
+a/
+-- 026/tree --
+f x.md
+d z.txt
+f z.txt/a
+d z.txt/b
+f z.txt/b/z.txt
+-- 026/sent --
+*/[ab]	z.txt/a=sent z.txt/b=sent
+?/a/[ab]	
+-- 027/patterns --
+*.md/x.md/[ab]
+*/*/*
+-- 027/tree --
+f b
+d c
+f c/a
+f x.md
+-- 027/sent --
+c	c=sent
+b	b=sent
+c	c=sent
+-- 028/patterns --
+/**
+?/
+-- 028/tree --
+d a
+d a/y.go
+f a/y.go/y.go
+d c
+d c/a
+f c/a/b
+f x.md
+d y.go
+f y.go/a
+d z.txt
+f z.txt/c
+-- 028/sent --
+?	a=absent c=absent
+c/a	c/a=absent
+-- 029/patterns --
+!c/*.md/c
+*/c
+[ab]/*.md/[ab]
+-- 029/tree --
+f a
+d c
+f c/a
+d c/b
+f c/b/b
+d x.md
+f x.md/y.go
+d y.go
+f y.go/a
+f y.go/z.txt
+f z.txt
+-- 029/sent --
+x.md	x.md=sent
+c/b/b	c/b/b=sent
+-- 030/patterns --
+**/**/a
+*
+-- 030/tree --
+d c
+d c/a
+f c/a/b
+f y.go
+f z.txt
+-- 030/sent --
+a	
+-- 031/patterns --
+**/b
+!c/c/a
+[ab]/
+-- 031/tree --
+f b
+f y.go
+f z.txt
+-- 031/sent --
+y.go	y.go=sent
+?/*	
+b	b=absent
+-- 032/patterns --
+**/*
+!*
+-- 032/tree --
+d a
+d a/c
+f a/c/a
+f b
+d z.txt
+f z.txt/a
+-- 032/sent --
+a/c/a	a/c/a=sent
+z.txt/a	z.txt/a=sent
+a	a=sent
+-- 033/patterns --
+x.md/
+-- 033/tree --
+d b
+f b/z.txt
+d c
+d c/b
+f c/b/a
+d c/x.md
+f c/x.md/z.txt
+d x.md
+f x.md/y.go
+d y.go
+d y.go/b
+f y.go/b/x.md
+d z.txt
+d z.txt/c
+f z.txt/c/y.go
+-- 033/sent --
+b	b=sent
+-- 034/patterns --
+b/a
+**/
+-- 034/tree --
+d b
+f b/x.md
+f c
+f x.md
+d y.go
+d y.go/z.txt
+f y.go/z.txt/z.txt
+f z.txt
+-- 034/sent --
+y.go/z.txt	y.go/z.txt=absent
+y.go/z.txt	y.go/z.txt=absent
+c	c=absent
+x.md	x.md=absent
+-- 035/patterns --
+?
+[ab]/*
+b
+!**/**/x.md
+-- 035/tree --
+f a
+d b
+d b/b
+f b/b/c
+d c
+f c/b
+d c/x.md
+f c/x.md/b
+d y.go
+f y.go/a
+-- 035/sent --
+b/b/c	b/b/c=absent
+c/b	c/b=absent
+?/*/*.md	
+-- 036/patterns --
+**/y.*/*
+x.md/
+?/*.md/a
+*.md/**/
+-- 036/tree --
+f a
+f b
+d z.txt
+d z.txt/c
+f z.txt/c/c
+d z.txt/z.txt
+f z.txt/z.txt/x.md
+-- 036/sent --
+z.txt/z.txt	z.txt/z.txt=sent
+a	a=sent
+z.txt/c	z.txt/c=sent
+-- 037/patterns --
+[ab]/y.*/
+*.md/*.md
+a/
+x.md/[ab]/b
+-- 037/tree --
+d a
+d a/c
+f a/c/b
+d b
+f b/a
+d c
+d c/z.txt
+f c/z.txt/z.txt
+d y.go
+d y.go/b
+f y.go/b/y.go
+d y.go/x.md
+f y.go/x.md/b
+-- 037/sent --
+y.go/b	y.go/b=sent
+y.go/b	y.go/b=sent
+-- 038/patterns --
+[ab]/c/a
+y.*/c/b
+?
+c/?/[ab]/
+-- 038/tree --
+d a
+f a/z.txt
+f c
+d x.md
+f x.md/a
+d y.go
+d y.go/b
+f y.go/b/z.txt
+-- 038/sent --
+y.go	y.go=sent
+a	a=absent
+x.md/a	x.md/a=sent
+-- 039/patterns --
+/*
+*/*/?
+-- 039/tree --
+d a
+f a/a
+f y.go
+d z.txt
+f z.txt/b
+d z.txt/y.go
+f z.txt/y.go/a
+-- 039/sent --
+a/a	a/a=absent
+-- 040/patterns --
+-- 040/tree --
+d a
+f a/a
+d a/b
+f a/b/a
+d a/c
+f a/c/a
+d y.go
+f y.go/x.md
+d z.txt
+f z.txt/a
+d z.txt/z.txt
+f z.txt/z.txt/a
+-- 040/sent --
+z.txt/a	z.txt/a=sent
+*/[ab]/*.md	
+-- 041/patterns --
+*.md/[ab]
+*/
+!a/*.md
+!*/c
+-- 041/tree --
+d a
+d a/y.go
+f a/y.go/y.go
+d y.go
+f y.go/x.md
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/a
+f z.txt/x.md/b
+-- 041/sent --
+z.txt/x.md/b	z.txt/x.md/b=absent
+-- 042/patterns --
+*.md/?
+-- 042/tree --
+f b
+d c
+f c/x.md
+d x.md
+f x.md/b
+f y.go
+-- 042/sent --
+c/x.md	c/x.md=sent
+b	b=sent
+-- 043/patterns --
+/[ab]/a
+?
+*/a/*
+-- 043/tree --
+d a
+f a/y.go
+f b
+f c
+d x.md
+f x.md/y.go
+f y.go
+d z.txt
+f z.txt/c
+-- 043/sent --
+z.txt/c	z.txt/c=sent
+y.go	y.go=sent
+-- 044/patterns --
+**
+y.*
+*.md
+-- 044/tree --
+f x.md
+d y.go
+d y.go/a
+f y.go/a/y.go
+-- 044/sent --
+y.go/a	y.go/a=absent
+-- 045/patterns --
+![ab]
+y.*/a
+-- 045/tree --
+d a
+d a/c
+f a/c/x.md
+d b
+f b/c
+d c
+d c/a
+f c/a/z.txt
+d c/b
+f c/b/b
+f x.md
+d y.go
+d y.go/b
+f y.go/b/b
+-- 045/sent --
+a/c	a/c=sent
+c/b	c/b=sent
+c/a	c/a=sent
+c/b	c/b=sent
+-- 046/patterns --
+**/x.md/c
+-- 046/tree --
+f a
+f x.md
+d y.go
+f y.go/b
+f z.txt
+-- 046/sent --
+b	
+a/*	
+y.go	y.go=sent
+a	a=sent
+-- 047/patterns --
+!b
+/x.md/?/y.*
+b/?
+-- 047/tree --
+f a
+d y.go
+f y.go/y.go
+d z.txt
+d z.txt/b
+f z.txt/b/z.txt
+d z.txt/c
+f z.txt/c/x.md
+-- 047/sent --
+y.go	y.go=sent
+a/[ab]/?	
+z.txt/c/x.md	z.txt/c/x.md=sent
+-- 048/patterns --
+?
+y.*/*/x.md
+!c/x.md
+b/?/b/
+-- 048/tree --
+d b
+f b/y.go
+d b/z.txt
+f b/z.txt/x.md
+d c
+d c/a
+f c/a/y.go
+d y.go
+d y.go/b
+f y.go/b/y.go
+d z.txt
+d z.txt/a
+f z.txt/a/x.md
+f z.txt/z.txt
+-- 048/sent --
+z.txt/a	z.txt/a=sent
+b/z.txt/x.md	b/z.txt/x.md=absent
+y.go	y.go=sent
+-- 049/patterns --
+-- 049/tree --
+d a
+f a/c
+d b
+d b/x.md
+f b/x.md/c
+d x.md
+f x.md/a
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/z.txt
+-- 049/sent --
+z.txt/x.md/z.txt	z.txt/x.md/z.txt=sent
+-- 050/patterns --
+a/**/x.md
+!y.*/*.md/b
+*.md/*.md/y.*
+a/y.*
+-- 050/tree --
+f a
+f b
+f c
+d x.md
+f x.md/c
+d y.go
+f y.go/a
+d y.go/y.go
+f y.go/y.go/b
+-- 050/sent --
+y.go/y.go	y.go/y.go=sent
+y.go/y.go	y.go/y.go=sent
+y.go	y.go=sent
+-- 051/patterns --
+/y.*/*.md/a
+-- 051/tree --
+f c
+-- 051/sent --
+*.md	
+*.md/b/[ab]	
+-- 052/patterns --
+/**/?
+c/x.md/a
+-- 052/tree --
+d b
+f b/a
+f b/c
+-- 052/sent --
+b/a	b/a=absent
+b/a	b/a=absent
+b/a	b/a=absent
+-- 053/patterns --
+*/a/a
+/*/y.*/*.md
+*.md/x.md
+-- 053/tree --
+d x.md
+f x.md/x.md
+d z.txt
+d z.txt/b
+f z.txt/b/x.md
+-- 053/sent --
+x.md/x.md	x.md/x.md=absent
+z.txt/b	z.txt/b=sent
+-- 054/patterns --
+*/?/x.md/
+x.md/b
+/**/c/y.*
+-- 054/tree --
+f a
+d b
+d b/c
+f b/c/z.txt
+d x.md
+f x.md/b
+d x.md/z.txt
+f x.md/z.txt/y.go
+d y.go
+f y.go/c
+f y.go/x.md
+d z.txt
+f z.txt/y.go
+-- 054/sent --
+[ab]/[ab]/*.md	
+y.go/x.md	y.go/x.md=sent
+b/c/z.txt	b/c/z.txt=sent
+y.go/c	y.go/c=sent
+-- 055/patterns --
+a/?/c/
+-- 055/tree --
+d a
+d a/z.txt
+f a/z.txt/a
+f a/z.txt/y.go
+d b
+f b/b
+d c
+d c/c
+f c/c/c
+d x.md
+d x.md/y.go
+f x.md/y.go/y.go
+-- 055/sent --
+?/[ab]	b/b=sent
+-- 056/patterns --
+x.md
+-- 056/tree --
+f c
+f y.go
+-- 056/sent --
+c	c=sent
+*.md/b	
+*/a/b	
+y.go	y.go=sent
+-- 057/patterns --
+*.md
+*/?/c
+-- 057/tree --
+d b
+d b/c
+f b/c/a
+d c
+d c/a
+f c/a/x.md
+d x.md
+d x.md/b
+f x.md/b/y.go
+d x.md/y.go
+f x.md/y.go/z.txt
+d y.go
+f y.go/a
+-- 057/sent --
+y.go/a	y.go/a=sent
+-- 058/patterns --
+*/?/?
+y.*
+/[ab]/[ab]/b
+/*
+-- 058/tree --
+d a
+f a/x.md
+d a/y.go
+f a/y.go/b
+d b
+f b/b
+d c
+f c/a
+f c/c
+d x.md
+d x.md/b
+f x.md/b/a
+-- 058/sent --
+a/y.go/b	a/y.go/b=absent
+x.md/b	x.md/b=absent
+x.md/b/a	x.md/b/a=absent
+-- 059/patterns --
+a/*.md
+-- 059/tree --
+d a
+f a/b
+d b
+d b/z.txt
+f b/z.txt/a
+f c
+d x.md
+d x.md/a
+f x.md/a/x.md
+f y.go
+d z.txt
+d z.txt/b
+f z.txt/b/x.md
+-- 059/sent --
+z.txt/b	z.txt/b=sent
+-- 060/patterns --
+-- 060/tree --
+d a
+d a/y.go
+f a/y.go/b
+d c
+f c/a
+d x.md
+d x.md/z.txt
+f x.md/z.txt/b
+d y.go
+d y.go/a
+f y.go/a/c
+d z.txt
+d z.txt/y.go
+f z.txt/y.go/z.txt
+-- 060/sent --
+z.txt/y.go/z.txt	z.txt/y.go/z.txt=sent
+c/a	c/a=sent
+y.go/a	y.go/a=sent
+-- 061/patterns --
+![ab]
+[ab]/
+c/y.*
+-- 061/tree --
+f x.md
+-- 061/sent --
+x.md	x.md=sent
+b/b	
+[ab]	
+-- 062/patterns --
+/?/?/b
+/*/[ab]
+-- 062/tree --
+d c
+f c/x.md
+f z.txt
+-- 062/sent --
+c	c=sent
+z.txt	z.txt=sent
+-- 063/patterns --
+**/a/**
+/a/y.*
+x.md/b/a
+-- 063/tree --
+d b
+d b/a
+f b/a/a
+-- 063/sent --
+b/a/a	b/a/a=absent
+-- 064/patterns --
+/*/?/*
+c/x.md/
+-- 064/tree --
+d a
+d a/x.md
+f a/x.md/c
+d b
+d b/b
+f b/b/b
+d c
+f c/y.go
+d y.go
+f y.go/c
+d z.txt
+f z.txt/y.go
+-- 064/sent --
+c/y.go	c/y.go=sent
+b/b	b/b=sent
+b	b=sent
+z.txt	z.txt=sent
+-- 065/patterns --
+a/*/y.*
+-- 065/tree --
+d a
+f a/x.md
+f c
+d y.go
+d y.go/y.go
+f y.go/y.go/z.txt
+f z.txt
+-- 065/sent --
+y.go	y.go=sent
+y.go	y.go=sent
+?/a/b	
+-- 066/patterns --
+-- 066/tree --
+d a
+f a/a
+d a/x.md
+f a/x.md/a
+d b
+f b/a
+f c
+d x.md
+d x.md/y.go
+f x.md/y.go/b
+f y.go
+d z.txt
+f z.txt/y.go
+-- 066/sent --
+y.go	y.go=sent
+-- 067/patterns --
+/c/x.md/[ab]
+**/**/b
+-- 067/tree --
+f a
+f y.go
+-- 067/sent --
+a	a=sent
+-- 068/patterns --
+!**/**/y.*
+![ab]/x.md/**
+-- 068/tree --
+d a
+d a/y.go
+f a/y.go/a
+f b
+d c
+f c/a
+d x.md
+d x.md/x.md
+f x.md/x.md/c
+f y.go
+-- 068/sent --
+y.go	y.go=sent
+-- 069/patterns --
+**/?
+b
+-- 069/tree --
+d a
+f a/c
+-- 069/sent --
+*.md/*	
+-- 070/patterns --
+a/*
+?/
+x.md/?
+/a/x.md/y.*
+-- 070/tree --
+f z.txt
+-- 070/sent --
+z.txt	z.txt=sent
+z.txt	z.txt=sent
+-- 071/patterns --
+!?
+[ab]/*.md
+-- 071/tree --
+d a
+f a/c
+-- 071/sent --
+a/c	a/c=sent
+a/c	a/c=sent
+a	a=sent
+a/c	a/c=sent
+-- 072/patterns --
+!?
+*.md/**
+-- 072/tree --
+d x.md
+d x.md/y.go
+f x.md/y.go/z.txt
+-- 072/sent --
+x.md/y.go/z.txt	x.md/y.go/z.txt=absent
+x.md/y.go/z.txt	x.md/y.go/z.txt=absent
+-- 073/patterns --
+a/[ab]/y.*
+-- 073/tree --
+d a
+d a/y.go
+f a/y.go/x.md
+d b
+d b/b
+f b/b/b
+f y.go
+d z.txt
+d z.txt/z.txt
+f z.txt/z.txt/z.txt
+-- 073/sent --
+*/*/?	b/b/b=sent
+?/*/*	a/y.go/x.md=sent b/b/b=sent
+-- 074/patterns --
+*/*/
+**/**/x.md
+-- 074/tree --
+f a
+f b
+d c
+d c/y.go
+f c/y.go/a
+f z.txt
+-- 074/sent --
+a	a=sent
+a/*	
+c	c=sent
+-- 075/patterns --
+a/*/*.md
+!c/?
+-- 075/tree --
+f b
+d y.go
+d y.go/x.md
+f y.go/x.md/y.go
+f z.txt
+-- 075/sent --
+y.go	y.go=sent
+*/*/*.md	
+y.go/x.md/y.go	y.go/x.md/y.go=sent
+-- 076/patterns --
+x.md
+y.*/*.md/c/
+y.*/?
+-- 076/tree --
+f y.go
+-- 076/sent --
+y.go	y.go=sent
+?/a	
+-- 077/patterns --
+/?/*/b
+-- 077/tree --
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/a
+-- 077/sent --
+z.txt/x.md	z.txt/x.md=sent
+z.txt/x.md/a	z.txt/x.md/a=sent
+z.txt	z.txt=sent
+z.txt/x.md	z.txt/x.md=sent
+-- 078/patterns --
+-- 078/tree --
+f b
+d y.go
+d y.go/x.md
+f y.go/x.md/a
+f z.txt
+-- 078/sent --
+y.go/x.md/a	y.go/x.md/a=sent
+[ab]	b=sent
+b	b=sent
+?/[ab]	
+-- 079/patterns --
+-- 079/tree --
+d c
+f c/y.go
+d x.md
+d x.md/c
+f x.md/c/c
+f y.go
+-- 079/sent --
+c/y.go	c/y.go=sent
+x.md/c	x.md/c=sent
+-- 080/patterns --
+/?
+-- 080/tree --
+d a
+d a/b
+f a/b/b
+d b
+f b/b
+f c
+d y.go
+f y.go/a
+f y.go/c
+f y.go/z.txt
+d z.txt
+d z.txt/b
+f z.txt/b/c
+-- 080/sent --
+y.go/a	y.go/a=sent
+-- 081/patterns --
+/b
+*/**/*/
+!y.*/[ab]/*
+-- 081/tree --
+f a
+d c
+d c/x.md
+f c/x.md/y.go
+d x.md
+d x.md/z.txt
+f x.md/z.txt/z.txt
+d z.txt
+f z.txt/b
+-- 081/sent --
+c/x.md/y.go	c/x.md/y.go=absent
+[ab]/*.md/*	
+?	a=sent c=sent
+-- 082/patterns --
+/?/x.md
+[ab]/c/x.md
+/?
+-- 082/tree --
+d b
+f b/a
+f b/z.txt
+d c
+f c/x.md
+f x.md
+f z.txt
+-- 082/sent --
+b/a	b/a=absent
+b	b=absent
+-- 083/patterns --
+-- 083/tree --
+f b
+d z.txt
+f z.txt/x.md
+-- 083/sent --
+[ab]/?/a	
+z.txt	z.txt=sent
+b	b=sent
+-- 084/patterns --
+!**
+!c
+/c/a/?
+-- 084/tree --
+d b
+d b/b
+f b/b/x.md
+d c
+f c/b
+f x.md
+f y.go
+f z.txt
+-- 084/sent --
+x.md	x.md=sent
+x.md	x.md=sent
+-- 085/patterns --
+/a/[ab]/y.*
+-- 085/tree --
+f a
+f x.md
+d z.txt
+d z.txt/b
+f z.txt/b/b
+f z.txt/y.go
+-- 085/sent --
+z.txt/b	z.txt/b=sent
+a/b/*	
+x.md	x.md=sent
+-- 086/patterns --
+y.*/a/x.md/
+!**/?/b
+!a/*
+-- 086/tree --
+d c
+f c/a
+-- 086/sent --
+c/a	c/a=sent
+-- 087/patterns --
+b/*
+*.md/*.md/c
+!*.md/[ab]
+-- 087/tree --
+f a
+f b
+d c
+d c/x.md
+f c/x.md/y.go
+d z.txt
+d z.txt/c
+f z.txt/c/x.md
+-- 087/sent --
+[ab]	a=sent b=sent
+a	a=sent
+c/x.md	c/x.md=sent
+-- 088/patterns --
+*
+!**
+-- 088/tree --
+d a
+d a/c
+f a/c/z.txt
+d c
+f c/z.txt
+d x.md
+f x.md/a
+f y.go
+-- 088/sent --
+c	c=sent
+x.md/a	x.md/a=sent
+a/c/z.txt	a/c/z.txt=sent
+-- 089/patterns --
+**/[ab]/y.*
+!*.md/*.md
+x.md/[ab]/c
+-- 089/tree --
+f b
+d c
+d c/y.go
+f c/y.go/x.md
+d y.go
+d y.go/y.go
+f y.go/y.go/b
+d z.txt
+d z.txt/a
+f z.txt/a/z.txt
+-- 089/sent --
+c/y.go/x.md	c/y.go/x.md=sent
+-- 090/patterns --
+!*
+-- 090/tree --
+d z.txt
+f z.txt/x.md
+-- 090/sent --
+[ab]	
+z.txt	z.txt=sent
+z.txt/x.md	z.txt/x.md=sent
+z.txt	z.txt=sent
+-- 091/patterns --
+/[ab]/c/x.md
+a
+y.*/a
+-- 091/tree --
+f a
+d y.go
+f y.go/b
+d y.go/x.md
+f y.go/x.md/x.md
+-- 091/sent --
+y.go/x.md/x.md	y.go/x.md/x.md=sent
+*.md/?	
+-- 092/patterns --
+-- 092/tree --
+d b
+f b/x.md
+d x.md
+f x.md/x.md
+f z.txt
+-- 092/sent --
+a/*/?	
+a/a/a	
+-- 093/patterns --
+-- 093/tree --
+f a
+d b
+f b/y.go
+-- 093/sent --
+b	b=sent
+-- 094/patterns --
+a/[ab]/[ab]
+**
+-- 094/tree --
+d b
+d b/z.txt
+f b/z.txt/c
+-- 094/sent --
+*.md/[ab]/*.md	
+-- 095/patterns --
+-- 095/tree --
+d c
+d c/b
+f c/b/x.md
+-- 095/sent --
+c/b	c/b=sent
+c/b/x.md	c/b/x.md=sent
+c/b	c/b=sent
+-- 096/patterns --
+/?
+x.md/b
+a/*.md/c
+-- 096/tree --
+f c
+d y.go
+d y.go/b
+f y.go/b/a
+d y.go/y.go
+f y.go/y.go/y.go
+-- 096/sent --
+b/?	
+*/[ab]	y.go/b=sent
+y.go/b/a	y.go/b/a=sent
+y.go/y.go/y.go	y.go/y.go/y.go=sent
+-- 097/patterns --
+a/x.md/
+-- 097/tree --
+f a
+d b
+f b/b
+d c
+f c/c
+d x.md
+d x.md/a
+f x.md/a/z.txt
+d x.md/x.md
+f x.md/x.md/x.md
+d z.txt
+f z.txt/c
+-- 097/sent --
+x.md/x.md/x.md	x.md/x.md/x.md=sent
+-- 098/patterns --
+x.md
+**
+-- 098/tree --
+d a
+f a/y.go
+d b
+f b/c
+f y.go
+d z.txt
+d z.txt/b
+f z.txt/b/b
+f z.txt/b/z.txt
+f z.txt/y.go
+-- 098/sent --
+*/a	
+-- 099/patterns --
+-- 099/tree --
+d a
+f a/x.md
+f b
+d c
+d c/y.go
+f c/y.go/x.md
+-- 099/sent --
+c/y.go/x.md	c/y.go/x.md=sent
+a/x.md	a/x.md=sent
+c/y.go	c/y.go=sent
+-- 100/patterns --
+?
+c/?/x.md
+-- 100/tree --
+d a
+d a/c
+f a/c/x.md
+f b
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/x.md
+-- 100/sent --
+b	b=absent
+*.md/*.md/?	
+-- 101/patterns --
+*.md/b/*.md
+b/?
+/?/[ab]/y.*
+c/*
+-- 101/tree --
+f a
+d c
+d c/b
+f c/b/a
+-- 101/sent --
+c/b/a	c/b/a=absent
+c	c=sent
+-- 102/patterns --
+-- 102/tree --
+d a
+f a/b
+f y.go
+-- 102/sent --
+a/b	a/b=sent
+a/*.md	
+a/b	a/b=sent
+a/b	a/b=sent
+-- 103/patterns --
+x.md/[ab]
+!?/**/*
+/**
+!c/x.md
+-- 103/tree --
+d a
+f a/c
+d a/x.md
+f a/x.md/b
+d b
+f b/a
+f z.txt
+-- 103/sent --
+?	a=absent b=absent
+-- 104/patterns --
+-- 104/tree --
+d a
+f a/y.go
+d b
+d b/c
+f b/c/z.txt
+f b/z.txt
+d z.txt
+d z.txt/a
+f z.txt/a/b
+-- 104/sent --
+b	b=sent
+b/c/z.txt	b/c/z.txt=sent
+a	a=sent
+a/y.go	a/y.go=sent
+-- 105/patterns --
+-- 105/tree --
+d a
+f a/x.md
+d b
+d b/c
+f b/c/b
+d c
+d c/c
+f c/c/c
+f c/y.go
+d x.md
+d x.md/z.txt
+f x.md/z.txt/x.md
+d y.go
+f y.go/b
+d y.go/y.go
+f y.go/y.go/x.md
+-- 105/sent --
+y.go	y.go=sent
+x.md/z.txt	x.md/z.txt=sent
+a	a=sent
+-- 106/patterns --
+a/a/b
+*/c
+![ab]/c
+!?/c/*.md
+-- 106/tree --
+f b
+f c
+-- 106/sent --
+c	c=sent
+-- 107/patterns --
+b
+c/*.md
+?
+-- 107/tree --
+f x.md
+f z.txt
+-- 107/sent --
+*/[ab]/b	
+x.md	x.md=sent
+x.md	x.md=sent
+x.md	x.md=sent
+-- 108/patterns --
+/c/x.md/b
+**
+-- 108/tree --
+f a
+d b
+d b/y.go
+f b/y.go/b
+f y.go
+-- 108/sent --
+a/*/b	
+a	a=absent
+b/y.go	b/y.go=absent
+a	a=absent
+-- 109/patterns --
+!b
+-- 109/tree --
+f c
+d x.md
+d x.md/c
+f x.md/c/c
+d x.md/y.go
+f x.md/y.go/z.txt
+d y.go
+f y.go/a
+d y.go/z.txt
+f y.go/z.txt/b
+d z.txt
+f z.txt/a
+-- 109/sent --
+y.go/z.txt/b	y.go/z.txt/b=sent
+x.md/c/c	x.md/c/c=sent
+-- 110/patterns --
+-- 110/tree --
+d a
+d a/y.go
+f a/y.go/a
+f a/y.go/y.go
+-- 110/sent --
+?	a=sent
+-- 111/patterns --
+a
+*
+?/?
+y.*/**/
+-- 111/tree --
+d a
+f a/x.md
+f b
+d x.md
+d x.md/z.txt
+f x.md/z.txt/y.go
+f y.go
+f z.txt
+-- 111/sent --
+y.go	y.go=absent
+a/x.md	a/x.md=absent
+z.txt	z.txt=absent
+b/[ab]	
+-- 112/patterns --
+y.*/?/b
+-- 112/tree --
+d b
+d b/x.md
+f b/x.md/b
+d c
+f c/c
+d y.go
+d y.go/z.txt
+f y.go/z.txt/y.go
+-- 112/sent --
+b/x.md/b	b/x.md/b=sent
+c/c	c/c=sent
+b/x.md/b	b/x.md/b=sent
+b/x.md/b	b/x.md/b=sent
+-- 113/patterns --
+/b/a
+c/*.md/
+-- 113/tree --
+f a
+d c
+f c/z.txt
+-- 113/sent --
+c	c=sent
+-- 114/patterns --
+-- 114/tree --
+d b
+f b/x.md
+d c
+f c/z.txt
+d y.go
+d y.go/x.md
+f y.go/x.md/x.md
+f z.txt
+-- 114/sent --
+y.go/x.md/x.md	y.go/x.md/x.md=sent
+c	c=sent
+y.go/x.md	y.go/x.md=sent
+b	b=sent
+-- 115/patterns --
+b/a
+-- 115/tree --
+f z.txt
+-- 115/sent --
+z.txt	z.txt=sent
+*	z.txt=sent
+z.txt	z.txt=sent
+z.txt	z.txt=sent
+-- 116/patterns --
+*/x.md/?
+/*
+**/b/x.md
+b
+-- 116/tree --
+d a
+f a/z.txt
+f b
+d x.md
+d x.md/x.md
+f x.md/x.md/z.txt
+d y.go
+f y.go/a
+f y.go/y.go
+-- 116/sent --
+[ab]/*.md/*	
+b	b=absent
+x.md	x.md=absent
+-- 117/patterns --
+?/y.*/?/
+/x.md/b
+**
+-- 117/tree --
+d b
+f b/c
+d c
+d c/x.md
+f c/x.md/z.txt
+d c/z.txt
+f c/z.txt/b
+d y.go
+d y.go/c
+f y.go/c/x.md
+f y.go/x.md
+f z.txt
+-- 117/sent --
+y.go	y.go=absent
+-- 118/patterns --
+-- 118/tree --
+f a
+f c
+d x.md
+f x.md/b
+d y.go
+d y.go/a
+f y.go/a/a
+f z.txt
+-- 118/sent --
+x.md/b	x.md/b=sent
+y.go/a	y.go/a=sent
+y.go/a	y.go/a=sent
+y.go	y.go=sent
+-- 119/patterns --
+!c
+*/y.*/x.md
+a/*
+b/**
+-- 119/tree --
+f x.md
+d y.go
+d y.go/b
+f y.go/b/a
+d z.txt
+f z.txt/c
+-- 119/sent --
+z.txt/c	z.txt/c=sent
+-- 120/patterns --
+?
+-- 120/tree --
+d c
+f c/y.go
+-- 120/sent --
+c/y.go	c/y.go=absent
+c	c=absent
+-- 121/patterns --
+**/**
+/*.md
+y.*
+c/a/?
+-- 121/tree --
+f a
+d b
+f b/z.txt
+d y.go
+f y.go/x.md
+d y.go/z.txt
+f y.go/z.txt/a
+-- 121/sent --
+b/*	b/z.txt=absent
+-- 122/patterns --
+!*.md/*/**
+y.*/c/c
+y.*
+-- 122/tree --
+d b
+f b/y.go
+d x.md
+f x.md/y.go
+d z.txt
+d z.txt/y.go
+f z.txt/y.go/b
+-- 122/sent --
+z.txt/y.go/b	z.txt/y.go/b=sent
+a/*.md	
+x.md/y.go	x.md/y.go=sent
+b	b=sent
+-- 123/patterns --
+*/[ab]/
+*.md/[ab]/
+/?/x.md
+?/[ab]/[ab]/
+-- 123/tree --
+d c
+d c/z.txt
+f c/z.txt/z.txt
+d x.md
+d x.md/b
+f x.md/b/x.md
+f y.go
+f z.txt
+-- 123/sent --
+y.go	y.go=sent
+x.md	x.md=sent
+-- 124/patterns --
+b
+/?/b/*.md
+a/c
+-- 124/tree --
+d a
+f a/z.txt
+d c
+f c/c
+f x.md
+f z.txt
+-- 124/sent --
+a/z.txt	a/z.txt=sent
+a/z.txt	a/z.txt=sent
+a	a=sent
+c/c	c/c=sent
+-- 125/patterns --
+*.md/
+a/**/x.md/
+c
+-- 125/tree --
+d c
+f c/z.txt
+d x.md
+d x.md/z.txt
+f x.md/z.txt/a
+d y.go
+d y.go/x.md
+f y.go/x.md/y.go
+-- 125/sent --
+b	
+-- 126/patterns --
+*/c
+[ab]/*.md
+?/c/
+-- 126/tree --
+d x.md
+f x.md/c
+d y.go
+d y.go/a
+f y.go/a/c
+-- 126/sent --
+x.md/c	x.md/c=absent
+x.md/c	x.md/c=absent
+b	
+-- 127/patterns --
+-- 127/tree --
+f y.go
+d z.txt
+f z.txt/z.txt
+-- 127/sent --
+z.txt	z.txt=sent
+z.txt/z.txt	z.txt/z.txt=sent
+[ab]/a	
+-- 128/patterns --
+b/[ab]
+[ab]/*.md/
+*.md/a/?
+-- 128/tree --
+d b
+d b/b
+f b/b/b
+d z.txt
+d z.txt/a
+f z.txt/a/z.txt
+-- 128/sent --
+b/b	b/b=absent
+[ab]/*.md	
+b/a	
+-- 129/patterns --
+c/*.md
+x.md/
+?/a/y.*
+a/b/?/
+-- 129/tree --
+d a
+f a/y.go
+d c
+f c/c
+d y.go
+d y.go/a
+f y.go/a/x.md
+f z.txt
+-- 129/sent --
+y.go	y.go=sent
+-- 130/patterns --
+x.md/**/y.*
+?/*.md/
+-- 130/tree --
+d a
+f a/c
+f b
+d x.md
+d x.md/x.md
+f x.md/x.md/c
+d y.go
+f y.go/y.go
+-- 130/sent --
+b	b=sent
+y.go/y.go	y.go/y.go=sent
+-- 131/patterns --
+-- 131/tree --
+d x.md
+f x.md/x.md
+d x.md/y.go
+f x.md/y.go/b
+d y.go
+d y.go/y.go
+f y.go/y.go/c
+-- 131/sent --
+y.go	y.go=sent
+x.md/y.go/b	x.md/y.go/b=sent
+y.go/y.go	y.go/y.go=sent
+-- 132/patterns --
+c/?/*.md/
+![ab]/c/y.*
+a/b
+**/y.*/x.md
+-- 132/tree --
+f x.md
+-- 132/sent --
+*.md/[ab]/*.md	
+-- 133/patterns --
+b/b/a/
+?/*/?
+*.md/a/*.md
+-- 133/tree --
+f c
+d x.md
+d x.md/a
+f x.md/a/b
+d x.md/x.md
+f x.md/x.md/z.txt
+d y.go
+f y.go/z.txt
+-- 133/sent --
+x.md/x.md/z.txt	x.md/x.md/z.txt=sent
+y.go	y.go=sent
+x.md/x.md	x.md/x.md=sent
+x.md	x.md=sent
+-- 134/patterns --
+*/*.md/x.md/
+[ab]/*
+-- 134/tree --
+d a
+f a/y.go
+d b
+d b/z.txt
+f b/z.txt/y.go
+d c
+d c/c
+f c/c/y.go
+d x.md
+f x.md/c
+f x.md/z.txt
+-- 134/sent --
+c/c/y.go	c/c/y.go=sent
+a/y.go	a/y.go=absent
+b/*	b/z.txt=absent
+-- 135/patterns --
+a/[ab]
+[ab]
+-- 135/tree --
+d a
+f a/c
+d b
+d b/a
+f b/a/c
+d b/x.md
+f b/x.md/a
+f b/z.txt
+f c
+d x.md
+f x.md/b
+d x.md/y.go
+f x.md/y.go/a
+-- 135/sent --
+b/x.md/a	b/x.md/a=absent
+[ab]/*.md	b/x.md=absent
+[ab]/[ab]	b/a=absent
+a/c	a/c=absent
+-- 136/patterns --
+/**
+c/x.md/*
+-- 136/tree --
+f a
+-- 136/sent --
+a	a=absent
+-- 137/patterns --
+b/*.md
+!*.md/b
+[ab]/a/*
+c/c/*
+-- 137/tree --
+f b
+f x.md
+d y.go
+d y.go/z.txt
+f y.go/z.txt/a
+-- 137/sent --
+y.go/z.txt/a	y.go/z.txt/a=sent
+y.go/z.txt/a	y.go/z.txt/a=sent
+b	b=sent
+?/a	
+-- 138/patterns --
+[ab]/*.md/
+-- 138/tree --
+f c
+d z.txt
+d z.txt/a
+f z.txt/a/c
+f z.txt/b
+-- 138/sent --
+*/*	z.txt/a=sent z.txt/b=sent
+z.txt	z.txt=sent
+b/a/*	
+-- 139/patterns --
+!*.md
+/y.*/*.md/y.*
+![ab]
+b
+-- 139/tree --
+d b
+d b/a
+f b/a/z.txt
+d y.go
+f y.go/c
+-- 139/sent --
+y.go	y.go=sent
+y.go	y.go=sent
+b/a	b/a=absent
+[ab]/[ab]/*	b/a/z.txt=absent
+-- 140/patterns --
+x.md/y.*
+x.md
+-- 140/tree --
+d a
+f a/y.go
+d c
+f c/z.txt
+d z.txt
+f z.txt/a
+-- 140/sent --
+a	a=sent
+c	c=sent
+z.txt/a	z.txt/a=sent
+z.txt/a	z.txt/a=sent
+-- 141/patterns --
+**/b/y.*
+**
+x.md/*.md/**
+-- 141/tree --
+d x.md
+f x.md/x.md
+-- 141/sent --
+x.md/x.md	x.md/x.md=absent
+-- 142/patterns --
+x.md
+x.md/b
+-- 142/tree --
+d a
+d a/x.md
+f a/x.md/x.md
+d b
+d b/z.txt
+f b/z.txt/x.md
+d c
+f c/z.txt
+d x.md
+d x.md/x.md
+f x.md/x.md/z.txt
+-- 142/sent --
+x.md/x.md	x.md/x.md=absent
+-- 143/patterns --
+!b/c/x.md
+**/[ab]/?
+-- 143/tree --
+f a
+d b
+f b/z.txt
+d y.go
+d y.go/b
+f y.go/b/b
+d y.go/z.txt
+f y.go/z.txt/z.txt
+-- 143/sent --
+[ab]/*	b/z.txt=sent
+*	a=sent b=sent y.go=sent
+[ab]	a=sent b=sent
+b/z.txt	b/z.txt=sent
+-- 144/patterns --
+/b/b/b
+-- 144/tree --
+d c
+d c/a
+f c/a/z.txt
+d y.go
+f y.go/c
+d z.txt
+d z.txt/a
+f z.txt/a/y.go
+f z.txt/b
+d z.txt/c
+f z.txt/c/a
+d z.txt/z.txt
+f z.txt/z.txt/b
+-- 144/sent --
+?	c=sent
+-- 145/patterns --
+*
+/*
+-- 145/tree --
+d a
+f a/c
+-- 145/sent --
+b/*.md	
+a	a=absent
+a/c	a/c=absent
+-- 146/patterns --
+-- 146/tree --
+d a
+f a/a
+f x.md
+-- 146/sent --
+a	a=sent
+a/a	a/a=sent
+-- 147/patterns --
+/x.md/c
+/y.*/*/*.md
+-- 147/tree --
+f a
+d b
+f b/y.go
+f x.md
+d z.txt
+d z.txt/b
+f z.txt/b/a
+d z.txt/y.go
+f z.txt/y.go/z.txt
+-- 147/sent --
+z.txt/b	z.txt/b=sent
+z.txt/b	z.txt/b=sent
+?/[ab]/?	
+z.txt/y.go	z.txt/y.go=sent
+-- 148/patterns --
+-- 148/tree --
+d x.md
+d x.md/c
+f x.md/c/y.go
+f z.txt
+-- 148/sent --
+x.md/c/y.go	x.md/c/y.go=sent
+x.md/c/y.go	x.md/c/y.go=sent
+x.md/c	x.md/c=sent
+-- 149/patterns --
+[ab]/*.md
+/*/y.*
+-- 149/tree --
+d b
+d b/x.md
+f b/x.md/c
+d c
+f c/b
+d c/x.md
+f c/x.md/a
+f z.txt
+-- 149/sent --
+z.txt	z.txt=sent
+c/x.md	c/x.md=sent
+-- 150/patterns --
+y.*/*.md/c/
+**/c/**
+y.*/
+-- 150/tree --
+f a
+d b
+f b/b
+f b/c
+d x.md
+f x.md/a
+d y.go
+f y.go/x.md
+d y.go/z.txt
+f y.go/z.txt/c
+f z.txt
+-- 150/sent --
+b	b=sent
+?/?	b/b=sent b/c=sent
+z.txt	z.txt=sent
+-- 151/patterns --
+c
+[ab]/[ab]/a
+x.md/*.md/*
+!?
+-- 151/tree --
+f a
+f b
+-- 151/sent --
+a	a=sent
+b	b=sent
+a	a=sent
+-- 152/patterns --
+-- 152/tree --
+d a
+d a/a
+f a/a/x.md
+d c
+d c/x.md
+f c/x.md/z.txt
+d c/y.go
+f c/y.go/c
+-- 152/sent --
+c/y.go/c	c/y.go/c=sent
+-- 153/patterns --
+-- 153/tree --
+d a
+f a/z.txt
+f c
+d y.go
+f y.go/b
+f y.go/x.md
+d z.txt
+f z.txt/y.go
+-- 153/sent --
+a	a=sent
+-- 154/patterns --
+x.md/b
+!a
+-- 154/tree --
+d b
+d b/b
+f b/b/a
+f b/z.txt
+d y.go
+d y.go/z.txt
+f y.go/z.txt/z.txt
+d z.txt
+f z.txt/x.md
+-- 154/sent --
+*.md/?/*.md	
+b/b/a	b/b/a=sent
+-- 155/patterns --
+y.*/a
+[ab]/b/*.md
+-- 155/tree --
+d b
+f b/x.md
+-- 155/sent --
+b	b=sent
+b/x.md	b/x.md=sent
+-- 156/patterns --
+?/c/y.*
+x.md
+*/c/b/
+b/b
+-- 156/tree --
+f b
+f x.md
+d y.go
+d y.go/x.md
+f y.go/x.md/z.txt
+f z.txt
+-- 156/sent --
+*/*	y.go/x.md=sent
+x.md	x.md=absent
+x.md	x.md=absent
+-- 157/patterns --
+x.md/[ab]/b
+y.*/b/x.md/
+!**
+-- 157/tree --
+f b
+f c
+d x.md
+f x.md/z.txt
+d y.go
+d y.go/b
+f y.go/b/x.md
+f y.go/b/z.txt
+f z.txt
+-- 157/sent --
+a/?/*	
+x.md	x.md=sent
+x.md/z.txt	x.md/z.txt=sent
+-- 158/patterns --
+*.md/
+/a/b/**
+-- 158/tree --
+d b
+f b/x.md
+d c
+f c/z.txt
+d x.md
+f x.md/b
+-- 158/sent --
+c/z.txt	c/z.txt=sent
+b	b=sent
+b/x.md	b/x.md=sent
+-- 159/patterns --
+x.md/*.md
+b
+-- 159/tree --
+d a
+f a/x.md
+d b
+f b/x.md
+d c
+d c/y.go
+f c/y.go/b
+d z.txt
+f z.txt/b
+d z.txt/c
+f z.txt/c/a
+-- 159/sent --
+c/y.go	c/y.go=sent
+a/x.md	a/x.md=sent
+c/y.go/b	c/y.go/b=sent
+-- 160/patterns --
+-- 160/tree --
+f a
+d b
+d b/b
+f b/b/c
+f b/c
+f x.md
+d y.go
+f y.go/b
+f y.go/y.go
+-- 160/sent --
+*.md/*/[ab]	
+b	b=sent
+b/b/c	b/b/c=sent
+y.go/y.go	y.go/y.go=sent
+-- 161/patterns --
+-- 161/tree --
+f a
+d b
+f b/b
+d c
+d c/c
+f c/c/x.md
+-- 161/sent --
+a	a=sent
+c/c/x.md	c/c/x.md=sent
+-- 162/patterns --
+b/*.md
+y.*/
+/*.md/a
+/?/?
+-- 162/tree --
+d a
+f a/a
+d b
+f b/a
+f b/y.go
+f c
+d y.go
+f y.go/a
+d z.txt
+f z.txt/b
+-- 162/sent --
+a	a=sent
+-- 163/patterns --
+!y.*/x.md/[ab]
+a/**/y.*
+-- 163/tree --
+f b
+f c
+f x.md
+f y.go
+-- 163/sent --
+b	b=sent
+[ab]/[ab]/*.md	
+x.md	x.md=sent
+-- 164/patterns --
+/x.md/x.md
+*.md
+*.md/**/[ab]
+-- 164/tree --
+d z.txt
+d z.txt/c
+f z.txt/c/z.txt
+-- 164/sent --
+*/*/a	
+*/[ab]/a	
+*	z.txt=sent
+-- 165/patterns --
+[ab]
+/*.md/c/c
+b/**/**
+-- 165/tree --
+d a
+d a/z.txt
+f a/z.txt/a
+f x.md
+-- 165/sent --
+a/z.txt/a	a/z.txt/a=absent
+a/z.txt	a/z.txt=absent
+a	a=absent
+-- 166/patterns --
+*/[ab]
+x.md
+/c
+-- 166/tree --
+d a
+d a/c
+f a/c/a
+d c
+f c/b
+f x.md
+d y.go
+f y.go/x.md
+f z.txt
+-- 166/sent --
+y.go/x.md	y.go/x.md=sent
+-- 167/patterns --
+c/
+-- 167/tree --
+d a
+d a/c
+f a/c/c
+d c
+f c/x.md
+f x.md
+d y.go
+f y.go/c
+d y.go/x.md
+f y.go/x.md/a
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/x.md
+-- 167/sent --
+a/c	a/c=sent
+c/x.md	c/x.md=absent
+b	
+z.txt	z.txt=sent
+-- 168/patterns --
+*.md/*.md/[ab]
+x.md/
+/*.md/b
+c
+-- 168/tree --
+f c
+d y.go
+d y.go/c
+f y.go/c/c
+f y.go/y.go
+d z.txt
+d z.txt/a
+f z.txt/a/x.md
+f z.txt/z.txt
+-- 168/sent --
+c	c=absent
+-- 169/patterns --
+!**/*/?
+/*
+a/a/a
+-- 169/tree --
+d b
+d b/b
+f b/b/z.txt
+-- 169/sent --
+b/b/z.txt	b/b/z.txt=absent
+-- 170/patterns --
+*.md/y.*/?
+b
+a/x.md/?
+-- 170/tree --
+d a
+f a/a
+f a/y.go
+d c
+d c/a
+f c/a/y.go
+d x.md
+f x.md/x.md
+d y.go
+f y.go/y.go
+d z.txt
+d z.txt/a
+f z.txt/a/c
+d z.txt/z.txt
+f z.txt/z.txt/z.txt
+-- 170/sent --
+y.go	y.go=sent
+-- 171/patterns --
+/*.md
+x.md/x.md/**
+?/**/b
+[ab]/*
+-- 171/tree --
+f b
+d y.go
+f y.go/c
+d y.go/y.go
+f y.go/y.go/y.go
+f z.txt
+-- 171/sent --
+y.go/y.go/y.go	y.go/y.go/y.go=sent
+-- 172/patterns --
+**/a/c
+a/?/**
+-- 172/tree --
+d a
+f a/y.go
+f b
+d x.md
+f x.md/y.go
+-- 172/sent --
+a	a=sent
+a	a=sent
+a/y.go	a/y.go=sent
+x.md/y.go	x.md/y.go=sent
+-- 173/patterns --
+*.md
+a/y.*
+?
+-- 173/tree --
+d a
+f a/x.md
+d x.md
+d x.md/a
+f x.md/a/x.md
+d y.go
+d y.go/a
+f y.go/a/a
+-- 173/sent --
+*/a/[ab]	y.go/a/a=sent
+x.md/a/x.md	x.md/a/x.md=absent
+x.md/a	x.md/a=absent
+?/*	a/x.md=absent
+-- 174/patterns --
+-- 174/tree --
+d a
+f a/z.txt
+d b
+d b/c
+f b/c/a
+f b/z.txt
+f z.txt
+-- 174/sent --
+a/z.txt	a/z.txt=sent
+z.txt	z.txt=sent
+-- 175/patterns --
+*.md/x.md/a/
+![ab]/[ab]/*.md
+*.md
+-- 175/tree --
+d b
+d b/c
+f b/c/a
+d c
+d c/c
+f c/c/y.go
+f x.md
+f z.txt
+-- 175/sent --
+?	b=sent c=sent
+-- 176/patterns --
+-- 176/tree --
+d b
+d b/c
+f b/c/a
+d c
+d c/a
+f c/a/y.go
+f y.go
+-- 176/sent --
+b	b=sent
+-- 177/patterns --
+?/*
+**/
+-- 177/tree --
+d a
+f a/b
+d a/c
+f a/c/y.go
+d b
+d b/c
+f b/c/b
+d c
+f c/a
+f c/c
+f x.md
+-- 177/sent --
+b/c	b/c=absent
+c/a	c/a=absent
+*/[ab]	a/b=absent c/a=absent
+-- 178/patterns --
+*/
+!y.*/**/b
+-- 178/tree --
+d b
+d b/y.go
+f b/y.go/c
+d c
+f c/c
+f x.md
+d y.go
+f y.go/b
+f y.go/x.md
+f z.txt
+-- 178/sent --
+x.md	x.md=absent
+b/y.go	b/y.go=absent
+b	b=absent
+y.go/b	y.go/b=sent
+-- 179/patterns --
+c/a/a
+![ab]/**
+-- 179/tree --
+f a
+d c
+d c/c
+f c/c/c
+d x.md
+d x.md/c
+f x.md/c/z.txt
+d x.md/x.md
+f x.md/x.md/z.txt
+d z.txt
+d z.txt/a
+f z.txt/a/b
+d z.txt/c
+f z.txt/c/y.go
+-- 179/sent --
+*.md/b/a	
+c	c=sent
+x.md/c	x.md/c=sent
+-- 180/patterns --
+[ab]/[ab]/x.md/
+c/b/
+-- 180/tree --
+d b
+d b/a
+f b/a/a
+f c
+d y.go
+d y.go/x.md
+f y.go/x.md/a
+f z.txt
+-- 180/sent --
+*	b=sent c=sent y.go=sent z.txt=sent
+z.txt	z.txt=sent
+?/?	b/a=sent
+b	b=sent
+-- 181/patterns --
+![ab]
+-- 181/tree --
+d c
+f c/b
+d z.txt
+d z.txt/c
+f z.txt/c/z.txt
+-- 181/sent --
+z.txt/c	z.txt/c=sent
+a/?	
+c	c=sent
+-- 182/patterns --
+-- 182/tree --
+d a
+d a/a
+f a/a/c
+d b
+f b/c
+f c
+d y.go
+d y.go/z.txt
+f y.go/z.txt/x.md
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/a
+f z.txt/y.go
+-- 182/sent --
+b/c	b/c=sent
+a/?	a/a=sent
+-- 183/patterns --
+y.*
+-- 183/tree --
+f b
+f x.md
+d y.go
+d y.go/x.md
+f y.go/x.md/c
+d z.txt
+f z.txt/x.md
+-- 183/sent --
+y.go	y.go=absent
+b	b=sent
+-- 184/patterns --
+-- 184/tree --
+f a
+d b
+f b/z.txt
+d c
+d c/a
+f c/a/z.txt
+d x.md
+f x.md/z.txt
+d y.go
+f y.go/c
+d z.txt
+f z.txt/x.md
+-- 184/sent --
+*.md	x.md=sent
+c/a	c/a=sent
+x.md/z.txt	x.md/z.txt=sent
+-- 185/patterns --
+/**
+/c/x.md/?
+-- 185/tree --
+d a
+f a/a
+d b
+f b/x.md
+d c
+f c/c
+d x.md
+d x.md/c
+f x.md/c/z.txt
+-- 185/sent --
+c/c	c/c=absent
+a	a=absent
+c/c	c/c=absent
+*	a=absent b=absent c=absent x.md=absent
+-- 186/patterns --
+-- 186/tree --
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/z.txt
+-- 186/sent --
+z.txt/x.md	z.txt/x.md=sent
+z.txt/x.md	z.txt/x.md=sent
+z.txt	z.txt=sent
+-- 187/patterns --
+-- 187/tree --
+d x.md
+d x.md/x.md
+f x.md/x.md/c
+d z.txt
+d z.txt/c
+f z.txt/c/b
+-- 187/sent --
+a/*	
+-- 188/patterns --
+/b
+a
+[ab]/*.md/*
+/**/?
+-- 188/tree --
+f a
+d x.md
+f x.md/x.md
+f y.go
+d z.txt
+d z.txt/b
+f z.txt/b/y.go
+-- 188/sent --
+y.go	y.go=sent
+z.txt/b	z.txt/b=absent
+-- 189/patterns --
+-- 189/tree --
+d a
+f a/x.md
+d c
+d c/x.md
+f c/x.md/b
+f y.go
+-- 189/sent --
+c/x.md/b	c/x.md/b=sent
+?	a=sent c=sent
+y.go	y.go=sent
+c	c=sent
+-- 190/patterns --
+?/[ab]/**/
+!c
+!x.md
+-- 190/tree --
+d c
+f c/y.go
+f x.md
+-- 190/sent --
+c	c=sent
+-- 191/patterns --
+x.md/x.md/**
+a/*.md/b
+!y.*/b/a
+!b
+-- 191/tree --
+f b
+d c
+f c/c
+d x.md
+f x.md/z.txt
+d z.txt
+f z.txt/x.md
+-- 191/sent --
+*.md/[ab]/?	
+c/c	c/c=sent
+-- 192/patterns --
+*.md
+/b
+-- 192/tree --
+d c
+f c/c
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/x.md
+-- 192/sent --
+z.txt/x.md	z.txt/x.md=sent
+z.txt/x.md/x.md	z.txt/x.md/x.md=sent
+*/*/?	
+a	
+-- 193/patterns --
+?
+*/?/?
+/*/*.md
+-- 193/tree --
+d y.go
+f y.go/z.txt
+d z.txt
+f z.txt/x.md
+-- 193/sent --
+a/b/*	
+y.go	y.go=sent
+a/?	
+y.go/z.txt	y.go/z.txt=sent
+-- 194/patterns --
+/*/?
+c
+/b/**
+/c
+-- 194/tree --
+d a
+f a/a
+f c
+f x.md
+-- 194/sent --
+c	c=absent
+[ab]/[ab]/b	
+-- 195/patterns --
+c/x.md/c/
+*.md
+*.md
+/y.*/[ab]
+-- 195/tree --
+f a
+f c
+f x.md
+d y.go
+d y.go/z.txt
+f y.go/z.txt/y.go
+d z.txt
+f z.txt/c
+-- 195/sent --
+z.txt/c	z.txt/c=sent
+-- 196/patterns --
+-- 196/tree --
+d a
+f a/z.txt
+f b
+f c
+f y.go
+f z.txt
+-- 196/sent --
+a	a=sent
+z.txt	z.txt=sent
+a/z.txt	a/z.txt=sent
+-- 197/patterns --
+x.md/x.md
+/**/a/*
+!c/[ab]
+y.*/b
+-- 197/tree --
+f y.go
+-- 197/sent --
+y.go	y.go=sent
+-- 198/patterns --
+y.*/
+/c
+-- 198/tree --
+d a
+d a/a
+f a/a/y.go
+d y.go
+d y.go/c
+f y.go/c/b
+-- 198/sent --
+a/a/y.go	a/a/y.go=sent
+y.go/c/b	y.go/c/b=absent
+y.go/c	y.go/c=absent
+-- 199/patterns --
+/?/b/**
+/b/*
+-- 199/tree --
+f x.md
+d y.go
+f y.go/b
+d y.go/x.md
+f y.go/x.md/z.txt
+-- 199/sent --
+y.go/x.md	y.go/x.md=sent
+-- 200/patterns --
+x.md/y.*/x.md/
+*.md/
+!?/y.*/a
+-- 200/tree --
+d a
+d a/x.md
+f a/x.md/z.txt
+d b
+f b/x.md
+d c
+d c/a
+f c/a/b
+d z.txt
+f z.txt/x.md
+d z.txt/z.txt
+f z.txt/z.txt/x.md
+-- 200/sent --
+*.md	
+c	c=sent
+-- 201/patterns --
+?/
+/c/c/?
+-- 201/tree --
+f c
+f z.txt
+-- 201/sent --
+z.txt	z.txt=sent
+z.txt	z.txt=sent
+*	c=absent z.txt=sent
+-- 202/patterns --
+*
+!?
+*.md/[ab]/*.md
+x.md/b
+-- 202/tree --
+d a
+d a/a
+f a/a/a
+f c
+-- 202/sent --
+b/*/a	
+b/*.md	
+-- 203/patterns --
+!x.md/*
+!b
+**
+-- 203/tree --
+f a
+d b
+f b/a
+d c
+f c/x.md
+d y.go
+f y.go/y.go
+d z.txt
+d z.txt/y.go
+f z.txt/y.go/z.txt
+-- 203/sent --
+b/a	b/a=absent
+-- 204/patterns --
+-- 204/tree --
+d a
+d a/x.md
+f a/x.md/x.md
+d b
+f b/x.md
+-- 204/sent --
+b/x.md	b/x.md=sent
+-- 205/patterns --
+*/
+c
+-- 205/tree --
+d y.go
+f y.go/z.txt
+-- 205/sent --
+y.go/z.txt	y.go/z.txt=absent
+-- 206/patterns --
+x.md
+/y.*/y.*/?
+-- 206/tree --
+d b
+f b/c
+f x.md
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/b
+-- 206/sent --
+z.txt/x.md	z.txt/x.md=sent
+-- 207/patterns --
+[ab]/
+a/b/
+?/a/a/
+*.md
+-- 207/tree --
+d y.go
+d y.go/a
+f y.go/a/c
+f z.txt
+-- 207/sent --
+y.go/a	y.go/a=sent
+y.go/a	y.go/a=sent
+y.go/a	y.go/a=sent
+-- 208/patterns --
+!?/*.md
+*.md/a/**
+c/?/
+-- 208/tree --
+d a
+f a/b
+f y.go
+-- 208/sent --
+a	a=sent
+y.go	y.go=sent
+y.go	y.go=sent
+-- 209/patterns --
+-- 209/tree --
+f c
+f x.md
+f y.go
+d z.txt
+f z.txt/z.txt
+-- 209/sent --
+y.go	y.go=sent
+*	c=sent x.md=sent y.go=sent z.txt=sent
+z.txt/z.txt	z.txt/z.txt=sent
+c	c=sent
+-- 210/patterns --
+*/b/c
+y.*
+-- 210/tree --
+d a
+d a/b
+f a/b/b
+d a/c
+f a/c/y.go
+d a/x.md
+f a/x.md/c
+d b
+f b/z.txt
+d x.md
+d x.md/z.txt
+f x.md/z.txt/z.txt
+d y.go
+d y.go/b
+f y.go/b/z.txt
+-- 210/sent --
+?/*.md	a/x.md=sent
+a/b	a/b=sent
+[ab]/*/?	a/b/b=sent a/x.md/c=sent
+a/b/b	a/b/b=sent
+-- 211/patterns --
+a/b
+-- 211/tree --
+d y.go
+d y.go/c
+f y.go/c/x.md
+-- 211/sent --
+y.go/c	y.go/c=sent
+y.go/c/x.md	y.go/c/x.md=sent
+-- 212/patterns --
+*.md
+b
+-- 212/tree --
+f a
+-- 212/sent --
+a	a=sent
+a	a=sent
+*/*.md	
+-- 213/patterns --
+-- 213/tree --
+d a
+d a/z.txt
+f a/z.txt/a
+d c
+d c/b
+f c/b/x.md
+f c/x.md
+d y.go
+f y.go/b
+d z.txt
+d z.txt/c
+f z.txt/c/b
+-- 213/sent --
+z.txt/c/b	z.txt/c/b=sent
+-- 214/patterns --
+b/?
+*.md
+a
+-- 214/tree --
+d a
+f a/b
+f a/x.md
+f c
+f y.go
+-- 214/sent --
+y.go	y.go=sent
+-- 215/patterns --
+/*.md/a/*
+y.*/[ab]/[ab]
+-- 215/tree --
+d a
+d a/y.go
+f a/y.go/c
+f a/y.go/x.md
+d b
+d b/b
+f b/b/x.md
+d c
+f c/y.go
+d c/z.txt
+f c/z.txt/a
+d x.md
+f x.md/a
+d x.md/c
+f x.md/c/z.txt
+d z.txt
+d z.txt/c
+f z.txt/c/b
+-- 215/sent --
+x.md/a	x.md/a=sent
+x.md/c	x.md/c=sent
+c/z.txt/a	c/z.txt/a=sent
+b	b=sent
+-- 216/patterns --
+c/c
+b/b/*/
+-- 216/tree --
+f x.md
+f y.go
+-- 216/sent --
+x.md	x.md=sent
+*/*.md	
+b	
+-- 217/patterns --
+/a/y.*/y.*
+-- 217/tree --
+f b
+d c
+d c/c
+f c/c/y.go
+d x.md
+f x.md/x.md
+f y.go
+d z.txt
+d z.txt/z.txt
+f z.txt/z.txt/c
+-- 217/sent --
+a/[ab]	
+c/c/y.go	c/c/y.go=sent
+*	b=sent c=sent x.md=sent y.go=sent z.txt=sent
+-- 218/patterns --
+a/y.*/**
+*/x.md/**
+/c
+c/x.md/?
+-- 218/tree --
+d b
+d b/y.go
+f b/y.go/a
+f b/z.txt
+-- 218/sent --
+b/y.go/a	b/y.go/a=sent
+-- 219/patterns --
+/?/*/c
+-- 219/tree --
+f a
+d b
+d b/a
+f b/a/c
+d b/b
+f b/b/c
+d b/z.txt
+f b/z.txt/x.md
+d c
+d c/z.txt
+f c/z.txt/z.txt
+d x.md
+d x.md/y.go
+f x.md/y.go/y.go
+f y.go
+-- 219/sent --
+b/a	b/a=sent
+b	b=sent
+-- 220/patterns --
+*.md/x.md/*
+!**/*
+?/*.md/x.md
+/*.md/[ab]
+-- 220/tree --
+f a
+f c
+d z.txt
+d z.txt/c
+f z.txt/c/a
+-- 220/sent --
+a	a=sent
+z.txt	z.txt=sent
+a	a=sent
+*	a=sent c=sent z.txt=sent
+-- 221/patterns --
+/*.md/**
+*
+a/[ab]
+y.*/?
+-- 221/tree --
+d a
+f a/c
+d a/z.txt
+f a/z.txt/y.go
+d c
+f c/c
+d x.md
+f x.md/b
+f z.txt
+-- 221/sent --
+a/z.txt	a/z.txt=absent
+a	a=absent
+a	a=absent
+[ab]	a=absent
+-- 222/patterns --
+-- 222/tree --
+d a
+f a/x.md
+d b
+f b/c
+f x.md
+d y.go
+d y.go/x.md
+f y.go/x.md/c
+d z.txt
+d z.txt/y.go
+f z.txt/y.go/x.md
+-- 222/sent --
+b	b=sent
+-- 223/patterns --
+**/b/?
+!*/a
+x.md/
+c/a/?
+-- 223/tree --
+f a
+d b
+f b/y.go
+f b/z.txt
+f c
+d x.md
+d x.md/c
+f x.md/c/a
+-- 223/sent --
+*.md/b	
+a	a=sent
+?	a=sent b=sent c=sent
+x.md/c	x.md/c=absent
+-- 224/patterns --
+c/x.md/y.*
+!*
+-- 224/tree --
+f b
+d x.md
+f x.md/z.txt
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/x.md
+-- 224/sent --
+b	b=sent
+b	b=sent
+-- 225/patterns --
+-- 225/tree --
+d y.go
+d y.go/x.md
+f y.go/x.md/z.txt
+-- 225/sent --
+y.go	y.go=sent
+y.go/x.md/z.txt	y.go/x.md/z.txt=sent
+-- 226/patterns --
+b/y.*/a
+/a/y.*
+*/*.md
+-- 226/tree --
+d c
+d c/b
+f c/b/c
+f c/z.txt
+d x.md
+d x.md/a
+f x.md/a/b
+f y.go
+-- 226/sent --
+c/b	c/b=sent
+-- 227/patterns --
+c/[ab]/?
+-- 227/tree --
+d c
+f c/x.md
+d y.go
+d y.go/x.md
+f y.go/x.md/b
+f z.txt
+-- 227/sent --
+[ab]	
+c/x.md	c/x.md=sent
+-- 228/patterns --
+?/c/
+c/a
+/a/c/x.md
+!a/b/*
+-- 228/tree --
+d a
+d a/c
+f a/c/x.md
+-- 228/sent --
+a/c/x.md	a/c/x.md=absent
+a	a=sent
+a	a=sent
+a	a=sent
+-- 229/patterns --
+-- 229/tree --
+d c
+f c/c
+-- 229/sent --
+c	c=sent
+c/c	c/c=sent
+c/c	c/c=sent
+c	c=sent
+-- 230/patterns --
+*/a
+-- 230/tree --
+d a
+f a/y.go
+d b
+d b/x.md
+f b/x.md/b
+d x.md
+d x.md/a
+f x.md/a/z.txt
+f y.go
+f z.txt
+-- 230/sent --
+b/x.md/b	b/x.md/b=sent
+[ab]/*.md/*.md	
+-- 231/patterns --
+-- 231/tree --
+f b
+d c
+f c/z.txt
+d z.txt
+f z.txt/y.go
+-- 231/sent --
+z.txt/y.go	z.txt/y.go=sent
+[ab]/?/a	
+b	b=sent
+c	c=sent
+-- 232/patterns --
+!*/x.md/**
+*.md/y.*
+*.md/b/b
+-- 232/tree --
+f z.txt
+-- 232/sent --
+z.txt	z.txt=sent
+-- 233/patterns --
+b
+*/*.md/
+!a/b
+a/x.md/**
+-- 233/tree --
+f c
+d y.go
+f y.go/b
+-- 233/sent --
+c	c=sent
+?/[ab]	
+y.go/b	y.go/b=sent
+-- 234/patterns --
+/*.md
+-- 234/tree --
+d b
+f b/c
+f b/z.txt
+d x.md
+f x.md/b
+d x.md/c
+f x.md/c/y.go
+f y.go
+-- 234/sent --
+x.md/c	x.md/c=absent
+-- 235/patterns --
+c/**/?
+**/
+b/?
+*.md/x.md
+-- 235/tree --
+d a
+d a/c
+f a/c/b
+d a/y.go
+f a/y.go/c
+f c
+f x.md
+d y.go
+f y.go/c
+d z.txt
+f z.txt/b
+d z.txt/z.txt
+f z.txt/z.txt/y.go
+-- 235/sent --
+z.txt/z.txt	z.txt/z.txt=absent
+a/c/b	a/c/b=absent
+-- 236/patterns --
+x.md/*
+*/a/?/
+!**/*.md
+!*
+-- 236/tree --
+d a
+d a/a
+f a/a/c
+d b
+d b/z.txt
+f b/z.txt/y.go
+d x.md
+f x.md/x.md
+f y.go
+d z.txt
+d z.txt/b
+f z.txt/b/x.md
+f z.txt/c
+-- 236/sent --
+b/[ab]/a	
+b	b=sent
+z.txt/c	z.txt/c=sent
+b/z.txt/y.go	b/z.txt/y.go=sent
+-- 237/patterns --
+a/x.md/a
+a
+b/b
+-- 237/tree --
+f b
+d y.go
+f y.go/x.md
+d z.txt
+d z.txt/a
+f z.txt/a/a
+-- 237/sent --
+z.txt/a	z.txt/a=sent
+y.go/x.md	y.go/x.md=sent
+y.go/x.md	y.go/x.md=sent
+y.go/x.md	y.go/x.md=sent
+-- 238/patterns --
+/[ab]/c
+-- 238/tree --
+d a
+d a/z.txt
+f a/z.txt/a
+f b
+d x.md
+d x.md/c
+f x.md/c/a
+f z.txt
+-- 238/sent --
+a/a	
+[ab]	a=sent b=sent
+-- 239/patterns --
+**/**/[ab]
+**/y.*/?/
+/**/x.md/?
+-- 239/tree --
+d a
+f a/c
+d b
+d b/b
+f b/b/a
+d c
+f c/y.go
+f x.md
+d z.txt
+f z.txt/x.md
+-- 239/sent --
+*.md/b/*.md	
+b/?	b/b=absent
+b/b	b/b=absent
+c/y.go	c/y.go=sent
+-- 240/patterns --
+-- 240/tree --
+d a
+d a/a
+f a/a/y.go
+d y.go
+d y.go/a
+f y.go/a/z.txt
+d y.go/x.md
+f y.go/x.md/c
+d z.txt
+f z.txt/z.txt
+-- 240/sent --
+[ab]	a=sent
+y.go/x.md	y.go/x.md=sent
+a/a/y.go	a/a/y.go=sent
+-- 241/patterns --
+a
+a/y.*/[ab]
+c/[ab]
+/b/*.md
+-- 241/tree --
+f a
+f c
+f y.go
+-- 241/sent --
+a	a=absent
+c	c=sent
+-- 242/patterns --
+y.*/**
+-- 242/tree --
+d b
+d b/y.go
+f b/y.go/c
+d c
+f c/y.go
+d x.md
+d x.md/y.go
+f x.md/y.go/c
+d y.go
+f y.go/b
+d z.txt
+f z.txt/a
+d z.txt/c
+f z.txt/c/c
+-- 242/sent --
+[ab]	b=sent
+c	c=sent
+b/y.go/c	b/y.go/c=sent
+?	b=sent c=sent
+-- 243/patterns --
+-- 243/tree --
+d c
+f c/b
+f y.go
+-- 243/sent --
+c	c=sent
+-- 244/patterns --
+?/c/?
+-- 244/tree --
+d b
+d b/y.go
+f b/y.go/y.go
+-- 244/sent --
+b/y.go	b/y.go=sent
+b	b=sent
+b	b=sent
+b	b=sent
+-- 245/patterns --
+-- 245/tree --
+d a
+d a/b
+f a/b/c
+d y.go
+d y.go/c
+f y.go/c/a
+f y.go/z.txt
+-- 245/sent --
+y.go/c	y.go/c=sent
+-- 246/patterns --
+y.*
+-- 246/tree --
+d b
+d b/x.md
+f b/x.md/x.md
+-- 246/sent --
+b	b=sent
+*.md/*	
+-- 247/patterns --
+/y.*
+c/a/[ab]
+b/?
+/c/*/?
+-- 247/tree --
+f y.go
+-- 247/sent --
+y.go	y.go=absent
+-- 248/patterns --
+!c
+-- 248/tree --
+d a
+d a/b
+f a/b/c
+d b
+d b/x.md
+f b/x.md/c
+f c
+d x.md
+f x.md/a
+d y.go
+d y.go/c
+f y.go/c/x.md
+-- 248/sent --
+a/b	a/b=sent
+[ab]/*.md	b/x.md=sent
+*/b/*	a/b/c=sent
+x.md/a	x.md/a=sent
+-- 249/patterns --
+*.md/b/c/
+**/a/[ab]
+-- 249/tree --
+f a
+d b
+d b/a
+f b/a/a
+f c
+d x.md
+f x.md/x.md
+d z.txt
+f z.txt/c
+-- 249/sent --
+a	a=sent
+-- 250/patterns --
+x.md/y.*
+!?/a/**
+*.md/
+!c/*/*.md
+-- 250/tree --
+d a
+d a/z.txt
+f a/z.txt/b
+d c
+d c/a
+f c/a/b
+f y.go
+d z.txt
+d z.txt/b
+f z.txt/b/a
+-- 250/sent --
+a/z.txt/b	a/z.txt/b=sent
+-- 251/patterns --
+!b/y.*/a
+/**/[ab]/?
+!y.*/a
+*.md/**/*
+-- 251/tree --
+f x.md
+d y.go
+d y.go/a
+f y.go/a/b
+-- 251/sent --
+*.md/b	
+x.md	x.md=sent
+*/[ab]/a	
+x.md	x.md=sent
+-- 252/patterns --
+/b/*/*
+-- 252/tree --
+f b
+-- 252/sent --
+?/b/a	
+b	b=sent
+b	b=sent
+-- 253/patterns --
+x.md
+a/*
+b/a
+-- 253/tree --
+d b
+f b/c
+d c
+d c/x.md
+f c/x.md/x.md
+f c/x.md/z.txt
+d x.md
+f x.md/y.go
+d y.go
+f y.go/y.go
+d z.txt
+f z.txt/c
+f z.txt/y.go
+-- 253/sent --
+c	c=sent
+c	c=sent
+z.txt	z.txt=sent
+-- 254/patterns --
+/c
+-- 254/tree --
+f b
+d x.md
+f x.md/a
+d y.go
+f y.go/x.md
+f z.txt
+-- 254/sent --
+y.go/x.md	y.go/x.md=sent
+*.md/?/a	
+x.md	x.md=sent
+-- 255/patterns --
+c/b
+!y.*/*.md/a
+-- 255/tree --
+f a
+d y.go
+f y.go/a
+d y.go/c
+f y.go/c/b
+-- 255/sent --
+y.go	y.go=sent
+y.go/c/b	y.go/c/b=sent
+y.go/c	y.go/c=sent
+y.go/c/b	y.go/c/b=sent
+-- 256/patterns --
+-- 256/tree --
+f b
+f c
+f x.md
+d y.go
+f y.go/b
+f y.go/c
+-- 256/sent --
+y.go/b	y.go/b=sent
+x.md	x.md=sent
+-- 257/patterns --
+y.*/x.md
+b
+!c/?
+-- 257/tree --
+d a
+d a/a
+f a/a/a
+d b
+f b/c
+d c
+f c/b
+d c/c
+f c/c/z.txt
+d y.go
+f y.go/x.md
+d z.txt
+f z.txt/y.go
+-- 257/sent --
+*	a=sent b=absent c=sent y.go=sent z.txt=sent
+a	a=sent
+a	a=sent
+b	b=absent
+-- 258/patterns --
+a/
+!c
+*/c
+-- 258/tree --
+d x.md
+d x.md/a
+f x.md/a/z.txt
+d y.go
+f y.go/b
+f z.txt
+-- 258/sent --
+*.md/a	x.md/a=sent
+-- 259/patterns --
+![ab]
+**/**
+-- 259/tree --
+d a
+f a/c
+d c
+d c/y.go
+f c/y.go/a
+f c/y.go/b
+d y.go
+d y.go/y.go
+f y.go/y.go/y.go
+d z.txt
+d z.txt/a
+f z.txt/a/b
+d z.txt/c
+f z.txt/c/z.txt
+-- 259/sent --
+y.go/y.go/y.go	y.go/y.go/y.go=absent
+y.go/y.go	y.go/y.go=absent
+c/y.go/a	c/y.go/a=absent
+?/*	a/c=absent c/y.go=absent
+-- 260/patterns --
+![ab]
+x.md/y.*
+b
+!?/*
+-- 260/tree --
+d a
+f a/b
+d b
+d b/z.txt
+f b/z.txt/z.txt
+d x.md
+f x.md/y.go
+f z.txt
+-- 260/sent --
+b/z.txt/z.txt	b/z.txt/z.txt=sent
+a/*.md	
+-- 261/patterns --
+-- 261/tree --
+d c
+d c/c
+f c/c/y.go
+d y.go
+f y.go/z.txt
+-- 261/sent --
+?/a/b	
+y.go	y.go=sent
+y.go	y.go=sent
+y.go	y.go=sent
+-- 262/patterns --
+*/x.md/c
+**/*/
+-- 262/tree --
+d c
+d c/z.txt
+f c/z.txt/a
+d z.txt
+f z.txt/a
+f z.txt/x.md
+-- 262/sent --
+c/z.txt/a	c/z.txt/a=absent
+z.txt	z.txt=absent
+-- 263/patterns --
+a
+-- 263/tree --
+d a
+f a/z.txt
+d b
+f b/x.md
+d x.md
+f x.md/z.txt
+d y.go
+d y.go/z.txt
+f y.go/z.txt/c
+d z.txt
+f z.txt/x.md
+d z.txt/y.go
+f z.txt/y.go/y.go
+-- 263/sent --
+b	b=sent
+-- 264/patterns --
+-- 264/tree --
+f b
+f c
+f x.md
+d y.go
+f y.go/c
+d y.go/x.md
+f y.go/x.md/z.txt
+f z.txt
+-- 264/sent --
+y.go	y.go=sent
+*	b=sent c=sent x.md=sent y.go=sent z.txt=sent
+-- 265/patterns --
+/*.md/**
+a/
+x.md/x.md/a
+-- 265/tree --
+f a
+d y.go
+d y.go/a
+f y.go/a/c
+d z.txt
+d z.txt/b
+f z.txt/b/b
+-- 265/sent --
+z.txt/b/b	z.txt/b/b=sent
+z.txt/b/b	z.txt/b/b=sent
+z.txt	z.txt=sent
+-- 266/patterns --
+!a
+*/**/c/
+/?/x.md/y.*
+-- 266/tree --
+d b
+d b/z.txt
+f b/z.txt/c
+d z.txt
+f z.txt/a
+-- 266/sent --
+b/z.txt/c	b/z.txt/c=absent
+-- 267/patterns --
+*/?/**
+[ab]
+x.md/
+*/*.md
+-- 267/tree --
+d a
+f a/z.txt
+d b
+d b/z.txt
+f b/z.txt/b
+-- 267/sent --
+b/z.txt/b	b/z.txt/b=absent
+a/z.txt	a/z.txt=absent
+b/z.txt/b	b/z.txt/b=absent
+b/z.txt/b	b/z.txt/b=absent
+-- 268/patterns --
+-- 268/tree --
+d a
+f a/c
+d c
+f c/b
+d c/y.go
+f c/y.go/b
+f x.md
+d y.go
+f y.go/x.md
+d z.txt
+f z.txt/a
+-- 268/sent --
+c/b	c/b=sent
+-- 269/patterns --
+x.md
+/**
+?/
+[ab]/a
+-- 269/tree --
+d c
+d c/c
+f c/c/c
+d x.md
+d x.md/c
+f x.md/c/x.md
+-- 269/sent --
+c	c=absent
+?/a	
+[ab]/*.md/*.md	
+c/c	c/c=absent
+-- 270/patterns --
+-- 270/tree --
+d c
+d c/c
+f c/c/y.go
+f z.txt
+-- 270/sent --
+c/c/y.go	c/c/y.go=sent
+c	c=sent
+-- 271/patterns --
+!*.md/x.md/b
+/a/*.md
+?/a/c
+/?/*.md
+-- 271/tree --
+f a
+d c
+d c/a
+f c/a/a
+f x.md
+d y.go
+d y.go/y.go
+f y.go/y.go/y.go
+d z.txt
+d z.txt/b
+f z.txt/b/x.md
+f z.txt/c
+-- 271/sent --
+[ab]/*	
+a	a=sent
+-- 272/patterns --
+/*
+y.*
+-- 272/tree --
+d a
+d a/a
+f a/a/y.go
+d b
+f b/b
+d c
+f c/a
+d c/b
+f c/b/b
+d y.go
+f y.go/a
+f y.go/z.txt
+d z.txt
+d z.txt/b
+f z.txt/b/z.txt
+-- 272/sent --
+y.go/z.txt	y.go/z.txt=absent
+c/b	c/b=absent
+-- 273/patterns --
+/a/*/c
+*.md/
+-- 273/tree --
+d a
+f a/c
+d a/y.go
+f a/y.go/a
+d b
+d b/y.go
+f b/y.go/x.md
+d c
+f c/z.txt
+d y.go
+d y.go/c
+f y.go/c/y.go
+f y.go/y.go
+f z.txt
+-- 273/sent --
+b	b=sent
+y.go/c	y.go/c=sent
+y.go/y.go	y.go/y.go=sent
+a/y.go	a/y.go=sent
+-- 274/patterns --
+!?/[ab]
+[ab]/[ab]/*
+!*.md/**
+-- 274/tree --
+f b
+f c
+-- 274/sent --
+c	c=sent
+?/[ab]/*	
+a	
+b	b=sent
+-- 275/patterns --
+?/*/c
+/[ab]/c/*
+*.md/**
+-- 275/tree --
+f a
+d b
+f b/c
+d x.md
+d x.md/z.txt
+f x.md/z.txt/c
+f z.txt
+-- 275/sent --
+a	a=sent
+x.md/z.txt/c	x.md/z.txt/c=absent
+a	a=sent
+-- 276/patterns --
+?
+**/
+?/**
+-- 276/tree --
+d b
+f b/x.md
+d x.md
+d x.md/b
+f x.md/b/b
+f x.md/b/x.md
+d y.go
+f y.go/x.md
+d y.go/y.go
+f y.go/y.go/y.go
+-- 276/sent --
+y.go/x.md	y.go/x.md=absent
+-- 277/patterns --
+?
+-- 277/tree --
+d a
+d a/a
+f a/a/z.txt
+d c
+f c/a
+d x.md
+f x.md/y.go
+-- 277/sent --
+a/a/z.txt	a/a/z.txt=absent
+a/*.md	
+c/a	c/a=absent
+-- 278/patterns --
+a/?/?
+!y.*
+a
+b/a/
+-- 278/tree --
+f c
+-- 278/sent --
+c	c=sent
+-- 279/patterns --
+/*
+?
+*.md/[ab]
+!a
+-- 279/tree --
+d a
+f a/a
+d z.txt
+f z.txt/x.md
+-- 279/sent --
+?	a=sent
+*/?	a/a=sent
+z.txt	z.txt=absent
+-- 280/patterns --
+?/b/x.md/
+/?/y.*/x.md
+-- 280/tree --
+f a
+f c
+d x.md
+d x.md/b
+f x.md/b/z.txt
+f y.go
+f z.txt
+-- 280/sent --
+x.md	x.md=sent
+-- 281/patterns --
+/y.*/?
+c
+x.md/c/b/
+*
+-- 281/tree --
+f a
+d c
+d c/c
+f c/c/c
+f x.md
+d y.go
+d y.go/c
+f y.go/c/b
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/c
+-- 281/sent --
+c	c=absent
+z.txt/x.md/c	z.txt/x.md/c=absent
+-- 282/patterns --
+/**/b/a
+-- 282/tree --
+d a
+f a/c
+f c
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/z.txt
+-- 282/sent --
+a/c	a/c=sent
+b/*.md/a	
+-- 283/patterns --
+**
+b/b
+-- 283/tree --
+d b
+f b/z.txt
+-- 283/sent --
+b/z.txt	b/z.txt=absent
+b	b=absent
+b/z.txt	b/z.txt=absent
+-- 284/patterns --
+-- 284/tree --
+d b
+d b/b
+f b/b/z.txt
+d c
+d c/a
+f c/a/b
+f c/c
+d y.go
+d y.go/c
+f y.go/c/a
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/a
+f z.txt/y.go
+-- 284/sent --
+*/*.md/[ab]	z.txt/x.md/a=sent
+b/b	b/b=sent
+-- 285/patterns --
+?/x.md
+c/**/c
+**/a/**
+*/?
+-- 285/tree --
+d a
+f a/a
+d b
+f b/y.go
+d c
+d c/x.md
+f c/x.md/c
+-- 285/sent --
+c/x.md/c	c/x.md/c=absent
+-- 286/patterns --
+/y.*/y.*
+!**/[ab]/b
+!*.md/[ab]
+-- 286/tree --
+d a
+f a/x.md
+d b
+d b/b
+f b/b/a
+f b/c
+d y.go
+d y.go/a
+f y.go/a/y.go
+d y.go/y.go
+f y.go/y.go/b
+f z.txt
+-- 286/sent --
+y.go/y.go/b	y.go/y.go/b=absent
+y.go	y.go=sent
+-- 287/patterns --
+!**/*/c
+c/[ab]/c
+-- 287/tree --
+f a
+f c
+f x.md
+f z.txt
+-- 287/sent --
+b	
+a	a=sent
+-- 288/patterns --
+/?/[ab]
+y.*/b/*
+?/x.md/
+[ab]/**/*
+-- 288/tree --
+d a
+f a/z.txt
+f c
+d y.go
+d y.go/c
+f y.go/c/a
+f y.go/y.go
+-- 288/sent --
+a/b/*.md	
+a	a=sent
+c	c=sent
+y.go/c/a	y.go/c/a=sent
+-- 289/patterns --
+*.md/*.md/*.md
+x.md/**/*.md
+x.md/[ab]/
+y.*/a/
+-- 289/tree --
+d a
+d a/x.md
+f a/x.md/y.go
+d b
+f b/a
+d b/x.md
+f b/x.md/x.md
+d x.md
+f x.md/c
+d x.md/z.txt
+f x.md/z.txt/x.md
+d y.go
+f y.go/z.txt
+-- 289/sent --
+b/x.md	b/x.md=sent
+x.md/c	x.md/c=sent
+-- 290/patterns --
+-- 290/tree --
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/x.md
+-- 290/sent --
+?/*.md/*.md	
+*.md/*.md/?	
+z.txt/x.md	z.txt/x.md=sent
+z.txt	z.txt=sent
+-- 291/patterns --
+a/
+x.md/b
+**/
+-- 291/tree --
+d z.txt
+d z.txt/b
+f z.txt/b/x.md
+-- 291/sent --
+z.txt/b	z.txt/b=absent
+z.txt	z.txt=absent
+-- 292/patterns --
+?/[ab]
+*.md
+-- 292/tree --
+d x.md
+d x.md/x.md
+f x.md/x.md/y.go
+-- 292/sent --
+x.md/x.md	x.md/x.md=absent
+-- 293/patterns --
+-- 293/tree --
+f a
+f b
+d c
+d c/c
+f c/c/a
+f x.md
+d y.go
+f y.go/x.md
+f z.txt
+-- 293/sent --
+z.txt	z.txt=sent
+-- 294/patterns --
+!y.*/**
+!y.*
+*.md/**
+!**
+-- 294/tree --
+d a
+d a/y.go
+f a/y.go/c
+d b
+f b/a
+d c
+f c/z.txt
+d x.md
+f x.md/x.md
+d y.go
+f y.go/z.txt
+d z.txt
+d z.txt/z.txt
+f z.txt/z.txt/z.txt
+-- 294/sent --
+*.md	x.md=sent
+-- 295/patterns --
+-- 295/tree --
+f a
+f b
+d c
+f c/c
+d x.md
+f x.md/a
+f z.txt
+-- 295/sent --
+c/c	c/c=sent
+c/c	c/c=sent
+-- 296/patterns --
+b/a
+c/*.md
+-- 296/tree --
+d a
+d a/c
+f a/c/c
+-- 296/sent --
+a/c	a/c=sent
+a/c	a/c=sent
+a/c/c	a/c/c=sent
+a	a=sent
+-- 297/patterns --
+-- 297/tree --
+d z.txt
+d z.txt/z.txt
+f z.txt/z.txt/x.md
+-- 297/sent --
+z.txt/z.txt/x.md	z.txt/z.txt/x.md=sent
+-- 298/patterns --
+!*/b/**
+-- 298/tree --
+d a
+f a/z.txt
+d b
+d b/b
+f b/b/x.md
+d b/z.txt
+f b/z.txt/x.md
+d y.go
+f y.go/z.txt
+d z.txt
+f z.txt/x.md
+d z.txt/y.go
+f z.txt/y.go/z.txt
+-- 298/sent --
+b/b	b/b=sent
+[ab]/?	b/b=sent
+?/[ab]	b/b=sent
+z.txt	z.txt=sent
+-- 299/patterns --
+!?
+*.md
+[ab]/y.*
+-- 299/tree --
+d c
+d c/y.go
+f c/y.go/x.md
+d x.md
+d x.md/y.go
+f x.md/y.go/y.go
+d y.go
+f y.go/z.txt
+d z.txt
+f z.txt/b
+d z.txt/y.go
+f z.txt/y.go/b
+-- 299/sent --
+z.txt	z.txt=sent
+z.txt/y.go	z.txt/y.go=sent
+z.txt/b	z.txt/b=sent
+c	c=sent
+-- 300/patterns --
+?/b/
+/b/[ab]
+?/**
+-- 300/tree --
+d a
+d a/y.go
+f a/y.go/a
+d a/z.txt
+f a/z.txt/a
+f c
+d y.go
+f y.go/x.md
+f z.txt
+-- 300/sent --
+a	a=sent
+a/y.go/a	a/y.go/a=absent
+z.txt	z.txt=sent
+-- 301/patterns --
+y.*/c/**
+?
+/**/[ab]
+-- 301/tree --
+d a
+f a/z.txt
+f b
+f c
+d x.md
+f x.md/x.md
+f y.go
+f z.txt
+-- 301/sent --
+a	a=absent
+b	b=absent
+x.md	x.md=sent
+-- 302/patterns --
+y.*/*
+!b
+-- 302/tree --
+f z.txt
+-- 302/sent --
+z.txt	z.txt=sent
+z.txt	z.txt=sent
+z.txt	z.txt=sent
+z.txt	z.txt=sent
+-- 303/patterns --
+-- 303/tree --
+f a
+f b
+d c
+f c/a
+-- 303/sent --
+a	a=sent
+b	b=sent
+-- 304/patterns --
+[ab]
+/*.md/x.md
+-- 304/tree --
+f a
+d c
+d c/x.md
+f c/x.md/b
+f c/z.txt
+f y.go
+f z.txt
+-- 304/sent --
+z.txt	z.txt=sent
+-- 305/patterns --
+b/[ab]
+[ab]/y.*
+/*
+-- 305/tree --
+d c
+d c/b
+f c/b/y.go
+d c/x.md
+f c/x.md/a
+f c/x.md/y.go
+d y.go
+d y.go/a
+f y.go/a/z.txt
+f y.go/y.go
+d y.go/z.txt
+f y.go/z.txt/a
+-- 305/sent --
+*/a/*	y.go/a/z.txt=absent
+c/x.md/y.go	c/x.md/y.go=absent
+y.go/a	y.go/a=absent
+*.md	
+-- 306/patterns --
+/y.*
+c/x.md
+-- 306/tree --
+d x.md
+f x.md/y.go
+f z.txt
+-- 306/sent --
+x.md	x.md=sent
+x.md/y.go	x.md/y.go=sent
+x.md/y.go	x.md/y.go=sent
+-- 307/patterns --
+**/*
+!c
+x.md
+-- 307/tree --
+f x.md
+-- 307/sent --
+x.md	x.md=absent
+x.md	x.md=absent
+x.md	x.md=absent
+-- 308/patterns --
+*/a
+-- 308/tree --
+d b
+f b/a
+-- 308/sent --
+b/a	b/a=absent
+?/b/*	
+b	b=sent
+-- 309/patterns --
+b/[ab]
+x.md
+/*/**
+-- 309/tree --
+f a
+d c
+f c/y.go
+d x.md
+f x.md/z.txt
+d z.txt
+f z.txt/a
+f z.txt/b
+-- 309/sent --
+c	c=sent
+x.md/z.txt	x.md/z.txt=absent
+z.txt	z.txt=sent
+-- 310/patterns --
+-- 310/tree --
+d a
+d a/c
+f a/c/z.txt
+f a/z.txt
+d x.md
+f x.md/a
+f x.md/y.go
+f x.md/z.txt
+d y.go
+f y.go/c
+d z.txt
+f z.txt/c
+-- 310/sent --
+x.md	x.md=sent
+x.md/z.txt	x.md/z.txt=sent
+a	a=sent
+a	a=sent
+-- 311/patterns --
+-- 311/tree --
+d c
+d c/c
+f c/c/a
+f x.md
+d z.txt
+f z.txt/b
+f z.txt/y.go
+-- 311/sent --
+c	c=sent
+-- 312/patterns --
+x.md
+[ab]/?
+*/x.md/y.*/
+**
+-- 312/tree --
+d a
+f a/y.go
+d c
+d c/c
+f c/c/x.md
+f c/y.go
+f c/z.txt
+d y.go
+f y.go/c
+f y.go/y.go
+d z.txt
+d z.txt/b
+f z.txt/b/c
+-- 312/sent --
+z.txt/b/c	z.txt/b/c=absent
+-- 313/patterns --
+?
+*.md
+a/**/b
+-- 313/tree --
+f a
+d b
+f b/a
+f x.md
+d y.go
+f y.go/y.go
+d z.txt
+d z.txt/y.go
+f z.txt/y.go/z.txt
+-- 313/sent --
+y.go	y.go=sent
+-- 314/patterns --
+**
+[ab]
+-- 314/tree --
+d a
+d a/c
+f a/c/a
+d b
+d b/x.md
+f b/x.md/a
+d b/y.go
+f b/y.go/a
+f c
+f x.md
+d z.txt
+d z.txt/a
+f z.txt/a/a
+-- 314/sent --
+b	b=absent
+a	a=absent
+a/c/a	a/c/a=absent
+x.md	x.md=absent
+-- 315/patterns --
+/x.md
+/a
+-- 315/tree --
+d a
+d a/a
+f a/a/a
+d a/z.txt
+f a/z.txt/z.txt
+f c
+-- 315/sent --
+c	c=sent
+a/a	a/a=absent
+-- 316/patterns --
+-- 316/tree --
+d a
+f a/a
+d b
+f b/x.md
+d x.md
+f x.md/a
+d z.txt
+f z.txt/c
+-- 316/sent --
+x.md	x.md=sent
+b	b=sent
+x.md	x.md=sent
+-- 317/patterns --
+![ab]/x.md/x.md
+-- 317/tree --
+f b
+-- 317/sent --
+b	b=sent
+*/*.md	
+?/a/?	
+-- 318/patterns --
+a/*/x.md
+a/
+/c/**
+**/
+-- 318/tree --
+d b
+d b/z.txt
+f b/z.txt/b
+d c
+d c/c
+f c/c/z.txt
+d c/x.md
+f c/x.md/b
+f z.txt
+-- 318/sent --
+c/x.md/b	c/x.md/b=absent
+?/b/b	
+-- 319/patterns --
+*.md/y.*/a
+-- 319/tree --
+d a
+d a/x.md
+f a/x.md/y.go
+f b
+d x.md
+f x.md/c
+d z.txt
+f z.txt/b
+-- 319/sent --
+b	b=sent
+-- 320/patterns --
+-- 320/tree --
+d a
+f a/y.go
+d b
+d b/y.go
+f b/y.go/z.txt
+-- 320/sent --
+a	a=sent
+-- 321/patterns --
+![ab]/[ab]/a
+?/
+c/y.*
+/y.*/*.md
+-- 321/tree --
+d c
+f c/c
+-- 321/sent --
+c/c	c/c=absent
+c	c=absent
+-- 322/patterns --
+-- 322/tree --
+f b
+-- 322/sent --
+b	b=sent
+[ab]/?	
+-- 323/patterns --
+-- 323/tree --
+d c
+d c/z.txt
+f c/z.txt/c
+d x.md
+d x.md/c
+f x.md/c/z.txt
+-- 323/sent --
+c/z.txt/c	c/z.txt/c=sent
+c/z.txt	c/z.txt=sent
+c	c=sent
+c/z.txt/c	c/z.txt/c=sent
+-- 324/patterns --
+**
+?/[ab]/**
+[ab]/**
+x.md/b/a
+-- 324/tree --
+d b
+f b/x.md
+d c
+f c/z.txt
+f x.md
+d y.go
+f y.go/a
+d y.go/b
+f y.go/b/x.md
+-- 324/sent --
+c	c=absent
+?/a/?	
+y.go/b	y.go/b=absent
+-- 325/patterns --
+-- 325/tree --
+f a
+f z.txt
+-- 325/sent --
+a	a=sent
+*.md/b	
+a	a=sent
+[ab]/[ab]/b	
+-- 326/patterns --
+*.md
+/x.md/*/?
+/x.md/x.md
+-- 326/tree --
+d x.md
+f x.md/c
+d z.txt
+d z.txt/c
+f z.txt/c/x.md
+-- 326/sent --
+z.txt	z.txt=sent
+-- 327/patterns --
+-- 327/tree --
+f b
+d c
+d c/y.go
+f c/y.go/b
+d z.txt
+f z.txt/y.go
+-- 327/sent --
+c	c=sent
+b	b=sent
+-- 328/patterns --
+y.*/**
+-- 328/tree --
+f c
+f x.md
+f z.txt
+-- 328/sent --
+*/?	
+b/[ab]/a	
+-- 329/patterns --
+-- 329/tree --
+d b
+f b/y.go
+d c
+f c/b
+f x.md
+d y.go
+f y.go/b
+d y.go/x.md
+f y.go/x.md/x.md
+-- 329/sent --
+y.go/x.md/x.md	y.go/x.md/x.md=sent
+y.go/b	y.go/b=sent
+-- 330/patterns --
+?/
+?/c
+-- 330/tree --
+f a
+d b
+f b/c
+d c
+f c/x.md
+f y.go
+d z.txt
+f z.txt/x.md
+-- 330/sent --
+z.txt/x.md	z.txt/x.md=sent
+z.txt/x.md	z.txt/x.md=sent
+-- 331/patterns --
+-- 331/tree --
+f a
+d b
+d b/y.go
+f b/y.go/z.txt
+f c
+d x.md
+d x.md/b
+f x.md/b/z.txt
+d z.txt
+f z.txt/a
+-- 331/sent --
+?	a=sent b=sent c=sent
+c	c=sent
+z.txt	z.txt=sent
+b/y.go	b/y.go=sent
+-- 332/patterns --
+/a
+b/?/?
+?/b/*
+y.*/x.md/*
+-- 332/tree --
+f a
+f b
+f x.md
+d y.go
+d y.go/b
+f y.go/b/b
+d z.txt
+f z.txt/a
+d z.txt/c
+f z.txt/c/b
+-- 332/sent --
+y.go	y.go=sent
+*/?/*	y.go/b/b=sent z.txt/c/b=sent
+z.txt	z.txt=sent
+-- 333/patterns --
+/c/**/y.*
+c
+[ab]/b/
+*
+-- 333/tree --
+f c
+d z.txt
+f z.txt/z.txt
+-- 333/sent --
+z.txt/z.txt	z.txt/z.txt=absent
+z.txt	z.txt=absent
+-- 334/patterns --
+y.*/*.md/
+?/c
+-- 334/tree --
+d a
+d a/b
+f a/b/a
+d b
+d b/b
+f b/b/a
+f b/x.md
+d c
+f c/b
+d x.md
+f x.md/a
+d x.md/c
+f x.md/c/a
+d x.md/z.txt
+f x.md/z.txt/b
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/x.md
+-- 334/sent --
+a	a=sent
+?	a=sent b=sent c=sent
+b/b/a	b/b/a=sent
+-- 335/patterns --
+y.*/b/*.md
+b
+y.*/*.md/
+-- 335/tree --
+d a
+f a/x.md
+f a/y.go
+d b
+d b/c
+f b/c/c
+d c
+f c/z.txt
+d x.md
+f x.md/c
+d y.go
+f y.go/y.go
+-- 335/sent --
+y.go/y.go	y.go/y.go=sent
+c	c=sent
+-- 336/patterns --
+-- 336/tree --
+d c
+d c/y.go
+f c/y.go/b
+f x.md
+d y.go
+d y.go/y.go
+f y.go/y.go/a
+f y.go/z.txt
+d z.txt
+f z.txt/b
+-- 336/sent --
+y.go/y.go	y.go/y.go=sent
+-- 337/patterns --
+c/x.md/
+/y.*/c/[ab]
+![ab]/*.md
+*/?/y.*
+-- 337/tree --
+d x.md
+f x.md/b
+d y.go
+f y.go/a
+d z.txt
+d z.txt/y.go
+f z.txt/y.go/a
+-- 337/sent --
+a/a	
+-- 338/patterns --
+?/?/**
+!*.md/y.*/?
+-- 338/tree --
+f z.txt
+-- 338/sent --
+z.txt	z.txt=sent
+z.txt	z.txt=sent
+b/?/a	
+-- 339/patterns --
+[ab]
+-- 339/tree --
+d b
+f b/y.go
+-- 339/sent --
+b/y.go	b/y.go=absent
+b	b=absent
+b	b=absent
+-- 340/patterns --
+c/*.md/x.md
+!y.*/?/*
+-- 340/tree --
+d b
+f b/b
+f x.md
+f z.txt
+-- 340/sent --
+b/b	b/b=sent
+b/b	b/b=sent
+-- 341/patterns --
+/a/*/[ab]
+x.md/y.*
+-- 341/tree --
+f c
+d y.go
+d y.go/a
+f y.go/a/z.txt
+d y.go/b
+f y.go/b/b
+-- 341/sent --
+y.go/b	y.go/b=sent
+y.go/a/z.txt	y.go/a/z.txt=sent
+y.go/a	y.go/a=sent
+y.go/a/z.txt	y.go/a/z.txt=sent
+-- 342/patterns --
+a/y.*
+!*/x.md
+-- 342/tree --
+f a
+f b
+d x.md
+d x.md/z.txt
+f x.md/z.txt/z.txt
+-- 342/sent --
+a	a=sent
+x.md	x.md=sent
+b/[ab]/*	
+x.md/z.txt	x.md/z.txt=sent
+-- 343/patterns --
+b/x.md/y.*/
+x.md
+**/y.*/**
+?/x.md
+-- 343/tree --
+f a
+d b
+f b/z.txt
+f x.md
+d y.go
+f y.go/y.go
+d z.txt
+d z.txt/b
+f z.txt/b/b
+-- 343/sent --
+x.md	x.md=absent
+x.md	x.md=absent
+x.md	x.md=absent
+-- 344/patterns --
+-- 344/tree --
+d a
+f a/c
+d c
+f c/x.md
+d x.md
+f x.md/z.txt
+d z.txt
+d z.txt/y.go
+f z.txt/y.go/c
+-- 344/sent --
+*.md	x.md=sent
+-- 345/patterns --
+b/y.*/a/
+/?/c/[ab]
+-- 345/tree --
+d a
+f a/c
+d a/x.md
+f a/x.md/c
+d x.md
+d x.md/a
+f x.md/a/a
+d z.txt
+f z.txt/b
+d z.txt/x.md
+f z.txt/x.md/b
+-- 345/sent --
+x.md/a	x.md/a=sent
+?/a/?	
+a	a=sent
+-- 346/patterns --
+b/x.md
+-- 346/tree --
+f z.txt
+-- 346/sent --
+z.txt	z.txt=sent
+z.txt	z.txt=sent
+-- 347/patterns --
+*.md/b
+/x.md/*.md/**
+-- 347/tree --
+f b
+d x.md
+f x.md/x.md
+d y.go
+f y.go/x.md
+f z.txt
+-- 347/sent --
+y.go	y.go=sent
+-- 348/patterns --
+!?/c
+!**
+x.md
+-- 348/tree --
+d z.txt
+f z.txt/y.go
+-- 348/sent --
+a	
+z.txt	z.txt=sent
+-- 349/patterns --
+!c
+-- 349/tree --
+f a
+d b
+f b/b
+f c
+d x.md
+f x.md/z.txt
+d y.go
+d y.go/a
+f y.go/a/a
+-- 349/sent --
+x.md/z.txt	x.md/z.txt=sent
+*/*	b/b=sent x.md/z.txt=sent y.go/a=sent
+*/b/[ab]	
+-- 350/patterns --
+-- 350/tree --
+d a
+d a/a
+f a/a/a
+f b
+d c
+f c/a
+f x.md
+d z.txt
+d z.txt/b
+f z.txt/b/y.go
+-- 350/sent --
+[ab]/*/b	
+a/a	a/a=sent
+?/a	a/a=sent c/a=sent
+-- 351/patterns --
+a/[ab]
+-- 351/tree --
+d a
+d a/a
+f a/a/x.md
+d c
+d c/z.txt
+f c/z.txt/b
+-- 351/sent --
+c	c=sent
+a/a	a/a=absent
+a/a/x.md	a/a/x.md=absent
+-- 352/patterns --
+/?
+a/a/c/
+-- 352/tree --
+d a
+d a/z.txt
+f a/z.txt/x.md
+d y.go
+f y.go/a
+f y.go/y.go
+-- 352/sent --
+a/z.txt/x.md	a/z.txt/x.md=absent
+*	a=absent y.go=sent
+-- 353/patterns --
+?/**/x.md/
+/y.*
+!x.md/**/**
+!y.*/*/c
+-- 353/tree --
+f a
+f c
+d z.txt
+f z.txt/a
+-- 353/sent --
+c	c=sent
+-- 354/patterns --
+**/b/c
+x.md
+-- 354/tree --
+f z.txt
+-- 354/sent --
+z.txt	z.txt=sent
+*/?	
+-- 355/patterns --
+/**/**
+-- 355/tree --
+f c
+d x.md
+f x.md/y.go
+f x.md/z.txt
+d y.go
+d y.go/x.md
+f y.go/x.md/c
+d y.go/y.go
+f y.go/y.go/z.txt
+-- 355/sent --
+y.go/y.go	y.go/y.go=absent
+-- 356/patterns --
+-- 356/tree --
+d a
+f a/z.txt
+f b
+d x.md
+f x.md/y.go
+d y.go
+d y.go/x.md
+f y.go/x.md/y.go
+-- 356/sent --
+x.md	x.md=sent
+b	b=sent
+-- 357/patterns --
+x.md/*.md/y.*
+c/
+*.md/y.*/[ab]
+**/x.md/
+-- 357/tree --
+f x.md
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/a
+-- 357/sent --
+z.txt/x.md	z.txt/x.md=absent
+z.txt	z.txt=sent
+z.txt	z.txt=sent
+-- 358/patterns --
+/*.md/a
+**/a/b
+-- 358/tree --
+d a
+f a/c
+d b
+d b/b
+f b/b/y.go
+d y.go
+d y.go/z.txt
+f y.go/z.txt/x.md
+d z.txt
+f z.txt/c
+-- 358/sent --
+a	a=sent
+y.go/z.txt	y.go/z.txt=sent
+b/b/y.go	b/b/y.go=sent
+-- 359/patterns --
+![ab]
+y.*/**
+-- 359/tree --
+d a
+f a/x.md
+d b
+f b/x.md
+f b/z.txt
+d y.go
+d y.go/a
+f y.go/a/b
+-- 359/sent --
+b/z.txt	b/z.txt=sent
+*	a=sent b=sent y.go=sent
+*.md/a/*	
+a	a=sent
+-- 360/patterns --
+![ab]
+*/x.md
+-- 360/tree --
+f a
+f b
+d x.md
+d x.md/a
+f x.md/a/x.md
+d y.go
+f y.go/z.txt
+-- 360/sent --
+x.md	x.md=sent
+y.go/z.txt	y.go/z.txt=sent
+-- 361/patterns --
+!x.md
+**/**
+-- 361/tree --
+d c
+f c/b
+d z.txt
+f z.txt/y.go
+-- 361/sent --
+b/*	
+c/b	c/b=absent
+z.txt	z.txt=absent
+-- 362/patterns --
+-- 362/tree --
+f b
+f y.go
+f z.txt
+-- 362/sent --
+b	b=sent
+z.txt	z.txt=sent
+z.txt	z.txt=sent
+-- 363/patterns --
+b/c/?
+a/*.md
+-- 363/tree --
+d b
+f b/x.md
+-- 363/sent --
+b/x.md	b/x.md=sent
+b	b=sent
+b/a/*	
+b/x.md	b/x.md=sent
+-- 364/patterns --
+-- 364/tree --
+d a
+f a/b
+d c
+d c/b
+f c/b/x.md
+d x.md
+d x.md/a
+f x.md/a/x.md
+f x.md/c
+d y.go
+d y.go/x.md
+f y.go/x.md/x.md
+d z.txt
+f z.txt/z.txt
+-- 364/sent --
+a/b	a/b=sent
+c/b	c/b=sent
+[ab]/?	a/b=sent
+-- 365/patterns --
+-- 365/tree --
+d a
+f a/y.go
+d b
+f b/a
+f c
+d z.txt
+f z.txt/b
+d z.txt/x.md
+f z.txt/x.md/x.md
+-- 365/sent --
+a/y.go	a/y.go=sent
+-- 366/patterns --
+*.md/[ab]/b
+x.md
+**/x.md/**
+c
+-- 366/tree --
+f b
+f y.go
+f z.txt
+-- 366/sent --
+y.go	y.go=sent
+y.go	y.go=sent
+[ab]/*/*.md	
+y.go	y.go=sent
+-- 367/patterns --
+b/x.md
+[ab]/y.*
+c/x.md
+/*.md
+-- 367/tree --
+d a
+d a/b
+f a/b/b
+f b
+f y.go
+-- 367/sent --
+a/b/b	a/b/b=sent
+-- 368/patterns --
+-- 368/tree --
+d b
+f b/x.md
+-- 368/sent --
+b/x.md	b/x.md=sent
+b/x.md	b/x.md=sent
+-- 369/patterns --
+[ab]/c/
+?/
+-- 369/tree --
+d b
+f b/y.go
+d z.txt
+d z.txt/y.go
+f z.txt/y.go/b
+-- 369/sent --
+z.txt/y.go/b	z.txt/y.go/b=sent
+a/a	
+b/y.go	b/y.go=absent
+-- 370/patterns --
+!*.md
+[ab]/y.*
+?
+-- 370/tree --
+d b
+f b/z.txt
+d y.go
+d y.go/x.md
+f y.go/x.md/b
+-- 370/sent --
+b	b=absent
+-- 371/patterns --
+a/y.*
+c/*.md
+*/b/**
+-- 371/tree --
+d a
+f a/y.go
+d a/z.txt
+f a/z.txt/z.txt
+d c
+f c/z.txt
+d x.md
+d x.md/b
+f x.md/b/a
+d z.txt
+f z.txt/a
+d z.txt/c
+f z.txt/c/y.go
+-- 371/sent --
+b/a	
+x.md/b	x.md/b=sent
+c/z.txt	c/z.txt=sent
+-- 372/patterns --
+-- 372/tree --
+d b
+d b/a
+f b/a/c
+d b/c
+f b/c/c
+f b/c/x.md
+-- 372/sent --
+b/c/c	b/c/c=sent
+-- 373/patterns --
+*/**/
+*/x.md/?
+-- 373/tree --
+d a
+f a/b
+d a/y.go
+f a/y.go/x.md
+d b
+f b/y.go
+d c
+f c/a
+f y.go
+-- 373/sent --
+[ab]/a/?	
+-- 374/patterns --
+**/**/y.*
+?/**/[ab]/
+/c/*/*
+/x.md
+-- 374/tree --
+d a
+f a/b
+f a/x.md
+f a/y.go
+d b
+d b/z.txt
+f b/z.txt/c
+-- 374/sent --
+a	a=sent
+a	a=sent
+-- 375/patterns --
+x.md/c/y.*/
+y.*/**/**
+[ab]/b/?/
+/[ab]/a/**
+-- 375/tree --
+f a
+d b
+f b/z.txt
+f y.go
+f z.txt
+-- 375/sent --
+?/?	
+a	a=sent
+a/?/b	
+-- 376/patterns --
+?
+y.*/*/
+/b/[ab]
+-- 376/tree --
+d b
+f b/x.md
+d b/y.go
+f b/y.go/c
+f c
+d x.md
+f x.md/x.md
+d y.go
+d y.go/z.txt
+f y.go/z.txt/c
+d z.txt
+d z.txt/c
+f z.txt/c/x.md
+-- 376/sent --
+*/a/*	
+b	b=absent
+x.md/x.md	x.md/x.md=sent
+-- 377/patterns --
+!*
+[ab]/[ab]/
+c/?
+-- 377/tree --
+f a
+f x.md
+d y.go
+f y.go/z.txt
+d z.txt
+d z.txt/a
+f z.txt/a/b
+f z.txt/a/z.txt
+-- 377/sent --
+a/*.md/a	
+b	
+-- 378/patterns --
+c/b/
+x.md/x.md/y.*/
+-- 378/tree --
+f b
+d c
+f c/y.go
+d x.md
+d x.md/a
+f x.md/a/z.txt
+d x.md/c
+f x.md/c/b
+f y.go
+d z.txt
+f z.txt/y.go
+-- 378/sent --
+?	b=sent c=sent
+z.txt	z.txt=sent
+x.md/a	x.md/a=sent
+-- 379/patterns --
+/*.md/c/a
+/c/a/c
+c
+*/x.md/
+-- 379/tree --
+d b
+d b/x.md
+f b/x.md/x.md
+d x.md
+f x.md/z.txt
+d y.go
+f y.go/b
+f y.go/z.txt
+-- 379/sent --
+a/*/[ab]	
+b	b=sent
+y.go/z.txt	y.go/z.txt=sent
+-- 380/patterns --
+*/*.md/[ab]/
+-- 380/tree --
+f a
+f b
+f x.md
+f y.go
+d z.txt
+f z.txt/x.md
+d z.txt/z.txt
+f z.txt/z.txt/y.go
+-- 380/sent --
+z.txt	z.txt=sent
+-- 381/patterns --
+c/*.md
+!b/a
+/*/*.md/*
+-- 381/tree --
+d b
+d b/x.md
+f b/x.md/c
+f c
+f z.txt
+-- 381/sent --
+?/?	
+c	c=sent
+-- 382/patterns --
+a/x.md/
+*.md
+c
+-- 382/tree --
+f x.md
+-- 382/sent --
+x.md	x.md=absent
+x.md	x.md=absent
+x.md	x.md=absent
+-- 383/patterns --
+!y.*
+-- 383/tree --
+f b
+d y.go
+f y.go/z.txt
+d z.txt
+f z.txt/b
+f z.txt/x.md
+-- 383/sent --
+z.txt/b	z.txt/b=sent
+-- 384/patterns --
+?/b
+b/?/*/
+-- 384/tree --
+f b
+f c
+d y.go
+f y.go/c
+f y.go/x.md
+-- 384/sent --
+c	c=sent
+-- 385/patterns --
+*.md/
+!x.md
+/**/*
+-- 385/tree --
+f a
+d b
+f b/b
+d c
+d c/x.md
+f c/x.md/z.txt
+d x.md
+f x.md/x.md
+d y.go
+d y.go/a
+f y.go/a/c
+-- 385/sent --
+*.md	x.md=absent
+*.md/*.md	x.md/x.md=absent
+c/x.md	c/x.md=absent
+c/x.md/z.txt	c/x.md/z.txt=absent
+-- 386/patterns --
+b/
+c/**
+/*.md/**/?
+-- 386/tree --
+f b
+d x.md
+d x.md/a
+f x.md/a/z.txt
+-- 386/sent --
+?	b=absent
+x.md/a	x.md/a=absent
+x.md/a	x.md/a=absent
+-- 387/patterns --
+x.md/
+-- 387/tree --
+f a
+f c
+f z.txt
+-- 387/sent --
+z.txt	z.txt=sent
+*/*.md/[ab]	
+*	a=sent c=sent z.txt=sent
+-- 388/patterns --
+*/[ab]/
+**/a/*.md
+b/b/a
+!?
+-- 388/tree --
+d a
+d a/b
+f a/b/a
+f a/c
+d b
+f b/a
+f c
+d x.md
+f x.md/x.md
+f y.go
+-- 388/sent --
+a/b/a	a/b/a=absent
+-- 389/patterns --
+**/y.*/*.md
+[ab]/b/*.md
+*
+-- 389/tree --
+d c
+d c/x.md
+f c/x.md/c
+d x.md
+f x.md/y.go
+d y.go
+d y.go/c
+f y.go/c/a
+f z.txt
+-- 389/sent --
+y.go/c	y.go/c=absent
+c/x.md/c	c/x.md/c=absent
+-- 390/patterns --
+-- 390/tree --
+d b
+f b/b
+d z.txt
+d z.txt/b
+f z.txt/b/z.txt
+-- 390/sent --
+b	b=sent
+-- 391/patterns --
+!**
+-- 391/tree --
+f x.md
+-- 391/sent --
+x.md	x.md=sent
+x.md	x.md=sent
+-- 392/patterns --
+/a/[ab]/*.md
+**/[ab]/?
+-- 392/tree --
+f a
+d b
+d b/y.go
+f b/y.go/x.md
+f c
+d x.md
+d x.md/a
+f x.md/a/x.md
+d z.txt
+f z.txt/a
+-- 392/sent --
+x.md/a	x.md/a=sent
+b/y.go/x.md	b/y.go/x.md=sent
+-- 393/patterns --
+**/x.md/c
+b/c
+!a/b
+-- 393/tree --
+f a
+f c
+-- 393/sent --
+b	
+a	a=sent
+-- 394/patterns --
+**/**/*.md
+*/x.md
+y.*/**/
+b/b
+-- 394/tree --
+d z.txt
+f z.txt/x.md
+-- 394/sent --
+z.txt/x.md	z.txt/x.md=absent
+[ab]/?	
+-- 395/patterns --
+/a/[ab]/[ab]
+y.*/[ab]/
+*/a/b
+-- 395/tree --
+f x.md
+d y.go
+f y.go/a
+d z.txt
+d z.txt/b
+f z.txt/b/x.md
+-- 395/sent --
+y.go	y.go=sent
+x.md	x.md=sent
+*/?	y.go/a=absent z.txt/b=sent
+y.go	y.go=sent
+-- 396/patterns --
+a
+/b/[ab]/a
+y.*
+-- 396/tree --
+d a
+d a/a
+f a/a/c
+d b
+d b/a
+f b/a/a
+d c
+f c/a
+d c/x.md
+f c/x.md/y.go
+d c/y.go
+f c/y.go/x.md
+d z.txt
+d z.txt/x.md
+f z.txt/x.md/z.txt
+-- 396/sent --
+c/x.md	c/x.md=sent
+[ab]/*.md	
+c/a	c/a=sent
+c	c=sent
+-- 397/patterns --
+!**/**/c
+*.md
+-- 397/tree --
+d a
+d a/c
+f a/c/z.txt
+f x.md
+f y.go
+f z.txt
+-- 397/sent --
+?	a=sent
+a/c/z.txt	a/c/z.txt=sent
+[ab]	a=sent
+-- 398/patterns --
+x.md/
+?/x.md/x.md
+-- 398/tree --
+f c
+d y.go
+d y.go/y.go
+f y.go/y.go/z.txt
+-- 398/sent --
+y.go	y.go=sent
+y.go	y.go=sent
+y.go	y.go=sent
+-- 399/patterns --
+[ab]/*.md
+c/
+?/
+-- 399/tree --
+d a
+d a/b
+f a/b/z.txt
+d b
+f b/y.go
+f b/z.txt
+f c
+d z.txt
+d z.txt/a
+f z.txt/a/y.go
+f z.txt/c
+-- 399/sent --
+z.txt	z.txt=sent

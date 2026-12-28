@@ -218,7 +218,10 @@ with `emicklei/proto`, every value read from errata's own tokens of the file and
 `jsonl`, which reads a path in each line's document of a JSON Lines or NDJSON file; `istio`, which
 reads Istio's VirtualServices, DestinationRules, Gateways and ServiceEntries and the Services beside
 them as the k8s kind reads a manifest, and lists what each route names next to what answers it,
-by Istio's rules for short hosts, wildcards and `exportTo`; `maven`, which
+by Istio's rules for short hosts, wildcards and `exportTo`; `cluster-config`, which reads the
+config files of kind, k3d, minikube, k3s (with its `config.yaml.d` drop ins and `registries.yaml`),
+kubeadm and Talos as each tool loads them, never running one, and gives the common facts each
+states, such as the pod CIDR or the node labels; `maven`, which
 works out a POM's effective value across its parents and BOMs, with the XML parse the xml reader
 uses, `core/xmlparse`, and never runs Maven ([ADR
 0029](adr/0029-the-maven-plugin-reads-the-effective-pom-without-maven.md)); `gemspec`, which lexes a
@@ -240,6 +243,10 @@ states of its secrets, and which Secret keys a workload reads, without decryptin
 `openapi`, which reads an OpenAPI or Swagger document with `yaml.v3` and `encoding/json` past each
 local `$ref`, with a JSON Pointer and a relative path resolution of its own checked against RFC
 6901's examples and Go's `net/url`, and refuses a `$ref` OpenAPI's tools read apart;
+`grafana`, which reads Grafana's provisioning files with `yaml.v3`, the same files in a Helm
+values file, and dashboards with `encoding/json`, keeps each string as Grafana's expansion of
+`$NAME`, `${NAME}`, `$__env{}` and `$$` leaves it or marks it not literal, checked against an
+instance of Grafana, and resolves a panel's datasource through a dashboard variable the file decides;
 `prometheus` and `alertmanager`, which read Prometheus's and Alertmanager's configurations, rule
 files and `PrometheusRule` objects with `yaml.v3`, apply what a job takes from `global` and a route
 from the route above it, and find the routes a label set reaches as Alertmanager's dispatcher does;
@@ -253,9 +260,11 @@ Helmfile state's releases, repositories and environments as Helmfile 1.9 merges 
 documents, bases and release templates, holds each document to Helmfile's own types, generated from
 its source, and reads a `.gotmpl` state for its literal YAML through `text/template/parse`, the
 parser Helmfile renders with. What Helmfile refuses in one state file alone, the dependency kind's
-helmfile rows refuse too, through `core/helmfilestate`; and `js-deps`, which reads one package's
+helmfile rows refuse too, through `core/helmfilestate`; `js-deps`, which reads one package's
 ranges and versions in the files of pnpm's catalogs, Bun and Deno, a `package.json` range `catalog:`
-as the catalog gives it.
+as the catalog gives it; and `rust-framework`, which reads the setting Rocket, Tauri or Trunk
+would use from the file it takes, merged as figment, a JSON merge patch or Trunk's own moves at load
+merge it.
 Both kinds live in `internal/ext/prometheus`, which shares one reader between them;
 `internal/ext/alertmanager` holds only the second plugin's release and main, since a plugin's
 release sets the version of a package of the plugin's name, and it imports
@@ -291,7 +300,8 @@ the json kind's parser in `extract/json` and the path, map and record reading of
 with `check` for the values they return. Its depguard rule, `jsonl-is-offline`, allows those three.
 `istio` reads a manifest as the k8s kind does, with `core/workload`'s parse and the yaml and json
 readers' parsers, and `core`'s path reading and template marks; its rule, `istio-is-offline`, allows
-those and `check`. `encrypted`
+those and `check`. `cluster-config` reads with the same readers, and `core/yaml11` for the files a
+tool reads as YAML 1.1; its rule, `cluster-config-is-offline`, allows those and `check`. `encrypted`
 reads YAML and JSON with the yaml and json kinds' parsers, a manifest's objects and pod specs with
 `core/workload`, the object model the k8s kind reads with, and a path with `core`'s reading, under
 its own rule, `encrypted-is-offline`.
@@ -302,7 +312,12 @@ its own rule, `encrypted-is-offline`.
 `python-deps-is-offline`. `js-deps` reads a `package.json` and a `deno.lock` with the json kind's
 parser, a `pnpm-workspace.yaml` with the yaml kind's, and its keys' tags from yaml.v3's nodes, which that parser does not note, and a `bun.lock`, a `deno.json` and a
 `deno.jsonc` with the jsonc kind's, all into `core`'s nodes, and a range as the dependency reader
-does, with `core/npmrange`, under its own rule, `js-deps-is-offline`. The depguard rule `plugin-is-offline` in `.golangci.yml` holds the other
+does, with `core/npmrange`, under its own rule, `js-deps-is-offline`. `rust-framework` reads Rocket's, Tauri's and Trunk's files with the toml,
+json, jsonc and yaml kinds' parsers and `core`'s nodes, and finds a YAML merge key with `yaml.v3`,
+under its own rule,
+`rust-framework-is-offline`. `dockerbuild` reads a bake file with the hcl plugin's parse and the json
+kind's parser, a Dockerfile with the dockerfile kind's reader and BuildKit's parser, and a
+`.dockerignore` with moby/patternmatcher, under its own rule, `dockerbuild-is-offline`. The depguard rule `plugin-is-offline` in `.golangci.yml` holds the other
 plugins' packages, `wire`, `serve`, `sent`, `check/acted` and `core/lineend` to imports that open no file, start no program and use
 no network.
 
@@ -359,6 +374,15 @@ set. Every load reads through an `fs.FS` of the files errata sent with a registr
 module and an empty environment; a file that holds `@extern` or `@embed` is refused before it
 evaluates, and one that reads a tag is unknown unless the spec gives the tags. Each evaluation is
 bounded as a Jsonnet one is.
+
+`internal/ext/rego` is the fourth: OPA's `ast` package holds the compiler beside the parser, imports
+`os` to load capabilities from a file, and links OPA's JSON schema loader, which fetches over HTTP.
+Its rule, `rego-parses`, names every import, and the plugin's rows in `testdata/beyond-offline.txt`
+name what it links beyond the offline set. A test of the package's source holds it to the names
+of `ast` that parse a module, compile modules and read the tree, and keeps it from the compiler's
+options that resolve a schema or load a module or capabilities, so it compiles offline, never
+evaluates a policy, and no built in function, `time.now_ns` and `http.send` among them, is ever
+called.
 
 `internal/ext/kubernetes/cluster` is the plugin's one path to a cluster, for its read
 ([ADR 0025](adr/0025-the-kubernetes-plugin-reads-a-cluster-through-a-package-render-cannot-link.md))
@@ -521,6 +545,8 @@ flowchart TB
     extjsonl["internal/ext/jsonl"]
     cmd_errata_ext_istio["cmd/errata-ext-istio"]
     extistio["internal/ext/istio"]
+    cmd_errata_ext_cluster_config["cmd/errata-ext-cluster-config"]
+    extclusterconfig["internal/ext/cluster-config"]
     cmd_errata_ext_prometheus["cmd/errata-ext-prometheus"]
     extprometheus["internal/ext/prometheus"]
     cmd_errata_ext_alertmanager["cmd/errata-ext-alertmanager"]
@@ -550,18 +576,28 @@ flowchart TB
     cmd_errata_ext_azure_pipelines["cmd/errata-ext-azure-pipelines"]
     extazurepipelines["internal/ext/azure-pipelines"]
     extevaltree["internal/ext/evaltree"]
+    cmd_errata_ext_rego["cmd/errata-ext-rego"]
+    extrego["internal/ext/rego"]
+    cmd_errata_ext_dockerbuild["cmd/errata-ext-dockerbuild"]
+    extdockerbuild["internal/ext/dockerbuild"]
+    dockerfile["internal/extract/dockerfile"]
     cmd_errata_ext_encrypted["cmd/errata-ext-encrypted"]
     extencrypted["internal/ext/encrypted"]
     cmd_errata_ext_openapi["cmd/errata-ext-openapi"]
     extopenapi["internal/ext/openapi"]
     cmd_errata_ext_js_deps["cmd/errata-ext-js-deps"]
     extjsdeps["internal/ext/js-deps"]
+    cmd_errata_ext_rust_framework["cmd/errata-ext-rust-framework"]
+    extrustframework["internal/ext/rust-framework"]
+    cmd_errata_ext_grafana["cmd/errata-ext-grafana"]
+    extgrafana["internal/ext/grafana"]
     json["internal/extract/json"]
     jsonc["internal/extract/jsonc"]
     yaml["internal/extract/yaml"]
     npmrange["internal/extract/core/npmrange"]
     workload["internal/extract/core/workload"]
     helmfilestate["internal/extract/core/helmfilestate"]
+    yaml11["internal/extract/core/yaml11"]
     lineend["internal/extract/core/lineend"]
     xmlparse["internal/extract/core/xmlparse"]
     pathstep["internal/extract/core/pathstep"]
@@ -741,6 +777,15 @@ flowchart TB
     extistio --> core
     extistio --> workload
     extistio --> check
+    cmd_errata_ext_cluster_config --> extclusterconfig
+    extclusterconfig --> wire
+    extclusterconfig --> serve
+    extclusterconfig --> json
+    extclusterconfig --> yaml
+    extclusterconfig --> core
+    extclusterconfig --> workload
+    extclusterconfig --> yaml11
+    extclusterconfig --> check
     cmd_errata_ext_prometheus --> extprometheus
     extprometheus --> wire
     extprometheus --> serve
@@ -825,9 +870,33 @@ flowchart TB
     extturtle --> wire
     extturtle --> serve
     extturtle --> lineend
+    cmd_errata_ext_rust_framework --> extrustframework
+    extrustframework --> wire
+    extrustframework --> serve
+    extrustframework --> sent
+    extrustframework --> core
+    extrustframework --> json
+    extrustframework --> jsonc
+    extrustframework --> toml
+    extrustframework --> yaml
     extevaltree --> wire
     extevaltree --> sent
     extevaltree --> pathstep
+    cmd_errata_ext_rego --> extrego
+    extrego --> wire
+    extrego --> serve
+    extrego --> lineend
+    cmd_errata_ext_dockerbuild --> extdockerbuild
+    extdockerbuild --> wire
+    extdockerbuild --> serve
+    extdockerbuild --> sent
+    extdockerbuild --> extevaltree
+    extdockerbuild --> exthcl
+    extdockerbuild --> core
+    extdockerbuild --> lineend
+    extdockerbuild --> pathstep
+    extdockerbuild --> dockerfile
+    extdockerbuild --> json
     cmd_errata_ext_encrypted --> extencrypted
     extencrypted --> wire
     extencrypted --> serve
@@ -853,6 +922,11 @@ flowchart TB
     extjsdeps --> yaml
     extjsdeps --> lineend
     extjsdeps --> npmrange
+    cmd_errata_ext_grafana --> extgrafana
+    extgrafana --> wire
+    extgrafana --> serve
+    extgrafana --> lineend
+    extgrafana --> pathstep
     engine --> protocol
     engine --> rule
     engine --> provider
@@ -1073,9 +1147,11 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-proto` | the Protocol Buffers plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/proto` and exits with its status; `licences.txt` holds the reviewed licence of emicklei/proto, the one module it links, and a test of `internal/plugin/install` holds the row to the modules it links | anything else |
 | `cmd/errata-ext-jsonl` | the JSON Lines plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/jsonl` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request | anything else |
 | `cmd/errata-ext-istio` | the Istio routing plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/istio` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, and `licences.txt` holds the reviewed licence of yaml.v3, the one module it links | anything else |
+| `cmd/errata-ext-cluster-config` | the cluster config plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/cluster-config` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, and `licences.txt` holds the reviewed licences of yaml.v3, yaml.v2 and sigs.k8s.io/yaml, the modules it links | anything else |
 | `cmd/errata-ext-encrypted` | the encrypted secrets plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/encrypted` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, and run the ready-made rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `cmd/errata-ext-openapi` | the OpenAPI plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/openapi` and exits with its status; `licences.txt` holds the reviewed licence of yaml.v3, the one module it links | anything else |
 | `cmd/errata-ext-js-deps` | the JavaScript package managers plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/js-deps` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, and `licences.txt` holds the reviewed licence of yaml.v3, the one module it links | anything else |
+| `cmd/errata-ext-grafana` | the Grafana plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/grafana` and exits with its status; its tests build it, hold its executable to no function that reaches out of its request, and run the ready-made rules through errata; `licences.txt` holds the reviewed licence of yaml.v3, the one module it links | anything else |
 | `cmd/errata-ext-editorconfig` | the EditorConfig plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/editorconfig` and exits with its status | anything else |
 | `cmd/errata-ext-codeowners` | the CODEOWNERS plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/codeowners` and exits with its status | anything else |
 | `cmd/errata-ext-make` | the Makefile plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/makefile` and exits with its status | anything else |
@@ -1091,9 +1167,12 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `cmd/errata-ext-azure-pipelines` | the Azure Pipelines plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/azure-pipelines` and exits with its status; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
 | `cmd/errata-ext-jsonnet` | the Jsonnet plugin's `main`, as `cmd/errata-ext-webserver`'s; its tests hold what it links to the rows of `testdata/beyond-offline.txt` and evaluate through errata from a pin | anything else |
 | `cmd/errata-ext-cue` | the CUE plugin's `main`, as `cmd/errata-ext-jsonnet`'s; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
+| `cmd/errata-ext-rego` | the Rego plugin's `main`, as `cmd/errata-ext-webserver`'s; its tests hold what it links to the rows of `testdata/beyond-offline.txt` and run the ready-made rule through errata from a pin | anything else |
 | `cmd/errata-ext-alertmanager` | the Alertmanager plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/alertmanager` and exits with its status; `licences.txt` as `cmd/errata-ext-prometheus`'s | anything else |
+| `cmd/errata-ext-dockerbuild` | the Docker build configs plugin's `main`, as `cmd/errata-ext-webserver`'s; its tests hold what it links to the rows of `testdata/beyond-offline.txt` and run its rules through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `cmd/errata-ext-taskrunner` | the task runner plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/taskrunner` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, as `cmd/errata-ext-encrypted`'s do, and run a rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `cmd/errata-ext-helmfile` | the Helmfile plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/helmfile` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, as `cmd/errata-ext-encrypted`'s do, and run a rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
+| `cmd/errata-ext-rust-framework` | the Rust framework plugin's `main`: it hands stdin, stdout and stderr to `internal/ext/rust-framework` and exits with its status; its tests build it and hold its executable to no function that reaches out of its request, as `cmd/errata-ext-taskrunner`'s do, and run a rule through errata; `licences.txt` holds the reviewed licence of each module it links | anything else |
 | `internal/cli` | flags, wiring, the exit code contract (0 clean, 1 errata, 2 usage) | how a check runs or how output looks |
 | `internal/config` | the `errata.yaml` format, strict decoding, load errors, the line each check starts on; builds each rule's extractors and compiles its assert through `rule.Compile`, so a type error is a load error; the providers its checks name | running anything |
 | `internal/engine` | which checks run, in what order, and which are skipped; the run of each witness on its fixture | the check protocol's details, output formats |
@@ -1115,9 +1194,11 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/kubernetes/cluster/clustertest` | a fake Kubernetes API server on the loopback for the tests: discovery, gets and paged lists of the resources it is given, and a status every request can be made to get | the plugin; every binary |
 | `internal/ext/jsonl` | the jsonl kind of plugin protocol 1: its fields and specs, the split of a file into lines and what makes errata refuse one (a blank line, a lone CR, a line separator, a byte order mark, bytes that are not UTF-8, a lone surrogate, a JSON text sequence), `where` over a document's top level strings, and each value's place at its line | parsing JSON and reading a path, which are `extract/json`'s and `core`'s; files, programs and the network |
 | `internal/ext/istio` | the istio kind of plugin protocols 1 and 5, in which it reads a render: its selectors, key and names, which kinds and versions of `networking.istio.io` it reads, the references a VirtualService's routes make, Istio's rules for a short host, a wildcard, a gateway's name and `exportTo`, the DestinationRule Istio applies to a host, what answers each reference, and which are not literal | parsing a manifest and reading a path, which are `core/workload`'s, the yaml and json readers' and `core`'s; a cluster or Istio's control plane; files, programs and the network |
+| `internal/ext/cluster-config` | the cluster-config kind of plugin protocol 3: its tools, facts and keys, how each of kind, k3d, minikube, k3s, kubeadm and Talos loads its config (k3s's drop ins and its flag table, k3d's embedded registries.yaml, the documents Talos and kubeadm read), where each fact is stated, what may change it (a kubeadm patch, an extra arg) and which values are not literal | parsing YAML and JSON, which is the yaml and json readers', `core`'s and `core/yaml11`'s; running a tool, a cluster; files, programs and the network |
 | `internal/ext/encrypted` | the encrypted kind of plugin protocol 1: its fields and specs, each file's format by its name as sops chooses it, sops 3.13.3's dotenv and INI readers and its unflattening of their metadata, what sops refuses in a file's metadata, which values sops holds encrypted, the master keys as sops names them, a SealedSecret's keys, scope and template as sealed-secrets unseals them, and the Secret keys a Secret source makes and a workload reads | parsing YAML and JSON, walking a manifest's objects to their pod specs and reading a path, which are `extract/yaml`'s, `extract/json`'s, `core/workload`'s and `core`'s; decrypting, keys, sops and kubeseal; files, programs and the network |
 | `internal/ext/openapi` | the openapi kind of plugin protocol 1: its path and selectors, the parse of a document or a file a `$ref` names in YAML or JSON, each version's rules, the resolution of a local `$ref` as a URI reference and a JSON Pointer, where the tools read a `$ref` apart and so refuse, the paths, operationIds and server URLs the selectors read, and each value's line in the file that writes it | errata's other packages but `wire`, `serve` and `core/lineend`; a remote `$ref`; files, programs and the network |
 | `internal/ext/js-deps` | the js-deps kind of plugin protocol 1: its name, the catalogs of a `pnpm-workspace.yaml` and the checks pnpm makes of them, a `package.json` range `catalog:` resolved as pnpm resolves it against the nearest workspace file sent, the entries of a `bun.lock` and the shapes Bun reads, the imports of a `deno.json` or `deno.jsonc` and the specifiers of a `deno.lock` of versions 3 to 5, which values are literal, and each value's line | parsing JSON, JSONC and YAML and npm's reading of a range, which are the json, jsonc and yaml readers' and `core/npmrange`'s, but for a second walk of a workspace file's yaml.v3 nodes for the tags on its keys; running pnpm, Bun or Deno; files, programs and the network |
+| `internal/ext/grafana` | the grafana kind of plugin protocol 1: its selectors, key and names, the parse of a provisioning file or a Helm values file with `yaml.v3` and of a dashboard with `encoding/json`, which strings of a provisioning file Grafana expands and what it keeps of each, the panels of a dashboard, its rows' and its legacy rows' among them, the datasource each panel and query names and its resolution through a variable the file decides, which values are literal, and each value's line | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; running Grafana; files, programs and the network |
 | `internal/ext/hcl` | the hcl kind of plugin protocol 1: its path and the one way it is written, the parse of a file with `hclsyntax`, the walk of a path through blocks, attributes, objects and lists, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; evaluating an expression; files, programs and the network |
 | `internal/ext/bazel` | the bazel kind of plugin protocol 1: its spec of a call, an arg and where, the parse of a file with buildtools' `build`, the checks of what Bazel refuses that buildtools reads, the calls that match and run once, which arguments are literal as Bazel reads them, a MODULE.bazel's includes, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `sent` and `core/lineend`; evaluating Starlark; files, programs and the network |
 | `internal/ext/msbuild` | the msbuild kind of plugin protocol 3: its property and package fields, the searches for the files MSBuild reads beside a project without its naming them, the parse of a project, props or targets file with `encoding/xml`, the evaluation of each project's properties through its imports, `Directory.Build.props`, `Directory.Build.targets` and `Directory.Packages.props` in MSBuild's order, which conditions it decides, the items pass of package references and central versions, which values are literal, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; running MSBuild, an SDK or NuGet; files, programs and the network |
@@ -1141,11 +1222,14 @@ reader imports `core` and no other reader, and `core` imports no reader.
 | `internal/ext/jsonnet` | the jsonnet kind of plugin protocol 3: its spec and searches, the importer of the files errata sent in the jsonnet command's order, the guard every file passes before it evaluates, the lazy selection through go-jsonnet, the walk of the syntax that places each value, and the bounds of an evaluation | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `ext/evaltree`; go-jsonnet's file importer, native functions and the network |
 | `internal/ext/cue` | the cue kind of plugin protocol 3: its spec and searches, the file system of the files errata sent that answers only what errata looked at, the registry that refuses every module, the guard of `@extern`, `@embed`, `@if` and `@tag`, the lazy selection through cuelang.org/go, the placing of each value at its literal or its field, and the bounds of an evaluation | errata's other packages but `wire`, `serve`, `sent`, `core/lineend` and `ext/evaltree`; a registry, the embed injection, tool tasks, the machine's files and the network |
 | `internal/ext/turtle` | the turtle kind of plugin protocol 1: its spec, a parser of RDF 1.1 Turtle and N-Triples written here, RFC 3986's resolution of relative IRIs, the expansion of the rule's names with each file's prefixes, the triples a spec selects, the namespaces a file binds a prefix to, which relative IRIs make a read unknown, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; files, programs and the network |
+| `internal/ext/rego` | the rego kind of plugin protocol 1: its spec, the modules of `.rego` files and of the Gatekeeper ConstraintTemplates of YAML files, each parsed by OPA's parser in Rego v1 or v0 and compiled together by OPA's compiler, the rule a spec names across files by package, the constant value of each definition and whether the rule's definitions together are literal, the bounds on nesting and on METADATA aliases, and each value's line as errata counts it | errata's other packages but `wire`, `serve` and `core/lineend`; OPA's evaluator, built in functions, files, programs and the network |
 | `internal/ext/evaltree` | what the evaluator plugins share: the path grammar of steps and the filter `[?@.f == literal]`, which compares by type, the selection over a tree an evaluator gives node by node, and the imports field's check, searches and look up | errata's other packages but `wire`, `sent` and `core/pathstep`; evaluating anything |
 | `internal/ext/prometheus` | the prometheus and alertmanager kinds of plugin protocol 1, prometheus of 5 too, in which it reads a render: their selectors, key and names, the parse of a configuration, a rule file or a manifest with `yaml.v3`, which values are literal and which are templates, a job's scrape interval and timeout from `global`, the rule groups of a rule file and of a `PrometheusRule`, Alertmanager's route tree, its matchers and what a route inherits, and each value's line as errata counts it | errata's other packages but `wire`, `serve`, `core/lineend` and `core/pathstep`; running Prometheus, Alertmanager or PromQL; files, programs and the network |
 | `internal/ext/alertmanager` | the alertmanager plugin's release, which its release sets, and its `Main`, which answers through `internal/ext/prometheus` at that release | the kind itself, which is `internal/ext/prometheus`'s |
+| `internal/ext/dockerbuild` | the dockerbuild kind of plugin protocol 3: its spec and the searches of a Dockerfile's ignore file; a buildx bake file's HCL and JSON read into one definition, its variables' defaults converted and interpolated, and its targets resolved through inherits and merged as bake merges them; a Dockerfile's parser directives as BuildKit reads them; a .dockerignore's patterns, and the paths a COPY reads that BuildKit's walk of the context leaves out | parsing HCL, JSON or a Dockerfile's instructions, which `ext/hcl`, `extract/json` and `extract/dockerfile` do; running docker or buildx; files, programs and the network |
 | `internal/ext/taskrunner` | the taskrunner kind of plugin protocol 1: its spec, the lexers and parsers of just 1.43.1 and ninja 1.13.2, ported, the checks just's analyzer and resolvers and ninja's parser make before they run, which value each tool keeps for a variable, a recipe's parameter, a setting, a task or a build edge, go-task 3.45.5's order of vars and env across included Taskfiles, which values are literal, and each value's line as errata counts it | parsing YAML, which is `extract/yaml`'s; running just, go-task or ninja; files, programs and the network |
 | `internal/ext/helmfile` | the helmfile kind of plugin protocol 1: its spec, its parts, documents and bases merged as Helmfile 1.9 merges them, release templates inherited as Helmfile inherits them, the kube context each release takes, a `.gotmpl` state's skeleton read through `text/template/parse`, which values are literal, and each value's line | parsing YAML, which is `extract/yaml`'s; Helmfile's checks of one state file, which are `core/helmfilestate`'s; rendering a template or running Helmfile; files, programs and the network |
+| `internal/ext/rust-framework` | the rust-framework kind of plugin protocol 3: its spec and searches, the file Rocket 0.5.4, Tauri 2 and Trunk 0.22.3 each take, figment's merge of Rocket's profiles, Tauri's JSON merge patch of a platform's file, Trunk's moves of its deprecated settings, the aliases its model declares and the type it reads each setting as, which values are literal, and each value's file and line | parsing TOML, JSON, JSON5 and YAML, which are `extract/toml`'s, `extract/json`'s, `extract/jsonc`'s and `extract/yaml`'s; running a framework; files, programs and the network |
 | `internal/plugin/wire` | the messages of plugin protocols 1 and 2 and their strict decoding, and the checks of an entry's label and a search's paths, which errata and `serve` both apply | errata's other packages: it imports only the standard library and `check/acted`, so a plugin can import it |
 | `internal/check/acted` | the one set of runes errata refuses where a terminal or a viewer would act on them: C0 and C1 controls, direction controls, the line and paragraph separators; `check` hands it on as `ActedOn`, and it is kept apart so `wire`, and so every plugin, refuses a label by it without linking `check` | everything else: it imports only `unicode` |
 | `internal/plugin/sent` | the index of the files errata sent in one request: each file by its clean name, the refusal of a path that starts at / or of two that clean to one name, the clean name of a path relative to a file and its refusal when it leaves the repository, a lookup in any case, the directories of an upward walk, and the errors of a path outside the repository and of one not sent | what a plugin makes of a file not sent; which files errata sends; providers; errata's other packages but `wire` |

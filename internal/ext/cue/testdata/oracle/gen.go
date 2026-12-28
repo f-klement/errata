@@ -29,6 +29,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -47,6 +48,7 @@ type tcase struct {
 	Output  json.RawMessage            `json:"output,omitempty"`
 	Failed  bool                       `json:"failed,omitempty"`
 	Each    map[string]json.RawMessage `json:"each,omitempty"`
+	Shape   string                     `json:"shape,omitempty"` // the module search shape a case of shapes draws
 }
 
 const count = 600
@@ -70,14 +72,69 @@ func check(err error) {
 	}
 }
 
-// all is every case, in order.
+// all is every case, in order: the drawn ones, then shapes.
 func all() []tcase {
 	r := rand.New(rand.NewSource(20261222))
 	out := make([]tcase, count)
 	for i := range out {
 		out[i] = gen(r)
 	}
-	return out
+	return append(out, shapes()...)
+}
+
+// modFile is the module file of the module ex.com/m.
+const modFile = "module: \"ex.com/m\"\nlanguage: version: \"v0.18.0\"\n"
+
+// shapes are the module searches errata cannot see whole: a cue.mod that
+// is a file, a cue.mod with no module.cue, at the module's top, above it
+// or in the entry's own directory, beside imports or not, and packages
+// vendored under cue.mod/gen or cue.mod/usr. A file of package cfg above
+// the entry's directory is what the command reads only when the root is
+// at or above it.
+func shapes() []tcase {
+	const (
+		main   = "package cfg\n\na: 1\n"
+		useLib = "package cfg\n\nimport \"ex.com/m/lib\"\n\na: lib.n\n"
+		top    = "package cfg\n\nb: 2\n"
+		other  = "package other\n\nnope: 1\n"
+		lib    = "package lib\n\nn: 7\n"
+	)
+	c := func(shape, entry string, imports []string, files ...string) tcase {
+		t := tcase{Shape: shape, Entry: entry, Imports: imports, Files: map[string]string{}}
+		for i := 0; i+1 < len(files); i += 2 {
+			t.Files[files[i]] = files[i+1]
+		}
+		for _, f := range []string{"a", "b"} {
+			for _, text := range t.Files {
+				if strings.Contains(text, "\n"+f+": ") {
+					t.Fields = append(t.Fields, f)
+					break
+				}
+			}
+		}
+		return t
+	}
+	lm := []string{"m/lib"}
+	return []tcase{
+		c("cue.mod a file above", "m/env/main.cue", nil, "m/cue.mod", "module: \"ex.com/m\"\n", "m/env/main.cue", main, "m/top.cue", top),
+		c("cue.mod a file above, with imports", "m/env/main.cue", lm, "m/cue.mod", "module: \"ex.com/m\"\n", "m/env/main.cue", main, "m/top.cue", top, "m/lib/lib.cue", lib),
+		c("cue.mod a file above, importing", "m/env/main.cue", lm, "m/cue.mod", "module: \"ex.com/m\"\n", "m/env/main.cue", useLib, "m/lib/lib.cue", lib),
+		c("cue.mod a file in the entry's directory", "m/env/main.cue", nil, "m/env/cue.mod", "", "m/env/main.cue", main, "m/cue.mod/module.cue", modFile, "m/top.cue", top),
+		c("cue.mod a file at the top", "env/main.cue", nil, "cue.mod", "", "env/main.cue", main, "top.cue", top),
+		c("cue.mod without module.cue above", "m/env/main.cue", nil, "m/cue.mod/README", "x\n", "m/env/main.cue", main, "m/top.cue", top),
+		c("cue.mod without module.cue above, other package", "m/env/main.cue", nil, "m/cue.mod/README", "x\n", "m/env/main.cue", main, "m/top.cue", other),
+		c("cue.mod without module.cue at the top", "env/main.cue", nil, "cue.mod/README", "x\n", "env/main.cue", main, "top.cue", top),
+		c("cue.mod without module.cue in the entry's directory", "m/env/main.cue", nil, "m/env/cue.mod/README", "x\n", "m/env/main.cue", main, "m/cue.mod/module.cue", modFile, "m/top.cue", top),
+		c("cue.mod without module.cue in the entry's directory, importing", "m/env/main.cue", lm, "m/env/cue.mod/README", "x\n", "m/env/main.cue", useLib, "m/cue.mod/module.cue", modFile, "m/lib/lib.cue", lib),
+		c("cue.mod without module.cue in the entry's directory, with imports", "m/env/main.cue", lm, "m/env/cue.mod/README", "x\n", "m/env/main.cue", main, "m/cue.mod/module.cue", modFile, "m/top.cue", top, "m/lib/lib.cue", lib),
+		c("a module with imports", "m/env/main.cue", lm, "m/cue.mod/module.cue", modFile, "m/env/main.cue", useLib, "m/top.cue", top, "m/lib/lib.cue", lib),
+		c("vendored under gen, imports not naming it", "m/env/main.cue", nil, "m/cue.mod/module.cue", modFile,
+			"m/env/main.cue", "package cfg\n\nimport \"ex.com/x\"\n\na: x.n\n", "m/cue.mod/gen/ex.com/x/x.cue", "package x\n\nn: 3\n"),
+		c("vendored under gen, imports naming it", "m/env/main.cue", []string{"m/cue.mod/gen/ex.com/x"}, "m/cue.mod/module.cue", modFile,
+			"m/env/main.cue", "package cfg\n\nimport \"ex.com/x\"\n\na: x.n\n", "m/cue.mod/gen/ex.com/x/x.cue", "package x\n\nn: 3\n"),
+		c("vendored under gen and usr, imports naming both", "m/env/main.cue", []string{"m/cue.mod/gen/ex.com/x", "m/cue.mod/usr/ex.com/x"}, "m/cue.mod/module.cue", modFile,
+			"m/env/main.cue", "package cfg\n\nimport \"ex.com/x\"\n\na: x.n\nb: x.k\n", "m/cue.mod/gen/ex.com/x/x.cue", "package x\n\nn: 3\n", "m/cue.mod/usr/ex.com/x/x.cue", "package x\n\nk: 4\n"),
+	}
 }
 
 // args are the cue command's arguments for c, run in the entry's
@@ -502,9 +559,10 @@ func gen(r *rand.Rand) tcase {
 			"x_test.cue": "package cfg\n\nnope: 3\n",
 			"x_tool.cue": "package cfg\n\nnope: 4\n",
 		}
-		for name, text := range left {
+		// In the names' order, so a seeded run draws the same files.
+		for _, name := range slices.Sorted(maps.Keys(left)) {
 			if r.Intn(4) == 0 {
-				c.Files[filepath.Join(root, "env", name)] = text
+				c.Files[filepath.Join(root, "env", name)] = left[name]
 			}
 		}
 		if r.Intn(6) == 0 {

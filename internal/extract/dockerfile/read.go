@@ -20,6 +20,8 @@ import (
 // when staged, in the stage of index or name. every visits each ENV and
 // ARG instead, with its stage as its origin, for the env kind.
 // images visits each FROM's image a stage pulls, for the image kind.
+// sources visits each path a COPY or an ADD reads from the build context,
+// for Sources.
 type selection struct {
 	instruction string
 	everyKey    bool
@@ -28,6 +30,7 @@ type selection struct {
 	name        string
 	every       bool
 	images      bool
+	sources     bool
 	template    bool // the file is a template, whose engine's lines are no instructions
 	// parseLimit is the largest file BuildKit's parser is given, a
 	// parseShare of max_bytes.
@@ -233,6 +236,10 @@ func (r *reading) dispatch(name string, n *parser.Node) error {
 		return r.pairs(n, false)
 	case command.Expose:
 		return r.expose(n)
+	case command.Copy, command.Add:
+		if r.sel.sources {
+			return r.copied(name, n)
+		}
 	}
 	return nil
 }

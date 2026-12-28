@@ -125,6 +125,12 @@ const (
 	modDir     = "cue.mod"
 )
 
+// throughModule is a name no file has, since it runs through the module's
+// file: errata names that module.cue in not_dirs for the walk that tried
+// it there. Only the entry's own search names it, so not_dirs names a
+// module.cue only where that walk reached it (checkRoot).
+const throughModule = moduleFile + "/errata-walk-reached"
+
 // packageSearch is the search of the package in dir, nil for the entry's
 // own directory: what the cue command reads to load it, the CUE files of
 // dir and of each directory above it, and the module's files, up to the
@@ -133,10 +139,12 @@ func packageSearch(dir *string) wire.Search {
 	return wire.Search{Dir: dir, Names: []string{moduleFile, localFile}, Patterns: []string{cueFiles}, Up: true, Stop: []string{modDir}}
 }
 
-// searches are the searches of s's entry: its own package's, then the
-// package of each directory of imports.
+// searches are the searches of s's entry: its own package's, which also
+// names throughModule, then the package of each directory of imports.
 func (s spec) searches() []wire.Search {
-	out := []wire.Search{packageSearch(nil)}
+	own := packageSearch(nil)
+	own.Names = append(own.Names, throughModule)
+	out := []wire.Search{own}
 	for _, d := range s.imports {
 		out = append(out, packageSearch(&d))
 	}

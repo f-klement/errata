@@ -205,8 +205,10 @@ func TestAFileReadsItsWholePackage(t *testing.T) {
 		"m/a/b/main.cue:3=1 key v", "m/a/b/more.cue:3=2 key w", "m/a/up.cue:3=3 key x", "m/up.cue:3=9 key z")
 	alone := files("a/one.cue", "v: 1\n", "a/two.cue", "w: 2\n")
 	want(t, read(t, specOf("[*]", opts{}), alone...), "a/one.cue:1=1 key v")
-	// Outside a module the package is the directory's alone.
-	flat := files("a/main.cue", "package p\n\nv: 1\n", "up.cue", "package p\n\nw: 2\n")
+	// Outside a module the package is the directory's alone, though errata
+	// cannot tell that from a cue.mod with no module.cue above it, which
+	// reads the files above (checkRoot).
+	flat := files("a/main.cue", "package p\n\nv: 1\n", "up.cue", "package q\n\nw: 2\n")
 	want(t, read(t, specOf("[*]", opts{}), flat...), "a/main.cue:3=1 key v")
 }
 

@@ -187,10 +187,12 @@ linters:
             - "**/internal/repourl/*.go"
             - "!**/internal/ext/jsonl/*.go"
             - "!**/internal/ext/istio/*.go"
+            - "!**/internal/ext/cluster-config/*.go"
             - "!**/internal/ext/encrypted/*.go"
             - "!**/internal/ext/taskrunner/*.go"
             - "!**/internal/ext/python-deps/*.go"
             - "!**/internal/ext/helmfile/*.go"
+            - "!**/internal/ext/dockerbuild/*.go"
             - "!**/internal/ext/baremetal/*.go"
             - "!**/internal/ext/truenas/*.go"
             - "!**/internal/ext/truenas/truenastest/*.go"
@@ -200,6 +202,8 @@ linters:
             - "!**/internal/ext/jsonnet/*.go"
             - "!**/internal/ext/cue/*.go"
             - "!**/internal/ext/js-deps/*.go"
+            - "!**/internal/ext/rego/*.go"
+            - "!**/internal/ext/rust-framework/*.go"
             - "!$test"
           allow:
             - bytes$
@@ -332,6 +336,34 @@ linters:
             - cuelang.org/go/cue/token$
             - cuelang.org/go/mod/modfile$
             - cuelang.org/go/mod/module$
+        # errata-ext-rego parses with OPA's ast package, which imports os to load capabilities
+        # from a file and links OPA's util and JSON schema packages, which import net/http, so it
+        # cannot be held to plugin-is-offline (ADR 0042's way, for a parser). This rule names
+        # every import of its package; TestThePackageStaysOffline holds the package to the names of
+        # ast that parse and compile offline, so it never evaluates or loads a file, and a test of
+        # cmd/errata-ext-rego holds every package it links to testdata/beyond-offline.txt.
+        rego-parses:
+          list-mode: strict
+          files:
+            - "**/internal/ext/rego/*.go"
+            - "!$test"
+          allow:
+            - bytes$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - path$
+            - slices$
+            - strconv$
+            - strings$
+            - time$
+            - unicode/utf8$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/extract/core/lineend$
+            - github.com/open-policy-agent/opa/v1/ast$
+            - go.yaml.in/yaml/v3$
         # errata-ext-kubernetes renders with Helm's and Kustomize's libraries,
         # which link packages that open files, start programs and use the
         # network, so it cannot be held to plugin-is-offline (ADR 0024). This
@@ -555,6 +587,37 @@ linters:
             - github.com/f-klement/errata/internal/check$
             - github.com/f-klement/errata/internal/extract/core$
             - github.com/f-klement/errata/internal/extract/json$
+        # The cluster-config plugin reads the config files of kind, k3d, minikube, k3s, kubeadm
+        # and Talos with errata's own yaml and json readers, yaml11 for the files the tools read
+        # as YAML 1.1, yaml.v3's node decoder for the merge keys k3s's loader drops, and
+        # core/workload's template marks, and check for the values it returns. It never runs a
+        # tool. A test of cmd/errata-ext-cluster-config holds the functions the executable links
+        # to a baseline program's, as istio's test does.
+        cluster-config-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/cluster-config/*.go"
+            - "!$test"
+          allow:
+            - bytes$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - path$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/check$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/core/workload$
+            - github.com/f-klement/errata/internal/extract/core/yaml11$
+            - github.com/f-klement/errata/internal/extract/json$
+            - github.com/f-klement/errata/internal/extract/yaml$
+            - go.yaml.in/yaml/v3$
         # The istio plugin reads Kubernetes manifests as the k8s kind does: core/workload's
         # parse of a manifest, with the yaml and json readers' parsers, core's path reading and
         # template marks, and check for the values they return. It links what jsonl links
@@ -757,6 +820,92 @@ linters:
             - github.com/f-klement/errata/internal/extract/json$
             - github.com/f-klement/errata/internal/extract/jsonc$
             - github.com/f-klement/errata/internal/extract/yaml$
+        # The rust-framework plugin reads Rocket.toml, Tauri's and Trunk's files with errata's own
+        # readers, the toml, json, jsonc and yaml kinds' parsers, as the ticket asks (#82), and
+        # its trees with core's nodes. core also holds the reads of files a built in reader makes,
+        # so it imports os and path/filepath; the plugin calls none of them, and the linker leaves
+        # each out. This rule holds the plugin's own package to plugin-is-offline's list and
+        # those packages, and a test of cmd/errata-ext-rust-framework holds every function it
+        # links from os, syscall, golang.org/x/sys, io/fs, path/filepath, net and the packages
+        # below them to what a baseline program built beside it links, as
+        # taskrunner-is-offline's test does.
+        rust-framework-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/rust-framework/*.go"
+            - "!$test"
+          allow:
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - math$
+            - net/netip$
+            - path$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - unicode$
+            - bytes$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/plugin/sent$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/json$
+            - github.com/f-klement/errata/internal/extract/jsonc$
+            - github.com/f-klement/errata/internal/extract/toml$
+            - github.com/f-klement/errata/internal/extract/yaml$
+            - go.yaml.in/yaml/v3$
+        # The dockerbuild plugin reads a bake file with the hcl plugin's bounded parse and the
+        # json kind's parser, a Dockerfile with the dockerfile kind's reader and BuildKit's
+        # parser, and a .dockerignore with moby/patternmatcher, BuildKit's own matcher, as the
+        # ticket asks (#96). core, check and the dockerfile kind import os and path/filepath for
+        # the reads errata's own kinds make, which the plugin calls none of; patternmatcher
+        # imports them for the path separator and filepath.Match, which opens nothing. BuildKit's
+        # parser links google.golang.org/protobuf, whose detrand package reads the plugin's own
+        # executable once at start, to seed its output order: no file of a request. A test of
+        # cmd/errata-ext-dockerbuild holds every function the plugin links to the rows of its
+        # testdata/beyond-offline.txt.
+        dockerbuild-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/dockerbuild/*.go"
+            - "!$test"
+          allow:
+            - bufio$
+            - bytes$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - maps$
+            - path$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - time$
+            - unicode$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/plugin/sent$
+            - github.com/f-klement/errata/internal/ext/evaltree$
+            - github.com/f-klement/errata/internal/ext/hcl$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/core/lineend$
+            - github.com/f-klement/errata/internal/extract/core/pathstep$
+            - github.com/f-klement/errata/internal/extract/dockerfile$
+            - github.com/f-klement/errata/internal/extract/json$
+            - github.com/distribution/reference$
+            - github.com/hashicorp/hcl/v2$
+            - github.com/hashicorp/hcl/v2/ext/typeexpr$
+            - github.com/hashicorp/hcl/v2/hclsyntax$
+            - github.com/moby/buildkit/frontend/dockerfile/linter$
+            - github.com/moby/buildkit/frontend/dockerfile/parser$
+            - github.com/moby/patternmatcher$
+            - github.com/zclconf/go-cty/cty$
+            - github.com/zclconf/go-cty/cty/convert$
         # errata plugin install fetches, and a run never does (ADR 0021), so one package of
         # errata's binary reaches the network: internal/plugin/install. Every other package of
         # internal and cmd is held off the packages that open a connection (net, net/http,

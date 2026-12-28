@@ -245,11 +245,14 @@ func TestContextSharesTheTimeLimit(t *testing.T) {
 
 // No match leaves the context unsearched: the same costly context over a
 // file the pattern finds nothing in is no refusal. The line ends in the c
-// the context needs, so a search of it would read it all. Planted break:
-// keep searching with no match to keep.
+// the context needs, so a search of it would read it all, about 4 minutes.
+// The limit is 3 s, as TestContextSharesTheTimeLimit's: the byte scan of
+// the main search takes under a millisecond, and a limit of 100 ms is
+// one period of a pod's CPU quota, which a loaded node can stall a test
+// for. Planted break: keep searching with no match to keep.
 func TestContextUnsearchedWithoutAMatch(t *testing.T) {
 	e := contextSearch(t, `k(1)`, Context{With: `[ab]{0,1000}c`})
-	e.TimeLimit = 100 * time.Millisecond
+	e.TimeLimit = 3 * time.Second
 	if _, err := e.FromData([]byte(strings.Repeat("a", 4<<20) + "c\n")); err != nil {
 		t.Fatal(err)
 	}

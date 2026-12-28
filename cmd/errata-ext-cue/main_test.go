@@ -97,3 +97,46 @@ func TestAnImportErrataDidNotLookForIsUnknown(t *testing.T) {
 		t.Fatalf("exit %d, want 1 with replicas unknown, naming what to add:\n%s", code, out)
 	}
 }
+
+// A cue.mod that is a file is the module's root to the cue command, which
+// then reads the package's files up to it: errata's search names it in
+// not_dirs, and the plugin reads the replicas a file there sets. Planted
+// break: the host leaving not_dirs out of the request, which read the
+// package as one outside any module and found no replicas.
+func TestACueModThatIsAFileIsTheModulesRoot(t *testing.T) {
+	fs := map[string]string{
+		"deploy/cue.mod":       "module: \"example.com/deploy\"\n",
+		"deploy/top.cue":       "package prod\n\nreplicas: 3\n",
+		"deploy/prod/main.cue": "package prod\n\nname: \"api\"\n",
+		"values.yaml":          "replicas: 3\n",
+		"errata.yaml": `checks:
+  - id: replicas
+    reason: the CUE package sets the chart's replicas
+    scope: repo
+    extract:
+      env: {cue: {file: deploy/prod/main.cue, path: replicas}}
+      chart: {yaml: {file: values.yaml, path: replicas}}
+    agree: [env, chart]
+`,
+	}
+	code, out := plug.Check(t, plug.Repo(t, fs))
+	if code != cli.ExitOK {
+		t.Fatalf("exit %d, want 0:\n%s", code, out)
+	}
+}
+
+// A cue.mod with no module.cue in the entry's directory is the module's
+// root to the cue command, which then has no import to make. errata's
+// walk stops there, so the module file the walk of imports sends never
+// names itself through the entry's walk, and the rules are unknown rather
+// than read through the module above. The first test's pass shows that
+// errata names the module file when the entry's walk reaches it. Planted
+// break: checkRoot passing a root with a module file.
+func TestACueModWithoutAModuleFileStopsTheModule(t *testing.T) {
+	fs := files("replicas: 3\nimage: api:1.4\n")
+	fs["deploy/prod/cue.mod/README"] = "no module here\n"
+	code, out := plug.Check(t, plug.Repo(t, fs))
+	if code != cli.ExitErrata || !strings.Contains(out, "UNKNOWN replicas") || !strings.Contains(out, "stopped below the module's root deploy, whose cue.mod/module.cue it did not reach") {
+		t.Fatalf("exit %d, want 1 with replicas unknown, naming where the walk stopped:\n%s", code, out)
+	}
+}

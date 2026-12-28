@@ -69,12 +69,14 @@ unleash:
     - cmd/errata-ext-make/main.go
     - cmd/errata-ext-msbuild/main.go
     - cmd/errata-ext-istio/main.go
+    - cmd/errata-ext-cluster-config/main.go
     - cmd/errata-ext-prometheus/main.go
     - cmd/errata-ext-alertmanager/main.go
     - cmd/errata-ext-encrypted/main.go
     - cmd/errata-ext-taskrunner/main.go
     - cmd/errata-ext-helmfile/main.go
     - cmd/errata-ext-openapi/main.go
+    - cmd/errata-ext-grafana/main.go
     # The CMake and Meson plugins (#61).
     - cmd/errata-ext-cmake/main.go
     - cmd/errata-ext-meson/main.go
@@ -96,6 +98,12 @@ unleash:
     - cmd/errata-ext-psd1/main.go
     # The Azure Pipelines plugin (#312).
     - cmd/errata-ext-azure-pipelines/main.go
+    # The Rego plugin (#318).
+    - cmd/errata-ext-rego/main.go
+    # The Rust framework plugin (#82).
+    - cmd/errata-ext-rust-framework/main.go
+    # The Docker build configs plugin (#96).
+    - cmd/errata-ext-dockerbuild/main.go
     # The heap watchdog every test binary links under the mutation tag: a
     # mutant of it would only change when other mutants stop.
     - ^internal/heapcap/

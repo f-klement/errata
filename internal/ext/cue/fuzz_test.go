@@ -43,7 +43,7 @@ func FuzzExtract(f *testing.F) {
 		if b.Error != nil {
 			return
 		}
-		ext.Within(1<<16).ExtractBuilt(t, b,
+		ext.Within(1<<16).WithNotDirs("m/cue.mod/module.cue").ExtractBuilt(t, b,
 			wire.File{Path: "m/cue.mod/module.cue", Data: []byte(modFileText)},
 			wire.File{Path: "m/m.cue", Data: main},
 			wire.File{Path: "m/l/l.cue", Data: lib})

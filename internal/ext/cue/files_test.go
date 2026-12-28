@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/f-klement/errata/internal/plugin/sent"
+	"github.com/f-klement/errata/internal/plugin/wire"
 )
 
 // treeOf is the tree of a request holding names, for an entry in dir with
@@ -22,6 +23,11 @@ func treeOf(t *testing.T, dir string, imports []string, names ...string) *tree {
 		t.Fatal(err)
 	}
 	return newTree(x, spec{imports: imports}, dir)
+}
+
+// sentRequest is the index of a request of fs with notDirs.
+func sentRequest(fs []wire.File, notDirs ...string) (*sent.Files, error) {
+	return sent.Request(wire.ExtractRequest{Protocol: wire.Protocol7, Files: fs, NotDirs: notDirs})
 }
 
 // what is how the tree answers a stat of name: "file", "dir", "missing",

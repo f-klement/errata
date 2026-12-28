@@ -3,6 +3,7 @@ package cue
 import (
 	"bytes"
 	"errors"
+	"io"
 	"io/fs"
 	"path"
 	"slices"
@@ -17,10 +18,12 @@ import (
 // and what errata's searches show of the repository besides. It answers
 // only what errata looked at. A file errata looked for and did not find is
 // not there, as for the cue command; a directory whose CUE files errata
-// listed lists the files errata sent there. Anything else, a file or a
-// directory errata did not look at, fails with notLooked, which is not
-// fs.ErrNotExist, so the load fails rather than reads the repository as
-// lacking it.
+// listed lists the files errata sent there; a path errata's searches
+// looked in as a directory and found to be a file (the request's
+// not_dirs) is a file, whose bytes errata did not send. Anything else, a
+// file or a directory errata did not look at, fails with notLooked, which
+// is not fs.ErrNotExist, so the load fails rather than reads the
+// repository as lacking it.
 type tree struct {
 	files    *sent.Files
 	searched evaltree.Searched
@@ -70,6 +73,9 @@ func (e *notLooked) Error() string {
 // sent nor a directory it knows: fs.ErrNotExist where errata looked and
 // found nothing, and otherwise the error of what it cannot answer.
 func (t *tree) lookedFor(op, name string) error {
+	if d := t.throughNotDir(name); d != "" {
+		return &fs.PathError{Op: op, Path: name, Err: errors.New("not a directory: " + d + " is a file")}
+	}
 	switch evaltree.Look(t.files, t.searched, name) {
 	case evaltree.Absent:
 		return &fs.PathError{Op: op, Path: name, Err: fs.ErrNotExist}
@@ -84,14 +90,27 @@ func (t *tree) lookedFor(op, name string) error {
 	return &fs.PathError{Op: op, Path: name, Err: &notLooked{name: name, dir: importDir(name)}}
 }
 
+// throughNotDir is the path of the request's not_dirs that name runs
+// through, or "": nothing is below a file.
+func (t *tree) throughNotDir(name string) string {
+	for d := path.Dir(name); d != "."; d = path.Dir(d) {
+		if t.files.NotDir(d) {
+			return d
+		}
+	}
+	return ""
+}
+
 // unheld reports whether the plugin takes name as missing though errata
 // did not look at it, since no search can: a cue.mod in a directory errata
-// listed that holds no file errata sent, which is a cue.mod with no
-// module.cue, and a directory below a module's cue.mod/gen, cue.mod/usr or
-// cue.mod/pkg that holds no file errata sent, where the cue command looks
-// for every package it imports. A search names files, and a directory a
-// search's pattern matches refuses the entry, so errata cannot list
-// either; a package there is read once imports names its directory.
+// listed that holds no file errata sent and that not_dirs does not name,
+// which is no cue.mod or one with no module.cue, and a directory below a
+// module's cue.mod/gen, cue.mod/usr or cue.mod/pkg that holds no file
+// errata sent, where the cue command looks for every package it imports.
+// A search names files, and a directory a search's pattern matches
+// refuses the entry, so errata cannot list either. checkRoot refuses a
+// read the first changes; a package there is read once imports names its
+// directory.
 func (t *tree) unheld(name string) bool {
 	if t.dirs[name] {
 		return false
@@ -131,6 +150,9 @@ func (t *tree) Open(name string) (fs.File, error) {
 	if t.dirs[name] || t.listed[name] {
 		return &openDir{info: fileInfo{name: path.Base(name), dir: true}}, nil
 	}
+	if t.files.NotDir(name) {
+		return &openFile{info: fileInfo{name: path.Base(name)}, r: unsent{name}}, nil
+	}
 	return nil, t.lookedFor("open", name)
 }
 
@@ -144,6 +166,9 @@ func (t *tree) ReadFile(name string) ([]byte, error) {
 	}
 	if t.dirs[name] || t.listed[name] {
 		return nil, &fs.PathError{Op: "read", Path: name, Err: errors.New("is a directory")}
+	}
+	if t.files.NotDir(name) {
+		return nil, unsent{name}.err()
 	}
 	return nil, t.lookedFor("read", name)
 }
@@ -165,7 +190,7 @@ func (t *tree) ReadDir(name string) ([]fs.DirEntry, error) {
 	if !fs.ValidPath(name) {
 		return nil, &fs.PathError{Op: "readdir", Path: name, Err: fs.ErrInvalid}
 	}
-	if t.files.Has(name) {
+	if t.files.Has(name) || t.files.NotDir(name) {
 		return nil, &fs.PathError{Op: "readdir", Path: name, Err: errors.New("not a directory")}
 	}
 	if !t.listed[name] {
@@ -217,7 +242,18 @@ func (i fileInfo) Sys() any           { return nil }
 // openFile is a file of the tree, open for reading.
 type openFile struct {
 	info fileInfo
-	r    *bytes.Reader
+	r    io.Reader
+}
+
+// unsent reads the file name, a path of not_dirs, which errata did not
+// send: it fails.
+type unsent struct{ name string }
+
+func (u unsent) Read([]byte) (int, error) { return 0, u.err() }
+
+// err is the error of a read of u.
+func (u unsent) err() error {
+	return &fs.PathError{Op: "read", Path: u.name, Err: errors.New("errata found it to be a file and did not send it")}
 }
 
 func (f *openFile) Stat() (fs.FileInfo, error) { return f.info, nil }
