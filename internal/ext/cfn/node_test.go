@@ -1,6 +1,11 @@
 package cfn
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -43,6 +48,103 @@ func TestAFileErrataCannotReadAsCloudFormationIsRefused(t *testing.T) {
 	} {
 		failsWith(t, ext.Extract(t, `{"key": "a"}`, accepttest.File(c.name, c.data)), c.want)
 	}
+}
+
+// A plain key YAML 1.1 types is refused, naming the line: CloudFormation's
+// loaders keep the typed value as the key, so cfn-lint and PyYAML read
+// True: as the bool True, 010: as the int 8, and refuse ~: as a null key,
+// where errata names each by its text. The rows are the 116 texts of the
+// YAML reader's key corpus and what PyYAML, ruamel.yaml (safe and round
+// trip), SnakeYAML and cfn-lint each made of a plain key of the text in a
+// pod: every text one of them types, or names by another text, is refused,
+// and of the texts all five read as written only those numberish refuses
+// on the safe side, such as .5a and 1.2.3, are; y, Y, n, N and =, which
+// all five read as written, are read. A quoted key of any text is read.
+// Planted breaks: typedKey refusing no key; typedKey without yaml11Words,
+// which passed yes and ~; checkKey refusing a quoted key too; numberChars
+// without the tab; an empty stringKeys; keyLiteral as scalarLiteral,
+// which named no plain y.
+func TestAPlainKeyYAML11TypesIsRefused(t *testing.T) {
+	loaders := map[string]map[string][]string{}
+	for _, name := range []string{"pyyaml", "snakeyaml", "cfn-lint"} {
+		loaders[name] = keyRows(t, name+".jsonl")
+	}
+	safeSide := ".5a 0B101 0O17 0X10 0b 0o 0x 1.0.0 1.2.3 1:60 1e 2001-1-1"
+	var over []string
+	for text, py := range loaders["pyyaml"] {
+		named := [][2]string{{py[1], py[2]}, {py[3], py[4]}, {py[5], py[6]}}
+		for _, name := range []string{"snakeyaml", "cfn-lint"} {
+			r := loaders[name][text]
+			named = append(named, [2]string{r[1], r[2]})
+		}
+		typed := slices.ContainsFunc(named, func(n [2]string) bool {
+			return !slices.Contains([]string{"str", "String", "str_node"}, n[0]) || n[1] != text
+		})
+		got := ext.Extract(t, `{"key": "a"}`, accepttest.File("t.yaml", text+": 1\na: 2\n"))
+		refused := got.Error != nil && strings.Contains(*got.Error, "t.yaml:1: the key "+strconv.Quote(text)+", not quoted, may be a boolean")
+		switch {
+		case typed && !refused:
+			t.Errorf("the key %q, which a loader types (%q), is not refused: %q", text, named, shown(got))
+		case !typed && refused:
+			over = append(over, text)
+		case !typed && got.Error != nil:
+			t.Errorf("the key %q, which every loader reads as written: %q", text, shown(got))
+		}
+		if quoted := shown(ext.Extract(t, `{"key": "a"}`, accepttest.File("t.yaml", "'"+text+"': 1\na: 2\n"))); len(quoted) != 1 || quoted[0] != "t.yaml:2=2 key a" {
+			t.Errorf("the key %q quoted: %q", text, quoted)
+		}
+	}
+	slices.Sort(over)
+	if strings.Join(over, " ") != safeSide {
+		t.Errorf("refused on the safe side %q, want %q", strings.Join(over, " "), safeSide)
+	}
+	// A timestamp may part its date and time with a tab: cfn-lint 1.64.0
+	// read this key as a datetime in a pod.
+	tab := "2001-12-14\t21:59:43"
+	if got := ext.Extract(t, `{"key": "a"}`, accepttest.File("t.yaml", tab+": 1\na: 2\n")); got.Error == nil || !strings.Contains(*got.Error, "t.yaml:1: the key "+strconv.Quote(tab)+", not quoted") {
+		t.Errorf("the key %q, which cfn-lint reads as a datetime: %q", tab, shown(got))
+	}
+	// YAML 1.1 lists y and n as booleans and = as its value key, but no
+	// loader measured types any of them as a key: each names its key by
+	// the text, by name, under [*] and as a parameter's name.
+	for _, text := range []string{"y", "Y", "n", "N", "="} {
+		f := accepttest.File("t.yaml", "a: 1\n"+text+": x\n")
+		for _, spec := range []string{`{"key": "[\"` + text + `\"]"}`, `{"key": "[*]"}`} {
+			got := shown(ext.Extract(t, spec, f))
+			if want := "t.yaml:2=x key " + text; !strings.HasPrefix(got[len(got)-1]+" ", want+" ") {
+				t.Errorf("%s: the key %q, which every loader reads as written: got %q, want %q", spec, text, got, want)
+			}
+		}
+		param := accepttest.File("t.yaml", "Parameters:\n  "+text+":\n    Type: String\n")
+		if got := shown(ext.Extract(t, `{"names": "targets"}`, param)); got[0] != "t.yaml:2="+text+" key Parameters" {
+			t.Errorf("the parameter %q: got %q", text, got)
+		}
+	}
+}
+
+// keyRows is the rows of the oracle file name of the YAML reader's key
+// corpus, each a JSON array of strings, by the text it starts with,
+// without the row that names the loader's release.
+func keyRows(t *testing.T, name string) map[string][]string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "extract", "yaml", "testdata", "keys", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string][]string{}
+	for line := range strings.Lines(string(data)) {
+		var row []string
+		if err := json.Unmarshal([]byte(line), &row); err != nil {
+			t.Fatalf("%s: %q: %v", name, line, err)
+		}
+		if !strings.HasPrefix(row[0], "#") {
+			rows[row[0]] = row
+		}
+	}
+	if len(rows) != 116 {
+		t.Fatalf("%s holds %d rows, want 116", name, len(rows))
+	}
+	return rows
 }
 
 // The line of a value is the line it starts on as errata counts lines, in

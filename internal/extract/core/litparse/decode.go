@@ -18,7 +18,7 @@ func (p *parser) strings(pre *core.Prefix) *core.Node {
 	p.advance()
 	var b strings.Builder // the strings after the first, joined once
 	joined := false
-	for p.syn.Adjacent {
+	for p.joinsNext() {
 		more, lit, found := p.adjacent()
 		if !found {
 			break
@@ -37,6 +37,13 @@ func (p *parser) strings(pre *core.Prefix) *core.Node {
 		first = b.String()
 	}
 	return p.scalar(core.TypeString, first, t.start)
+}
+
+// joinsNext reports whether the language joins the string before tok with
+// what stands at tok: not where tok is first on a line that ends the
+// statement before it, where the next statement starts.
+func (p *parser) joinsNext() bool {
+	return p.syn.Adjacent && (!p.tok.line || !p.top() || !p.lineEnds(p.tok))
 }
 
 // adjacent reads the string at tok, with a prefix before it or not, and

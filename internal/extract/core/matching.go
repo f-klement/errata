@@ -40,11 +40,19 @@ func (r *Reader) Matching(dir string, match func(name string) bool, left *int) (
 		return nil, fmt.Errorf("list %s: %w", dir, noDirectory{syscall.ENOTDIR})
 	}
 	rel = filepath.ToSlash(rel)
-	ix, below, err := r.t.sparseIndex()
+	return r.t.matching(dir, rel, r.t.top(), rel, match, left)
+}
+
+// matching is Matching of dir once it is found at rel, a directory relative
+// to t's root with slashes and no link on the way, which the folder from
+// holds as at: the names match accepts, refused where a sparse checkout
+// leaves out of rel what a clone holds there.
+func (t tree) matching(dir, rel string, from folder, at string, match func(name string) bool, left *int) ([]string, error) {
+	ix, below, err := t.sparseIndex()
 	if err != nil {
 		return nil, fmt.Errorf("list %s: git's index, which says what a sparse checkout leaves out of the directory, cannot be read: %w", dir, err)
 	}
-	names, err := r.t.listMatching(rel, match, left)
+	names, err := listIn(from, at, match, left)
 	if err != nil {
 		return nil, fmt.Errorf("list %s: %w", dir, err)
 	}
@@ -60,15 +68,10 @@ func (r *Reader) Matching(dir string, match func(name string) bool, left *int) (
 	return names, nil
 }
 
-// listMatching lists the directory rel of t, relative to its root with
-// slashes and no link on the way, and returns the names match accepts, sorted, counting
-// each entry read against *left.
-func (t tree) listMatching(rel string, match func(name string) bool, left *int) ([]string, error) {
-	return listIn(t.top(), rel, match, left)
-}
-
-// listIn is listMatching of the directory rel below top. A listing that
-// fails partway is refused, never read as the entries before the failure.
+// listIn lists the directory rel below top, relative to it with slashes
+// and no link on the way, and returns the names match accepts, sorted,
+// counting each entry read against *left. A listing that fails partway is
+// refused, never read as the entries before the failure.
 func listIn(top folder, rel string, match func(name string) bool, left *int) ([]string, error) {
 	d, err := top.enter(rel)
 	if err != nil {

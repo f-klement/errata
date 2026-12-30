@@ -28,6 +28,7 @@ var shapes = map[string]func(n int) string{
 // strings joining its strings by + on a string, which took the quarter's
 // time squared.
 func TestTheReadIsLinear(t *testing.T) {
+	slowOnly(t)
 	for name, shape := range shapes {
 		t.Run(name, func(t *testing.T) {
 			read := func(n int) func() {

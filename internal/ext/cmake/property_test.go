@@ -12,7 +12,7 @@ import (
 // its text stands on, whatever comments, blank lines and other commands
 // stand around the calls and however the arguments are spread over the
 // lines; a call inside if() gives one value, not literal, at its
-// version's line.
+// version's line. A literal version is written out (writtenOut).
 func TestPropertyEveryValueLiesOnItsLine(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		var b strings.Builder
@@ -37,7 +37,7 @@ func TestPropertyEveryValueLiesOnItsLine(t *testing.T) {
 				quoted := rapid.SampledFrom([]string{v, `"` + v + `"`, "[[" + v + "]]", "[=[" + v + "]=]"}).Draw(t, "form")
 				b.WriteString("project(p" + s1 + "VERSION" + s2 + quoted + " LANGUAGES NONE)\n")
 				at := line + strings.Count(s1, "\n") + strings.Count(s2, "\n")
-				want = append(want, "c:"+strconv.Itoa(at)+"="+v+" [VERSION]")
+				want = append(want, "c:"+strconv.Itoa(at)+"="+writtenOut(v)+" [VERSION]")
 				line = at + 1
 			}
 		}

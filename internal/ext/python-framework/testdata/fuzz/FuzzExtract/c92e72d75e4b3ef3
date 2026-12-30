@@ -1,0 +1,4 @@
+go test fuzz v1
+byte('\x02')
+[]byte("from flask import Flask\napp = Flask(__name__)\napp.config.from_mapping(\n    NAME='x',\n):\n    app.config['NAME'] = ")
+[]byte("\x1b\x10~\xcc\x1d\x01Lq\xe3\xd4=/z\x18r~Xwo")

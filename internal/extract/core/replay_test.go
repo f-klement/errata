@@ -40,7 +40,8 @@ var replays = []extracttest.Replay[string]{
 	// of every place reads the 32 MiB of b through the clock in 0.5 to
 	// 0.8 s on the nodes (11.5 s under -race), past the limit of 300 ms,
 	// and is refused. The search itself takes 6 to 9 ms, so the limit
-	// leaves it 30 times over and above one period of a pod's CPU quota.
+	// gives it a margin of 30 times, and more than one period of a pod's
+	// CPU quota.
 	// Read 0.05 s, 0.46 s under -race, most of it writing and reading the
 	// file; bound 1 s.
 	{Name: "a literal before a run it does not match", Spec: `x([ab]{0,1000}c)`,

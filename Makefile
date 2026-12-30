@@ -467,8 +467,10 @@ test-reports:
 # slowOnly, which skips under -race, -short and the mutation tag (except
 # those of internal/minimatch and internal/ext/makefile, which keep running
 # under mutation since their slow tests hold cases no other test holds,
-# expansionMaxDepth and the oracle cases among them), and runs here once,
-# plain. SLOW_TESTS comes from the tree (#214): scripts/slowtests
+# expansionMaxDepth and the oracle cases among them, and those of
+# internal/ext/po, internal/ext/turtle and internal/extract/core/gradlescan,
+# whose linear cost tests ran on every mutant before #472 moved them here),
+# and runs here once, plain. SLOW_TESTS comes from the tree (#214): scripts/slowtests
 # lists every test whose body calls slowOnly, and fails, listing none, on a
 # call it would miss, so a new slow test needs no edit here. go test passes
 # when -run matches nothing, so each must report its own PASS line, and an

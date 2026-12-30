@@ -45,7 +45,7 @@ func (w *walk) sectionKeys(sec string) {
 	}
 	for _, m := range members(n) {
 		if w.visit(m.key) && !isForEach(m.key) {
-			w.add(m.key, m.key.text, scalarLiteral(m.key), along{file: w.d.file, key: sec})
+			w.add(m.key, m.key.text, keyLiteral(m.key), along{file: w.d.file, key: sec})
 		}
 	}
 }

@@ -83,7 +83,7 @@ func (r *reader) pinned(b *hclv2.Block, f wire.File) ([]wire.Value, error) {
 	}
 	if r.s.key != "hashes" {
 		v, err := r.value(setting{a.Expr, f}, r.s.key, r.s.key)
-		return []wire.Value{v}, err
+		return versions([]wire.Value{v}, providerReader), err
 	}
 	list, ok := a.Expr.(*hclsyntax.TupleConsExpr)
 	if !ok {
@@ -115,10 +115,7 @@ func (r *reader) requirement() (result, error) {
 		if !matches(r.s.provider, req.address()) {
 			continue
 		}
-		st := req.version
-		if r.s.key == "source" {
-			st = req.source
-		}
+		st := req.setting(r.s.key)
 		if st == nil {
 			continue
 		}
@@ -131,7 +128,19 @@ func (r *reader) requirement() (result, error) {
 	if len(out) == 0 {
 		return none("the required_providers of %s set no %s for the provider %s", r.where(), r.s.key, r.s.provider), nil
 	}
+	if r.s.key != "source" {
+		out = versions(out, providerReader)
+	}
 	return result{values: out}, nil
+}
+
+// setting is what req sets for key: its source for "source", its
+// version for any other key; nil when the entry leaves it out.
+func (req *requirement) setting(key string) *setting {
+	if key == "source" {
+		return req.source
+	}
+	return req.version
 }
 
 // address is req's source address, or "" when the file computes it.

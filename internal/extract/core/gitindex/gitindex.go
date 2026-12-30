@@ -187,14 +187,24 @@ func newIndex(entries []Entry, left, links []string) (Index, error) {
 // anything there: p itself, a file git marks skip-worktree or a directory a
 // sparse index lists as one entry, or a directory p is below. A directory
 // is named with the slash git ends it with. Like Lookup it finds any
-// entry, in the fixture of a witness too.
+// entry, in the fixture of a witness too. p is clean, as path.Join leaves
+// it, so each directory above it is p cut at a slash: the look costs p's
+// length once and a search for each of its directories, where path.Dir
+// would clean each directory again and a slash added to it would copy it,
+// a cost that grew with the square of p's depth.
 func (ix Index) LeftOut(p string) (string, bool) {
 	if holds(ix.left, p, ix.sorted) {
 		return p, true
 	}
-	for dir := p; dir != "." && dir != "/"; dir = path.Dir(dir) {
-		if holds(ix.left, dir+"/", ix.sorted) {
-			return dir + "/", true
+	if p == "." || p == "/" {
+		return "", false
+	}
+	// Each directory p is, or is below, with its slash: q cut after each of
+	// its slashes, so no directory is cleaned or written out again.
+	q := p + "/"
+	for i := len(q) - 1; i > 0; i = strings.LastIndexByte(q[:i], '/') {
+		if holds(ix.left, q[:i+1], ix.sorted) {
+			return q[:i+1], true
 		}
 	}
 	return "", false

@@ -1,10 +1,13 @@
 package yaml
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -471,6 +474,121 @@ func TestParseNotedNotesTagsAndPlainScalars(t *testing.T) {
 	}
 	if docs[0].Field["f"] != docs[0].Field["a"] {
 		t.Fatal("the alias is not its anchor's node")
+	}
+}
+
+// ParseKeyed notes each key a mapping writes once, in the file's order, a
+// key before the keys below its value, with the mapping that holds it, its
+// text there, the tag the file wrote, whether its style writes a string,
+// and its place: a quoted, a literal or a folded key is quoted whether or
+// not it has a tag, a tagged plain key is not, an alias key has its
+// anchor's tag and quoting, a merge key is marked, and a key a merge adds
+// is not noted again. A key under the non-specific ! has no tag, as
+// yaml.v3 resolves it. Planted breaks: the alias key's own quoting noted,
+// which left *q not quoted; the key noted after its value, which put the
+// keys of b's mapping first; Merge noted false; the folded style left out
+// of Quoted; Quoted taken from any style, the tag's too.
+func TestParseKeyedNotesEachKeyAsWritten(t *testing.T) {
+	data := "a: &p 1.10\nb:\n  '1.10': x\n  \"t\": {!!str 2: y, ! 3: z}\n  ? |-\n    4\n  : w\nc: &q '5'\nd: {*p : 1, *q : 2}\ne: &m {k: v}\nf:\n  <<: *m\ng: {!!str '6': v}\n? >-\n  7\n: u\n"
+	var keys []Key
+	docs, _, err := ParseKeyed([]byte(data), 0, nil, func(k Key) { keys = append(keys, k) }, nil)
+	if err != nil || len(docs) != 1 {
+		t.Fatalf("ParseKeyed: %v, %d documents", err, len(docs))
+	}
+	r := docs[0]
+	maps := map[*core.Node]string{r: "root", r.Field["b"]: "b", r.Field["b"].Field["t"]: "t", r.Field["d"]: "d", r.Field["e"]: "e", r.Field["f"]: "f", r.Field["g"]: "g"}
+	var got []string
+	for _, k := range keys {
+		got = append(got, fmt.Sprintf("%s %q %s quoted=%t %s %d:%d alias=%t merge=%t", maps[k.Map], k.Text, k.Tag, k.Quoted, k.Resolved, k.Line, k.Column, k.Alias, k.Merge))
+	}
+	want := []string{
+		`root "a"  quoted=false !!str 1:1 alias=false merge=false`,
+		`root "b"  quoted=false !!str 2:1 alias=false merge=false`,
+		`b "1.10"  quoted=true !!str 3:3 alias=false merge=false`,
+		`b "t"  quoted=true !!str 4:3 alias=false merge=false`,
+		`t "2" !!str quoted=false !!str 4:9 alias=false merge=false`,
+		`t "3"  quoted=false !!int 4:21 alias=false merge=false`,
+		`b "4"  quoted=true !!str 5:5 alias=false merge=false`,
+		`root "c"  quoted=false !!str 8:1 alias=false merge=false`,
+		`root "d"  quoted=false !!str 9:1 alias=false merge=false`,
+		`d "1.10"  quoted=false !!float 9:5 alias=true merge=false`,
+		`d "5"  quoted=true !!str 9:13 alias=true merge=false`,
+		`root "e"  quoted=false !!str 10:1 alias=false merge=false`,
+		`e "k"  quoted=false !!str 10:8 alias=false merge=false`,
+		`root "f"  quoted=false !!str 11:1 alias=false merge=false`,
+		`f "<<"  quoted=false !!merge 12:3 alias=false merge=true`,
+		`root "g"  quoted=false !!str 13:1 alias=false merge=false`,
+		`g "6" !!str quoted=true !!str 13:5 alias=false merge=false`,
+		`root "7"  quoted=true !!str 14:3 alias=false merge=false`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("noted\n\t%s\nwant\n\t%s", strings.Join(got, "\n\t"), strings.Join(want, "\n\t"))
+	}
+}
+
+// ParseKeyed notes the tag yaml.v3 resolves each plain key to, as yaml.v3
+// v3.0.6 resolved it in a pod for each text of testdata/keys/keys.txt
+// (yaml.v3.jsonl, written by testdata/keys/oracle/go): !!bool for True,
+// !!null for ~, !!int for 0x10 and 0O17, !!float for 08, !!timestamp for
+// 2001-1-1, !!str for 1:20 and 1e400. Planted break: Resolved noted as
+// the written tag, "" for every plain key.
+func TestParseKeyedNotesTheTagYAMLv3ResolvesAKeyTo(t *testing.T) {
+	rows := 0
+	for _, row := range keyRows(t, "yaml.v3.jsonl") {
+		var keys []Key
+		if _, _, err := ParseKeyed([]byte(row[0]+": 0\n"), 0, nil, func(k Key) { keys = append(keys, k) }, nil); err != nil {
+			t.Fatalf("%q: %v", row[0], err)
+		}
+		if len(keys) != 1 || keys[0].Resolved != row[1] {
+			t.Errorf("the key %q: noted %+v, want one resolved %s", row[0], keys, row[1])
+		}
+		rows++
+	}
+	if rows != 116 {
+		t.Fatalf("replayed %d rows of yaml.v3.jsonl, want 116", rows)
+	}
+}
+
+// keyRows is the rows of the oracle file name in testdata/keys, each a
+// JSON array of strings, its first a text of keys.txt, without the row
+// that names the loader's release.
+func keyRows(t *testing.T, name string) [][]string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "keys", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows [][]string
+	for line := range strings.Lines(string(data)) {
+		var row []string
+		if err := json.Unmarshal([]byte(line), &row); err != nil {
+			t.Fatalf("%s: %q: %v", name, line, err)
+		}
+		if !strings.HasPrefix(row[0], "#") {
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
+// ParseKeyed notes each scalar outside a key that the file writes under a
+// tag, once, in the file's order, with the tag, whether its style writes a
+// string, and the place yaml.v3 gives it, at its anchor or its tag: not a
+// tagged key, a tagged mapping or an alias of a tagged scalar, and not a
+// scalar under the non-specific !, which yaml.v3 resolves as no tag.
+// Planted breaks: a mapping noted; Quoted noted false.
+func TestParseKeyedNotesEachTaggedScalar(t *testing.T) {
+	data := "a: !!str 1\nb: &x !!str\n  '2'\nc: *x\nd: [!custom 3, ! 4]\ne: !!map {}\n!!str f: 5\n"
+	var got []string
+	_, _, err := ParseKeyed([]byte(data), 0, nil, nil, func(s Tagged) {
+		got = append(got, fmt.Sprintf("%q %s quoted=%t %d:%d", s.Node.Text, s.Tag, s.Quoted, s.Line, s.Column))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{`"1" !!str quoted=false 1:4`, `"2" !!str quoted=true 2:4`, `"3" !custom quoted=false 5:5`}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("noted\n\t%s\nwant\n\t%s", strings.Join(got, "\n\t"), strings.Join(want, "\n\t"))
 	}
 }
 

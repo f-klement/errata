@@ -33,8 +33,29 @@ func version(s string) (string, bool) {
 	if !anchoredVersion.MatchString(s) || strings.Trim(s, " \t\r\n\f\v") == "" {
 		return "", false
 	}
-	return strings.ReplaceAll(strings.Trim(s, " \t\r\n\f\v\x00"), "-", ".pre."), true
+	return writtenOut(strings.ReplaceAll(strings.Trim(s, " \t\r\n\f\v\x00"), "-", ".pre.")), true
 }
+
+// shortRelease is a version of one or two numbers and nothing else, such
+// as 2 or 1.2.
+var shortRelease = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?$`)
+
+// writtenOut is v with zeros added up to three numbers when it is a
+// shortRelease: Gem::Version compares 1.2 as 1.2.0, so 1.2 is below
+// 1.2.1, where errata's semver reads 1.2 as every 1.2 release. Any other
+// version is v.
+func writtenOut(v string) string {
+	for shortRelease.MatchString(v) {
+		v += ".0"
+	}
+	return v
+}
+
+// paddedOps are the operators whose version errata's semver reads at its
+// precision with no syntax set, so = 1.2 admits 1.2.5 there and > 1.2
+// does not admit 1.2.1, where Gem::Requirement compares 1.2 as 1.2.0. The
+// others read alike in both: ~> 1.2 is RubyGems' own.
+var paddedOps = map[string]bool{"=": true, "<=": true, ">": true}
 
 // requirement is the requirement Gem::Requirement.parse reads from s, as
 // Requirement#to_s writes it: the operator, a space and the version; and
@@ -48,7 +69,11 @@ func requirement(s string) (string, bool) {
 	if op == "" {
 		op = "="
 	}
-	return op + " " + strings.ReplaceAll(m[2], "-", ".pre."), true
+	v := strings.ReplaceAll(m[2], "-", ".pre.")
+	if paddedOps[op] {
+		v = writtenOut(v)
+	}
+	return op + " " + v, true
 }
 
 // fourPart reports whether the requirement r, as requirement writes it,

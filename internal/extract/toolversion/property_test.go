@@ -2,6 +2,7 @@ package toolversion
 
 import (
 	"fmt"
+	goversion "go/version"
 	"strings"
 	"testing"
 
@@ -146,17 +147,42 @@ func TestPropertyGoModDirectivesSitAtTheirLine(t *testing.T) {
 		}
 		filler()
 		data := w.Text.String()
-		// The toolchain is the pin when there is one, without its go; the go
-		// directive only when there is none.
+		// The toolchain is the pin, without its go, when it is newer than
+		// the go directive by go/version.Compare, or default; the go
+		// directive otherwise.
 		if len(want) == 2 {
+			at := map[bool]string{}
 			for _, w := range want {
-				if !strings.HasPrefix(w, goVersion+"@") {
-					want = []string{strings.TrimPrefix(w, "go")}
-				}
+				at[strings.HasPrefix(w, toolchain+"@")] = w
+			}
+			if toolchain == "default" || goversion.Compare(toolchain, "go"+goVersion) > 0 {
+				want = []string{strings.TrimPrefix(at[true], "go")}
+			} else {
+				want = []string{at[false]}
 			}
 		}
 		writeFile(t, root, "go.mod", data)
 		got := extracttest.MustExtract(t, build, Spec{Tool: "go", Files: []string{"go.mod"}}, root)
 		checkValues(t, got, want, data)
+	})
+}
+
+// The version of a Package.swift's swift-tools-version line comes back at
+// its line, whatever blank lines and line ends come before it.
+func TestPropertySwiftToolsVersionSitsAtItsLine(t *testing.T) {
+	root := t.TempDir()
+	rapid.Check(t, func(t *rapid.T) {
+		var w extracttest.LineWriter
+		for range rapid.IntRange(0, 3).Draw(t, "blank lines") {
+			w.Add("%s", rapid.SampledFrom([]string{"", " ", "\t", "\r"}).Draw(t, "blank"))
+		}
+		version := rapid.SampledFrom([]string{"5.9", "5.10", "6.0.1", "05.9"}).Draw(t, "version")
+		sep := rapid.SampledFrom([]string{"", " ", "\t"}).Draw(t, "blanks")
+		at := w.Add("%s//%sswift-tools-version:%s%s%s", sep, sep, sep, version, rapid.SampledFrom([]string{"", ";x"}).Draw(t, "rest"))
+		w.Add("import PackageDescription")
+		data := w.Text.String()
+		writeFile(t, root, "Package.swift", data)
+		got := extracttest.MustExtract(t, build, Spec{Tool: "swift", Files: []string{"Package.swift"}}, root)
+		checkValues(t, got, []string{fmt.Sprintf("%s@%d", version, at)}, data)
 	})
 }

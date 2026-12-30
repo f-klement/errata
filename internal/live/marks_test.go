@@ -144,24 +144,24 @@ func TestAReaderPathReachesAMark(t *testing.T) {
 	for _, c := range []struct {
 		read  string
 		marks []string
-		want  reach
+		want  provider.PathReach
 	}{
-		{`{"json": {"path": "filter.journal_matches[*][1]"}}`, journal, under},
-		{`{"json": {"path": "filter[*][0]"}}`, journal, under},
-		{`{"json": {"path": "filter.journal_matches"}}`, journal, over},
-		{`{"json": {"path": "filter"}}`, journal, over},
-		{`{"json": {"path": "$"}}`, journal, over},
-		{`{"json": {"path": "$.filter.total_failed"}}`, journal, apart},
-		{`{"json": {"path": "filter.file_list[*]"}}`, journal, apart},
-		{`{"json": {"path": "x[0][1]"}}`, []string{"/x/0"}, under},
-		{`{"json": {"path": "x[1][1]"}}`, []string{"/x/0"}, apart},
-		{`{"json": {"path": "['a/b'].c"}}`, []string{"/a~1b"}, under},
-		{`{"json": {"path": "mode"}}`, []string{"/mode", "/filter/journal_matches"}, over},
-		{`{"json": {"path": "a.b"}}`, []string{""}, under},
-		{`{"json": {"path": "x[-1]"}}`, []string{"/y"}, under},
-		{`{"json": {"path": "[?@.mode == '0600'].type"}}`, []string{"/y"}, under},
-		{`{"json": {"path": "filter", "as": "record", "fields": {"t": "total_failed"}}}`, []string{"/y"}, under},
-		{`{"json": {"path": "filter", "as": "map"}}`, []string{"/y"}, apart},
+		{`{"json": {"path": "filter.journal_matches[*][1]"}}`, journal, provider.Under},
+		{`{"json": {"path": "filter[*][0]"}}`, journal, provider.Under},
+		{`{"json": {"path": "filter.journal_matches"}}`, journal, provider.Over},
+		{`{"json": {"path": "filter"}}`, journal, provider.Over},
+		{`{"json": {"path": "$"}}`, journal, provider.Over},
+		{`{"json": {"path": "$.filter.total_failed"}}`, journal, provider.Apart},
+		{`{"json": {"path": "filter.file_list[*]"}}`, journal, provider.Apart},
+		{`{"json": {"path": "x[0][1]"}}`, []string{"/x/0"}, provider.Under},
+		{`{"json": {"path": "x[1][1]"}}`, []string{"/x/0"}, provider.Apart},
+		{`{"json": {"path": "['a/b'].c"}}`, []string{"/a~1b"}, provider.Under},
+		{`{"json": {"path": "mode"}}`, []string{"/mode", "/filter/journal_matches"}, provider.Over},
+		{`{"json": {"path": "a.b"}}`, []string{""}, provider.Under},
+		{`{"json": {"path": "x[-1]"}}`, []string{"/y"}, provider.Under},
+		{`{"json": {"path": "[?@.mode == '0600'].type"}}`, []string{"/y"}, provider.Under},
+		{`{"json": {"path": "filter", "as": "record", "fields": {"t": "total_failed"}}}`, []string{"/y"}, provider.Under},
+		{`{"json": {"path": "filter", "as": "map"}}`, []string{"/y"}, provider.Apart},
 	} {
 		rr, err := newReplyReader(*readSpec(t, c.read))
 		if err != nil {

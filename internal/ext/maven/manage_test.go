@@ -56,15 +56,15 @@ func TestManagedVersions(t *testing.T) {
 	for _, c := range []struct{ name, path, want string }{
 		{"the POM's own management", "dependencies.dependency[artifactId=guava].version", "33.0-jre@pom.xml:3"},
 		{"the first BOM's", "dependencies.dependency[artifactId=slf4j-api].version", "2.0.9@bom/pom.xml:3"},
-		{"the dependency's own", "dependencies.dependency[artifactId=junit].version", "4.12@core/pom.xml:7"},
-		{"an expanded key", "dependencies.dependency[groupId=g.x].version", "1.0@core/pom.xml:2"},
+		{"the dependency's own", "dependencies.dependency[artifactId=junit].version", "4.12.0@core/pom.xml:7"},
+		{"an expanded key", "dependencies.dependency[groupId=g.x].version", "1.0.0@core/pom.xml:2"},
 		{"a managed scope", "dependencies.dependency[artifactId=own].scope", "test@pom.xml:7"},
 		{"every one", "dependencies.dependency.artifactId", "guava@core/pom.xml:5 | slf4j-api@core/pom.xml:6 | junit@core/pom.xml:7 | own@core/pom.xml:8"},
 	} {
 		check(t, c.name, inContext(c.path, files...), c.want, root, bom1, bom2, child)
 	}
 	check(t, "the effective management", inContext("dependencyManagement.dependencies.dependency.version", "core/pom.xml", "bom/pom.xml", "bom2/pom.xml"),
-		"1.0@pom.xml:2 | 33.0-jre@pom.xml:3 | 2.0.9@bom/pom.xml:3 | 4.13.2@bom2/pom.xml:5", root, bom1, bom2, child)
+		"1.0.0@pom.xml:2 | 33.0-jre@pom.xml:3 | 2.0.9@bom/pom.xml:3 | 4.13.2@bom2/pom.xml:5", root, bom1, bom2, child)
 	check(t, "a BOM not sent", inContext("dependencies.dependency[artifactId=slf4j-api].version", "pom.xml"),
 		"error: pom.xml: line 5: the BOM g:bom:3 it imports is not among the files errata was sent...", root, child)
 	check(t, "a key the POM manages needs no BOM", inContext("dependencies.dependency[artifactId=guava].version", "pom.xml"), "33.0-jre@pom.xml:3", root, child)
@@ -87,7 +87,7 @@ func TestManagedVersionMissingOrCircular(t *testing.T) {
 func TestDependencyInheritance(t *testing.T) {
 	root := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>\n<dependencies>"+dep("x", "y", "<version>1</version><scope>test</scope>")+dep("x", "z", "<version>2</version>")+"</dependencies>\n"))
 	child := accepttest.File("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>root</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<dependencies>"+dep("x", "y", "<version>5</version>")+"</dependencies>\n"))
-	check(t, "versions", inContext("dependencies.dependency.version", "pom.xml"), "5@c/pom.xml:3 | 2@pom.xml:3", root, child)
+	check(t, "versions", inContext("dependencies.dependency.version", "pom.xml"), "5.0.0@c/pom.xml:3 | 2.0.0@pom.xml:3", root, child)
 	check(t, "scope", inContext("dependencies.dependency[artifactId=y].scope", "pom.xml"), "none: nothing in the 2 files matches dependencies.dependency[artifactId=y].scope", root, child)
 }
 
@@ -173,7 +173,7 @@ func TestABOMEntryIsKeyedInItsOwnModel(t *testing.T) {
 // expanded key.
 func TestAnEmptyClassifierIsManagedOnItsOwn(t *testing.T) {
 	p := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+dep("x", "y", "<version>1</version>")+dep("x", "y", "<version>2</version><classifier/>")+"</dependencies></dependencyManagement>\n<dependencies>"+dep("x", "y", "<classifier/>")+"</dependencies>\n"))
-	check(t, "managed", "dependencies.dependency.version", "2@pom.xml:3", p)
+	check(t, "managed", "dependencies.dependency.version", "2.0.0@pom.xml:3", p)
 }
 
 // A profile that imports a BOM may add managed entries errata cannot list,
@@ -223,18 +223,18 @@ func TestDeclarationsOfOneArtifact(t *testing.T) {
 	junit := func(v, rest string) string { return dep("junit", "junit", "<version>"+v+"</version>"+rest) }
 	other := dep("x", "lib", "<version>7</version>")
 	const path = "dependencies.dependency.version"
-	check(t, "f1: plain, then <classifier/>", path, "?4.13.2@pom.xml:3 | ?4.12@pom.xml:3 | 7@pom.xml:3", pom(junit("4.13.2", "")+junit("4.12", "<classifier/>")+other))
+	check(t, "f1: plain, then <classifier/>", path, "?4.13.2@pom.xml:3 | ?4.12@pom.xml:3 | 7.0.0@pom.xml:3", pom(junit("4.13.2", "")+junit("4.12", "<classifier/>")+other))
 	check(t, "f8: <classifier/>, then plain", path, "?4.12@pom.xml:3 | ?4.13.2@pom.xml:3", pom(junit("4.12", "<classifier/>")+junit("4.13.2", "")))
-	check(t, "a classifier not known", path, "?4.13.2@pom.xml:3 | ?4.12@pom.xml:3 | 7@pom.xml:3", pom(junit("4.13.2", "")+junit("4.12", "<classifier>${env.C}</classifier>")+other))
-	check(t, "two classifiers not known", path, "?4.13.2@pom.xml:3 | ?4.12@pom.xml:3 | 7@pom.xml:3", pom(junit("4.13.2", "<type>${env.T}</type>")+junit("4.12", "<classifier>${env.C}</classifier>")+other))
-	check(t, "a groupId not known", path, "?4.13.2@pom.xml:3 | ?5@pom.xml:3 | 7@pom.xml:3", pom(dep("${env.G}", "junit", "<version>4.13.2</version>")+dep("org.junit", "junit", "<version>5</version>")+other))
+	check(t, "a classifier not known", path, "?4.13.2@pom.xml:3 | ?4.12@pom.xml:3 | 7.0.0@pom.xml:3", pom(junit("4.13.2", "")+junit("4.12", "<classifier>${env.C}</classifier>")+other))
+	check(t, "two classifiers not known", path, "?4.13.2@pom.xml:3 | ?4.12@pom.xml:3 | 7.0.0@pom.xml:3", pom(junit("4.13.2", "<type>${env.T}</type>")+junit("4.12", "<classifier>${env.C}</classifier>")+other))
+	check(t, "a groupId not known", path, "?4.13.2@pom.xml:3 | ?5@pom.xml:3 | 7.0.0@pom.xml:3", pom(dep("${env.G}", "junit", "<version>4.13.2</version>")+dep("org.junit", "junit", "<version>5</version>")+other))
 	check(t, "an artifactId not known", path, "?4.13.2@pom.xml:3 | ?7@pom.xml:3", pom(dep("junit", "${env.A}", "<version>4.13.2</version>")+other))
 	check(t, "one, an artifactId not known", path, "4.13.2@pom.xml:3", pom(dep("junit", "${env.A}", "<version>4.13.2</version>")))
-	check(t, "managed", "dependencyManagement.dependencies.dependency.version", "4.13.2@pom.xml:3 | 4.12@pom.xml:3", accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+junit("4.13.2", "")+junit("4.12", "<classifier/>")+"</dependencies></dependencyManagement>\n")))
-	check(t, "managed, a classifier not known", "dependencyManagement.dependencies.dependency.version", "4.13.2@pom.xml:3 | 4.12@pom.xml:3", accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+junit("4.13.2", "")+junit("4.12", "<classifier>${env.C}</classifier>")+"</dependencies></dependencyManagement>\n")))
+	check(t, "managed", "dependencyManagement.dependencies.dependency.version", "4.13.2@pom.xml:3 | 4.12.0@pom.xml:3", accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+junit("4.13.2", "")+junit("4.12", "<classifier/>")+"</dependencies></dependencyManagement>\n")))
+	check(t, "managed, a classifier not known", "dependencyManagement.dependencies.dependency.version", "4.13.2@pom.xml:3 | 4.12.0@pom.xml:3", accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n<dependencyManagement><dependencies>"+junit("4.13.2", "")+junit("4.12", "<classifier>${env.C}</classifier>")+"</dependencies></dependencyManagement>\n")))
 	root := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>par</artifactId><version>1</version><packaging>pom</packaging>\n<dependencies>"+junit("4.13.2", "")+"</dependencies>\n"))
 	child := accepttest.File("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>par</artifactId><version>1</version></parent><artifactId>c</artifactId>\n<dependencies>"+junit("4.12", "<classifier/>")+other+"</dependencies>\n"))
-	check(t, "f4: the parent's plain, the child's <classifier/>", inContext(path, "pom.xml"), "?4.12@c/pom.xml:3 | 7@c/pom.xml:3 | ?4.13.2@pom.xml:3", root, child)
+	check(t, "f4: the parent's plain, the child's <classifier/>", inContext(path, "pom.xml"), "?4.12@c/pom.xml:3 | 7.0.0@c/pom.xml:3 | ?4.13.2@pom.xml:3", root, child)
 }
 
 // BOMs that each import the next two form a diamond, which a search that
@@ -263,6 +263,6 @@ func TestADiamondOfBOMsIsReadOnce(t *testing.T) {
 	}
 	files = append(files, accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>app</artifactId><version>1</version>\n"+imports("b0")+"<dependencies>"+dep("x", "nothing-manages", "")+dep("x", "lib", "")+"</dependencies>\n")))
 	check(t, "a key no BOM manages", inContext("dependencies.dependency[artifactId=nothing-manages].version", ctx...), "error: pom.xml: line 4: the dependency x:nothing-manages names no version...", files...)
-	check(t, "a key the last manages", inContext("dependencies.dependency[artifactId=lib].version", ctx...), fmt.Sprintf("1@b%d/pom.xml:3", n-1), files...)
-	check(t, "the list", inContext("dependencyManagement.dependencies.dependency.version", ctx...), fmt.Sprintf("1@b%d/pom.xml:3", n-1), files...)
+	check(t, "a key the last manages", inContext("dependencies.dependency[artifactId=lib].version", ctx...), fmt.Sprintf("1.0.0@b%d/pom.xml:3", n-1), files...)
+	check(t, "the list", inContext("dependencyManagement.dependencies.dependency.version", ctx...), fmt.Sprintf("1.0.0@b%d/pom.xml:3", n-1), files...)
 }

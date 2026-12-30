@@ -331,6 +331,41 @@ func TestWorkIsBoundByMaxBytes(t *testing.T) {
 	}
 }
 
+// The values of a reply hold at most max_bytes, counting each key, as
+// errata counts them: a literal value that would pass that bound is carried
+// as the file writes it, not literal, and the values after it, in its file
+// and the next, are carried as before while they fit. A reply whose values
+// pass the bound even as the files write them is refused at the key that
+// passes it. Vite 7.3.8 reads the fuzz input 44058f1fa9822252 whole, its
+// values 75211 bytes in all with their keys; at max_bytes 65536 the plugin
+// carried each as Vite holds it and errata refused the reply; the input
+// is in FuzzDotenv's corpus. Planted breaks: within never marking a value
+// not literal, and never refusing; each file of a request given room of
+// its own; read carrying each value whole, which FuzzDotenv fails too.
+func TestTheReplyHoldsAtMostMaxBytes(t *testing.T) {
+	a := strings.Repeat("x", 300)
+	e := strings.Repeat("e", 30)
+	for _, c := range []struct {
+		spec  string
+		files []wire.File
+		want  string
+	}{
+		{`{"dialect": "vite"}`, []wire.File{accepttest.File("a", "A="+a+"\nB=$A$A$A\nC=$A$A\n"), accepttest.File("b", "E="+e+"\nD=$E$E$E$E\n")},
+			"a:1:A=" + a + "|a:2:B~=$A$A$A|a:3:C=" + a + a + "|b:1:E=" + e + "|b:2:D~=$E$E$E$E"},
+		{`{"dialect": "ruby"}`, []wire.File{accepttest.File("a", "A="+a+"\nB=$A$A\nC=$A$A\n")},
+			"a:1:A=" + a + "|a:2:B=" + a + a + "|a:3:C~=$A$A"},
+		{`{"dialect": "vite", "name": "C"}`, []wire.File{accepttest.File("a", "A="+a+"\nB=$A$A$A\nC=$A$A$A\n")},
+			"a:3:C=" + a + a + a},
+		{`{"dialect": "node"}`, []wire.File{accepttest.File("a", "A="+a+a+a), accepttest.File("b", "B="+a[:200])},
+			"error: b:1: the values hold more than max_bytes, 1024 bytes, in all"},
+	} {
+		got := strings.Join(values(ext.Within(1024).Extract(t, c.spec, c.files...)), "|")
+		if !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s: got %.200q, want %q", c.spec, got, c.want)
+		}
+	}
+}
+
 // doubling is a file whose key n names the key before it twice, and the
 // first of which names an empty key: dotenv-expand interpolates each key
 // again at each reference, so key n costs 2^n interpolations and holds "".
@@ -347,7 +382,7 @@ func doubling(n int) string {
 // read passing room.
 func TestTheValuesAreBounded(t *testing.T) {
 	s, _ := parseSpec(json.RawMessage(`{"dialect": "ruby"}`))
-	if _, err := s.read(accepttest.File("a", "A=1\nB=2\n"), 1<<20, 1); err == nil || !strings.Contains(err.Error(), "a:2: the files hold more than 100000 values") {
+	if _, err := s.read(accepttest.File("a", "A=1\nB=2\n"), 1<<20, 1, newReply(1<<20)); err == nil || !strings.Contains(err.Error(), "a:2: the files hold more than 100000 values") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -363,7 +398,7 @@ func TestTheBoundsHoldAtTheirLimit(t *testing.T) {
 		t.Errorf("64 lines at max_bytes 1024: got %q", got)
 	}
 	s, _ := parseSpec(json.RawMessage(`{"dialect": "ruby"}`))
-	read, err := s.read(accepttest.File(".env", "A="+strings.Repeat("x", 256)+"\nB=$A$A$A$A\n"), 1024, wire.MaxValues)
+	read, err := s.read(accepttest.File(".env", "A="+strings.Repeat("x", 256)+"\nB=$A$A$A$A\n"), 1024, wire.MaxValues, newReply(1<<20))
 	got := values(wire.ExtractReply{Values: read})
 	if err != nil || len(got) != 2 || got[1] != ".env:2:B="+strings.Repeat("x", 1024) {
 		t.Errorf("a value of max_bytes: got %.80q, %v", got, err)
@@ -492,5 +527,28 @@ func TestTheValueBoundHoldsAcrossFiles(t *testing.T) {
 	r := ext.Extract(t, `{"dialect": "node"}`, accepttest.File("a", half.String()), accepttest.File("b", half.String()), accepttest.File("c", "B=1\n"))
 	if r.Error == nil || !strings.HasPrefix(*r.Error, "c:1: the files hold more than 100000 values") {
 		t.Errorf("got %d values, error %v", len(r.Values), r.Error)
+	}
+}
+
+// A value that fills exactly what the reply has left stays literal, and
+// one a byte over is carried as the file writes it. The values hold
+// key and text: ABC and 255 bytes, then B and 765, 1024 in all, which
+// Vite and dotenv-expand expand as written, B three times A's text.
+// Planted breaks: within taking a value that fits exactly as past the
+// room, and refusing a reply that ends with no room left.
+func TestAValueMayFillTheRoomExactly(t *testing.T) {
+	a := strings.Repeat("x", 255)
+	f := accepttest.File("a", "ABC="+a+"\nB=$ABC$ABC$ABC\n")
+	for _, c := range []struct {
+		maxBytes int64
+		want     string
+	}{
+		{1024, "a:1:ABC=" + a + "|a:2:B=" + a + a + a},
+		{1023, "a:1:ABC=" + a + "|a:2:B~=$ABC$ABC$ABC"},
+	} {
+		got := strings.Join(values(ext.Within(c.maxBytes).Extract(t, `{"dialect": "vite"}`, f)), "|")
+		if got != c.want {
+			t.Errorf("max_bytes %d: got %.120q, want %.120q", c.maxBytes, got, c.want)
+		}
 	}
 }

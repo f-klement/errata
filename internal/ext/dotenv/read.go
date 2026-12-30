@@ -55,8 +55,9 @@ const workPerByte = 16
 // the one s names, at the line of its key. A file the loader refuses, one
 // whose line it skips, and one errata cannot read as the loader would are
 // errors naming the file and the line; so is a value past room, the values
-// the request's earlier files left of wire.MaxValues.
-func (s spec) read(f wire.File, maxBytes int64, room int) ([]wire.Value, error) {
+// the request's earlier files left of wire.MaxValues. Each value takes its
+// bytes from left, as within does.
+func (s spec) read(f wire.File, maxBytes int64, room int, left *reply) ([]wire.Value, error) {
 	bs, err := s.bindings(f.Data, maxBytes)
 	if err != nil {
 		var le *lineError
@@ -73,9 +74,37 @@ func (s spec) read(f wire.File, maxBytes int64, room int) ([]wire.Value, error) 
 		if len(out) == room {
 			return nil, fmt.Errorf("%s:%d: the files hold more than %d values, the limit; name a key or narrow the files", f.Path, b.line, wire.MaxValues)
 		}
-		out = append(out, b.value(f.Path))
+		v, err := left.within(b, f.Path)
+		if err != nil {
+			return nil, fmt.Errorf("%s:%d: %w", f.Path, b.line, err)
+		}
+		out = append(out, v)
 	}
 	return out, nil
+}
+
+// reply is what the values of a reply may still hold, in bytes counted as
+// errata counts them against max_bytes: each value's text and its key.
+type reply struct {
+	left, maxBytes int64
+}
+
+// newReply is the room of a reply whose values hold at most maxBytes.
+func newReply(maxBytes int64) *reply { return &reply{left: maxBytes, maxBytes: maxBytes} }
+
+// within is b as the reply carries it, its bytes taken from r. A literal
+// value that does not fit is carried as the file writes it, not literal:
+// the loader holds it, but errata would refuse the whole reply. One that
+// does not fit even so is refused.
+func (r *reply) within(b binding, path string) (wire.Value, error) {
+	if b.literal && int64(len(b.key)+len(b.text)) > r.left {
+		b.literal = false
+	}
+	v := b.value(path)
+	if r.left -= int64(len(b.key) + len(*v.Text)); r.left < 0 {
+		return wire.Value{}, fmt.Errorf("the values hold more than max_bytes, %d bytes, in all, counting each key, even with the values past it as the files write them; raise max_bytes", r.maxBytes)
+	}
+	return v, nil
 }
 
 // value is b as a reply carries it: the value the loader holds, or the

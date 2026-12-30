@@ -75,9 +75,18 @@ const Protocol6 = 6
 // (docs/plugin-protocol.md, Protocol 7).
 const Protocol7 = 7
 
+// Protocol8 is version 8, which adds dirs to a search and to an extract
+// request, and gives a pattern's name ** its meaning: any run of
+// directories, so group_vars/** matches every file below group_vars. A
+// name of a search's dirs is looked at in each directory of the walk, and
+// the request's dirs holds each such path that is a directory. It adds
+// needs_file to describe's reply too, which makes errata refuse an entry
+// that names no file of its own (docs/plugin-protocol.md, Protocol 8).
+const Protocol8 = 8
+
 // Protocols are the versions a describe request offers, lowest first:
 // every version this package speaks.
-var Protocols = []int{Protocol, Protocol2, Protocol3, Protocol4, Protocol5, Protocol6, Protocol7}
+var Protocols = []int{Protocol, Protocol2, Protocol3, Protocol4, Protocol5, Protocol6, Protocol7, Protocol8}
 
 // RenderField is the key of errata's under which an entry of a kind whose
 // plugin reads rendered objects names the render it reads, so a plugin
@@ -409,7 +418,9 @@ func ReadVersion(data []byte) (Version, error) {
 // besides errata's, are set when it provides extract, which a protocol 1
 // plugin always does. Rendered, from protocol 5 on and with extract alone,
 // says the plugin reads Kubernetes objects, so an entry of its kind may
-// read the objects a provider renders.
+// read the objects a provider renders. NeedsFile, from protocol 8 on and
+// with extract alone, says an entry of its kind must name the files it
+// reads, so its searches never stand in for its own file.
 type DescribeReply struct {
 	Protocol   int      `json:"protocol"`
 	Name       string   `json:"name"`
@@ -419,6 +430,7 @@ type DescribeReply struct {
 	Where      string   `json:"where,omitempty"`
 	Fields     []Field  `json:"fields,omitempty"`
 	Rendered   bool     `json:"rendered,omitempty"`
+	NeedsFile  bool     `json:"needs_file,omitempty"`
 }
 
 // UnmarshalJSON reads a describe reply strictly, with every member its
@@ -438,12 +450,16 @@ func (r *DescribeReply) UnmarshalJSON(data []byte) error {
 // versionMembers refuses a reply, whose members are m, that leaves out a
 // member its version requires or holds one its version does not define:
 // protocol 1 has no operations and no env, in protocol 2 where and fields
-// come with extract alone, and rendered is protocol 5's. The describe
-// reply of protocols 3 and 4 is protocol 2's, protocol 5's is theirs with
-// rendered, and protocol 6's and 7's are protocol 5's.
+// come with extract alone, rendered is protocol 5's and needs_file
+// protocol 8's. The describe reply of protocols 3 and 4 is protocol 2's,
+// protocol 5's is theirs with rendered, protocol 6's and 7's are protocol
+// 5's, and protocol 8's is theirs with needs_file.
 func (r *DescribeReply) versionMembers(data []byte, m map[string]bool) error {
 	if m["rendered"] && r.Protocol < Protocol5 {
 		return fmt.Errorf("protocol %d has no member rendered", r.Protocol)
+	}
+	if m["needs_file"] && r.Protocol < Protocol8 {
+		return fmt.Errorf("protocol %d has no member needs_file", r.Protocol)
 	}
 	switch r.Protocol {
 	case Protocol:
@@ -451,15 +467,15 @@ func (r *DescribeReply) versionMembers(data []byte, m map[string]bool) error {
 			return errors.New("protocol 1 has no member operations or env")
 		}
 		return present(data, "where", "fields")
-	case Protocol2, Protocol3, Protocol4, Protocol5, Protocol6, Protocol7:
+	case Protocol2, Protocol3, Protocol4, Protocol5, Protocol6, Protocol7, Protocol8:
 		return r.operationMembers(data, m)
 	}
 	return fmt.Errorf("protocol %d is not one this errata speaks", r.Protocol)
 }
 
 // operationMembers refuses a reply of protocol 2 on, whose members are m,
-// that leaves out operations, or that holds where, fields or rendered
-// without extract among its operations.
+// that leaves out operations, or that holds where, fields, rendered or
+// needs_file without extract among its operations.
 func (r *DescribeReply) operationMembers(data []byte, m map[string]bool) error {
 	if err := present(data, "operations"); err != nil {
 		return err
@@ -467,8 +483,8 @@ func (r *DescribeReply) operationMembers(data []byte, m map[string]bool) error {
 	if slices.Contains(r.Operations, OpExtract) {
 		return present(data, "where", "fields")
 	}
-	if m["where"] || m["fields"] || m["rendered"] {
-		return errors.New("where, fields and rendered are for a plugin that provides extract")
+	if m["where"] || m["fields"] || m["rendered"] || m["needs_file"] {
+		return errors.New("where, fields, rendered and needs_file are for a plugin that provides extract")
 	}
 	return nil
 }
@@ -502,16 +518,17 @@ func (r DescribeReply) Provides(op string) bool {
 	return slices.Contains(r.Operations, op)
 }
 
-// Check refuses a describe reply whose operations, env, where, fields or
-// rendered its version does not allow. errata checks every reply with it,
-// and a plugin's tests can check the reply the plugin writes.
+// Check refuses a describe reply whose operations, env, where, fields,
+// rendered or needs_file its version does not allow. errata checks every
+// reply with it, and a plugin's tests can check the reply the plugin
+// writes.
 func (r DescribeReply) Check() error {
 	if r.Protocol >= Protocol2 {
 		if err := r.checkOperations(); err != nil {
 			return err
 		}
 	}
-	if err := r.checkRendered(); err != nil {
+	if err := r.checkFlags(); err != nil {
 		return err
 	}
 	if !r.Provides(OpExtract) {
@@ -546,6 +563,29 @@ func (r DescribeReply) checkRendered() error {
 		return errors.New("rendered is for a plugin whose where is files, since a render returns the objects of many files")
 	case slices.ContainsFunc(r.Fields, func(f Field) bool { return f.Name == RenderField }):
 		return fmt.Errorf("the field %s is errata's in a plugin that reads rendered objects", RenderField)
+	}
+	return nil
+}
+
+// checkFlags refuses rendered or needs_file where its version or the
+// plugin's operations do not allow it (checkRendered, checkNeedsFile).
+func (r DescribeReply) checkFlags() error {
+	if err := r.checkRendered(); err != nil {
+		return err
+	}
+	return r.checkNeedsFile()
+}
+
+// checkNeedsFile refuses needs_file in a reply of a protocol below 8, or
+// of a plugin that does not provide extract.
+func (r DescribeReply) checkNeedsFile() error {
+	switch {
+	case !r.NeedsFile:
+		return nil
+	case r.Protocol < Protocol8:
+		return fmt.Errorf("protocol %d has no member needs_file", r.Protocol)
+	case !r.Provides(OpExtract):
+		return errors.New("needs_file is for a plugin that provides extract")
 	}
 	return nil
 }
@@ -715,12 +755,14 @@ type Description struct {
 }
 
 // CheckSearches refuses searches in a description of a protocol below 3,
-// which does not define them, and searches that name a path that is not
-// names joined by / (CheckPath), a name twice in one search's names, its
-// patterns or its stop, a pattern with a * before its last name, fold on a
-// search with no pattern, a search with no name and no pattern, or more
-// than MaxCandidates names, patterns and stop names in all. errata checks every build reply with it, and a
-// plugin's tests can check the descriptions it writes.
+// which does not define them, dirs or a recursive pattern below protocol
+// 8, and searches that name a path that is not names joined by /
+// (CheckPath), a name twice in one search's names, its patterns, its
+// stop or its dirs, a pattern checkPatterns refuses, fold on a search
+// with no pattern, a search with no name, no pattern and no dir name, or
+// more than MaxCandidates names, patterns, stop names and dir names in
+// all. errata checks every build reply with it, and a plugin's tests can
+// check the descriptions it writes.
 func (d Description) CheckSearches(protocol int) error {
 	if d.Searches == nil {
 		return nil
@@ -730,10 +772,10 @@ func (d Description) CheckSearches(protocol int) error {
 	}
 	total := 0
 	for i, s := range d.Searches {
-		if err := s.check(); err != nil {
+		if err := s.check(protocol); err != nil {
 			return fmt.Errorf("search %d: %w", i, err)
 		}
-		total += len(s.Names) + len(s.Patterns) + len(s.Stop)
+		total += len(s.Names) + len(s.Patterns) + len(s.Stop) + len(s.Dirs)
 	}
 	if total > MaxCandidates {
 		return fmt.Errorf("the searches name %d paths, more than %d", total, MaxCandidates)
@@ -754,8 +796,16 @@ func (d Description) CheckSearches(protocol int) error {
 // Patterns are names errata matches against what each directory holds,
 // where Names are read by their own path: in each name of a pattern a *
 // matches any run of bytes, none too, and FileToken stands for the name of
-// the entry's file. A * may stand in a pattern's last name alone. With
-// Fold, each name of a pattern matches in any case.
+// the entry's file. A * may stand in a pattern's last name alone, but for
+// a name that is ** alone, which from protocol 8 on may be the last name
+// or the one before it and matches any run of directories, none too
+// (Recursive). With Fold, each name of a pattern matches in any case.
+//
+// Dirs, from protocol 8 on, are names errata looks at in each directory
+// of the walk, as it looks at a stop name, and reports in the request's
+// dirs when each is a directory. A name of Names that Dirs holds too is
+// sent when it is a file and reported when it is a directory, where a
+// name of Names alone that is a directory refuses the entry.
 type Search struct {
 	Dir      *string  `json:"dir,omitempty"`
 	Names    []string `json:"names"`
@@ -763,6 +813,7 @@ type Search struct {
 	Fold     bool     `json:"fold,omitempty"`
 	Up       bool     `json:"up,omitempty"`
 	Stop     []string `json:"stop,omitempty"`
+	Dirs     []string `json:"dirs,omitempty"`
 }
 
 // FileToken stands, in a search's pattern, for the name of the entry's
@@ -771,41 +822,67 @@ type Search struct {
 // the file's directory.
 const FileToken = "{file}"
 
+// Recursive is the name of a pattern that, from protocol 8 on, matches any
+// run of directories, none too: group_vars/** matches each file below
+// group_vars at any depth, and templates/**/*.yaml each file named so
+// there. Below protocol 8 it is a name like any other, two * that match
+// any run of bytes.
+const Recursive = "**"
+
 // UnmarshalJSON reads a search strictly, with its names.
 func (s *Search) UnmarshalJSON(data []byte) error {
 	type plain Search
 	return strict(data, (*plain)(s), "names")
 }
 
-// check refuses a search with no name and no pattern, a name twice in
-// names, patterns or stop, a pattern checkPatterns refuses, or a dir, a
-// name, a pattern or a stop name that is no path of names joined by /; dir
-// may be "." too.
-func (s Search) check() error {
+// check refuses a search of protocol with no name, no pattern and no dir
+// name, a name twice in names, patterns, stop or dirs, a pattern
+// checkPatterns refuses, dirs below protocol 8, or a dir, a name, a
+// pattern, a stop name or a dir name that is no path of names joined by
+// /; dir may be "." too.
+func (s Search) check(protocol int) error {
+	if err := s.checkShape(protocol); err != nil {
+		return err
+	}
+	if err := checkNames(s.Names); err != nil {
+		return err
+	}
+	if err := checkPatterns(s.Patterns, s.Fold, protocol); err != nil {
+		return fmt.Errorf("its patterns: %w", err)
+	}
+	if err := checkNames(s.Stop); err != nil {
+		return fmt.Errorf("its stop: %w", err)
+	}
+	if err := checkNames(s.Dirs); err != nil {
+		return fmt.Errorf("its dirs: %w", err)
+	}
+	return nil
+}
+
+// checkShape refuses a search of protocol whose dir is no path, that
+// holds dirs below protocol 8, or that names no file, no pattern and no
+// dir name.
+func (s Search) checkShape(protocol int) error {
 	if s.Dir != nil && *s.Dir != "." {
 		if err := CheckPath(*s.Dir); err != nil {
 			return fmt.Errorf("its dir: %w", err)
 		}
 	}
-	if len(s.Names) == 0 && len(s.Patterns) == 0 {
+	if s.Dirs != nil && protocol < Protocol8 {
+		return fmt.Errorf("protocol %d has no member dirs in a search", protocol)
+	}
+	if len(s.Names) == 0 && len(s.Patterns) == 0 && len(s.Dirs) == 0 {
 		return errors.New("it names no file")
-	}
-	if err := checkNames(s.Names); err != nil {
-		return err
-	}
-	if err := checkPatterns(s.Patterns, s.Fold); err != nil {
-		return fmt.Errorf("its patterns: %w", err)
-	}
-	if err := checkNames(s.Stop); err != nil {
-		return fmt.Errorf("its stop: %w", err)
 	}
 	return nil
 }
 
 // checkPatterns refuses patterns that hold a path that is not names joined
 // by / (CheckPath), one path twice, or a * before the last name, and fold
-// on a search with no pattern, which folds nothing.
-func checkPatterns(patterns []string, fold bool) error {
+// on a search with no pattern, which folds nothing. From protocol 8 on a
+// pattern may hold one name Recursive, as its last name or the one before
+// it; a second one, or one further up, is refused.
+func checkPatterns(patterns []string, fold bool, protocol int) error {
 	if fold && len(patterns) == 0 {
 		return errors.New("fold folds the case of patterns, and the search has none")
 	}
@@ -813,11 +890,45 @@ func checkPatterns(patterns []string, fold bool) error {
 		return err
 	}
 	for _, p := range patterns {
-		if i := strings.LastIndexByte(p, '/'); strings.Contains(p[:max(i, 0)], "*") {
+		if err := checkStars(p, protocol); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkStars refuses a pattern p of protocol with a * before its last
+// name, but for one name Recursive in the last two from protocol 8 on.
+func checkStars(p string, protocol int) error {
+	names := strings.Split(p, "/")
+	before := names[:len(names)-1]
+	deep := protocol >= Protocol8 && slices.Contains(names, Recursive)
+	if deep && recursives(names) > 1 {
+		return fmt.Errorf("%s holds %s twice", strconv.Quote(p), Recursive)
+	}
+	for i, n := range before {
+		if deep && n == Recursive {
+			if i < len(before)-1 {
+				return fmt.Errorf("%s holds %s before the name before its last; it may stand last or just before the last name", strconv.Quote(p), Recursive)
+			}
+			continue
+		}
+		if strings.Contains(n, "*") {
 			return fmt.Errorf("%s holds a * before its last name", strconv.Quote(p))
 		}
 	}
 	return nil
+}
+
+// recursives is how many of names are Recursive.
+func recursives(names []string) int {
+	n := 0
+	for _, name := range names {
+		if name == Recursive {
+			n++
+		}
+	}
+	return n
 }
 
 // checkNames refuses names that holds a path that is not names joined by
@@ -888,12 +999,16 @@ type ExtractRequest struct {
 	// looked in as directories and found to be no directory, each once:
 	// left out when there is none.
 	NotDirs []string `json:"not_dirs,omitempty"`
+	// Dirs, from protocol 8 on, are the paths the dirs of the entry's
+	// searches name that are directories, each once: left out when there
+	// is none.
+	Dirs []string `json:"dirs,omitempty"`
 }
 
 // UnmarshalJSON reads an extract request strictly, with every member it
 // requires, and refuses a max_bytes below 1, which errata never sends,
-// and not_dirs below protocol 7, empty, or holding a path twice or one
-// that is not names joined by /.
+// not_dirs below protocol 7 and dirs below protocol 8, and either empty,
+// or holding a path twice or one that is not names joined by /.
 func (r *ExtractRequest) UnmarshalJSON(data []byte) error {
 	type plain ExtractRequest
 	if err := strict(data, (*plain)(r), "protocol", "op", "spec", "files", "values", "max_bytes"); err != nil {
@@ -903,29 +1018,38 @@ func (r *ExtractRequest) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("max_bytes is %d; errata sends a bound of 1 byte or more", r.MaxBytes)
 	}
 	m, err := members(data)
-	if err != nil || !m["not_dirs"] {
+	if err != nil {
 		return err
 	}
-	return r.checkNotDirs()
+	if m["not_dirs"] {
+		if err := checkPaths("not_dirs", r.NotDirs, r.Protocol, Protocol7, "no search found a path that is no directory"); err != nil {
+			return err
+		}
+	}
+	if m["dirs"] {
+		return checkPaths("dirs", r.Dirs, r.Protocol, Protocol8, "no name of a search's dirs is a directory")
+	}
+	return nil
 }
 
-// checkNotDirs refuses r's not_dirs below protocol 7, empty, or holding a
-// path twice or one CheckPath refuses.
-func (r *ExtractRequest) checkNotDirs() error {
+// checkPaths refuses paths, the request member, in a request of protocol
+// below since, empty, or holding a path twice or one CheckPath refuses;
+// none says when errata leaves the member out.
+func checkPaths(member string, paths []string, protocol, since int, none string) error {
 	switch {
-	case r.Protocol < Protocol7:
-		return fmt.Errorf("protocol %d has no member not_dirs", r.Protocol)
-	case len(r.NotDirs) == 0:
-		return errors.New("not_dirs is empty; errata leaves it out when no search found a path that is no directory")
+	case protocol < since:
+		return fmt.Errorf("protocol %d has no member %s", protocol, member)
+	case len(paths) == 0:
+		return fmt.Errorf("%s is empty; errata leaves it out when %s", member, none)
 	}
-	seen := make(map[string]bool, len(r.NotDirs))
-	for _, p := range r.NotDirs {
+	seen := make(map[string]bool, len(paths))
+	for _, p := range paths {
 		if seen[p] {
-			return fmt.Errorf("not_dirs names %s twice", strconv.Quote(p))
+			return fmt.Errorf("%s names %s twice", member, strconv.Quote(p))
 		}
 		seen[p] = true
 		if err := CheckPath(p); err != nil {
-			return fmt.Errorf("not_dirs: %w", err)
+			return fmt.Errorf("%s: %w", member, err)
 		}
 	}
 	return nil

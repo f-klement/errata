@@ -93,7 +93,9 @@ iptables-restore file, such as ufw's `user.rules`, or of an nftables config as t
 `dotenv` a dotenv file as Node, Python, Ruby or Vite reads it, `python-tool` the setting a Python
 tool such as ruff, mypy or pytest would use, from the file among `pyproject.toml`, `setup.cfg`,
 `tox.ini` and its own that the tool reads, `python-deps` a package's range or locked version in a
-Pipfile, a conda environment file, a pixi.toml, a setup.cfg and their locks, `maven` the effective value of a pom.xml across its
+Pipfile, a conda environment file, a pixi.toml, a setup.cfg and their locks, `tool-config` the setting
+golangci-lint, rustfmt, Clippy, Cargo, RuboCop, PHPStan or PHPUnit would use, from the files the tool
+reads and layers, `maven` the effective value of a pom.xml across its
 parents and BOMs, `bazel` the literal arguments of the calls in Bazel's BUILD, MODULE.bazel and .bzl
 files, such as a `bazel_dep`'s version, `gemspec` the literals a Ruby gemspec assigns, `proto` what
 a Protocol Buffers file declares, `jsonl` a path in each document of a JSON Lines file, `istio` what
@@ -110,9 +112,10 @@ and datasources of its dashboards, `prometheus` and
 resolve them, `helmfile` the releases, chart versions, repositories and environments of a
 Helmfile state as Helmfile resolves them, `cmake` and `meson` the literal versions, options and dependencies a
 `CMakeLists.txt` or a `meson.build` names, `webserver` the hosts, ports, upstreams and paths of
-an nginx configuration, a Caddyfile or an HAProxy configuration, `jsonnet` the values a Jsonnet
-file evaluates to, `po` the translations, header fields and entries of a Gettext PO catalog, `cue`
-the values a CUE package evaluates to, `turtle` the triples an RDF Turtle file states and the
+an nginx configuration, a Caddyfile or an HAProxy configuration, `jvm` a Spring Boot property under a
+set of profiles and a Logback or Log4j 2 logger's level, appenders and files, `jsonnet` the values a
+Jsonnet file evaluates to, `po` the translations, header fields and entries of a Gettext PO catalog,
+`cue` the values a CUE package evaluates to, `turtle` the triples an RDF Turtle file states and the
 namespaces it binds its prefixes to, `terraform` a Terraform or OpenTofu root module's
 provider pins, module versions and the value a variable takes from its default and tfvars files,
 `psd1` the values of a PowerShell data file, such as a module manifest's version and required
@@ -122,10 +125,16 @@ Pipelines pipeline sees, `js-deps` a package's ranges and versions in pnpm's cat
 packages of Open Policy Agent policies and Gatekeeper ConstraintTemplates, `rust-framework` the
 setting Rocket, Tauri or Trunk would use, from the files it reads, merged as it merges them,
 `dockerbuild` a buildx bake file's targets and variables as bake resolves them, a Dockerfile's
-parser directives, and what a `.dockerignore` leaves out of a build, and `cluster-config` the pod
+parser directives, and what a `.dockerignore` leaves out of a build, `cluster-config` the pod
 CIDR, version, node labels and the other common facts of a kind, k3d, minikube, k3s, kubeadm or
-Talos config as the tool loads it ([Plugins](docs/reference.md#plugins)). Install one before the
-first check that reads with it:
+Talos config as the tool loads it, `edn` a path in an EDN file such as deps.edn, `nix` the
+literal attributes and let bindings of a `flake.nix`, a `default.nix` or a `shell.nix`,
+`ansible` a host's variables from a static inventory and its group_vars and host_vars, a group's
+hosts, and the collections and roles of a requirements file, `python-framework` the settings
+Django, Flask, pydantic-settings and Celery read from Python modules, read as literal data and
+never run, and `devloop` the images, contexts and Dockerfiles of Skaffold, DevSpace and Tilt dev
+loops, with their profiles applied
+([Plugins](docs/reference.md#plugins)). Install one before the first check that reads with it:
 
 ```bash
 errata plugin install csv

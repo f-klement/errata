@@ -37,9 +37,15 @@ func TestEverySlowTestIsInMakeSlow(t *testing.T) {
 
 // The list, sorted, from a tree of a test calling slowOnly in its body and in
 // a subtest's, a test that does not, the slowOnly that calls SlowOnly, and a
-// slow test in testdata, which go test does not build.
+// slow test in testdata, which go test does not build. Slow tests of cmd/ and
+// scripts/ are listed too, and one in another top directory is not. The
+// planted break: the walk of internal/ alone, which left out scripts/c and
+// cmd/d.
 func TestSlowTestsLists(t *testing.T) {
 	root := tree(t, map[string]string{
+		"scripts/c/c_test.go":           "package main\n\nfunc TestC(t *testing.T) { slowOnly(t) }\n",
+		"cmd/d/d_test.go":               "package main\n\nfunc TestD(t *testing.T) { slowOnly(t) }\n",
+		".gopath/pkg/mod/m/m_test.go":   "package m\n\nfunc TestM(t *testing.T) { slowOnly(t) }\n",
 		"internal/b/b_test.go":          "package b\n\nfunc TestY(t *testing.T) { slowOnly(t) }\n\nfunc TestFast(t *testing.T) {}\n\nfunc slowOnly(t *testing.T) { extracttest.SlowOnly(t) }\n",
 		"internal/a/x/x_test.go":        "package x\n\nfunc TestX(t *testing.T) {\n\tt.Run(\"big\", func(t *testing.T) { slowOnly(t) })\n}\n",
 		"internal/a/testdata/t_test.go": "package t\n\nfunc TestHidden(t *testing.T) { slowOnly(t) }\n",
@@ -49,7 +55,7 @@ func TestSlowTestsLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"./internal/a/x:TestX", "./internal/b:TestY"}; !slices.Equal(found, want) {
+	if want := []string{"./cmd/d:TestD", "./internal/a/x:TestX", "./internal/b:TestY", "./scripts/c:TestC"}; !slices.Equal(found, want) {
 		t.Errorf("found %v, want %v", found, want)
 	}
 }

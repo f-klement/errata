@@ -73,10 +73,13 @@ func answer(t *testing.T, k Kind[tag], req any) (string, error) {
 // when errata offers none of them. Planted breaks: the oldest version
 // chosen; operations left out in protocol 3; operations named in
 // protocol 1 (chosen > 1 made >= 1); rendered said in protocol 1;
-// rendered said by a kind that does not read rendered objects.
+// rendered said by a kind that does not read rendered objects; needs_file
+// said in protocol 7.
 func TestDescribeChoosesTheNewestVersionOffered(t *testing.T) {
 	rendered := kindOf(wire.Protocol, wire.Protocol5)
 	rendered.Rendered = true
+	needs := kindOf(wire.Protocol7, wire.Protocol8)
+	needs.NeedsFile = true
 	for _, c := range []struct {
 		k      Kind[tag]
 		offers []int
@@ -89,6 +92,8 @@ func TestDescribeChoosesTheNewestVersionOffered(t *testing.T) {
 		{kindOf(1, 5), []int{5}, `{"protocol":5,"name":"t","version":"1.2.3","operations":["extract"],"where":"files","fields":[{"name":"f","type":"string"}]}`},
 		{kindOf(1), []int{2, 3}, `{"protocols":[1],"name":"t","version":"1.2.3"}`},
 		{kindOf(1, 5), []int{3}, `{"protocols":[1,5],"name":"t","version":"1.2.3"}`},
+		{needs, []int{7, 8}, `{"protocol":8,"name":"t","version":"1.2.3","operations":["extract"],"needs_file":true,"where":"files","fields":[{"name":"f","type":"string"}]}`},
+		{needs, []int{7}, `{"protocol":7,"name":"t","version":"1.2.3","operations":["extract"],"where":"files","fields":[{"name":"f","type":"string"}]}`},
 	} {
 		got, err := answer(t, c.k, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: c.offers})
 		if err != nil || got != c.want {
@@ -100,7 +105,7 @@ func TestDescribeChoosesTheNewestVersionOffered(t *testing.T) {
 // Every describe reply the module writes is one errata accepts. Planted
 // break: operations left out from protocol 2 on, which errata refuses.
 func TestErrataAcceptsEveryDescribeReply(t *testing.T) {
-	rendered := kindOf(wire.Protocol, wire.Protocol3, wire.Protocol5, wire.Protocol7)
+	rendered := kindOf(wire.Protocol, wire.Protocol3, wire.Protocol5, wire.Protocol7, wire.Protocol8)
 	rendered.Rendered = true
 	for _, offered := range Protocols {
 		got, err := answer(t, rendered, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{offered}})
@@ -142,14 +147,16 @@ func TestARequestInAnotherVersionIsRefused(t *testing.T) {
 }
 
 // A kind that states a version this package does not answer, lists its
-// versions out of order or none, or reads rendered objects without a
-// version that says so, answers no request at all, so every test of that
+// versions out of order or none, or reads rendered objects or needs an
+// entry's file without a version that says so, answers no request at all, so every test of that
 // plugin fails. Planted breaks: check passing any version Protocols does
 // not hold; the order check comparing with the first version; Rendered
-// passed with 1 alone.
+// passed with 1 alone; NeedsFile passed with 7 last.
 func TestAKindOfAVersionTheModuleDoesNotAnswerIsRefused(t *testing.T) {
 	rendered := kindOf(wire.Protocol, wire.Protocol3)
 	rendered.Rendered = true
+	needs := kindOf(wire.Protocol3, wire.Protocol7)
+	needs.NeedsFile = true
 	for _, c := range []struct {
 		k    Kind[tag]
 		want string
@@ -162,6 +169,7 @@ func TestAKindOfAVersionTheModuleDoesNotAnswerIsRefused(t *testing.T) {
 		{kindOf(1, 3, 3), "errata-ext-t lists the versions it speaks as 1 and 3 and 3, not lowest first"},
 		{kindOf(1, 5, 3), "errata-ext-t lists the versions it speaks as 1 and 5 and 3, not lowest first"},
 		{rendered, "errata-ext-t reads rendered objects and speaks 1 and 3, none of which says so"},
+		{needs, "errata-ext-t needs an entry's file and speaks 3 and 7, none of which says so"},
 	} {
 		_, err := answer(t, c.k, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: wire.Protocols})
 		if err == nil || !strings.HasPrefix(err.Error(), c.want) {

@@ -256,9 +256,37 @@ func TestAPixiLockReadsTheResolvedVersions(t *testing.T) {
 	for _, v := range []string{"yes", "1:20", "1.2e", "'1,2'", "1 2", "1.0+", "1..0"} {
 		expectCells(t, "numpy", "error: pixi.lock: line 7: the version ", accepttest.File("pixi.lock", strings.Replace(lock, "version: 1.26.3", "version: "+v, 1)))
 	}
-	for _, v := range []string{"1!2.0", "2.1.0+cu121", "1.0rc1.post2.dev3", "1.0RC1"} {
+	for _, v := range []string{"1!2.0.1", "2.1.0+cu121", "1.0rc1.post2.dev3", "1.0RC1"} {
 		expectCells(t, "numpy", "pixi.lock:3=1.26.4\npixi.lock:7="+v, accepttest.File("pixi.lock", strings.Replace(lock, "version: 1.26.3", "version: "+v, 1)))
 	}
+}
+
+// A version of one or two numbers is written out to three (writtenOut),
+// alone, with an epoch or a local version, or after <= or >, since PEP 440
+// and conda compare 1.26 as 1.26.0; any other clause stays as written, a
+// wildcard among them.
+// Planted breaks: threeNumbers adding one zero only; shortClause missing
+// <=; shortVersion dropping the local version.
+func TestAShortVersionIsWrittenOut(t *testing.T) {
+	pdm := func(v string) wire.File {
+		return accepttest.File("pdm.lock", "[metadata]\nlock_version = \"4.5.0\"\n\n[[package]]\nname = \"numpy\"\nversion = \""+v+"\"\n")
+	}
+	for v, want := range map[string]string{
+		"1.26": "1.26.0", "2": "2.0.0", "1!2.0": "1!2.0.0", "1.26+cpu": "1.26.0+cpu",
+		"1.26.4": "1.26.4", "1.26rc1": "1.26rc1", "1.26.post1": "1.26.post1",
+	} {
+		expectCells(t, "numpy", "pdm.lock:6="+want, pdm(v))
+	}
+	expectCells(t, "numpy", "Pipfile.lock:1=1.26.0", accepttest.File("Pipfile.lock", `{"_meta": {"pipfile-spec": 6}, "default": {"numpy": {"version": "==1.26"}}}`+"\n"))
+	expectCells(t, "numpy", "Pipfile:2===1.26", accepttest.File("Pipfile", "[packages]\nnumpy = \"1.26\"\n"))
+	cfg := func(r string) wire.File {
+		return accepttest.File("setup.cfg", "[options]\ninstall_requires = numpy"+r+"\n")
+	}
+	expectCells(t, "numpy", "setup.cfg:2=<=1.26.0,>1.0.0", cfg("<=1.26,>1"))
+	expectCells(t, "numpy", "setup.cfg:2=>=1.26,<2,!=1.5,~=1.2,==1.3", cfg(">=1.26,<2,!=1.5,~=1.2,==1.3"))
+	expectCells(t, "numpy", "setup.cfg:2===1.*", cfg("==1.*"))
+	expectCells(t, "numpy", "setup.cfg:3=>%(v)s (not literal)", accepttest.File("setup.cfg", "[options]\nv = 1\ninstall_requires = numpy>%(v)s\n"))
+	expectCells(t, "numpy", "pixi.lock:3=1.26.0", accepttest.File("pixi.lock", "version: 6\npackages:\n- conda: https://conda.anaconda.org/conda-forge/linux-64/numpy-1.26-py312h8753938_0.conda\n  sha256: 00\n"))
 }
 
 // A pdm.lock reads as the version of each [[package]] that names the

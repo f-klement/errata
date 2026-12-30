@@ -132,7 +132,7 @@ func TestEveryKeyOfASpecHasOneModule(t *testing.T) {
 // subjects.
 func TestTheRefusalOfNoSubjectListsEveryOne(t *testing.T) {
 	_, err := ParseSpec([]byte(`{"host":"nas1"}`))
-	want := "the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, glob, an absolute pattern, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, package, a package's name, nftables, a table as {family: inet, table: crowdsec}, sshd, effective, audit, rules, zfs, a property as {dataset: rpool/ROOT/debian, property: readonly}, zpool, status, ethtool, an interface and its features as {iface: enp1s0, features: [large-receive-offload]}, journal, boots, needrestart, services, systemd, manager, fail2ban, a jail as {jail: sshd}, and ufw, status"
+	want := "the object names exactly one of file, an absolute path, stat, an absolute path asked after and not read, glob, an absolute pattern, sysctl, a key such as vm.swappiness, kernel, cmdline, modules, mounts or listening, unit, a systemd unit with its properties, package, a package's name, nftables, a table as {family: inet, table: crowdsec}, sshd, effective, audit, rules, zfs, a property as {dataset: rpool/ROOT/debian, property: readonly}, zpool, status, ethtool, an interface and its features as {iface: enp1s0, features: [large-receive-offload]}, journal, boots, needrestart, services, systemd, manager, fail2ban, a jail as {jail: sshd}, or properties of its action as {jail: sshd, action: nftables, properties: [actionban]}, and ufw, status"
 	if err == nil || err.Error() != want {
 		t.Errorf("ParseSpec of no subject: %v, want %s", err, want)
 	}

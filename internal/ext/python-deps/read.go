@@ -137,6 +137,9 @@ func (rd *reading) add(f found) error {
 		return err
 	}
 	text := f.text
+	if !f.notLiteral {
+		text = writtenOut(text)
+	}
 	v := wire.Value{Text: &text, File: rd.file, Line: f.line, NotLiteral: f.notLiteral}
 	if f.condition != "" {
 		c := f.condition
@@ -144,6 +147,45 @@ func (rd *reading) add(f found) error {
 	}
 	rd.out = append(rd.out, v)
 	return nil
+}
+
+// shortVersion is a version of one or two numbers, with a local version
+// after a + or none, and shortClause such a version after <= or >, in a
+// clause of a range with the blanks around it.
+var (
+	shortVersion = regexp.MustCompile(`^((?:[0-9]+!)?[0-9]+(?:\.[0-9]+)?)(\+[0-9A-Za-z.]+)?$`)
+	shortClause  = regexp.MustCompile(`^(\s*(?:<=|>)\s*)([0-9]+(?:\.[0-9]+)?)(\s*)$`)
+)
+
+// writtenOut is text, a literal version or range, written so that
+// errata's semver reads it as the file's tool does. PEP 440, PDM, pipenv
+// and conda compare 1.26 as 1.26.0 (measured with packaging 26.2 and conda
+// 26.9.4: 1.26 satisfies neither >=1.26.1 nor ==1.26.1, and 1.26.3 does
+// not satisfy <=1.26), where errata reads a version of one or two numbers
+// as every release it starts, and <=1.26 and >1.26 at that precision when
+// a rule sets no syntax. So a version of one or two numbers is written out
+// to three, alone or after <= or >; ==, !=, >=, < and ~= read alike either
+// way, and a .* stays as it is.
+func writtenOut(text string) string {
+	if m := shortVersion.FindStringSubmatch(text); m != nil {
+		return threeNumbers(m[1]) + m[2]
+	}
+	clauses := strings.Split(text, ",")
+	for i, c := range clauses {
+		if m := shortClause.FindStringSubmatch(c); m != nil {
+			clauses[i] = m[1] + threeNumbers(m[2]) + m[3]
+		}
+	}
+	return strings.Join(clauses, ",")
+}
+
+// threeNumbers is v, a version of one or two numbers, with zeros added up
+// to three.
+func threeNumbers(v string) string {
+	for strings.Count(v, ".") < 2 {
+		v += ".0"
+	}
+	return v
 }
 
 // tree is the file's one mapping, read by parse after the node limit of

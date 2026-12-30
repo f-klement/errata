@@ -1,0 +1,5 @@
+go test fuzz v1
+[]byte("Y=$K9\nK0=$Y\nK1=$K0$K0\nK2=$K1$K1\nK3=2$K2\nK4=$K3$K3\nK5=$K4$K4\nK6=$K5&5\nK7=$K6$K6\nK8=$K7$K7\nK9=$K8$K8\nK10=$K9$K9\nK11=$K10$K10\nK12=$K11")
+string("vite")
+string("")
+bool(false)

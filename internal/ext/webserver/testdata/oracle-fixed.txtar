@@ -1,0 +1,768 @@
+The webserver plugin's fixed differential cases: forms a seed seldom draws, each with the verdict it must get; oracle_test.go says how they are judged.
+-- caddy/parse-476-0000/adapt --
+{"level":"error","ts":1798520305.5701754,"msg":"Failed to import file /tmp/webserver-oracle/a.caddy/: stat /tmp/webserver-oracle/a.caddy/: not a directory, at Caddyfile:2"}
+exit 1
+-- caddy/parse-476-0000/answer --
+{"error":"Failed to import file /tmp/webserver-oracle/a.caddy/: stat /tmp/webserver-oracle/a.caddy/: not a directory, at Caddyfile:2","blocks":null}
+-- caddy/parse-476-0000/case --
+kind parse
+entry Caddyfile
+include a.caddy
+include a*.caddy
+include sub/*
+include sub/x/*
+want refused
+-- caddy/parse-476-0000/files/Caddyfile --
+x.com {
+	import /tmp/webserver-oracle/a.caddy/
+}
+-- caddy/parse-476-0000/files/a.caddy --
+respond 9
+-- caddy/parse-476-0000/files/sub/b.caddy --
+respond 8
+-- caddy/parse-476-0001/adapt --
+{"level":"error","ts":1798520305.7735662,"msg":"Failed to import file /tmp/webserver-oracle/a.caddy/.: stat /tmp/webserver-oracle/a.caddy/.: not a directory, at Caddyfile:2"}
+exit 1
+-- caddy/parse-476-0001/answer --
+{"error":"Failed to import file /tmp/webserver-oracle/a.caddy/.: stat /tmp/webserver-oracle/a.caddy/.: not a directory, at Caddyfile:2","blocks":null}
+-- caddy/parse-476-0001/case --
+kind parse
+entry Caddyfile
+include a.caddy
+include a*.caddy
+include sub/*
+include sub/x/*
+want refused
+-- caddy/parse-476-0001/files/Caddyfile --
+x.com {
+	import /tmp/webserver-oracle/a.caddy/.
+}
+-- caddy/parse-476-0001/files/a.caddy --
+respond 9
+-- caddy/parse-476-0001/files/sub/b.caddy --
+respond 8
+-- caddy/parse-476-0002/adapt --
+{"level":"error","ts":1798520305.9647207,"msg":"File to import not found: /tmp/webserver-oracle/nosuch/../a.caddy, at Caddyfile:2"}
+exit 1
+-- caddy/parse-476-0002/answer --
+{"error":"File to import not found: /tmp/webserver-oracle/nosuch/../a.caddy, at Caddyfile:2","blocks":null}
+-- caddy/parse-476-0002/case --
+kind parse
+entry Caddyfile
+include a.caddy
+include a*.caddy
+include sub/*
+include sub/x/*
+want refused
+-- caddy/parse-476-0002/files/Caddyfile --
+x.com {
+	import /tmp/webserver-oracle/nosuch/../a.caddy
+}
+-- caddy/parse-476-0002/files/a.caddy --
+respond 9
+-- caddy/parse-476-0002/files/sub/b.caddy --
+respond 8
+-- caddy/parse-476-0003/adapt --
+{"apps":{"http":{"servers":{"srv0":{"listen":[":443"],"routes":[{"match":[{"host":["x.com"]}],"handle":[{"handler":"subroute","routes":[{"handle":[{"body":"9","handler":"static_response"}]}]}],"terminal":true}]}}}}}
+exit 0
+-- caddy/parse-476-0003/answer --
+{"blocks":[{"keys":[{"text":"x.com","file":"Caddyfile","line":1}],"segments":[[{"text":"respond","file":"/tmp/webserver-oracle/a.caddy","line":1},{"text":"9","file":"/tmp/webserver-oracle/a.caddy","line":1}]]}]}
+-- caddy/parse-476-0003/case --
+kind parse
+entry Caddyfile
+include a.caddy
+include a*.caddy
+include sub/*
+include sub/x/*
+want agree
+-- caddy/parse-476-0003/files/Caddyfile --
+x.com {
+	import /tmp/webserver-oracle/sub/../a.caddy
+}
+-- caddy/parse-476-0003/files/a.caddy --
+respond 9
+-- caddy/parse-476-0003/files/sub/b.caddy --
+respond 8
+-- caddy/parse-476-0004/adapt --
+{"level":"warn","ts":1798520306.3209133,"msg":"No files matching import glob pattern","pattern":"/tmp/webserver-oracle/a*.caddy/"}
+{"apps":{"http":{"servers":{"srv0":{"listen":[":443"],"routes":[{"match":[{"host":["x.com"]}],"terminal":true}]}}}}}
+exit 0
+-- caddy/parse-476-0004/answer --
+{"blocks":[{"keys":[{"text":"x.com","file":"Caddyfile","line":1}],"segments":null}]}
+-- caddy/parse-476-0004/case --
+kind parse
+entry Caddyfile
+include a.caddy
+include a*.caddy
+include sub/*
+include sub/x/*
+want agree
+-- caddy/parse-476-0004/files/Caddyfile --
+x.com {
+	import /tmp/webserver-oracle/a*.caddy/
+}
+-- caddy/parse-476-0004/files/a.caddy --
+respond 9
+-- caddy/parse-476-0004/files/sub/b.caddy --
+respond 8
+-- caddy/parse-476-0005/adapt --
+{"level":"warn","ts":1798520306.413663,"msg":"No files matching import glob pattern","pattern":"/tmp/webserver-oracle/sub/*/"}
+{"apps":{"http":{"servers":{"srv0":{"listen":[":443"],"routes":[{"match":[{"host":["x.com"]}],"terminal":true}]}}}}}
+exit 0
+-- caddy/parse-476-0005/answer --
+{"blocks":[{"keys":[{"text":"x.com","file":"Caddyfile","line":1}],"segments":null}]}
+-- caddy/parse-476-0005/case --
+kind parse
+entry Caddyfile
+include a.caddy
+include a*.caddy
+include sub/*
+include sub/x/*
+want agree
+-- caddy/parse-476-0005/files/Caddyfile --
+x.com {
+	import /tmp/webserver-oracle/sub/*/
+}
+-- caddy/parse-476-0005/files/a.caddy --
+respond 9
+-- caddy/parse-476-0005/files/sub/b.caddy --
+respond 8
+-- caddy/parse-476-0005/files/sub/x/c.caddy --
+respond 7
+-- caddy/parse-476-0006/adapt --
+{"level":"error","ts":1798520306.5499775,"msg":"Could not import /tmp/webserver-oracle/sub/x: is a directory, at Caddyfile:2"}
+exit 1
+-- caddy/parse-476-0006/answer --
+{"error":"Could not import /tmp/webserver-oracle/sub/x: is a directory, at Caddyfile:2","blocks":null}
+-- caddy/parse-476-0006/case --
+kind parse
+entry Caddyfile
+include a.caddy
+include a*.caddy
+include sub/*
+include sub/x/*
+want refused
+-- caddy/parse-476-0006/files/Caddyfile --
+x.com {
+	import sub/*
+}
+-- caddy/parse-476-0006/files/a.caddy --
+respond 9
+-- caddy/parse-476-0006/files/sub/b.caddy --
+respond 8
+-- caddy/parse-476-0006/files/sub/x/c.caddy --
+respond 7
+-- caddy/parse-476-0007/adapt --
+{"apps":{"http":{"servers":{"srv0":{"listen":[":443"],"routes":[{"match":[{"host":["x.com"]}],"handle":[{"handler":"subroute","routes":[{"handle":[{"body":"9","handler":"static_response"}]}]}],"terminal":true}]}}}}}
+exit 0
+-- caddy/parse-476-0007/answer --
+{"blocks":[{"keys":[{"text":"x.com","file":"Caddyfile","line":1}],"segments":[[{"text":"respond","file":"/tmp/webserver-oracle/a.caddy","line":1},{"text":"9","file":"/tmp/webserver-oracle/a.caddy","line":1}]]}]}
+-- caddy/parse-476-0007/case --
+kind parse
+entry Caddyfile
+include a.caddy
+include a*.caddy
+include sub/*
+include sub/x/*
+want agree
+-- caddy/parse-476-0007/files/Caddyfile --
+x.com {
+	import a.caddy/
+}
+-- caddy/parse-476-0007/files/a.caddy --
+respond 9
+-- caddy/parse-476-0007/files/sub/b.caddy --
+respond 8
+-- caddy/parse-476-0008/adapt --
+{"apps":{"http":{"servers":{"srv0":{"listen":[":443"],"routes":[{"match":[{"host":["x.com"]}],"handle":[{"handler":"subroute","routes":[{"handle":[{"body":"9","handler":"static_response"}]}]}],"terminal":true}]}}}}}
+exit 0
+-- caddy/parse-476-0008/answer --
+{"blocks":[{"keys":[{"text":"x.com","file":"Caddyfile","line":1}],"segments":[[{"text":"respond","file":"/tmp/webserver-oracle/a.caddy","line":1},{"text":"9","file":"/tmp/webserver-oracle/a.caddy","line":1}]]}]}
+-- caddy/parse-476-0008/case --
+kind parse
+entry Caddyfile
+include a.caddy
+include a*.caddy
+include sub/*
+include sub/x/*
+want agree
+-- caddy/parse-476-0008/files/Caddyfile --
+x.com {
+	import nosuch/../a.caddy
+}
+-- caddy/parse-476-0008/files/a.caddy --
+respond 9
+-- caddy/parse-476-0008/files/sub/b.caddy --
+respond 8
+-- caddy/parse-476-0009/adapt --
+{"level":"error","ts":1798526834.364461,"msg":"Failed to use import pattern /tmp/webserver-oracle/a[/: syntax error in pattern, at Caddyfile:2"}
+exit 1
+-- caddy/parse-476-0009/answer --
+{"error":"Failed to use import pattern /tmp/webserver-oracle/a[/: syntax error in pattern, at Caddyfile:2","blocks":null}
+-- caddy/parse-476-0009/case --
+kind parse
+entry Caddyfile
+include a.caddy
+include sub/*
+want refused
+-- caddy/parse-476-0009/files/Caddyfile --
+x.com {
+	import /tmp/webserver-oracle/a[/
+}
+-- caddy/parse-476-0009/files/a.caddy --
+respond 9
+-- caddy/parse-476-0009/files/sub/b.caddy --
+respond 8
+-- nginx/inc-476-0000/answer --
+nginx: [emerg] open() "/tmp/webserver-oracle/a.conf/" failed (20: Not a directory) in /tmp/webserver-oracle/nginx.conf:2
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/inc-476-0000/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want refused
+-- nginx/inc-476-0000/files/a.conf --
+env F1;
+-- nginx/inc-476-0000/files/nginx.conf --
+env F0;
+include a.conf/;
+env F0;
+events {}
+-- nginx/inc-476-0000/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0001/answer --
+nginx: [emerg] open() "/tmp/webserver-oracle/a.conf/." failed (20: Not a directory) in /tmp/webserver-oracle/nginx.conf:2
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/inc-476-0001/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want refused
+-- nginx/inc-476-0001/files/a.conf --
+env F1;
+-- nginx/inc-476-0001/files/nginx.conf --
+env F0;
+include a.conf/.;
+env F0;
+events {}
+-- nginx/inc-476-0001/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0002/answer --
+nginx: [emerg] open() "/tmp/webserver-oracle/a.conf/" failed (20: Not a directory) in /tmp/webserver-oracle/nginx.conf:2
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/inc-476-0002/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want refused
+-- nginx/inc-476-0002/files/a.conf --
+env F1;
+-- nginx/inc-476-0002/files/nginx.conf --
+env F0;
+include /tmp/webserver-oracle/a.conf/;
+env F0;
+events {}
+-- nginx/inc-476-0002/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0003/answer --
+nginx: [emerg] open() "/tmp/webserver-oracle/nosuch/../a.conf" failed (2: No such file or directory) in /tmp/webserver-oracle/nginx.conf:2
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/inc-476-0003/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want refused
+-- nginx/inc-476-0003/files/a.conf --
+env F1;
+-- nginx/inc-476-0003/files/nginx.conf --
+env F0;
+include nosuch/../a.conf;
+env F0;
+events {}
+-- nginx/inc-476-0003/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0004/answer --
+nginx: [emerg] open() "/tmp/webserver-oracle/a.conf/../a.conf" failed (20: Not a directory) in /tmp/webserver-oracle/nginx.conf:2
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/inc-476-0004/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want refused
+-- nginx/inc-476-0004/files/a.conf --
+env F1;
+-- nginx/inc-476-0004/files/nginx.conf --
+env F0;
+include a.conf/../a.conf;
+env F0;
+events {}
+-- nginx/inc-476-0004/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0005/answer --
+nginx: the configuration file /tmp/webserver-oracle/nginx.conf syntax is ok
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test is successful
+# configuration file /tmp/webserver-oracle/nginx.conf:
+env F0;
+include sub/../a.conf;
+env F0;
+events {}
+
+# configuration file /tmp/webserver-oracle/sub/../a.conf:
+env F1;
+
+exit 0
+-- nginx/inc-476-0005/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want agree
+-- nginx/inc-476-0005/files/a.conf --
+env F1;
+-- nginx/inc-476-0005/files/nginx.conf --
+env F0;
+include sub/../a.conf;
+env F0;
+events {}
+-- nginx/inc-476-0005/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0006/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/sub/x/" failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/inc-476-0006/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want refused
+-- nginx/inc-476-0006/files/a.conf --
+env F1;
+-- nginx/inc-476-0006/files/nginx.conf --
+env F0;
+include sub/*/;
+env F0;
+events {}
+-- nginx/inc-476-0006/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0006/files/sub/x/c.conf --
+env F3;
+-- nginx/inc-476-0007/answer --
+nginx: the configuration file /tmp/webserver-oracle/nginx.conf syntax is ok
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test is successful
+# configuration file /tmp/webserver-oracle/nginx.conf:
+env F0;
+include sub/*/;
+env F0;
+events {}
+
+exit 0
+-- nginx/inc-476-0007/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want alone
+-- nginx/inc-476-0007/files/a.conf --
+env F1;
+-- nginx/inc-476-0007/files/nginx.conf --
+env F0;
+include sub/*/;
+env F0;
+events {}
+-- nginx/inc-476-0007/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0008/answer --
+nginx: the configuration file /tmp/webserver-oracle/nginx.conf syntax is ok
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test is successful
+# configuration file /tmp/webserver-oracle/nginx.conf:
+env F0;
+include a*.conf/;
+env F0;
+events {}
+
+exit 0
+-- nginx/inc-476-0008/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want alone
+-- nginx/inc-476-0008/files/a.conf --
+env F1;
+-- nginx/inc-476-0008/files/nginx.conf --
+env F0;
+include a*.conf/;
+env F0;
+events {}
+-- nginx/inc-476-0008/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0009/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/sub/x" failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/inc-476-0009/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want refused
+-- nginx/inc-476-0009/files/a.conf --
+env F1;
+-- nginx/inc-476-0009/files/nginx.conf --
+env F0;
+include sub/*;
+env F0;
+events {}
+-- nginx/inc-476-0009/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0009/files/sub/x/c.conf --
+env F3;
+-- nginx/inc-476-0010/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/sub/x/.." failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/inc-476-0010/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want refused
+-- nginx/inc-476-0010/files/a.conf --
+env F1;
+-- nginx/inc-476-0010/files/nginx.conf --
+env F0;
+include sub/*/..;
+env F0;
+events {}
+-- nginx/inc-476-0010/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0010/files/sub/x/c.conf --
+env F3;
+-- nginx/inc-476-0011/answer --
+nginx: the configuration file /tmp/webserver-oracle/nginx.conf syntax is ok
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test is successful
+# configuration file /tmp/webserver-oracle/nginx.conf:
+env F0;
+include sub/*/.;
+env F0;
+events {}
+
+exit 0
+-- nginx/inc-476-0011/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want alone
+-- nginx/inc-476-0011/files/a.conf --
+env F1;
+-- nginx/inc-476-0011/files/nginx.conf --
+env F0;
+include sub/*/.;
+env F0;
+events {}
+-- nginx/inc-476-0011/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0012/answer --
+nginx: the configuration file /tmp/webserver-oracle/nginx.conf syntax is ok
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test is successful
+# configuration file /tmp/webserver-oracle/nginx.conf:
+env F0;
+include nosuch/../sub/*/;
+env F0;
+events {}
+
+exit 0
+-- nginx/inc-476-0012/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want alone
+-- nginx/inc-476-0012/files/a.conf --
+env F1;
+-- nginx/inc-476-0012/files/nginx.conf --
+env F0;
+include nosuch/../sub/*/;
+env F0;
+events {}
+-- nginx/inc-476-0012/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0012/files/sub/x/c.conf --
+env F3;
+-- nginx/inc-476-0013/answer --
+nginx: the configuration file /tmp/webserver-oracle/nginx.conf syntax is ok
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test is successful
+# configuration file /tmp/webserver-oracle/nginx.conf:
+env F0;
+include a.conf/../sub/*/;
+env F0;
+events {}
+
+exit 0
+-- nginx/inc-476-0013/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want alone
+-- nginx/inc-476-0013/files/a.conf --
+env F1;
+-- nginx/inc-476-0013/files/nginx.conf --
+env F0;
+include a.conf/../sub/*/;
+env F0;
+events {}
+-- nginx/inc-476-0013/files/sub/b.conf --
+env F2;
+-- nginx/inc-476-0013/files/sub/x/c.conf --
+env F3;
+-- nginx/inc-476-0014/answer --
+nginx: the configuration file /tmp/webserver-oracle/nginx.conf syntax is ok
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test is successful
+# configuration file /tmp/webserver-oracle/nginx.conf:
+env F0;
+include /tmp/webserver-oracle/../webserver-oracle/a.conf;
+env F0;
+events {}
+
+# configuration file /tmp/webserver-oracle/../webserver-oracle/a.conf:
+env F1;
+
+exit 0
+-- nginx/inc-476-0014/case --
+kind inc
+entry nginx.conf
+include a.conf
+include a*.conf
+include sub/*
+include sub/x/*
+want agree
+-- nginx/inc-476-0014/files/a.conf --
+env F1;
+-- nginx/inc-476-0014/files/nginx.conf --
+env F0;
+include /tmp/webserver-oracle/../webserver-oracle/a.conf;
+env F0;
+events {}
+-- nginx/inc-476-0014/files/sub/b.conf --
+env F2;
+-- nginx/tok-476-0035/answer --
+nginx: [crit] pread() "/" failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-0035/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-0035/files/nginx.conf --
+include /;.$);
+events {}
+-- nginx/tok-476-0116/answer --
+nginx: [crit] pread() "/" failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-0116/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-0116/files/nginx.conf --
+include /
+;
+events {}
+-- nginx/tok-476-0404/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/." failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-0404/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-0404/files/nginx.conf --
+include .;\n"a"#;
+events {}
+-- nginx/tok-476-0553/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/.." failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-0553/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-0553/files/nginx.conf --
+include ..;
+events {}
+-- nginx/tok-476-0862/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/." failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-0862/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-0862/files/nginx.conf --
+include .;
+events {}
+-- nginx/tok-476-0891/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/." failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-0891/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-0891/files/nginx.conf --
+include .;
+events {}
+-- nginx/tok-476-0977/answer --
+nginx: [crit] pread() "/" failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-0977/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-0977/files/nginx.conf --
+include /;
+events {}
+-- nginx/tok-476-1026/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/" failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-1026/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-1026/files/nginx.conf --
+include "";
+events {}
+-- nginx/tok-476-1091/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/." failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-1091/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-1091/files/nginx.conf --
+include .;
+events {}
+-- nginx/tok-476-1411/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/." failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-1411/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-1411/files/nginx.conf --
+include .;
+events {}
+-- nginx/tok-476-1438/answer --
+nginx: [crit] pread() "/" failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-1438/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-1438/files/nginx.conf --
+include "/";
+events {}
+-- nginx/tok-476-1523/answer --
+nginx: [crit] pread() "/" failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-1523/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-1523/files/nginx.conf --
+#ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+include '/';
+events {}
+-- nginx/tok-476-1615/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/./" failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-1615/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-1615/files/nginx.conf --
+include './';
+events {}
+-- nginx/tok-476-1839/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/." failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-1839/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-1839/files/nginx.conf --
+include .;\\\t"a
+b"	\\${v};
+events {}
+-- nginx/tok-476-1953/answer --
+nginx: [crit] pread() "/" failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-1953/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-1953/files/nginx.conf --
+include /;\'  .
+\";
+events {}
+-- nginx/tok-476-1989/answer --
+nginx: [crit] pread() "/tmp/webserver-oracle/." failed (21: Is a directory)
+nginx: configuration file /tmp/webserver-oracle/nginx.conf test failed
+exit 1
+-- nginx/tok-476-1989/case --
+kind tok
+entry nginx.conf
+want agree
+-- nginx/tok-476-1989/files/nginx.conf --
+include '.';
+events {}

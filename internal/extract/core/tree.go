@@ -47,14 +47,19 @@ const (
 // it apart from text: a YAML timestamp or a TOML date or time, or a YAML
 // !!binary. A filter compares each as the string the file wrote, while an
 // embedded step reads a document only in a string of FormText, as it
-// reads none in a number.
+// reads none in a number. One form is a number's: FormClojure.
 type Form uint8
 
-// The forms of a string scalar.
+// The forms of a scalar.
 const (
 	FormText Form = iota
 	FormDateTime
 	FormBinary
+	// FormClojure is a number, not a string: one an EDN reader wrote as
+	// EDN writes it, 42N and 1.50M among them, which a filter compares as
+	// Clojure's = and == do (clojureEquals). Every other number is
+	// FormText, and reads as numberOf reads it, a suffix as no number.
+	FormClojure
 )
 
 // Node is one value of a parsed YAML, JSON or TOML file. All three formats
@@ -62,7 +67,8 @@ const (
 type Node struct {
 	Shape Shape
 	Type  ScalarType
-	// Form is a string scalar's Form; FormText for any other node. It
+	// Form is a string scalar's Form, FormClojure for a number an EDN
+	// reader marks, and FormText for any other node. It
 	// sits in a byte the alignment of Block leaves free.
 	Form Form
 	// NotLiteral marks a node the file only computes, such as a call or
@@ -112,8 +118,10 @@ func (n *Node) LineOfKey() int {
 
 // number is the value of a number scalar, and whether it has one.
 type number struct {
-	d  decimal
-	ok bool
+	d     decimal
+	ok    bool
+	class numClass // for a number of FormClojure, its class and double
+	f     float64
 }
 
 // NewMapping is an empty mapping that starts at line.

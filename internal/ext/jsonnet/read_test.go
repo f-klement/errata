@@ -60,6 +60,15 @@ func TestOnlyTheSelectedValueIsEvaluated(t *testing.T) {
 	want(t, read(t, specOf("a", opts{extVars: []string{"cluster", "prod"}}), fs...), "main.jsonnet:2=prod")
 }
 
+// A file that does not parse, the entry or one it imports, makes the rule
+// unknown rather than reading nothing. Planted break: read returning no
+// values when the selection fails, which replied "no value".
+func TestAFileThatDoesNotParseIsUnknown(t *testing.T) {
+	wantContains(t, read(t, specOf("a", opts{}), files("main.jsonnet", "{\n  a: 1,\n")...), "error: ", "main.jsonnet")
+	fs := files("main.jsonnet", "local lib = import 'lib.libsonnet';\n{\n  a: lib.b,\n}\n", "lib.libsonnet", "{ b: [ }\n")
+	wantContains(t, read(t, specOf("a", opts{}), fs...), "error: ", "lib.libsonnet:1")
+}
+
 // A file whose top level is a function is read only when the entry gives
 // tla, and then called with it as jsonnet --tla-str calls it.
 func TestATopLevelFunctionTakesTheEntrysArguments(t *testing.T) {

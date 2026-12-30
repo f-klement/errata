@@ -299,20 +299,16 @@ func unquoted(v wire.Value) string {
 // each catalog gives each package, and what each catalog: range of the
 // package.json resolves to, are pnpm's, and the plugin refuses the
 // workspace files pnpm refuses and the package whose catalog range pnpm
-// finds misconfigured. It refuses on its own a workspace file with a
-// quoted catalog name pnpm reads, such as '1' (ownPnpm). Planted break:
-// named reading no catalog of catalogs:.
+// finds misconfigured, the 5 with a quoted catalog name '1' among them,
+// which pnpm reads as written. Planted breaks: named reading no catalog
+// of catalogs:; plainKey refusing a quoted key.
 func TestPnpmAgreesWithPnpm(t *testing.T) {
 	c := corpora[0]
 	names := []string{"zod", "react", "left", "@s/p"}
-	compared, refused, own := 0, 0, 0
+	compared, refused := 0, 0
 	for i, oc := range extracttest.ReadCorpus(t, c.path(), c.inputs()) {
 		ws, pkg, _ := strings.Cut(oc.Input, "\n@@@@\n")
 		replies := readAll(t, names, accepttest.File("pnpm-workspace.yaml", ws), accepttest.File("package.json", pkg))
-		if e := replies[names[0]].Error; e != nil && oc.Refused == "" && ownPnpm(*e) {
-			own++
-			continue
-		}
 		var got [][]string
 		misconfigured := map[string]bool{}
 		for _, e := range oc.Entries {
@@ -361,14 +357,7 @@ func TestPnpmAgreesWithPnpm(t *testing.T) {
 		}
 		compared += len(got)
 	}
-	t.Logf("%d values and refusals compared, %d refused by both, %d workspace files by the plugin alone", compared, refused, own)
-}
-
-// ownPnpm reports whether failed is the plugin's own refusal of a
-// workspace file pnpm reads: a key whose text js-yaml types as other than
-// a string when plain, which the plugin refuses quoted too (plainKey).
-func ownPnpm(failed string) bool {
-	return strings.Contains(failed, "the plugin cannot tell a quoted key")
+	t.Logf("%d values and refusals compared, %d refused by both", compared, refused)
 }
 
 // Every bun.lock of the Bun corpus reads as Bun 1.3.4 reads it: each entry

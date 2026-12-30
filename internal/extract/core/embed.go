@@ -539,8 +539,9 @@ func describe(n *Node) string {
 		return "a date or time"
 	case FormBinary:
 		return "binary data, a !!binary"
-	case FormText:
-		// A string of text holds a document, so step never asks.
+	case FormText, FormClojure:
+		// A string of text holds a document, so step never asks, and
+		// FormClojure marks a number, which returned above.
 	}
 	return fmt.Sprintf("a string of form %d", n.Form)
 }

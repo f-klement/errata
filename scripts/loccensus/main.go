@@ -156,6 +156,8 @@ var rules = []rule{
 	{bucket: generated, exact: "internal/rule/zoneinfo.zip"},                    // copied from the Go toolchain
 	{bucket: generated, exact: "internal/rule/zoneinfo.version"},                // the toolchain's tz version line
 	{bucket: generated, exact: "internal/ext/cmake/modulewords.go"},             // TestRegenerateOracle, from two CMakes
+	{bucket: generated, exact: "internal/ext/nix/testdata/generated.txtar"},     // TestRegenerateOracle, from oraclegen_test.go and Nix
+	{bucket: generated, exact: "internal/ext/devloop/schema_keys.go"},           // TestKeyTablesHoldToTheSchemas
 
 	// The tree's own instruments: written by hand and maintained, and not
 	// the product. checks/ holds the claims errata.yaml makes about this

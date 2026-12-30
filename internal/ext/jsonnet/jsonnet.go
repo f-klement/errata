@@ -20,7 +20,7 @@
 // reads only the files errata sent (importer.go), a file that could reach
 // a native function or the tool's path is refused (guard.go), and an
 // evaluation is bounded in time, memory and stack (bound.go). It speaks
-// plugin protocol 3 (docs/plugin-protocol.md), so errata sends the files
+// plugin protocol 7 (docs/plugin-protocol.md), so errata sends the files
 // beside the entry's, in its -J directories and its imports that an
 // import could name.
 package jsonnet

@@ -1,6 +1,7 @@
 package psd1
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,7 +25,8 @@ import (
 // probes.json, a review's and its fix's, found subnormal doubles, keys a
 // culture compares equal to ASCII ones, a backtick after a number, $: in
 // a string, a surrogate pair and module specifications Test-ModuleManifest
-// refuses. Each case holds Import-PowerShellDataFile's
+// refuses; its mix-mod cases are module lists where a literal record
+// follows one that is not. Each case holds Import-PowerShellDataFile's
 // value or its error, parse for a file its
 // parser refuses and dynamic for one it will not evaluate as data, and for
 // a manifest what Test-ModuleManifest read.
@@ -212,12 +214,17 @@ func (n *node) pairsDiffer(v psValue, path string) string {
 // the PowerShell version, the required modules, the tags and the
 // prerelease Test-ModuleManifest reads, where it vouches for them; of
 // every manifest whose RequiredModules Test-ModuleManifest refuses as no
-// module specification, the kind reads no literal record. Planted breaks:
+// module specification, the kind refuses them or reads a record it does
+// not vouch for. Planted breaks:
 // a module's RequiredVersion read as another key; RequiredVersion taken
 // beside ModuleVersion; a version of one part taken; a version with
 // blanks around it vouched for; a GUID of no form taken; an empty
 // ModuleName taken; an empty MaximumVersion taken; $null read as a
-// module; RequiredVersion = $null refused beside ModuleVersion.
+// module; RequiredVersion = $null refused beside ModuleVersion; after a
+// record not literal, a literal record's ModuleVersion, RequiredVersion
+// or ModuleName read wrong; after a record whose name is a number, a
+// literal record's ModuleVersion or ModuleName read wrong; the version of
+// a literal record read wrong where a later record names its module too.
 func TestTheKindAgreesWithTestModuleManifest(t *testing.T) {
 	checked := 0
 	for _, c := range oracleCases(t) {
@@ -299,40 +306,166 @@ func flatDiffers(t *testing.T, path string, f wire.File, want []string) string {
 
 // modulesDiffer compares the kind's module records with the modules
 // Test-ModuleManifest lists, each once: the names in the order they are
-// first named, and for a module named once, its version, RequiredVersion's
-// before ModuleVersion's.
+// first named, a record of an empty name naming none, and for each name,
+// the version of the record that first names it, RequiredVersion's before
+// ModuleVersion's, which is the one Test-ModuleManifest lists. A record not
+// literal still places its name where the file writes the name as a
+// literal string: its version alone is unknown, and the name is matched
+// as any other. Where a record's name is unknown too, only the list's
+// shape can place the records: a list as long as the records names each
+// once, so the record at each place is the module there; and a shorter
+// list fails the comparison, since a literal record could then be matched
+// to the wrong module.
 func modulesDiffer(c oracleCase, mods []wire.Value, err error) string {
 	if err != nil {
 		return "RequiredModules: Test-ModuleManifest loads them, and the kind refuses: " + err.Error()
 	}
-	var names []string
-	named := map[string]int{}
-	versions := map[string]string{}
-	for _, m := range mods {
-		if m.NotLiteral {
-			return ""
-		}
+	recs, why := moduleRecords(c.Text, mods)
+	switch {
+	case why != "":
+		return why
+	case slices.ContainsFunc(recs, func(r moduleRecord) bool { return !r.named }):
+		return modulesByPlace(c, recs)
+	}
+	return modulesByName(c, recs)
+}
+
+// moduleRecord is what the test knows of one module record: its name and
+// whether the name is known, and its version and whether that is known.
+type moduleRecord struct {
+	name, version  string
+	named, literal bool
+}
+
+// moduleRecords is what the test knows of each of mods, the records the
+// kind read of text's RequiredModules, or why they cannot be lined up with
+// the file. A literal record's name and version are the kind's; a record
+// not literal is named where text writes its ModuleName as a literal
+// string.
+func moduleRecords(text string, mods []wire.Value) ([]moduleRecord, string) {
+	items := requiredModules(text)
+	if len(items) != len(mods) {
+		return nil, fmt.Sprintf("RequiredModules: the kind reads %d records of %d specifications", len(mods), len(items))
+	}
+	recs := make([]moduleRecord, len(mods))
+	for i, m := range mods {
 		f := map[string]string{}
 		for _, p := range m.Data.Map {
 			f[p.Key] = *p.Value.Scalar
 		}
-		if named[f["ModuleName"]] == 0 {
-			names = append(names, f["ModuleName"])
+		recs[i] = moduleRecord{name: f["ModuleName"], version: cmp.Or(f["RequiredVersion"], f["ModuleVersion"]), named: true, literal: !m.NotLiteral}
+		if m.NotLiteral {
+			recs[i].name, recs[i].named = literalName(items[i])
 		}
-		named[f["ModuleName"]]++
-		versions[f["ModuleName"]] = f["RequiredVersion"]
-		if f["RequiredVersion"] == "" {
-			versions[f["ModuleName"]] = f["ModuleVersion"]
+	}
+	return recs, ""
+}
+
+// requiredModules is the module specifications text's RequiredModules
+// holds: an array's items, none for $null, or the value itself.
+func requiredModules(text string) []*node {
+	root, err := parseFile([]byte(text), 1<<30)
+	if err != nil {
+		return nil
+	}
+	i := slices.IndexFunc(root.pairs, func(p pair) bool { return strings.EqualFold(p.key, "RequiredModules") })
+	switch {
+	case i < 0 || root.pairs[i].value.isNull():
+		return nil
+	case root.pairs[i].value.kind == array:
+		return root.pairs[i].value.items
+	}
+	return []*node{root.pairs[i].value}
+}
+
+// literalName is the name a module specification writes as a literal
+// string, and whether it writes one.
+func literalName(n *node) (string, bool) {
+	if n.kind == table {
+		i := slices.IndexFunc(n.pairs, func(p pair) bool { return strings.EqualFold(p.key, "ModuleName") })
+		if i < 0 {
+			return "", false
 		}
+		n = n.pairs[i].value
+	}
+	return n.text, n.kind == scalar && n.literal && n.quoted
+}
+
+// modulesByName compares records whose names are all known with
+// Test-ModuleManifest's list: the names, first named first, a record of an
+// empty name naming none, and each literal record that first names its
+// module at that module's version. A record that names a module named
+// before it has no place of its own in the list, which holds nothing of
+// it to compare.
+func modulesByName(c oracleCase, recs []moduleRecord) string {
+	var names []string
+	first := map[string]moduleRecord{}
+	for _, r := range recs {
+		if _, ok := first[r.name]; ok || r.name == "" {
+			continue
+		}
+		names = append(names, r.name)
+		first[r.name] = r
 	}
 	if len(names) != len(c.TMM.Req) {
 		return fmt.Sprintf("RequiredModules: the kind names %q, Test-ModuleManifest %+v", names, c.TMM.Req)
 	}
 	for i, n := range names {
-		r := c.TMM.Req[i]
-		if n != r.N || named[n] == 1 && versions[n] != r.V {
-			return fmt.Sprintf("RequiredModules[%d]: the kind reads %s at %q, Test-ModuleManifest %+v", i, n, versions[n], r)
+		if r := first[n]; n != c.TMM.Req[i].N || r.literal && r.version != c.TMM.Req[i].V {
+			return fmt.Sprintf("RequiredModules[%d]: the kind reads %s at %q, Test-ModuleManifest %+v", i, n, r.version, c.TMM.Req[i])
 		}
 	}
 	return ""
+}
+
+// modulesByPlace compares records, one or more of them of a name not
+// known, with Test-ModuleManifest's list by place. The place is certain
+// only where the list holds a module for each record: no record then
+// names a module another names, nor an empty name, so the record at each
+// place is the module first named there. A shorter list fails, since
+// which module a record names is then a guess. Each literal record is
+// compared with the module at its place, name and version, and each other
+// record known by name with its name.
+func modulesByPlace(c oracleCase, recs []moduleRecord) string {
+	if len(recs) != len(c.TMM.Req) {
+		return fmt.Sprintf("RequiredModules: a record's name is not literal, and Test-ModuleManifest lists %d modules of %d records, so the records cannot be matched with them: %+v", len(c.TMM.Req), len(recs), c.TMM.Req)
+	}
+	for i, r := range recs {
+		req := c.TMM.Req[i]
+		if r.named && r.name != req.N || r.literal && r.version != req.V {
+			return fmt.Sprintf("RequiredModules[%d]: the kind reads %s at %q, Test-ModuleManifest %+v", i, r.name, r.version, req)
+		}
+	}
+	return ""
+}
+
+// The comparison of module records passes no wrong literal record, after
+// a record not literal or beside one whose name is unknown, and fails
+// where it cannot place the records. Planted breaks: a shorter list taken
+// by place; records of an unknown name passed unread; a literal record's
+// version not compared by name.
+func TestTheModuleComparisonPassesNoWrongLiteral(t *testing.T) {
+	type req = struct{ N, V string }
+	for _, tc := range []struct {
+		modules string
+		req     []req
+		differs bool
+	}{
+		{"@(@{ModuleName='Alpha';ModuleVersion='01.0'}, @{ModuleName='Beta';ModuleVersion='2.0'})", []req{{"Alpha", "1.0"}, {"Beta", "2.0"}}, false},
+		{"@(@{ModuleName='Alpha';ModuleVersion='01.0'}, @{ModuleName='Beta';ModuleVersion='2.0'})", []req{{"Alpha", "1.0"}, {"Beta", "2.1"}}, true},
+		{"@('', @{ModuleName='Beta';ModuleVersion='2.0'})", []req{{"Gamma", "2.0"}}, true},
+		{"@(@{ModuleName=42;ModuleVersion='1.0'}, @{ModuleName='Beta';ModuleVersion='2.0'})", []req{{"42", "1.0"}, {"Beta", "2.0"}}, false},
+		{"@(@{ModuleName=42;ModuleVersion='1.0'}, @{ModuleName='Beta';ModuleVersion='2.0'})", []req{{"42", "1.0"}, {"Beta", "2.1"}}, true},
+		{"@(@{ModuleName=42;ModuleVersion='1.0'}, @{ModuleName='Beta';ModuleVersion='2.0'})", []req{{"42", "1.0"}, {"Delta", "2.0"}}, true},
+		{"@('', @{ModuleName=42;ModuleVersion='1.0'}, 'Beta')", []req{{"42", "1.0"}, {"Beta", ""}}, true},
+		{"@('Alpha', @{ModuleName=42;ModuleVersion='1.0'}, 'Alpha')", []req{{"Alpha", ""}, {"42", "1.0"}}, true},
+		{"@(@{ModuleName='Gamma';ModuleVersion='3.0'}, 'Gamma')", []req{{"Gamma", ""}}, true},
+	} {
+		text := "@{\n  ModuleVersion = '1.0'\n  RequiredModules = " + tc.modules + "\n}\n"
+		mods, err := readSpec(t, `{"path": "RequiredModules", "as": "module"}`, wire.File{Path: "m.psd1", Data: []byte(text)})
+		why := modulesDiffer(oracleCase{Text: text, TMM: &tmmReply{Req: tc.req}}, mods, err)
+		if (why != "") != tc.differs {
+			t.Errorf("%s against %+v: differs %v, want %v: %s", tc.modules, tc.req, why != "", tc.differs, why)
+		}
+	}
 }

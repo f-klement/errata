@@ -204,11 +204,34 @@ func compare(t *testing.T, i int, spec string, data []byte, want []string, def s
 		}
 		got = append(got, text)
 	}
+	want = writtenOutAll(spec, want)
 	if !slices.Equal(got, want) {
 		t.Errorf("case %d, %s: the reader vouches for %q, RubyGems holds %q\n%s", i, spec, got, want, data)
 		return
 	}
 	n.same++
+}
+
+// writtenOutAll is the values RubyGems holds for spec, want, with each
+// version of one or two numbers written out as the reader writes it
+// (writtenOut): Gem::Version compares 1.2 and 1.2.0 as equal, which
+// TestAShortVersionIsWrittenOut pins, and to_s keeps the text as written.
+func writtenOutAll(spec string, want []string) []string {
+	out := make([]string, len(want))
+	for i, w := range want {
+		f := strings.Fields(w)
+		switch {
+		case spec == `{"attribute": "version"}`:
+			w = writtenOut(w)
+		case strings.Contains(spec, "required_") || strings.Contains(spec, "dependency"):
+			if n := len(f); n >= 2 && paddedOps[f[n-2]] {
+				f[n-1] = writtenOut(f[n-1])
+				w = strings.Join(f, " ")
+			}
+		}
+		out[i] = w
+	}
+	return out
 }
 
 // builtSpecs is the build result of each spec of the corpus, so the

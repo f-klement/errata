@@ -1,0 +1,4 @@
+{ <iptables> -C f2b-multi -j RETURN >/dev/null 2>&1; } || { <iptables> -N f2b-multi || true; <iptables> -A f2b-multi -j RETURN; }
+for proto in $(echo 'tcp' | sed 's/,/ /g'); do
+{ <iptables> -C INPUT -p $proto -m multiport --dports ssh -j f2b-multi >/dev/null 2>&1; } || { <iptables> -I INPUT -p $proto -m multiport --dports ssh -j f2b-multi; }
+done

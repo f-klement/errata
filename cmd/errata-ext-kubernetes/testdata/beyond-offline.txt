@@ -8,16 +8,17 @@
 #
 # The "*" rows are the standard packages Helm, Kustomize and their dependencies import from many
 # places that compute, encode, hash or format, and open no file by name, start no program and use
-# no network. log and log/slog write to the process's stderr alone; crypto/rand reads the
-# system's random source and nothing named; net/url parses and opens nothing; net/netip parses
-# and prints addresses and prefixes from strings, and opens no socket and resolves no name; flag
-# reads the arguments it is given. The "links" rows are the packages that can reach out whose
+# no network. log and log/slog write to the process's stderr alone; crypto/rand reads the system's
+# random source and nothing named; net/url parses and opens nothing; net/netip parses and prints
+# addresses and prefixes from strings, and opens no socket and resolves no name; flag reads the
+# arguments it is given; encoding/json/v2 and encoding/json/jsontext encode and decode in memory,
+# unique interns values, math/rand/v2 draws from the runtime's own source and crypto/mldsa signs
+# and verifies with keys it is handed. The "links" rows are the packages that can reach out whose
 # functions the plugin links: Helm and Kustomize link the file system, programs and the network,
 # and the plugin's guards refuse what would reach them (ADR 0024).
 * archive/tar
 * compress/flate
 * compress/gzip
-* compress/zlib
 * container/heap
 * container/list
 * context
@@ -30,6 +31,7 @@
 * crypto/elliptic
 * crypto/hmac
 * crypto/md5
+* crypto/mldsa
 * crypto/pbkdf2
 * crypto/rand
 * crypto/rsa
@@ -43,6 +45,8 @@
 * encoding/asn1
 * encoding/base32
 * encoding/hex
+* encoding/json/jsontext
+* encoding/json/v2
 * encoding/pem
 * flag
 * go/ast
@@ -56,10 +60,12 @@
 * log/slog
 * math/bits
 * math/rand
+* math/rand/v2
 * net/netip
 * net/url
 * sync/atomic
 * unicode/utf16
+* unique
 * weak
 github.com/BurntSushi/toml io/fs
 github.com/BurntSushi/toml os
@@ -74,10 +80,6 @@ github.com/cyphar/filepath-securejoin path/filepath
 github.com/cyphar/filepath-securejoin syscall
 github.com/davecgh/go-spew/spew os
 github.com/davecgh/go-spew/spew unsafe
-github.com/emicklei/go-restful/v3 net
-github.com/emicklei/go-restful/v3 net/http
-github.com/emicklei/go-restful/v3 os
-github.com/emicklei/go-restful/v3/log os
 github.com/f-klement/errata/internal/ext/kubernetes net/http
 github.com/f-klement/errata/internal/ext/kubernetes os
 github.com/f-klement/errata/internal/ext/kubernetes text/template/parse
@@ -85,17 +87,6 @@ github.com/f-klement/errata/internal/ext/kubernetes/cluster net
 github.com/f-klement/errata/internal/ext/kubernetes/cluster net/http
 github.com/go-errors/errors os
 github.com/go-openapi/swag/conv unsafe
-github.com/go-openapi/swag/fileutils io/fs
-github.com/go-openapi/swag/fileutils mime/multipart
-github.com/go-openapi/swag/fileutils os
-github.com/go-openapi/swag/fileutils path/filepath
-github.com/go-openapi/swag/fileutils syscall
-github.com/go-openapi/swag/loading io/fs
-github.com/go-openapi/swag/loading net/http
-github.com/go-openapi/swag/loading os
-github.com/go-openapi/swag/loading path/filepath
-github.com/go-openapi/swag/mangling unsafe
-github.com/go-openapi/swag/netutils net
 github.com/gobwas/glob unsafe
 github.com/google/gnostic-models/compiler io/ioutil
 github.com/google/gnostic-models/compiler net/http
@@ -106,11 +97,6 @@ github.com/google/gnostic-models/extensions os
 github.com/google/gnostic-models/jsonschema io/ioutil
 github.com/google/uuid net
 github.com/google/uuid os
-github.com/json-iterator/go unsafe
-github.com/modern-go/concurrent io/ioutil
-github.com/modern-go/concurrent os
-github.com/modern-go/reflect2 assembly
-github.com/modern-go/reflect2 unsafe
 github.com/monochromegane/go-gitignore os
 github.com/monochromegane/go-gitignore path/filepath
 github.com/santhosh-tekuri/jsonschema/v6 io/fs
@@ -157,7 +143,6 @@ helm.sh/helm/v4/internal/sympath path/filepath
 helm.sh/helm/v4/internal/version testing
 helm.sh/helm/v4/pkg/chart/common os
 helm.sh/helm/v4/pkg/chart/common testing
-helm.sh/helm/v4/pkg/chart/common/util crypto/tls
 helm.sh/helm/v4/pkg/chart/common/util net/http
 helm.sh/helm/v4/pkg/chart/loader/archive net/http
 helm.sh/helm/v4/pkg/chart/loader/archive os
@@ -202,6 +187,7 @@ k8s.io/client-go/kubernetes/typed/authentication/v1 net/http
 k8s.io/client-go/kubernetes/typed/authentication/v1alpha1 net/http
 k8s.io/client-go/kubernetes/typed/authentication/v1beta1 net/http
 k8s.io/client-go/kubernetes/typed/authorization/v1 net/http
+k8s.io/client-go/kubernetes/typed/authorization/v1alpha1 net/http
 k8s.io/client-go/kubernetes/typed/authorization/v1beta1 net/http
 k8s.io/client-go/kubernetes/typed/autoscaling/v1 net/http
 k8s.io/client-go/kubernetes/typed/autoscaling/v2 net/http
@@ -335,7 +321,6 @@ sigs.k8s.io/kustomize/kyaml/yaml os
 sigs.k8s.io/kustomize/kyaml/yaml/internal/k8sgen/pkg/util/validation net
 sigs.k8s.io/kustomize/kyaml/yaml/walk os
 sigs.k8s.io/randfill unsafe
-sigs.k8s.io/structured-merge-diff/v6/fieldpath unsafe
 links crypto/tls
 links golang.org/x/sys/unix
 links internal/poll

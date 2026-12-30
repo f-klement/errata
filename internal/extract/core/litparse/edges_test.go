@@ -23,7 +23,8 @@ func cases(t *testing.T, cs []struct{ lang, src, path, want string }) {
 // escape, \x up to 0x7F, \u in braces and its bad forms, \U, a $ that opens
 // code only before a name or {, an escaped marker, a heredoc's blank lines
 // and the indentation its lines share, and adjacent strings with and
-// without a prefix. It kills the mutants of decode.go that the values test
+// without a prefix, and on the next line, where Python and Ruby start a new
+// statement unless a bracket or a backslash goes on. It kills the mutants of decode.go that the values test
 // leaves.
 func TestDecodeEdges(t *testing.T) {
 	cases(t, []struct{ lang, src, path, want string }{
@@ -58,6 +59,11 @@ func TestDecodeEdges(t *testing.T) {
 		{"python", `a = 'a' f'{x}'`, "a", `~'a' f'{x}'@1`},
 		{"python", `a = 'a' x'b'`, "a", `~'a' x'b'@1`},
 		{"python", `a = f'{x}' 'b'`, "a", `~f'{x}' 'b'@1`},
+		{"python", "a = 'a'\n'b'\n", "a", "a@1"},
+		{"python", "a = 'a'\n\"\"\"a = 'no'\"\"\"\n", "a", "a@1"},
+		{"python", "a = ('a'\n'b')\n", "a", "ab@1"},
+		{"python", "a = 'a' \\\n'b'\n", "a", "ab@1"},
+		{"ruby", "a = 'a'\n'b'\n", "a", "a@1"},
 		{"python", "a = b\"\\n\"", "a", "\n@1"},
 		{"python", "a = b\"\\u0041\"", "a", "~b\"\\u0041\"@1"},
 		{"python", "a = \"\\00\"", "a", "~\"\\00\"@1"},

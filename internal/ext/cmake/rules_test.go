@@ -43,9 +43,9 @@ const (
 func TestRules(t *testing.T) {
 	head := "cmake_minimum_required(VERSION 3.20)\n"
 	checkRules(t, map[string]rule{
-		"literal":          {version, head + "project(p VERSION 1.2 LANGUAGES NONE)\n", []string{"c:2=1.2 [VERSION]"}},
-		"resolved":         {version, head + "set(V 1.2)\nproject(p VERSION ${V})\n", []string{"c:2=1.2 [VERSION]"}},
-		"resolved in text": {version, head + "set(V 2)\nproject(p VERSION \"1.${V}\")\n", []string{"c:3=1.2 [VERSION]"}},
+		"literal":          {version, head + "project(p VERSION 1.2 LANGUAGES NONE)\n", []string{"c:2=1.2.0 [VERSION]"}},
+		"resolved":         {version, head + "set(V 1.2)\nproject(p VERSION ${V})\n", []string{"c:2=1.2.0 [VERSION]"}},
+		"resolved in text": {version, head + "set(V 2)\nproject(p VERSION \"1.${V}\")\n", []string{"c:3=1.2.0 [VERSION]"}},
 		"after include": {version, head + "set(V 1.2)\ninclude(x.cmake)\nproject(p VERSION \"${V}\")\n",
 			[]string{"c:4=\"${V}\" [VERSION] (the variable \"V\", which no literal set() earlier in the file gave a value a later call cannot change) not literal"}},
 		"inside if": {version, head + "if(A)\n  project(p VERSION 1.2)\nendif()\n",
@@ -81,7 +81,7 @@ func TestRules(t *testing.T) {
 		"bracket in list": {`{"command": "find_package", "arg": "COMPONENTS", "name": "Z"}`, head + "find_package(Z 1.0 COMPONENTS a[b;c]d)\n",
 			[]string{"c:2=a[b;c]d [COMPONENTS]"}},
 		"wrapped builtin": {version, head + "project(p VERSION 1.2)\nfunction(add_executable)\n  _add_executable(${ARGV})\nendfunction()\nadd_executable(a b.c)\n",
-			[]string{"c:2=1.2 [VERSION]"}},
+			[]string{"c:2=1.2.0 [VERSION]"}},
 		"builtin made a macro": {version, head + "macro(message)\n  return()\nendmacro()\nmessage(hi)\nproject(p VERSION 1.2)\n",
 			[]string{"c:6=1.2 [VERSION] (after a definition at line 4 of message(), a command of the model, whose calls then run the file's body) not literal"}},
 		"parent scope": {setX, head + "set(V 1 PARENT_SCOPE)\nset(X ${V})\n",
@@ -232,4 +232,23 @@ func TestDefinedName(t *testing.T) {
 			t.Errorf("%q: got %q %v, want %q", text, got, ok, want)
 		}
 	}
+}
+
+// A project()'s VERSION of one or two numbers is written out to three
+// (writtenOut), since CMake compares 1.2 as 1.2.0 (CMake 4.3.4: 1.2
+// VERSION_EQUAL 1.2.0); three or four numbers stay as written, and so does
+// a find_package() version, which CMake reads as a minimum. Planted
+// breaks: writtenOut adding one zero only; project writing out another
+// keyword's value.
+func TestAShortProjectVersionIsWrittenOut(t *testing.T) {
+	head := "cmake_minimum_required(VERSION 3.20)\n"
+	checkRules(t, map[string]rule{
+		"one":         {version, head + "project(p VERSION 2)\n", []string{"c:2=2.0.0 [VERSION]"}},
+		"two":         {version, head + "project(p VERSION 1.2)\n", []string{"c:2=1.2.0 [VERSION]"}},
+		"three":       {version, head + "project(p VERSION 1.2.3)\n", []string{"c:2=1.2.3 [VERSION]"}},
+		"four":        {version, head + "project(p VERSION 1.2.3.4)\n", []string{"c:2=1.2.3.4 [VERSION]"}},
+		"leading 0":   {version, head + "project(p VERSION 01.2)\n", []string{"c:2=01.2 [VERSION] (a number with a leading zero, which CMake drops under policy CMP0096's OLD behaviour) not literal"}},
+		"description": {`{"command": "project", "arg": "DESCRIPTION"}`, head + "project(p VERSION 1.2 DESCRIPTION 3.4)\n", []string{"c:2=3.4 [DESCRIPTION]"}},
+		"find":        {`{"command": "find_package", "arg": "VERSION", "name": "Foo"}`, head + "find_package(Foo 1.2)\n", []string{"c:2=1.2 [VERSION]"}},
+	})
 }

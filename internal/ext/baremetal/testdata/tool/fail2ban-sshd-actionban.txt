@@ -1,0 +1,2 @@
+printf %b "+<ip>\n" >> /var/run/fail2ban/fail2ban.dummy
+echo "[sshd] dummy /var/run/fail2ban/fail2ban.dummy -- banned <ip> (family: <family>)"

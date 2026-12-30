@@ -1,0 +1,7 @@
+go test fuzz v1
+[]byte("0\r&\x01\x00\x00h1")
+[]byte("- a\n")
+[]byte("$ANSIBLE_VAULT;1.1;AES\xa7256\n")
+string("ungrouped")
+string("")
+bool(true)

@@ -26,7 +26,8 @@ func value(t *testing.T, yaml string) string {
 // plain one, which wrote !!float 10 and !!null foo as literal;
 // typedLiteral taking a !!float of no dot, or any boolean; numberChars
 // taking x and o anywhere, which made 18.x not literal; numberish reading
-// no base, or one after any digit; yamlBools read in one case.
+// no base, or one after any digit; yamlBools read in one case; numberChars
+// without the tab a timestamp may separate its date and time with.
 func TestAPlainScalarIsLiteralOnlyAsEveryLoaderWritesIt(t *testing.T) {
 	for yaml, literal := range map[string]bool{
 		"abc": true, "t3.small": true, "10.0.0.0/16": true, "1h": true, "ami-1234": true, "x86_64": true,
@@ -35,7 +36,7 @@ func TestAPlainScalarIsLiteralOnlyAsEveryLoaderWritesIt(t *testing.T) {
 		"1.5": true, "0.25": true, "0.001": true, "0.0001": false, "1234567.5": true, "12345678.5": false, "3.10": false, "1.": false, "1.0": false,
 		"3.141592653589793": false, "3.14159265358979": true,
 		"010": false, "0x1F": false, "0o17": false, "1_000": false, "1e3": false, "+1": false, "-0": false, ".5": false, ".inf": false, "-.Inf": false, ".NaN": false,
-		"1:30": false, "2001-12-14": false, "2001-12-14t21:59:43.10-05:00": false, "1.2.3": false,
+		"1:30": false, "2001-12-14": false, "2001-12-14t21:59:43.10-05:00": false, "2001-12-14\t21:59:43": false, "1.2.3": false,
 		`"3.10"`: true, `'yes'`: true, "!!str 3.10": true, "!!int 22": true, "!!int 010": false, "!!bool yes": false, "!!float 1.5": true, "!!null ~": false,
 		`""`: true, "|\n        block\n": true,
 		"!!int 123456789012345": true, "!!int 1_000": false, "!!int -0": false, "!!int 0x1F": false, "!!int 0b101": false,

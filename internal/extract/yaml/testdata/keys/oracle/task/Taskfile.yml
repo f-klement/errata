@@ -1,0 +1,17 @@
+version: '3'
+vars:
+  True: vt
+  ~: vn
+  0x10: vh
+  1e3: ve
+  yes: vy
+env:
+  ON: eo
+tasks:
+  show:
+    cmds:
+      - 'echo "T=[{{.True}}] t=[{{.true}}] H=[{{index . "0x10"}}] h=[{{index . "16"}}] N=[{{index . "~"}}] E=[{{index . ""}}] X=[{{index . "1e3"}}] Y=[{{.yes}}] ON=[$ON]"'
+  True: {cmds: [echo task-True]}
+  ~: {cmds: [echo task-null]}
+  0x10: {cmds: [echo task-hex]}
+  1e3: {cmds: [echo task-1e3]}

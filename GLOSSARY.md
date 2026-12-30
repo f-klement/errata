@@ -351,7 +351,9 @@ entry's description declares in protocol 3: the names it tries in a start direct
 `up` in each directory above it to the root, until a directory that holds one of its stop names.
 errata reads each searched path that exists and sends it in the extract request beside the
 entry's own files; the plugin reads none itself (ADR 0030). A search's patterns match names made
-from the entry's file, with a `*` and in any case, against what each directory holds.
+from the entry's file, with a `*` and in any case, against what each directory holds; from
+protocol 8 on a name `**` matches at any depth below, and the search's `dirs` names directories
+errata reports when they are there (ADR 0045).
 
 **Plugin host.** The part of errata that installs, verifies and runs plugins, and implements
 `check.Extractor` for a plugin's kind, so a rule reads a plugin's values as it reads a built in

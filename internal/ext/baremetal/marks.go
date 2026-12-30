@@ -24,7 +24,7 @@ func unknownAt(s Spec) []string {
 	switch {
 	case s.Stat != "":
 		return []string{""}
-	case s.Fail2ban != nil:
+	case s.Fail2ban != nil && s.f2bAction == "":
 		return []string{"/filter", "/actions"}
 	}
 	return nil

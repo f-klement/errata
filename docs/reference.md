@@ -99,6 +99,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `kubernetes` plugin](#the-kubernetes-plugin)
   - [The `python-tool` plugin](#the-python-tool-plugin)
   - [The `python-deps` plugin](#the-python-deps-plugin)
+  - [The `tool-config` plugin](#the-tool-config-plugin)
   - [The `proto` plugin](#the-proto-plugin)
   - [The `jsonl` plugin](#the-jsonl-plugin)
   - [The `istio` plugin](#the-istio-plugin)
@@ -126,6 +127,12 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `rego` plugin](#the-rego-plugin)
   - [The `rust-framework` plugin](#the-rust-framework-plugin)
   - [The `dockerbuild` plugin](#the-dockerbuild-plugin)
+  - [The `devloop` plugin](#the-devloop-plugin)
+  - [The `edn` plugin](#the-edn-plugin)
+  - [The `nix` plugin](#the-nix-plugin)
+  - [The `jvm` plugin](#the-jvm-plugin)
+  - [The `ansible` plugin](#the-ansible-plugin)
+  - [The `python-framework` plugin](#the-python-framework-plugin)
 - [Limits](#limits)
 - [When a rule is unknown](#when-a-rule-is-unknown)
 - [The check protocol](#the-check-protocol)
@@ -1606,6 +1613,13 @@ no null. A `!!binary`, which every loader decodes, and a scalar with a tag errat
 such as `!Ref api`, are not literal ([`yaml`](#yaml)), so a filter that compares one makes the rule
 unknown, and so does a filter that tests for a key in a mapping errata cannot vouch for, such as
 one under such a tag.
+
+A number a plugin reads as Clojure's, from an EDN file, compares as Clojure's `=` and `==` do,
+and only where the two agree. A literal with a `.` or an `e` is a float and any other is an
+integer. `=` keeps an integer, a float and an `M` decimal apart, and `==` compares values, so
+`42N` equals `42` and does not equal `43`, while `42` against `42.0`, `2M` against `2` and
+`1.50M` against `1.5` make the rule unknown. A float compares by its double, as Clojure does, so
+`0.1` equals `0.10000000000000001`. Every other reader's `42N` is no number and equals no literal.
 
 A path after `@` that selects nothing equals no literal, `null` included: `[?@.env == null]`
 selects the elements where `env` is null, not those without it. A path that selects a mapping or
@@ -4247,20 +4261,23 @@ finds many, or copies of one large file, costs no more than reading one file of 
 | `runtime.txt` | `python` | Heroku: `python-3.12.1` on the first line; the value is `3.12.1` |
 | `.ruby-version` | `ruby` | the first version, `ruby-3.3.0` as written |
 | `.go-version` | `go` | the first version |
-| `go.mod` | `go` | as the go command picks its Go: the `toolchain` directive's version when there is one (`toolchain go1.22.3` gives `1.22.3`, `default` stays `default`), and the `go` directive's when there is none |
+| `go.mod` | `go` | as the go command picks its Go: the `toolchain` directive's version when it is newer than the `go` directive's (`toolchain go1.22.3` gives `1.22.3`, `default` stays `default`), and the `go` directive's otherwise. A `toolchain` the go command refuses, such as `go1.30.0+auto`, or a language version such as `go1.30` that it would pick, makes the rule unknown |
+| `go.work` | `go` | as `go.mod` is read. In workspace mode the go command picks its Go from the go.work's `go` and `toolchain` lines and passes over each module's go.mod |
 | `.terraform-version` | `terraform` | the first version |
 | `.java-version` | `java` | the first version |
 | `rust-toolchain` | `rust` | rustup: a file that parses as TOML is read as `rust-toolchain.toml` is; a file of one line that does not is the legacy form, that line the channel |
 | `rust-toolchain.toml` | `rust` | `toolchain.channel`; a toolchain given by `path` has none |
 | `.bazelversion` | `bazel` | the first version |
 | `.bun-version` | `bun` | the first version |
+| `global.json` | `dotnet` | `sdk.version`, read as the dotnet host reads it (below) |
 | `VERSION` | the tool the spec names | the first version; only when `files` names it, since the file names no tool |
 | `package.json` | the tool `engines` names, and the package manager | `engines.<tool>`, and `packageManager`'s version when its name is the tool (`pnpm@9.1.0+sha512...` gives `9.1.0`); only when `files` names it |
 | `pyproject.toml` | `python` | `project.requires-python` and Poetry's `tool.poetry.dependencies.python`; only when `files` names it |
 | `Cargo.toml` | `rust` | `package.rust-version` and `workspace.package.rust-version`; `rust-version.workspace = true` gives nothing, since the workspace's line holds the version; only when `files` names it |
+| `Package.swift` | `swift` | the version of its `// swift-tools-version:` line, the oldest Swift tools that read the manifest (below); only when `files` names it |
 
-The search leaves the three manifests out because they state a range a tool must satisfy, such as
-`>=20`, not the version a repository pins. A file of one version gives the first field of its first
+The search leaves the four manifests out because they state a range a tool must satisfy, such as
+`>=20`, or the oldest tools that read them, not the version a repository pins. A file of one version gives the first field of its first
 line that holds one, and a later line is no value, since nvm, rbenv, goenv, tfenv, jenv, bazelisk
 and bun read nothing after it. In every file of lines a `#` starts a comment, a blank line is passed
 over, and fields are split at white space, so a CRLF file reads as an LF one. A version comes back
@@ -4287,6 +4304,39 @@ A version that names no version until a tool resolves it is not literal (see
 | `rolling`, `last_green`, `last_rc`, `last_downstream_green` | bazelisk |
 | `stable`, `beta`, `nightly`, and each with a host such as `stable-x86_64-unknown-linux-gnu` | rustup: a channel that moves; `nightly-2024-01-01` names one build and is literal |
 | `default` | go.mod's `toolchain default` |
+
+What a file claims is the version it writes, not the build a tool runs for it. errata runs no tool,
+so it cannot say which installed build the tool picks; it says what the file asks for, and marks a
+version not literal where the tool may run another version than the one the file names:
+
+- `go.mod` and `go.work`: the go command runs the newer of the `toolchain` and `go` lines, compared
+  as `go/version.Compare` does, which passes over a custom suffix such as `-bigcorp`, at least that
+  version; a `toolchain` line older than the `go` line is passed over (`go 1.28.0` with `toolchain
+  go1.27.9` ran go1.28.0). `GOTOOLCHAIN` in the environment can override both.
+- `rust-toolchain` and `rust-toolchain.toml`: the channel rustup runs. A channel that moves, such as
+  `stable`, is not literal. When both files are in one directory rustup reads `rust-toolchain`, warns,
+  and passes over the `.toml`; errata returns both. `RUSTUP_TOOLCHAIN`, `rustup override` and a
+  `+toolchain` argument come before either file.
+- `global.json`: the dotnet host runs `sdk.version` or a later patch of its feature band, `8.0.1xx`
+  for `8.0.100`, with no `rollForward` or a null one, and under `patch`, `latestPatch` and
+  `disable`, in any case. Under `feature`, `minor`, `major` and their `latest` forms it may run a
+  later feature band, minor or major, so the version is not literal. A version that is not three numbers with an optional
+  pre-release, such as `8.0`, and a `rollForward` the host does not know make the rule unknown: the
+  host passes over such a file and runs the newest SDK installed, and so over a file with a
+  trailing comma, or an `allowPrerelease` that is not `true`, `false` or `null`. The host reads
+  `//` and `/* */` comments, a `//` comment running to the next LF (a CR alone does not end it),
+  matches `sdk` and `version` in their case and skips a byte order mark. Measured with the hosts of
+  SDK 8.0.428 and 9.0.321.
+- `Package.swift`: the line must come first, after blank lines alone: `//`, blanks, the label in any
+  case and its colon, blanks, a version of two or three numbers, then the line's end or a `;` and
+  anything after it. `5.9` comes back as written, though SwiftPM reads `5.9.0`; a number with a
+  leading zero, `05.9`, is not literal. A blank before the colon or after the version, a comment
+  after it, one number, four numbers, a `v`, a pre-release, `/* */` or `///`, a byte order mark, and
+  the line after another comment make the rule unknown: SwiftPM 6.2.3 refuses each of these, or
+  reads the manifest as tools version 3.1, except a pre-release, which it drops, and the line after
+  a comment, which it reads from tools version 6.0 on. A `Package@swift-6.0.swift` beside it, which
+  SwiftPM reads in its place on that Swift, is not read. The manifest's other literal arguments,
+  such as its platforms and dependency requirements, are the [`literal`](#literal) extractor's.
 
 A file its tool refuses makes the rule unknown: a `go.mod` the go command refuses, as
 golang.org/x/mod/modfile parses it (an unknown directive, a second `go` line), an `.sdkmanrc` line
@@ -6548,7 +6598,11 @@ does for an object a random value, the clock or a cluster's version wrote into. 
 marks only the paths a varying source writes, a value there is not literal and the rest of the
 object's values are literal, so `skip_not_literal` leaves out only the values at those paths. A
 path, `fields` or `object_fields` that holds a filter (`[?...]`) selects by a value, so under one
-every value of an object with marked paths is not literal. Globs that match no
+every value of an object with marked paths is not literal. A path that selects no value of an object
+the plugin marks makes the rule unknown, `allow_empty` or not, unless it leaves every marked path at
+some step, as `spec.template.spec.hostNetwork` leaves a marked annotation; an object marked whole
+makes any such read of its kind unknown, whatever apiVersion, name or namespace the entry names,
+since those may be what varies ([Protocol 6](plugin-protocol.md#protocol-6)). Globs that match no
 file render nothing and return no value, so `allow_empty` decides. A render that fails, a plugin
 that does not provide render, and a plugin that is not installed make the rule unknown, and the last
 names the `errata plugin install` command that installs it.
@@ -9450,6 +9504,15 @@ A ready-made rule checks that the version the lock file pins satisfies the modul
 stops below 6.0, `~> 5.40.1` below 5.41, a bare version is `=`, and the operators are `=`, `!=`,
 `>`, `>=`, `<`, `<=` and `~>`.
 
+Terraform compares a version of one or two numbers as if zeros followed it, `1.2` as 1.2.0, where
+errata's `semver` reads `1.2` as every 1.2 release (see [`compare`](#compare)). So each version
+and constraint the plugin gives writes such a version out to three numbers when it stands bare or
+after `=`, `<=` or `>`: `"= 1.2"` reads `= 1.2.0` and a lock file's `1.2` reads `1.2.0`. After
+`>=`, `<`, `!=` and `~>` it reads alike either way and stays as written. A `~>` of one number, such
+as `~> 1`, stops below 2.0 in a provider's constraint, as RubyGems' does, but `required_version`
+and a module call's `version` read it as `>= 1` alone (Terraform 1.14.9 accepts
+`required_version = "~> 0"`), so there it is not literal.
+
 ```yaml
 checks:
   - id: lock-satisfies-constraint
@@ -9700,10 +9763,17 @@ requirements. A name and a version passed to
 then stored as RubyGems' writer of the attribute stores it:
 
 - `version` is stripped and each `-` written `.pre.`, so `" 1.0-rc1 "` reads `1.0.pre.rc1`. A
-  version `Gem::Version` refuses, or a blank one, makes the rule unknown.
+  version of one or two numbers and nothing else is written out to three, so `"1.2"` reads
+  `1.2.0`: `Gem::Version` compares 1.2 as 1.2.0, below 1.2.1, where errata's `semver` would read
+  `1.2` as every 1.2 release (see [`compare`](#compare)). A version `Gem::Version` refuses, or a
+  blank one, makes the rule unknown.
 - `required_ruby_version` and `required_rubygems_version` give one value for each requirement, in
   the order written, after a string written twice is dropped: the operator, a space and the
-  version, so `">=3"` reads `>= 3` and a bare `"3.3"` reads `= 3.3`. No requirement reads `>= 0`.
+  version, so `">=3"` reads `>= 3` and a bare `"3.3"` reads `= 3.3.0`. After `=`, `<=` and `>`, a
+  version of one or two numbers is written out to three, as `version` is, since errata reads those
+  operators at the precision written when a rule sets no `syntax` and RubyGems reads `= 3.3` as
+  3.3.0 alone; after `~>`, `>=`, `<` and `!=` it reads alike either way and stays as written. No
+  requirement reads `>= 0`.
   A requirement `Gem::Requirement` refuses, such as `">= 2.7, < 4"`, makes the rule unknown, and
   so does a `required_ruby_version` of a four part version such as `~> 2.7.0.0`, which RubyGems
   rewrites.
@@ -9903,7 +9973,10 @@ scalar type, such as `!!str`; a scalar under `!!int`, `!!float`, `!!bool` or `!!
 type does not read it, such as `!!int 1.5` or `!!bool 1`, and the rarer forms of those types the
 loaders read each their own way, which the kind refuses rather than vouch for: an `!!int` in base 60
 or of more than 4300 characters, a `!!float` in base 60 or hexadecimal, and a `!!timestamp` that is more
-than a date written `YYYY-MM-DD`; a key written twice in one mapping or object; a key that is no plain string; a second
+than a date written `YYYY-MM-DD`; a key written twice in one mapping or object; a key that is no plain string; a plain
+key YAML 1.1 may type as a boolean, a number, a date or a null, such as `True`, `yes`, `~`, `010` or `1.10`
+(quote such a key): the loaders keep `True` and `yes` as the bool true, `010` as the integer 8 and `1.10` as the float 1.1
+rather than as the text, and cfn-lint refuses `~` as a null key; a second
 document; a top that is no mapping; a file that is not UTF-8; and one with NEL, LS or PS, which YAML
 1.1 counts as a line end and errata does not. So is a key that ends at a mapping or a list, which
 holds no value to compare, a parameter file named in `parameters` that is none of the entry's files,
@@ -9985,7 +10058,11 @@ extract:
 A bracket after `dependency` or `plugin` keeps the entries whose field has that value, after
 `${...}` is expanded: `[artifactId=guava]`, `[groupId=org.example][scope=test]`. A dependency's
 bracket compares `groupId`, `artifactId`, `type`, `classifier` or `scope`; a plugin's `groupId` or
-`artifactId`. Each value is at the line of the element that sets it, as errata counts lines, which
+`artifactId`. A `version` or `parent.version` of one or two numbers and nothing else, a
+dependency's and a plugin's among them, is written out to three, so `1.2` reads `1.2.0`: Maven
+compares 1.2 as 1.2.0, where errata's `semver` reads `1.2` as every 1.2 release (see
+[`compare`](#compare)). A range, a version with a qualifier such as `33.0-jre`, and a property
+stay as written. Each value is at the line of the element that sets it, as errata counts lines, which
 may be a parent's, a property's or a managed entry's: a version that is `${guava.version}` is at
 the line of `<guava.version>`. A dependency's or a plugin's value has its coordinates as its key,
 such as `com.google.guava:guava`. A field a POM leaves out takes Maven's default: `packaging` is
@@ -10163,7 +10240,7 @@ takes `host`, one of eighteen keys, `sudo` beside `file`, `nftables`, `sshd`, `a
 | `journal` | `boots`: the boots the journal holds, as `journalctl --list-boots -o json` writes them in JSON ([State a tool reports](#state-a-tool-reports)) |
 | `needrestart` | `services`: the services, containers and sessions that run an outdated binary or library, and whether the running kernel is the one installed, as `needrestart -b` writes them ([State a tool reports](#state-a-tool-reports)) |
 | `systemd` | `manager`: the properties of systemd itself, as `systemctl show` writes them with no unit ([State a tool reports](#state-a-tool-reports)) |
-| `fail2ban` | `{jail: ...}`: whether fail2ban runs the jail, what its filter watches and what it holds banned, from `fail2ban-client status <jail>` and, where a list holds a space, `get <jail> logpath` or `get <jail> banip --with-time`; and for a jail that runs, its filter's regular expressions and its actions' names, from `get <jail> failregex`, `ignoreregex` and `actions`; as a JSON document ([ufw and fail2ban](#ufw-and-fail2ban)) |
+| `fail2ban` | `{jail: ...}`: whether fail2ban runs the jail, what its filter watches and what it holds banned, from `fail2ban-client status <jail>` and, where a list holds a space, `get <jail> logpath` or `get <jail> banip --with-time`; and for a jail that runs, its filter's regular expressions and its actions' names, from `get <jail> failregex`, `ignoreregex` and `actions`; or `{jail: ..., action: ..., properties: [...]}`: properties of one action of the jail, by its name, from `get <jail> actionproperties <action>` and `get <jail> action <action> <property>`; as a JSON document ([ufw and fail2ban](#ufw-and-fail2ban)) |
 | `ufw` | `status`: ufw's default policies and its rules, from `ufw status verbose` and, where a rule has a comment, `ufw status numbered`, as a JSON document ([ufw and fail2ban](#ufw-and-fail2ban)) |
 | `sudo` | `true` reads `file` as root, through `sudo -n -u root cat -- <file>`, or runs the command of `nftables`, `sshd`, `audit`, `zfs`, `zpool`, `journal`, `needrestart`, `fail2ban` or `ufw` through `sudo -n -u root` ([Reading as root](#reading-as-root)); it goes with those alone |
 
@@ -10834,6 +10911,7 @@ document, for a firewall that is off and a jail that is not there too.
 |---|---|---|---|---|
 | `ufw: status` | `ufw status verbose` | `ufw status numbered` | | `ufw/status.json` |
 | `fail2ban: {jail: sshd}` | `fail2ban-client status sshd` | `fail2ban-client get sshd logpath`, `fail2ban-client get sshd banip --with-time` | `fail2ban-client get sshd failregex`, `fail2ban-client get sshd ignoreregex`, `fail2ban-client get sshd actions` | `fail2ban/sshd.json` |
+| `fail2ban: {jail: sshd, action: dummy, properties: [actionban, timeout]}` | `fail2ban-client get sshd actionproperties dummy` | | `fail2ban-client get sshd action dummy actionban`, `fail2ban-client get sshd action dummy timeout`, for each property the first lists | `fail2ban/sshd/dummy.json` |
 
 Each command after the first runs on its own `ssh` connection, in the same way and within the same
 timeout, and only where the first one's answer needs it (below), or, for fail2ban's filter and
@@ -10992,6 +11070,42 @@ document writes the list as `get actions` wrote it, as one name, names `names` i
 A jail with two actions, such as `action_mw`'s ban action and `sendmail-whois`, is such a list,
 so a rule over its names is unknown in every form, `allow_empty` or not:
 `!actions.exists(a, a.startsWith('sendmail'))` does not pass on it.
+
+To read an action's settings, name the action and its properties: `fail2ban: {jail: sshd, action:
+dummy, properties: [actionban, timeout]}`. Each property is one fixed command whose whole answer
+is the value, so nothing is split. The object names the action, rather than the plugin taking it
+from `get actions`, so every command is known before the read and `errata plugin sudo` records it.
+`action` is a name of letters, digits and `.`, `_`, `@`, `+` and `-`, which starts with a letter, a
+digit or `_`, at most 255 bytes, as `jail` is: a jail's config names an action by a word with no
+white space and no `[`, and `actname` may name it anything, so this is narrower, and refuses `, `,
+`:` and a leading `-`. `properties` names 1 to 64 properties, none twice, each of letters, digits
+and `_`, `.` and `-`, which starts with a letter or a digit, at most 255 bytes; a property that
+starts with `_` is no property fail2ban lists, and a conditional one, such as
+`blocktype?family=inet6`, holds words no lock line takes.
+
+The document holds `jail`, `running`, `action`, `present`, `true` or `false`, and `properties`, an
+object of each property read, its value as a string as fail2ban-client writes it, such as
+`{"actionban": "printf %b \"+<ip>\\n\" >> ...", "timeout": "60"}`. A value is the server's, tags
+such as `<ip>` and all, and may hold line breaks; a number, a list, `None` or a boolean reads as
+Python writes it, such as `60`, `['a', 'b']`, `None` or `True`. The plugin first runs
+`get <jail> actionproperties <action>`, and runs `get action` only for a property that list holds;
+any other is left out of `properties`, so a rule over it finds no value. A jail the server does not
+run is `running: false` and `present: false`, and an action the jail does not have is
+`present: false`, which `fail2ban-client` says with status 255 and
+`'Invalid Action name: <action>'`; neither holds `properties`. A name the list holds only inside
+another, as a property set as `x, actionprolong` on the action `dummy`, which has no
+`actionprolong`, lists `actionprolong`, makes the read run `get action` for it, which fails, and the
+rule is unknown. So this rule holds while the sshd jail's action `nftables` bans into its own set:
+
+```yaml
+- id: sshd-bans-into-its-set
+  reason: the sshd jail's action nftables adds a banned address to its own set
+  scope: live
+  provider: baremetal
+  extract:
+    ban: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd, action: nftables, properties: [actionban]}, sudo: true}, read: {json: {path: properties.actionban}}}}
+  assert: ban.size() == 1 && ban[0].contains('add element')
+```
 
 This rule holds while the sshd jail's filter counts sshd's failed passwords and the jail bans
 with nftables alone (the action Debian 13's `defaults-debian.conf` names; the lab captured the
@@ -12070,7 +12184,13 @@ extract:
 Each value is at the line of the entry that gives it. A version a file leaves open, such as
 Pipenv's `"*"` or a table with no version, comes as `*`, not literal. A requirement from a git
 repository, a path, a file or a URL comes as that location, not literal. Pipenv hands pip a bare
-version as `==`, so `numpy = "1.26"` reads as `==1.26`. A `pixi.lock` PyPI version comes as the
+version as `==`, so `numpy = "1.26"` reads as `==1.26`. pip, Pipenv, PDM and conda compare a
+version of one or two numbers as if zeros followed it, 1.26 as 1.26.0, where errata's `semver`
+reads `1.26` as every 1.26 release (see [`compare`](#compare)). So a literal version of one or two
+numbers is written out to three, alone, with an epoch or a local version, or after `<=` or `>`: a
+`pdm.lock` version `1.26` reads `1.26.0`, `2.1+cpu` reads `2.1.0+cpu` and `numpy<=1.26` reads
+`<=1.26.0`. After `==`, `!=`, `>=`, `<` and `~=` it reads alike either way and stays as written,
+and so does a wildcard. A `pixi.lock` PyPI version comes as the
 file writes it, such as `1.0-1`, where rattler writes its normal form, `1.0.post1`; every `pep440`
 comparison gives the two the same answer, so only a rule that matches the text exactly sees them
 differ.
@@ -12110,6 +12230,173 @@ plugin does not know: a `Pipfile.lock` of a `pipfile-spec` other than 6, a `pixi
 `version` other than 6 and 7, and a `pdm.lock` of a `lock_version` other than 4.0 to 4.6. A file
 that is not UTF-8, holds a NUL byte or a CR that ends no CRLF is refused too. The plugin reads no
 `[feature]` or `[target]` table of a pixi.toml and no Pipfile category besides the two above.
+
+### The `tool-config` plugin
+
+`errata-ext-tool-config` provides the kind `tool-config`, which reads the setting a tool of the Go,
+Rust, Ruby or PHP toolchain would use for a directory: golangci-lint, rustfmt, Clippy, Cargo,
+RuboCop, PHPStan or PHPUnit. Each tool looks for its configuration in an order of its own, and
+some layer several files. The plugin finds the files as the tool does, layers them as the tool
+does, and reads the setting at the line that sets it. It never runs the tool.
+
+```yaml
+extract:
+  width:
+    tool-config: {tool: rustfmt, key: max_width, dir: crates/core}
+  line_length:
+    tool-config: {tool: rubocop, key: Layout/LineLength.Max, files: [config/rubocop-base.yml]}
+  level:
+    tool-config: {tool: phpstan, key: level}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `tool` | string, required | `golangci-lint`, `rustfmt`, `clippy`, `cargo`, `rubocop`, `phpstan` or `phpunit` |
+| `key` | string, required | the setting, its parts joined by dots, a part that holds a dot in single quotes: `linters.settings.lll.line-length` or `run.timeout` for golangci-lint, `max_width` for rustfmt, `build.jobs` or `target.'cfg(unix)'.rustflags` for Cargo, a cop and its parameter such as `Layout/LineLength.Max` or `AllCops.TargetRubyVersion` for RuboCop, a parameter such as `level` or `paths` for PHPStan, and for PHPUnit an attribute of `<phpunit>` such as `bootstrap` or `php.<element>.<name>` such as `php.ini.memory_limit` |
+| `dir` | string, default `.` | the directory the tool runs in, relative to the root. A path that is absolute or holds `..` is refused |
+| `file`, `files`, `max_bytes` | | errata's, as for any kind. errata sends the files of the tool's row below without their being listed; list a file that an `inherit_from` or `includes` names |
+
+errata sends every file of the tool's row that exists in `dir` and, where the tool walks up, in
+each directory above it up to the root (plugin protocol 3, [ADR
+0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)).
+
+| Tool | Files, in the order the tool tries them in a directory | Looks in | Layers |
+|---|---|---|---|
+| golangci-lint | `.golangci.json`, `.golangci.toml`, `.golangci.yaml`, `.golangci.yml` | `dir`, then each directory above it | the first file alone |
+| rustfmt | `.rustfmt.toml`, `rustfmt.toml` | `dir`, then each directory above it | the first file alone |
+| clippy | `.clippy.toml`, `clippy.toml` | `dir`, then each directory above it | the first file alone |
+| cargo | `.cargo/config`, `.cargo/config.toml` | `dir`, then each directory above it | every directory's file, the nearer over the farther |
+| rubocop | `.rubocop.yml`, then the project root's `.config/.rubocop.yml` and `.config/rubocop/config.yml` | `dir`, then each directory above it up to the project root | the first file and its `inherit_from` files |
+| phpstan | `phpstan.neon`, `phpstan.neon.dist`, `phpstan.dist.neon` | `dir` alone | the first file and its `includes` |
+| phpunit | `phpunit.xml`, `phpunit.dist.xml`, `phpunit.xml.dist` | `dir` alone | the first file alone |
+
+Each row was measured in a container with the tool's own reading of generated files:
+golangci-lint 2.15.0 (`config path`), rustfmt 1.11.0 (`--print-config current`), Clippy of Rust
+1.100.1, Cargo nightly (`-Zunstable-options config get`), RuboCop 1.93.0 (`--show-cops`), PHPStan
+2.4.1 (`dump-parameters`) and PHPUnit 13.5.5 (`--list-suites`). Clippy and Cargo warn when both names of a row exist in one
+directory, and take the first, as the plugin does.
+
+How each tool layers its files:
+
+- golangci-lint reads keys in any case. The plugin takes the layout from `version`: `"2"` is v2's,
+  no `version` is v1's, and any other value is refused. A key of the other layout is translated
+  where the migration moved it, `linters-settings.<linter>` to and from v2's
+  `linters.settings.<linter>`, or `formatters.settings.<formatter>` for gci, gofmt, gofumpt,
+  goimports, golines and swaggo. A key that only the other layout has is refused, naming the
+  layout. golangci-lint v2 refuses a v1 file and golangci-lint v1 refuses a v2 file, so a file's
+  layout names the one major that reads it, and its value is what that major uses.
+  A `.golangci.json`, which golangci-lint reads first, is refused: the plugin does not read JSON.
+- Cargo merges every file from the root down to `dir`: a nearer value wins, a nearer table merges
+  into the farther one key by key, and an array joins the farther items first, so
+  `rustflags = ["-Ctop"]` at the root and `["-Cmid"]` below give `-Ctop` and `-Cmid`. A file with
+  `include` is refused, and so is a key two files give an array or a table and a value of another
+  shape, such as `rustflags = ["-Ctop"]` and `rustflags = "-Cmid"`: Cargo fails to merge them and
+  loads no configuration.
+- RuboCop's project root is the directory of the topmost `Gemfile`, or of the topmost `gems.rb`
+  when there is no `Gemfile`, and the search for `.rubocop.yml` stops there. A file's
+  `inherit_from` files merge in their order, each later one over the earlier, and the file over
+  them all; a table merges key by key and a list replaces a list. A value of `null` unsets the
+  key, and RuboCop takes its default. Each `inherit_from` path is relative to the file that names
+  it.
+- PHPStan merges a file's `includes` in their order and then the file, as Nette does: a table
+  merges key by key, a list joins the included items first, and any other value of the including
+  file wins. Each path is relative to the file that names it. The key is read under
+  `parameters`. PHPStan puts items of its own before the file's in `bootstrapFiles`, `stubFiles`,
+  `fileExtensions`, `universalObjectCratesClasses`, `dynamicConstantNames`,
+  `exceptions.uncheckedExceptionClasses`, `featureToggles.skipCheckGenericClasses`,
+  `pro.dnsServers` and `parametersNotInvalidatingCache` (`fileExtensions: [inc]` gives `php` and
+  `inc`), and fills `additionalConfigFiles`, `allConfigFiles` and `composerAutoloaderProjectPaths`
+  itself, so these are refused.
+
+When the tool would read no file of its row, or the file it reads does not set the key, the
+extractor finds no value and says what the tool reads next: the user's configuration, the
+environment, or the tool's default. The plugin assumes no command line option names
+another configuration, such as `--config` or `-c`, and no environment variable overrides a
+setting, such as Cargo's `CARGO_BUILD_JOBS`, since errata does not see either. The
+rule is unknown, with a message naming the file and line, for:
+
+- a file the tool reads that does not parse, or that is not UTF-8;
+- a key that names a table, or a list that holds one;
+- for golangci-lint, two keys that differ only in case;
+- for Cargo, `include`; a float, a date or a time in any file it reads, under any key, since Cargo
+  1.101.0 then loads no configuration at all; and a list for the key with an item that is not a
+  string, such as `rustflags = ["-Ca", 1]`, which Cargo refuses when it reads the key;
+- for RuboCop, a file with `<%`, which RuboCop runs as ERB before it reads the YAML; `inherit_gem`,
+  which reads a file from an installed gem; an `inherit_from` that names a URL, a file outside the
+  repository, a file the entry does not list, or that leads back to itself; a parameter an
+  `inherit_mode` on the way names, which RuboCop then joins or overrides otherwise; a parameter the
+  cop's department also sets, such as `Layout.Enabled` beside `Layout/LineLength.Enabled`; and a
+  key that names a cop alone;
+- for PHPStan, an `includes` item the entry does not list, outside the repository, or that holds
+  `%`, a parameter Nette expands; a key written with `!`, which replaces the included value; a list
+  PHPStan joins to items of its own, above; and NEON the plugin's reader does not read, below;
+- for PHPUnit, a root element other than `<phpunit>`, a `<!DOCTYPE>` or other `<!` declaration, an
+  element of `<php>` named twice for one key, and one with no `value`;
+- in YAML, a second document, a tag, a merge key `<<`, a key that is not a plain string, a key
+  twice in one mapping, NEL, LS or PS characters, which YAML 1.1 reads as line ends, and a plain
+  scalar such as `.e+5` or `-.E-3`, which Psych takes for a float and fails to read, and a plain
+  date or time such as `2024-01-01` or `2001-12-14 21:59:43`, which Psych reads as a Date or a
+  Time, a class RuboCop's safe load does not permit; on either RuboCop loads no file. Quote one
+  to keep it a string.
+
+PHPUnit reads an attribute as libxml gives it: a tab, an LF or a CR written in the value is a
+blank, while `&#9;`, `&#10;` and `&#13;` stay (`bootstrap="a<TAB>b.php"` runs `a b.php`). It
+trims `bootstrap`, `cacheDirectory` and `extensionsDirectory`, so `bootstrap="  b.php  "` gives
+`b.php`, not literal. `<php>` and its elements are read only outside a namespace: under a default
+`xmlns` or a prefix, PHPUnit 13.5.6 passes over them.
+
+PHPStan's NEON has no maintained Go parser, so the plugin's reader is a port of nette/neon
+3.4.10's lexer and parser, and reads a file as Nette does or refuses it. Its tests replay a corpus
+of generated files that Nette decoded, and hold the reader to Nette's value or refusal for each.
+It reads mappings and lists by indentation, a list item that opens a mapping (`- message: ...`) or
+another list (a second dash on the item's own line), `key = value`, brackets `[...]`, `{...}` and
+`(...)` over one line or several, quoted and plain strings, entities such as `Foo(1)`, and
+comments. Nette compares a line's indentation with its own block's alone, so one block indented
+with tabs and another with spaces read; a block whose lines mix them is refused, as Nette
+refuses it. Beside what Nette refuses, the reader refuses a multi-line string (`'''` or `"""`),
+a CR that ends no line (Nette drops it), a block or bracket that mixes items with keys and items
+without, a key Nette or PHP makes a number, such as `1:` or `'1':`, and a hex, octal or binary
+number of 16 digits or more, such as `0x8000000000000000`, which Nette reads only when PHP has
+the bcmath extension.
+
+Each value is the setting's text at the line it starts on, as errata counts lines: a string's text
+without its quotes, a number or a boolean as the file writes it. A list gives one value for each
+item. A value the tool reads as other text is not literal:
+
+- a YAML plain scalar that RuboCop's YAML 1.1 or golangci-lint's YAML 1.2 reads as another value
+  than its text: `0x10`, `010`, `1_000`, `3.10`, `1e3`, `1:20`, `yes`, `Off`, `True`, `~`, `:sym`, a
+  date, `.inf` or `.nan` in any case; `true`, `false`, a decimal integer, a float written as its
+  shortest decimal (`3.1`, not `3.10` or `1000000000.00000001`) and a string that starts with a
+  digit, such as `5m`, are literal;
+- a TOML integer not written in plain decimal, a float, a date or a time;
+- a NEON value Nette reads as another value: a boolean other than `true` and `false`, `null`, a
+  number not written as a plain decimal integer (`1.`, `007`, `0x1F`), a date, an entity; and any
+  value with `%`, a parameter such as `%rootDir%`;
+- RuboCop's `Enabled: pending`, which `AllCops.NewCops` decides;
+- a relative path in RuboCop's `Include` or `Exclude`, or in a PHPStan path parameter (`paths`,
+  `excludePaths`, `bootstrapFiles`, `scanFiles`, `scanDirectories`, `stubFiles`, `tmpDir`), set in
+  a file of another directory than `dir`, since the tool resolves it against that file's
+  directory.
+
+The files one entry reads may make at most one token for every 16 bytes of its `max_bytes`; a token
+is a line end, a comma, an opening bracket or brace, an `=` or a `:`.
+
+#### Settings of these toolchains other kinds read
+
+Many files of these toolchains already have a reader. Use these, not `tool-config`:
+
+| File | Kind | What it reads |
+|---|---|---|
+| `go.mod`, `go.work` | [`tool_version`](#tool_version), [`dependency`](#dependency) | the `go` and `toolchain` lines; requires and replaces |
+| `rust-toolchain`, `rust-toolchain.toml` | [`tool_version`](#tool_version) | the channel |
+| `Cargo.toml`, `Cargo.lock`, `Gemfile`, `Gemfile.lock`, `composer.json`, `composer.lock`, `*.csproj`, `packages.lock.json` | [`dependency`](#dependency) | the dependencies and their versions |
+| `.ruby-version`, `.tool-versions` | [`tool_version`](#tool_version) | the version |
+| `global.json`, `Package.swift` | [`tool_version`](#tool_version) | the .NET SDK and the Swift tools version |
+| `Package.swift` | [`literal`](#literal) | a literal argument, such as `package.dependencies[0].from` |
+| `php.ini` | [`ini`](#ini) | a directive, as PHP reads the file |
+| `*.csproj`, `Directory.Build.props` | the [`msbuild`](#the-msbuild-plugin) plugin | a property or a package reference, evaluated |
+| `.editorconfig` | the [`editorconfig`](#the-editorconfig-plugin) plugin | any key, `dotnet_diagnostic.<id>.severity` among them |
+| `.swiftlint.yml`, `nuget.config`, `.golangci.json` | [`yaml`](#yaml), [`xml`](#xml), [`json`](#json) | a path in the one file, with no search or layering. SwiftLint's nested and `parent_config` files and NuGet's merge up the tree are not read yet (#432) |
 
 ### The `proto` plugin
 
@@ -12646,7 +12933,8 @@ sops refuses to load or decrypt some files, and the rule is then unknown, naming
 `unencrypted_suffix`, `encrypted_suffix`, `unencrypted_regex`, `encrypted_regex`,
 `unencrypted_comment_regex` and `encrypted_comment_regex`, no master key and no key group, and a
 value the file's rule has sops encrypt that is written plain, under a tag or not, but for null and
-the empty string. With no rule, sops
+the empty string; and a key yaml.v3, which sops loads with, types as no string, such as a plain `True`, `~`,
+`0x10` or `1.10`, which sops refuses to encrypt and to decrypt; quote it. With no rule, sops
 encrypts every value but under a key ending in `_unencrypted`. A rule by comment, the last two, needs
 the comments above a value, which the plugin does not read, so with one every plain value is not
 literal.
@@ -14136,7 +14424,7 @@ extract:
 
 | Command | Arguments | Values |
 |---|---|---|
-| `project` | `NAME`, `VERSION`, `DESCRIPTION`, `HOMEPAGE_URL` | the argument |
+| `project` | `NAME`, `VERSION`, `DESCRIPTION`, `HOMEPAGE_URL` | the argument; a `VERSION` of one or two numbers is written out to three, `1.2` as `1.2.0`, since CMake compares 1.2 as 1.2.0 where errata's `semver` reads `1.2` as every 1.2 release |
 | `cmake_minimum_required` | `VERSION` | the argument, a range such as `3.20...3.31` as written |
 | `set` | `VALUE` | the value, its arguments joined by `;` as CMake joins them; for a cache entry without `FORCE`, the default, which a `-D` or an earlier configure's cache overrides |
 | `option` | `VALUE`, `HELP` | the default, `ON` or `OFF`, which a `-D` or an earlier configure's cache overrides; the help text |
@@ -14498,7 +14786,16 @@ directory that holds it: with `mounts: {/etc/nginx: deploy}`, `include /etc/ngin
 byte order, its `*` matching no name that starts with a dot unless the pattern's name does; one
 that matches nothing adds nothing. A pattern whose last name matches `.` or `..`, such as
 `conf.d/.*`, makes the rule unknown: glob(3) lists the directory itself, and nginx refuses to read
-it as a file.
+it as a file. So does a pattern that matches a directory, such as `conf.d/*` over a directory
+`conf.d/old`, where a file errata was sent under it shows that directory.
+
+nginx opens the path as written, and the kernel cleans none of it. A path whose last name is empty,
+`.` or `..`, such as `/`, `conf.d/` or `a.conf/.`, names a directory or nothing, and nginx refuses
+it, so it makes the rule unknown. So does a pattern ending so, such as `conf.d/*/`: it matches
+directories alone, which nginx refuses where one exists and reads nothing where none does. A `..`
+is read only after a name that a file errata was sent shows is a directory: `sub/../a.conf` reads
+`a.conf` when errata was sent a file under `sub`, and any other `..` makes the rule unknown, since
+nginx refuses the path where the name before it is no directory.
 
 Each file an include reads must be one `includes` names, by its path or by a pattern that covers
 it, so errata sends it: an include errata was not sent, a pattern with `?` or `[` or a `*` before
@@ -14538,9 +14835,12 @@ Matchers such as `@api` are directives of the site: `site['@api']`.
 `{args[i:j]}` replaced by the import's arguments. A value an argument gives is at the import's
 line. `import` of a file or a pattern reads it from the directory of the importing file, through
 `includes` and `mounts` as nginx's include does, and a snippet the file defines serves the files
-after it. An import errata was not sent makes the rule unknown, since its tokens may change every
-block after it; so do an import with a block, a cycle of imports, and imports that expand past 4
-million tokens.
+after it. Caddy cleans a relative path, so `import a.caddy/` reads `a.caddy`, and opens an absolute
+one as written, which errata reads as it reads nginx's paths, but for a pattern ending in `/`, `.`
+or `..`, which imports nothing, or makes the rule unknown where Go's glob cannot read the pattern,
+such as `/etc/caddy/a[/`, which Caddy refuses. An import errata was not sent makes the rule
+unknown, since its tokens may change every block after it; so do an import with a block, a cycle of
+imports, and imports that expand past 4 million tokens.
 
 Caddy joins a `{}` that starts a line, and the rest of that line, to the directive before it, and
 what they mean is that directive's to decide, so such a line makes the rule unknown.
@@ -15134,7 +15434,7 @@ message names the file and the line:
 The reader was held to `Import-PowerShellDataFile` and `Test-ModuleManifest` in PowerShell 7.6.11
 and 7.4.6, from the images `mcr.microsoft.com/dotnet/sdk@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e`
 and `mcr.microsoft.com/powershell@sha256:206a748b34deec1b64553fcfa92294fc871c2df5855e9f340df172756bef201f`,
-each under its own culture, de-DE and tr-TR, on 3,996 files: the probes that set each rule above,
+each under its own culture, de-DE and tr-TR, on 4,006 files: the probes that set each rule above,
 the three files the example reads, a review's cases, and files a seeded generator writes and
 mutates. On none does it read a literal any of them does not give.
 
@@ -15285,7 +15585,8 @@ cannot read it as the tool does:
 |---|---|
 | a `pnpm-workspace.yaml` that is no mapping, a `packages` that is no list of strings, a catalog that is no mapping, a range that is no string, such as `3` or a date, a named catalog that is null, or the default catalog under both `catalog:` and `catalogs.default` | pnpm 10's `readWorkspaceManifest` and `getCatalogsFromWorkspaceManifest` refuse each; quote a range that YAML reads as a number |
 | a YAML tag anywhere in a `pnpm-workspace.yaml` other than `!!str` on a scalar, `!!map` on a mapping, `!!seq` on a list and the non-specific `!`, on a value or on a key, in a block or a flow mapping, however the tag is written (`!!seq`, `!<tag:yaml.org,2002:seq>` or a `%TAG` handle); and a merge key `<<` written under `!`, with an anchor, or as an explicit `? <<` key in a block mapping | pnpm's loader refuses a tag it does not know, such as `!custom`, and one of YAML's own on a node of another shape; it refuses an `!!int`, `!!float`, `!!bool`, `!!null` or `!!timestamp` whose text its own resolver does not read, such as `!!int 1_0`, so errata refuses each of those, and `!!merge`, wherever they are; it reads `!!binary`, `!!set`, `!!omap` and `!!pairs` into values no catalog holds, and refuses a `!!binary` key. errata's reader merges `! <<: *b` and a block `? <<` key where pnpm's loader reads a key named `<<`. pnpm reads some of these, such as `!!int 10:` and `!!merge <<:` on a key, or `!!int 10` as a value outside a catalog: errata refuses them all the same, on the safe side |
-| a catalog name or a package of a catalog that js-yaml, pnpm's YAML loader, reads as a number, a boolean, null or a date when it is not quoted, such as `1.10`, `0o17`, `true`, `~` or `2001-01-01`, quoted or not | pnpm's loader makes such a key a name with JavaScript's `String()`, so the catalog `1.10` is `1.1` to pnpm, and `~` and `null` are one key, which it refuses; errata does not yet see whether a key is quoted, so rename the key |
+| a catalog name or a package of a catalog that js-yaml, pnpm's YAML loader, reads as a number, a boolean, null or a date because it is not quoted, such as `1.10`, `0o17`, `true`, `~` or `2001-01-01` | pnpm's loader makes such a key a name with JavaScript's `String()`, so the catalog `1.10` is `1.1` to pnpm, and `~` and `null` are one key, which it refuses; quote the key. A quoted key, a block scalar key and a key under `!!str` or `!` on the same line as its text read as written. js-yaml drops a tag that ends its line before a plain key on the next line, so such a key is refused as not quoted, and so is one in a flow mapping, on the safe side. A quoted key that a merge key `<<` gives the catalog, and a quoted key such as `'1.10'` in a mapping that holds a merge key, are refused too: a merged plain `1.10` is a second key to pnpm, `1.1`, which errata's reader does not keep |
+| a value under `!!str` on the line above a text that js-yaml reads as no string, such as `1.10` or `true` | js-yaml drops the tag there, so pnpm reads a range or a `packages` item as a number and refuses the file; quote the value. errata refuses the same value in a flow mapping too, where pnpm reads it as written, and anywhere else in the file, such as under `overrides`, where pnpm reads the number without refusing |
 | a `bun.lock` whose `lockfileVersion` is not 0 or 1 | Bun refuses another version, and a later one may key its packages otherwise |
 | a `bun.lock` whose `workspaces` holds no root workspace, a mapping under `""`, a workspace that is no mapping, a `name` that is no string, a workspace other than the root's with no `name` or a `version` that is no string or that Bun's semver parser refuses, such as `latest`, `~1` or `1.2.3.4`, an `optionalPeers` that is no list of strings, or a `dependencies`, `devDependencies`, `optionalDependencies` or `peerDependencies` that is no mapping of strings, or that holds a URL of a scheme Bun does not fetch from, such as `ftp://x/y.tgz`, or a folder whose range holds a colon, such as `./a:b`, `C:/x` or an alias `npm:x@./a` | Bun refuses the file; every `bun.lock` Bun writes has a root workspace. Under `lockfileVersion` 0 Bun reads the dependency sections of a workspace other than the root's whatever they hold, and errata refuses them all the same, on the safe side |
 | a `bun.lock` entry with fewer items than its resolution's, an item of another kind, a resolution of no form Bun reads, such as `npm:x`, or a workspace the file's `workspaces` does not declare; under `lockfileVersion` 0, a workspace's entry with no mapping after its first item, such as `["a@workspace:packages/a"]` | Bun refuses the file for each |
@@ -15695,6 +15996,654 @@ checks:
     allow_empty: [ignored]
     assert: size(ignored) == 0
 ```
+### The `devloop` plugin
+
+`errata-ext-devloop` provides the kind `devloop`, which reads the dev loop configurations of
+[Skaffold](https://skaffold.dev/) (`skaffold.yaml`), [DevSpace](https://www.devspace.sh/)
+(`devspace.yaml`) and [Tilt](https://tilt.dev/) (`Tiltfile`). It reads a YAML file with errata's yaml
+reader, applies the profiles an entry names as the tool does, and reads a Tiltfile with the Bazel
+plugin's Starlark parser (buildtools' `build` package). It never runs a tool and runs no Starlark.
+
+```yaml
+extract:
+  skaffold_api:
+    devloop: {file: skaffold.yaml, key: "build.artifacts[*].image", profiles: [prod]}
+  devspace_api:
+    devloop: {file: devspace.yaml, key: images.api.image, profiles: [prod]}
+  tilt_api:
+    devloop: {file: Tiltfile, call: docker_build, arg: ref, where: {context: api}}
+  built:
+    devloop: {files: [skaffold.yaml, devspace.yaml, Tiltfile], list: images}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind |
+| `tool` | string | `skaffold`, `devspace` or `tilt`. Left out, the file's name says: `skaffold*.yaml` or `.yml`, `devspace*.yaml` or `.yml`, and `Tiltfile`, `Tiltfile.*`, `*.tiltfile` or a `.star` file; a name that is none of these is an error |
+| `key` | string | a path in the effective configuration of a `skaffold.yaml` or `devspace.yaml`, as the yaml kind reads one |
+| `profiles` | list of strings | the profiles to apply, in order, as `skaffold -p` or `devspace -p` applies them |
+| `call`, `arg` | string | in a Tiltfile, the function a call calls and the argument to read, such as `docker_build` and `dockerfile` |
+| `where` | map | with `call`, arguments a call must pass, each with the value it must pass |
+| `list` | string | `images`, every image a file builds, or `profiles`, every profile a YAML file defines |
+
+An entry sets one of `key`, `call` and `list`. A spec that sets an argument `docker_build`,
+`custom_build`, `k8s_yaml`, `helm` or `k8s_resource` does not take, a profile twice, or one written
+`-name`, is refused when errata loads it.
+
+**Skaffold.** The plugin reads `skaffold/v4beta1` to `v4beta14`, every document of the file as a
+configuration of its own. It applies the profiles that always activate first, in the file's order,
+then the named ones, as Skaffold 2.26.0 does: a profile's `build.artifacts` replaces the list when it
+is not empty, its other fields replace a field they set, and its `patches` (`add`, `remove`,
+`replace`, `move` and `copy`, with the rules of the yaml-patch library Skaffold uses) apply after.
+A profile named that no configuration defines makes the rule unknown, as Skaffold refuses it. A
+value a `{{ }}` template writes is not literal. An absent field gives no value: the plugin fills in
+no default, so a `context` the file leaves out is not `.`.
+
+**DevSpace.** The plugin reads `version: v2beta1`. It applies the profiles DevSpace 6.3.21 does:
+the named ones and those whose activation always holds, each with its `parent` or `parents`, in
+DevSpace's order, and each profile's `replace` then `merge` (a JSON merge patch). A value holding
+`$` is not literal, since DevSpace may substitute a variable into it.
+
+A profile that may activate or not, by an environment variable, a kube context, a command or a
+variable, may change what it touches: the plugin applies it as well, with every value it sets or
+adds marked not literal, so the rule is unknown where the answer depends on it.
+
+**Tilt.** Each call of `call` gives the value of `arg`, by keyword or by position as Tilt's
+signature for the call places it, at the line the value starts on, as the bazel kind reads one: a
+string, a decimal int, `True`, `False` and `None` are literal, a list or tuple gives each item, and
+anything else is the text as written, not literal. A call in a function's body, a loop, an `if` or a
+comprehension is not literal either, since it may run any number of times. `list: images` lists the
+`ref` of each `docker_build` and `custom_build`. A Tiltfile's `load()` and `include()` of another
+file of the repository make the rule unknown unless the request holds that file; `ext://`
+extensions are not followed.
+
+The plugin makes the rule unknown, naming the file and the line, for a file the tool refuses where
+the plugin knows the rule: a YAML file that does not parse, a version it does not read, a
+Skaffold `requires` that is not empty, two configurations of one `metadata.name`, a patch that
+fails, one that leaves a null artifact, on which Skaffold fails, or a value of a shape Skaffold's
+types cannot hold, such as a mapping where an image goes; a DevSpace `imports`, a
+profile's `patches`, a parent from another file, or an image the profiles leave with no image
+name; and a Tiltfile Starlark does not compile (an escape it refuses, a number its grammar does not
+take, such as `0755`, `0x`, `1_0` or `1e400`, a set literal, `is`, comparisons chained, a keyword
+argument after a `*args`), a call of the five
+functions or of their helpers whose arguments Tilt refuses to unpack, a `fail()` or a dict literal
+that writes one key twice where it always runs, or two `docker_build` or `custom_build` calls of one
+image that both always run. More than 100000 values,
+or values past `max_bytes` in all, make the rule unknown too.
+
+A key the tool's schema lacks makes the rule unknown, as both tools parse a file strictly and
+refuse a typo. For Skaffold that is any key the file writes, in a profile too, held to the schema
+Skaffold 2.26.0 publishes for the file's `apiVersion`; a key a patch adds is kept, since Skaffold
+reads what its patches leave without that check. For DevSpace it is a key a profile writes, and
+any key of the configuration the profiles leave, the file's own or one a `merge` adds, held to
+DevSpace 6.3.21's schema and the fields its Go types read beside it. A Skaffold type takes no key
+its schema does not list, a type of no fields such as `tagPolicy.sha256` none at all; only a map
+takes any key, such as a `buildArgs` or a Helm release's `setValues`, and keys there are not
+checked. So do `build.cluster` and an artifact's `kaniko`, with any key below them: Skaffold reads
+both leniently, whatever its schema says.
+
+Each Skaffold value is held to the shape of its Go type, as Skaffold's decode with yaml.v3 holds it,
+in a profile too and in what a profile's patches leave: a list or a mapping where a scalar goes, a
+scalar or a list where a struct or a map goes, and a scalar or a mapping where a list goes make the
+rule unknown, and a null fits anywhere. A string takes any scalar, a bool `true` or `false` and the
+YAML 1.1 words yaml.v3 still reads into one (`yes`, `off` and the like, quoted or not), and an int
+any int of 64 bits or a float yaml.v3 casts to one, such as `3.5` or `-.inf`, up to 2^63. A quoted
+`"3"` is no int, `.nan` none either, and `notabool` no bool. The top of `build.cluster` and of a
+`kaniko` artifact, a port forward's `port`, a Helm release's `setValues` values and a patch's
+`value` take any node. `!!binary` data is taken where a string goes, when it is base64; where a
+bool or an int goes the plugin makes the rule unknown rather than follow yaml.v3 into it.
+
+A Skaffold patch, as Skaffold applies it, finds no field that holds a null, an empty string or an
+empty list, since Skaffold writes the configuration out without them first. A `copy` makes a
+copy, so a later patch of it leaves the original as it was.
+
+In a Tiltfile, `None` passed for an argument Tilt 0.38.0 takes a `None` for leaves it unset and
+gives no value; for one it refuses a `None` for, such as `container_args` or `ref`, the rule is
+unknown. So it is for a literal of a kind Tilt does not take for the argument, or holds as an item
+or a dict key or value there: an int for `ref`, a list for `dockerfile`, a string for
+`resource_deps`, an int in `container_args`, a `build_args` that is no dict of strings, a `None` in
+`ignore` or in `build_args`. Where Tilt takes any sequence,
+such as `resource_deps` or `ignore`, a dict is one, of its keys, and its keys are held to the
+items' kinds. An empty `command` of a `custom_build` and an empty `k8s_yaml` are refused. A string
+Tilt holds to a rule of its own is held to it too: a `ref`, an `extra_tag` or an `image_deps` item
+must be an image reference as Tilt parses one (distribution's grammar, so `API` and `a\b` are
+none), a `k8s_resource` name may not hold `/` or `%`, a port forward is `local`, `local:container`
+or `host:local:container` with ports from 0 to 65535 (an int one too), a label is one Kubernetes
+takes, and `pod_readiness` and `discovery_strategy` are modes Tilt knows; a string whose escapes
+the plugin does not read there is refused too, since it cannot be checked. A `docker_build` passing
+both `dockerfile` and `dockerfile_contents` is refused. The helpers whose calls the five take as
+values are held to Tilt the same way: the live update steps `sync`, `run`, `fall_back_on`,
+`initial_sync` and `restart_container`, `port_forward` and `link`, so `sync(1, '/app')`,
+`run(None)`, `port_forward('a')` and `link(5)` are refused, as are a `sync` to a path that is not
+absolute and a `link` URL Go's `net/url` does not parse. A `live_update` written as a list of steps
+must hold a `sync` or a `run` and keep Tilt's order: `initial_sync` once and first, then
+`fall_back_on`, `sync`, `run` and `restart_container`. These are decided wherever the call stands,
+so a call Tilt never runs, in an `if False:`, is refused too.
+
+A `fail()` that may run, in a function or an `if`, leaves no value of the file literal; so does a
+dict literal there that writes one key twice, compared by value as Starlark compares them (`1` and
+`1.0` are one key), and a second call of one image ref where one of the two may not run, since Tilt
+stops the file at it.
+Two refs Docker Hub reads as one image, such as `api` and `docker.io/library/api`, are one ref.
+
+Two things Tilt refuses the plugin cannot see, and a value it reads there may be one Tilt never
+gets to: a file a call names that the repository lacks, such as a `context` with no Dockerfile,
+since the plugin opens no file the request does not send; and the checks Tilt makes once the file
+has run, against the resources the YAML files declare, such as a `k8s_resource` that names no
+resource, an `image_deps` image no call builds, a resource that depends on itself, or a
+`restart_container()` step of an image a Kubernetes resource runs. Nor does it
+see a value Starlark computes, such as `'a' + 'b'`, which is not literal anyway, or a live update
+step the file makes and never passes to a `live_update`, which Tilt refuses.
+Nor does it catch an error Starlark meets as it computes over literals, such as `1 + 'a'`,
+`'a'.nope` or `(1).real`: Tilt refuses such a file, and the plugin gives its values.
+
+The readers were held against the tools over 800 generated files each: Skaffold 2.26.0's
+`skaffold diagnose`, DevSpace 6.3.21's `devspace print`, and for a Tiltfile both Tilt 0.38.0
+itself (`tilt alpha tiltfile-result`) and its Starlark with its signatures. On that sample no value
+the plugin marks literal differs from the tool's, and no file the tool refuses gives values, but
+in the two cases above: 22 Tiltfiles that name a file the sample lacks and 4 that fail a check after
+the run. The plugin refuses 2 DevSpace files and 15 Tiltfiles the tool reads, each a call Tilt never
+runs that it would refuse, or a ref of escapes the plugin does not read.
+It refuses a bytes literal, `b'a'` or `rb'a'`, a number glued to the keyword after it, such as
+`1if`, or a float such as `1.e5`, too, though Tilt reads each.
+
+The image names a dev loop builds can be held to the images a manifest runs with
+[`compare: image`](#compare), using `list: images` or a `key` on
+each side.
+
+### The `edn` plugin
+
+`errata-ext-edn` provides the kind `edn`, which reads a path in a file of
+[extensible data notation](https://github.com/edn-format/edn): Clojure's `deps.edn` and `bb.edn`,
+`shadow-cljs.edn`, Integrant and Aero configs, and data files such as `resources/*.edn`. It reads
+EDN with a reader of its own into the tree the [`yaml`](#yaml) kind reads, so the path, its
+filters, `as: map` and `as: record` work as they do there.
+
+```yaml
+extract:
+  clojure:
+    edn: {file: deps.edn, path: ":deps['org.clojure/clojure'].:mvn/version"}
+  test_deps:
+    edn: {file: deps.edn, path: ":aliases.:test.:extra-deps", as: map}
+  port:
+    edn: {file: resources/config.edn, path: ":server.:port"}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: one file, or a list or glob of files |
+| `path` | string, required | the path read in the file's form, in the [path grammar](#paths); `$` is the whole form |
+| `as` | `map` or `record` | as `yaml` takes it: `map` hands each map the path selects over whole, `record` reads `fields` from each node into one record |
+| `fields` | map | for `as: record`, as `yaml` takes it, each field a path from the node |
+
+A map's key is a step of the path. A keyword is written with its colon, and a keyword step may be
+written bare at the path's start or after a dot: `:aliases.:test` reads as `[':aliases'][':test']`.
+A bare keyword step holds letters, digits and `*+-_?$%&#:/`; write any other in quotes, such as
+`[':a.b']`. A string key is its content and a symbol key its text, so `org.clojure/clojure` is
+`['org.clojure/clojure']`. Any other key, such as Integrant's composite `[:a/b :c/d]`, is the key
+printed with one space between its items: `['[:a/b :c/d]']`. A tagged element in such a key is
+printed as its tag, a space and its form, so `[#ig/ref  :a]` is `['[#ig/ref :a]']`. A number key
+is named as written, `['42N']` for `42N`, where clojure.edn finds a number key by its value: `42N`
+and `+42` by `42`, `-0` by `0`, `1.50` by `1.5`. So a step or a filter that finds no key in a map
+with a key that is, or holds, a number written with `N` or `M`, an integer written with `+` or as
+`-0`, or a float, makes the rule unknown. The same holds for a step written in a spelling other
+than the file's: `['42N']`, `['+42']` or `['0x2A']` over `{42 :a}`, or `['[1,2]']` over
+`{[1 2] :a}`, and a step that is a character, an `#inst`, a `#uuid`, a collection or a quoted
+string, such as `['\\u0061']` over `{\a :a}` or `['[1]']` over `{(1) :a}`, where `clojure.edn`
+finds the key by its value. Such a step reads a key written as
+it is, and a miss in a map with a key of its kind makes the rule unknown. A map whose two keys make the same
+step, such as the string `"a"` and the symbol `a`, makes the rule unknown. A vector, a list and a
+set are read by index, `[0]`, or whole, `[*]`, a set in the order the file writes it.
+
+Each value is at the line its form starts on. A scalar's text is as the file wrote it: `1.50M`
+stays `1.50M`, `42N` stays `42N`, a keyword keeps its colon and a character its backslash, as
+`\newline`. A string's text is its content, its escapes read. An `#inst` or a `#uuid` is literal,
+and its text is its string. A filter compares a number as Clojure's `=` and `==` do
+([Filters](#filters)), so `42N` equals `42` and `1.50M` against `1.5` makes the rule unknown,
+`nil` as `null`, `true` and `false` as booleans, and every other scalar by its text.
+
+Any other tagged element, such as Aero's `#env`, `#or`, `#profile`, `#ref` and `#include`,
+shadow-cljs's `#shadow/env` or Integrant's `#ig/ref`, is what the program that reads the file
+computes. Its value is the element as written, tag included, and not literal, and its condition
+is the tag, such as `#env`. A path that steps into a tagged element and selects nothing there makes
+the rule unknown, since what the element holds is not the file's. A map key that holds a tagged
+element is computed, and the program may compute any key, the one a path names among them. So
+every value in that map is not literal, a key the path finds too, with the computed keys' tags as
+its condition, and a step that finds no key there makes the rule unknown. A value handed
+over whole with `as: map` or `as: record` is not literal when it holds a tagged element, and its
+condition names each tag in it.
+
+errata returns a value only where the EDN specification and `clojure.edn`, which reads `deps.edn`
+and, in babashka, `bb.edn`, read the same value from the file. A test holds the reader to
+`clojure.edn` under Clojure 1.12.8 and babashka 1.13.232 on 4000 generated files: every file errata
+reads, both read to the same value. The rule is unknown, naming the file and the line, for:
+
+| The file holds | Why errata refuses it |
+|---|---|
+| a reader conditional `#?` or `#?@`, a namespaced map `#:a{...}`, a symbolic value `##Inf`, metadata `^`, or any other `#` form but `#{`, `#_` and a tag that starts with a letter | Clojure's reader has them and EDN does not; `#?` belongs in `.cljc` files |
+| a map key written twice, or a set member, as `clojure.edn` compares them | `clojure.edn` refuses it. `1` and `1N` are equal, as are `[1 2]` and `(1 2)`, `1.0M` and `1M`, and two `#inst`s at one millisecond. errata compares what a tag tags the same way, so it refuses `#{#a 1 #a 1N}`, which `clojure.edn` reads, as it compares there as Java does |
+| a number EDN does not write: hexadecimal `0x1F`, octal `017`, radix `2r101`, a ratio `1/2`, `1.`, or a leading `0` | `clojure.edn` reads them and EDN has none |
+| a float past what a double holds, such as `1e400` or `1e-400` | `clojure.edn` reads it as infinity or zero, not as the text written |
+| a keyword or a symbol EDN does not write, such as `::a`, `:1`, `a/b/c`, `a::b` or one holding a quote or a vertical bar | Clojure reads some of them as another name, or refuses them |
+| a character other than `\c`, `\newline`, `\return`, `\space`, `\tab` or `\uXXXX`, or a string escape other than `\t \r \n \\ \" \b \f \uXXXX` | EDN has no other; an octal `\o101` or `\101` is Clojure's alone |
+| half of a surrogate pair written as a `\u` escape, without its other half | it is no character; Java keeps the half |
+| an `#inst` that is no date `clojure.instant` reads, one before 1583, or a leap second | Java's calendar counts a date before 1583 in the Julian calendar, and rolls a leap second over |
+| a `#uuid` other than 32 hexadecimal digits in groups of 8, 4, 4, 4 and 12 | Java reads a shorter form, such as `1-1-1-1-1`, as another text |
+| no form, or a second form after the first | `read-string` returns `nil` for the one and never reads the other |
+| bytes that are not UTF-8, or a byte order mark | Clojure's reader reads the mark as part of the first form |
+| white space other than space, tab, line ends and commas, such as a form feed or U+2028, outside a string | Java counts it as white space and EDN does not |
+
+A comment ends at a LF or a CR. The plugin bounds its work by `max_bytes`: a file may hold one form
+for every 8 bytes of it, discarded forms counted, and the values may hold `max_bytes` bytes in all,
+their conditions counted, and 100000 values across the files. Working out the conditions may take
+1000000 steps across the files, each a tag merged again into a value's condition or walked to find
+the tags a set of values share; a file past that makes the rule unknown.
+
+### The `nix` plugin
+
+`errata-ext-nix` provides the kind `nix`, which reads the literal values of a Nix file: an
+attribute of the set the file evaluates to, such as a `flake.nix`'s input URLs and `rev` pins, a
+derivation's `version` in a `let`, or a NixOS module's options. It reads the file with a lexer and
+a parser of its own after Nix 2.36's `lexer.l` and `parser.y`, and runs no Nix. It was checked
+against Nix 2.36.1 (`nix-instantiate --parse` and `nix-instantiate --eval` with default settings,
+and `nix flake metadata` for a `flake.nix`) over a generated corpus and hand written cases.
+
+```yaml
+extract:
+  nixpkgs:
+    nix: {file: flake.nix, path: inputs.nixpkgs.url}
+  urls:
+    nix: {file: flake.nix, path: 'inputs.*.url'}
+  version:
+    nix: {file: default.nix, let: version}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind |
+| `path` | string | an attribute path into the set the file evaluates to: names joined by `.`, each an identifier, a name in double quotes (with `\"` and `\\`) or `*`, which matches every attribute there |
+| `let` | string | the name a `let` at the file's top binds, then an attribute path into its value as for `path`; give it or `path`, not both |
+
+The file's value is read through the forms Nix evaluates without reading anything else: a
+function at the top (`{ pkgs, ... }:`, which a `default.nix` or a `shell.nix` usually is) is read
+in its body, and so are a `let`, a `with` and an `assert` around the set. Attribute paths merge as
+Nix's parser merges them, so `a.b = 1;` and `a = { c = 2; };` make one set. A `*` gives a value
+for each attribute in the order the file first defines it, with the path it matched as the
+condition. A path that ends at a set is refused; one that names no attribute gives no value, so
+`allow_empty` decides.
+
+Each value is at the line its text starts on, keyed by the last name of the path. A string gives
+its text with Nix's escapes `\n`, `\r` and `\t` decoded, any other escaped byte as itself, and a
+line end as a LF. An indented string `''...''` gives its text with the indent cut as Nix cuts it,
+and its escapes `''$`, `'''` and `''\` decoded. An integer gives its value in decimal, a minus
+before one its negative, and `true`, `false` and `null` themselves. A list gives a value for each
+element, each at its own line.
+
+These values are not literal, given as the file writes them:
+
+- anything Nix computes: a variable, a call such as `fetchFromGitHub { ... }` or
+  `stdenv.mkDerivation { ... }`, an operator, a string or a path with `${}` in it, a function;
+- a float, a path, a `<...>` lookup and a URL, which Nix reads as a path or a string the kind
+  does not model;
+- a value under an `assert`, which Nix may fail; a value in a set that computes the name of an
+  attribute with `${}`, which may be the one read; a value in a `rec` set with `__overrides`; an
+  inherited attribute;
+- `true`, `false` or `null` when the file binds that name anywhere, and a negative number when it
+  binds `__sub`, which Nix calls for the minus;
+- an indented string that holds a CR.
+
+A `flake.nix` is held to what `nix flake` refuses while it reads the file and locks its inputs,
+before it fetches anything. The value must be a set of `description`, `inputs`, `outputs` and
+`nixConfig` alone, `description` a literal string, `outputs` a function whose argument names are
+flake names (a letter, then letters, digits, `_` and `-`), and the `nixConfig` settings literal. The
+file may not name `__currentSystem` or `__currentTime` as a bare variable, nor hold a `~` path, since
+Nix evaluates a flake purely. Each input's `url` and `follows` is a literal string and `flake` a
+literal boolean. An input without a `type` holds only `url`, `flake`, `inputs` and `follows`; its
+`url` is checked as Nix parses a flake reference, for the forms `github:`, `gitlab:` and
+`sourcehut:` (an owner and a repository, then a branch, a tag or a 40 digit commit hash, and the
+parameters `ref`, `rev`, `host` and `dir`), a flake name such as `nixpkgs/nixos-24.05` or
+`flake:nixpkgs`, `git+https:`, `git+http:` and `git+ssh:` with `ref`, `rev` and `dir`, an `https:`
+or `http:` tarball or file, and `path:`. A typed input of the types `github`, `gitlab`,
+`sourcehut`, `git`, `tarball`, `file`, `path` and `indirect` holds only the attributes its type
+takes, each of its kind, with the ones its type requires; its branch or tag name, commit hash, host
+and URL are checked the same way. `follows` is input names joined by `/`, the first one an input of
+the flake. The input `self` holds only `submodules` and `lfs`, as booleans.
+
+The checks take a subset of what Nix takes. A reference outside it is not literal rather than
+refused: a Mercurial or `git+file:` input, another type, a url with a percent escape or another
+query parameter, a commit hash in upper case or in another encoding, a branch name with characters
+outside letters, digits and `._/+-`, a path with a `.` or `..` component other than a leading
+`./`, a port past 65535, a `flake:` url with an authority (`flake://`), a `follows` whose first
+input itself follows another, which may come back to where it started, or an attribute such as
+`narHash` that Nix checks only later.
+A flake Nix may refuse makes every value of the file not literal, `description` included, with the
+reason as the condition, since Nix refuses the whole flake. They were checked against `nix flake
+metadata` of Nix 2.36.1 with the network cut, which tells a flake it refuses as written from an
+input it cannot fetch. A `flake.lock` is JSON, which the `json` kind reads, so a rule can hold an input's locked
+`rev` to the pin `flake.nix` states:
+
+```yaml
+extract:
+  pin:  {nix: {file: flake.nix, path: inputs.tool.rev}}
+  lock: {json: {file: flake.lock, path: nodes.tool.locked.rev}}
+agree: [pin, lock]
+```
+
+A file Nix's parser refuses is refused, which makes the rule unknown: a syntax error, an attribute
+defined twice, a variable nothing binds, a path that ends in a slash, an integer past 64 bits, the
+pipe operators `|>` and `<|`, which need an experimental feature, or a NUL byte. A path with `${}`
+in it is refused too.
+
+### The `jvm` plugin
+
+`errata-ext-jvm` provides the kind `jvm`, which reads a JVM application's configuration as its
+library reads it: a Spring Boot property as `Environment.getProperty` returns it under a set of
+profiles (Spring Boot 4.2), and a logger's level and appenders and an appender's file as Logback
+1.6 and Log4j 2.25 configure them. It runs none of them. It parses properties files with the
+`properties` kind's reader, YAML with the `yaml` kind's, JSON with the `json` kind's and XML with
+errata's XML reader. It speaks plugin protocol 3 alone, so errata sends every file the tool looks
+for in the class path directory the entry names
+([ADR 0030](adr/0030-a-plugin-names-the-files-its-tool-searches-and-errata-sends-them.md)).
+
+```yaml
+extract:
+  port: {jvm: {tool: spring, key: server.port, profiles: [prod]}}
+  urls: {jvm: {tool: spring, key: app.allowed-origins, dir: service/src/main/resources}}
+  root: {jvm: {tool: logback, key: ROOT, select: level}}
+  sinks: {jvm: {tool: log4j2, key: com.example, select: appenders}}
+  file: {jvm: {tool: log4j2, key: FILE, select: file}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `tool` | string, required | `spring`, `logback` or `log4j2` |
+| `key` | string, required | for `spring`, a property's name in Spring's canonical form: lower case, `-` between words, `[n]` for a list's item, as `server.port` or `app.hosts[0]`. For `logback` and `log4j2`, a logger's name (`ROOT` for the root logger) or an appender's name |
+| `select` | string | for `logback` and `log4j2` only, and required there: `level`, a logger's own level; `appenders`, the names of the appenders a logger's references attach that the file defines; `file`, a file appender's file |
+| `profiles` | list of strings | for `spring` only: the active profiles, as `--spring.profiles.active` would set them. Left out, the files' own `spring.profiles.active` decides, and errata's verdict is the one for a run that sets no profile elsewhere |
+| `dir` | string | the class path directory, relative to the root: `src/main/resources` when left out, `.` for the root |
+
+**What errata sees.** The plugin reads only the files in `dir`: for Spring,
+`application.properties`, `.yml` and `.yaml`, the same in `config/`, and each profile's
+`application-<profile>.*` beside them; for Logback, `logback-test.xml` or `logback.xml`; for Log4j,
+the first of `log4j2-test` then `log4j2` with `.properties`, `.yml`, `.yaml`, `.json`, `.jsn` and
+`.xml`. It does not see the environment, system properties, the command line, other files on the
+class path, a jar's own `application.properties`, or a location `spring.config.import` or
+`spring.config.location` names. A value any of those could decide is not literal: a placeholder
+whose property the files do not set, with or without a default; a Logback variable or Log4j lookup
+the file does not define, such as `${sys:x}`, `${env:X:-d}` or `${HOSTNAME}`; every Spring value,
+when a document errata reads imports another location, where a name no file sets makes the rule
+unknown; a value read past a document activated by
+`spring.config.activate.on-cloud-platform`; and `spring.profiles.*` itself when the entry gives
+`profiles`, but for `spring.profiles.active`, which the plugin then refuses: the command line sets
+it, over any file. A `spring.config.import` counts written as one value or as a list; an empty
+one, `[]` or an empty item, imports nothing, as in Spring.
+
+**Spring Boot.** The files apply lowest first: `application` in the directory, then in `config/`,
+then for each active profile in turn, its file in the directory and in `config/`. In one place
+`.properties` beats `.yml`, which beats `.yaml`. Within a file a later document wins. A
+`.properties` file splits into documents at a `#---` or `!---` line, and a YAML file at `---`. A
+document with `spring.config.activate.on-profile` applies when its profile expression matches,
+with Spring's `!`, `&`, `|` and parentheses. With no `profiles`, the active profiles are
+`spring.profiles.active` from the files; then `spring.profiles.include` comes before them, and
+`spring.profiles.group` adds each group's members after its name. With none of these the profile is
+`spring.profiles.default`, or `default`. The key matches a property written in any relaxed form
+Spring's binder takes, as `serverPort` or `server_port` for `server-port`. A list gives one value per
+item, from the highest document that sets it. A `${name:default}` placeholder takes `name` from
+the same files. YAML is typed by YAML 1.1 as SnakeYAML types it, so a plain scalar Spring reads as
+other text, such as `on` (`true`), `010` (`8`) or `1.50` (`1.5`), comes as the file wrote it and is
+not literal.
+
+**Logback and Log4j.** A level is upper case, as the library prints it; a logger without a level of
+its own has no value, and so does the root at its default. Logback merges every element that names
+one logger, and Log4j takes a logger's last definition whole. A logger or appender sees every
+Logback `<property>` and `<variable>` wherever it stands, with `${name:-default}`; a property's own
+value is filled in where it stands, from the properties before it, so one that names a later
+property is not literal. Log4j reads `<Properties>`, its YAML and JSON forms, and `property.` keys
+in a properties file, and keeps `$${...}` as the text `${...}`. In a JSON or YAML list, an item's
+`type` names its plugin, as Log4j reads it. The plugin assumes the class path holds what the
+configuration needs: the LMAX Disruptor for `<AsyncLogger>` and `<AsyncRoot>`, Jackson for the
+YAML and JSON formats (without it Log4j passes such a file over and takes the next name), and the
+plugin of each appender type. Logback's `FileAppender` and `RollingFileAppender` have a file;
+Log4j's `File`, `RollingFile`, `RandomAccessFile`, `RollingRandomAccessFile` and
+`MemoryMappedFile` have one in `fileName`.
+
+The rule is unknown, with the plugin's message naming the file and line, for a file that does not
+parse or that Spring refuses, such as one with `spring.profiles.active` in a profile's file or a
+malformed profile expression; a property one document writes in two forms; a list set over a single
+value; a property that only a document activated on a cloud platform sets; a YAML key or tag the
+plugin does not read as SnakeYAML does; an `application.xml`; a Logback `<include>`, `<if>`,
+`<define>`, `<springProfile>` or `<springProperty>`; a property read from a file or resource; a
+level word the library does not know; a Logback logger whose level two elements set, since Logback
+applies an element whose `<appender-ref>` names a later appender after the others; two root loggers;
+a legacy `spring.profiles`, in any document, as one value or as a list with an item 0 (Spring
+asks for no other item); a plain YAML `<<` that is not a merge key, which
+SnakeYAML fails on; a second Log4j `<Properties>`, `<Appenders>` or `<Loggers>`; a Log4j attribute
+written as a child element, as `<level>debug</level>`; an `<Appender>` outside strict mode; a Log4j
+`<Property>` with both a `value` attribute and a text; a Log4j arbiter, a `<Select>` or a component
+whose type ends in `Arbiter` in any format, which keeps or drops what it holds by a system
+property, the environment, the class path or a script; a properties key Log4j does not know, a
+dotted key whose first part is none of `property`, `script`, `customLevel`, `filter`, `appender`,
+`logger` and `rootLogger`, written in that case, which Log4j builds as a component and fails on
+with no type; in a properties file, a script, filter, layout or a component below an appender or
+filter with no type, an appender or logger whose name, or an appender whose type, is empty, an
+appender reference with no `ref`, a logger type other than `asyncLogger` or
+`asyncRoot`, `logger.root`, which Log4j passes over, the `filters` list, and a custom level,
+`monitorInterval` or `shutdownTimeout` that Java does not read as a number; two appenders on one file or one
+`fileNamePattern`, which Logback skips, or for Log4j two of different types on one file; the
+appenders of a Log4j root the file does not define, which takes Log4j's default console;
+placeholders or variables that expand past 1000 substitutions or 1 MiB in one read; and an appender
+whose file is computed by a rolling policy's pattern.
+
+### The `ansible` plugin
+
+`errata-ext-ansible` provides the kind `ansible`, which reads a static Ansible inventory, INI or
+YAML, with the `group_vars` and `host_vars` files beside it, as ansible-core 2.21 reads them, and
+the collections and roles of a `requirements.yml` as ansible-galaxy reads them. It runs no Ansible
+and renders no template. It reads INI with the `ini` kind's Ansible dialect and YAML with the
+`yaml` kind's reader and their limits.
+
+```yaml
+extract:
+  port: {ansible: {file: inventories/prod/hosts.ini, host: web1, variable: ansible_port}}
+  version: {ansible: {file: inventories/prod/hosts.yml, group: web, variable: app_version, playbook_dir: playbooks}}
+  web: {ansible: {file: inventories/prod/hosts.ini, group: web, hosts: true}}
+  posix: {ansible: {file: requirements.yml, collection: ansible.posix, key: version}}
+  nginx: {ansible: {file: requirements.yml, role: nginx, key: src}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file` | | errata's: the inventory, or the requirements file |
+| `host` | string | read `variable` as this host sees it |
+| `group` | string | read `variable` for each host of the group, its children's included, or, with `hosts: true`, the group's hosts |
+| `variable` | string | the variable to read; Ansible's magic variables, such as `hostvars` or `inventory_hostname`, are refused |
+| `hosts` | boolean | with `group`, the names of the group's hosts in place of a variable |
+| `playbook_dir` | string | the playbook's directory, whose `group_vars` and `host_vars` apply too |
+| `collection` | string | a collection of the requirements file, by name |
+| `role` | string | a role of the requirements file, by the name ansible-galaxy gives it |
+| `key` | string | with `collection`: `name`, `version`, `source` or `type`; with `role`: `name`, `src`, `version` or `scm` |
+
+An entry gives one of `host`, `group`, `collection` and `role`. The inventory is the one file the
+entry names, as `ansible-playbook -i <file>` reads it. errata searches for the rest: `ansible.cfg`
+in the inventory's directory and each one above, the host's `host_vars` under each name Ansible
+tries, and every file of `group_vars`, beside the inventory and beside `playbook_dir`. A host's
+value names the host in its condition, `host web1`.
+
+**Precedence.** ansible-core merges a host's variables from 22 levels. errata reads eight of them,
+the levels that live in the inventory and the files beside it, in ansible-core's default order,
+lowest first:
+
+| Level of ansible-core's order | Where errata reads it |
+|---|---|
+| 3, inventory file or script group vars | the inventory's vars of `all`, then of each of the host's groups |
+| 4, inventory `group_vars/all` | `group_vars/all` beside the inventory |
+| 5, playbook `group_vars/all` | `group_vars/all` beside `playbook_dir` |
+| 6, inventory `group_vars/*` | every group's `group_vars` beside the inventory |
+| 7, playbook `group_vars/*` | every group's `group_vars` beside `playbook_dir` |
+| 8, inventory file or script host vars | the host's own variables in the inventory |
+| 9, inventory `host_vars/*` | `host_vars` beside the inventory |
+| 10, playbook `host_vars/*` | `host_vars` beside `playbook_dir` |
+
+Groups merge in the order ansible-core sorts them: by depth below `all`, then by
+`ansible_group_priority` the inventory sets, then by name. Each level takes every group in that
+order, so a group's `group_vars` beside `playbook_dir` wins over every group's beside the
+inventory, a group that sorts higher included. Level 1, the command line's values, and
+level 2, a role's defaults, sit below these; errata cannot tell whether a role sets the variable,
+so the value it reads may be one a role's default never reaches. Levels 11 and above (facts, a
+play's vars and `vars_files`, a role's vars, a block's or a task's vars, `include_vars`,
+`set_fact`, registered results, role and include parameters, and `-e`) override what errata
+reads when Ansible runs. A value errata reads is the value of the inventory and its files; a rule
+that needs to hold against those levels as well needs a check of them too.
+
+`group_vars/<name>` and `host_vars/<name>` are read by the first name Ansible tries: none, then
+`.yml`, `.yaml` and `.json`. An empty or `null` file sets nothing. Ansible reads a vars file or an
+inventory as JSON whenever Python's `json.loads` takes it, whatever its name, and as YAML only
+when it does not; errata does the same.
+
+**Values.** An INI value is what Ansible's `literal_eval` reads: a quoted string is the text
+inside, a number or `True` is literal as written, and a value Python would read as a list, a
+hexadecimal number or something else is not literal. A YAML value is literal when PyYAML reads the
+text as written: a string, a decimal integer, a short decimal fraction, `true`, `false` or `null`.
+A value YAML 1.1 reads otherwise, such as `yes`, `-0`, `010`, `1.10` or a date, a value with a
+tag, `!unsafe` and `!vault` included, and a value holding a Jinja template are not literal. In a
+JSON file a number is literal when Python's value prints as written: an integer but `-0`, or a
+short decimal fraction with no exponent, so `1e3`, the float 1000.0, is not literal there, where
+YAML 1.1 reads it as the string `1e3`. A host's
+port from `host:port` sets `ansible_port` when the host is first read, as Ansible does.
+
+**What makes the entry unknown.** errata refuses what Ansible decides when it runs, or what errata
+does not read, and the rule is unknown with the reason: an inventory encrypted with Ansible Vault,
+a script (a file that starts with `#!`), a TOML inventory, a YAML file that configures an inventory
+plugin; a `group_vars` or `host_vars` directory, which errata's search does not list; a
+`vars_plugins` directory beside `playbook_dir`, whose plugins ansible-core runs without their being
+enabled and which may set any variable; a JSON file errata's YAML reader refuses, such as one that
+writes `\/`, or one with a key `__ansible_unsafe` or `__ansible_vault`; a vaulted vars
+file a host reaches; a variable set to a mapping or a list; a key repeated in one YAML mapping,
+which Ansible reads as the last; a YAML file with a tag Ansible's loader has no constructor for,
+such as `!foo` or `!!python/str`, on a value or a key, which Ansible refuses whole (it takes YAML's
+own tags, the non-specific `!`, `!unsafe`, `!vault` and `!vault-encrypted`); a YAML inventory that
+parses and that errata's YAML reader still refuses, such as one with `!!bool yes`, which errata
+does not hand to the INI reader, since Ansible reads it as YAML; and an `ansible.cfg` that changes how Ansible reads an inventory
+or its variables: `precedence`, `vars_plugins_enabled`, `vars_plugins`, `run_vars_plugins`,
+`playbook_vars_root`, `playbook_dir`, `force_valid_group_names`, `yaml_valid_extensions` and the
+inventory's `enable_plugins` and ignore settings, or a section of the `host_group_vars` or an
+inventory plugin. errata reads `ansible.cfg` as Python's configparser reads it for ansible: a `;`
+after white space starts a comment, a line indented deeper than the key before it continues that
+key's value, a key of `[DEFAULT]` is a key of every section the file has, and a file configparser
+refuses, such as one with a key given twice, makes the entry unknown, since Ansible stops on it.
+Environment variables such as `ANSIBLE_INVENTORY` are out of errata's sight.
+
+**Requirements.** A collection is its name, or a mapping of `name`, `version`, `source` and
+`type`, read as the file writes them. A role is read as ansible-galaxy's `role_yaml_parse` reads
+it: a string `src[,version[,name]]`, a mapping with `src`, whose name, when the file leaves it out,
+ansible-galaxy makes from `src`, or an older mapping with `role`. A `git+` before `src` gives
+`scm`. A role the file gives no `version` has none in errata, where ansible-galaxy installs its
+latest; one it gives no `src` has none either, where ansible-galaxy installs it from its name. A
+requirements file with a tag outside YAML's own, `!unsafe` and `!vault` included, makes the entry
+unknown, since ansible-galaxy's safe loader refuses the file. A file that is a list holds roles alone. A role that includes another file makes the entry
+unknown. A string value is literal; a number, such as the version `1.10`, which YAML 1.1 reads as
+`1.1`, is not.
+
+### The `python-framework` plugin
+
+`errata-ext-python-framework` provides the kind `python-framework`, which reads the settings a
+Python web or task framework takes from Python modules: Django's settings module, a Flask config
+class or the writes an app makes into `app.config`, a pydantic-settings class (as FastAPI apps use),
+and Celery's config module or `app.conf`. It reads the modules as literal data with the reader the
+[`literal`](#literal) kind uses, and runs no Python. It was checked against Django 6.1.4, Flask
+3.1.3, pydantic-settings 2.16.4, Celery 5.7.0 and django-environ 0.14.0. The Stack Overflow
+Developer Survey 2025 lists three Python web frameworks, FastAPI (14.8%), Flask (14.4%) and
+Django (12.6%); Celery is the task queue Django and Flask apps pair with.
+
+```yaml
+extract:
+  debug: {python-framework: {files: [proj/settings/production.py, proj/settings/base.py], context: [proj/settings/base.py], framework: django, path: DEBUG}}
+  db_port: {python-framework: {file: proj/settings/base.py, framework: django, path: DATABASES.default.PORT}}
+  flask: {python-framework: {file: app/config.py, framework: flask, class: ProductionConfig, path: SQLALCHEMY_DATABASE_URI}}
+  api_port: {python-framework: {files: [app/config.py, .env], context: [.env], framework: pydantic, class: Settings, path: port}}
+  broker: {python-framework: {file: celeryconfig.py, framework: celery, path: broker_url}}
+  django_broker: {python-framework: {file: proj/settings.py, framework: celery, namespace: CELERY, path: broker_url}}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind: the settings modules, and every module they import every name of |
+| `framework` | string, required | `django`, `flask`, `pydantic` or `celery` |
+| `path` | string, required | the setting, then a path into its value, as [`literal`](#literal) reads one: `DATABASES.default.PORT`, `ALLOWED_HOSTS[*]` |
+| `class` | string | the config class: required for `pydantic`, and for `flask` the class `app.config.from_object` reads; without it, `flask` reads what the file writes into its app's config |
+| `namespace` | string | for `celery`, the prefix `config_from_object("django.conf:settings", namespace="CELERY")` gives, which reads Django's settings |
+| `context` | list of strings | the files among the entry's files that only help: a module another imports every name of, or a pydantic env file. They give no values of their own |
+
+Django and Flask read only names in upper case, so a setting in lower case is refused. A Celery
+setting is named by its new name or its old one, such as `broker_url` or `BROKER_URL`, and a name
+that is no Celery 5.7 setting is refused.
+
+**What is literal.** Each value is at the line its text starts on, in the module that sets it. A
+module's own top level assignments of literal data are literal, as the `literal` kind reads them. A
+value the module computes, such as a call, an operator, a name or a comprehension, comes as the text
+the file wrote and is not literal, and so is a name assigned again in a block, by `+=`, by a method
+such as `append`, by a function that declares it `global`, or in a module that calls `globals()`,
+`exec`, `setattr`, `import_module`, django-split-settings' `include` or the like.
+
+**Environment reads.** An environment read with a literal default, `os.environ.get("X", "d")`,
+`os.getenv("X", "d")` and django-environ's `env("X", default="d")` or `env.str`, `env.bool` and its
+other methods, gives two values: the default, literal, with the condition `while the environment does
+not set X`, and the call, not literal, `while the environment sets X`. A read with no default gives
+`None` for `os.getenv` and no literal value for django-environ, which stops the program; a default
+that starts with `$` names another variable and is not literal. A framework that reads a variable
+itself adds it to every value's condition: Celery reads `CELERY_BROKER_URL`, `CELERY_BROKER_READ_URL`,
+`CELERY_BROKER_WRITE_URL` and `CELERY_RESULT_BACKEND` before the module, and pydantic-settings each
+field's variable, matched in any case unless `case_sensitive` is set.
+
+**Django.** A star import alone on its line at the top of the module, `from .base import *` or
+`from proj.settings.base import *`, sets the imported module's names where it stands, so an
+assignment after it wins and one before it loses. A relative import resolves against the module's
+package; an absolute one matches the end of a sent file's path. `__all__` limits what the import
+brings. A name no module sets gives no value: Django takes its default from
+`django.conf.global_settings`. `ALLOWED_HOSTS`, `INSTALLED_APPS` and the other settings Django
+requires to be a list or a tuple are refused when they are not, and so is a `TIME_ZONE` that is set
+and is not a string.
+
+**Flask.** With `class`, the value is the member of the first class in Python's method order that
+sets the name, as `from_object` takes it; a class whose bases Python cannot order is refused. A
+name a property or method sets is an error, and a name no class sets gives no value. Without
+`class`, the value is what the file writes into the config of an app it makes with `Flask(...)`:
+`config.from_mapping` and `config.update` with keyword arguments or a literal dict, and
+`config["KEY"] = value`. A write under `if`, `for`, `try` or `with` is not literal, and so is one
+another write may follow: a later write of the key, a write in another function, or a later call
+errata cannot list, such as `from_object`, `from_pyfile`, `from_envvar` or `from_prefixed_env`.
+
+**pydantic.** The class must inherit from `BaseSettings` through classes the request sends. A field
+is a name a class annotates; its value is the default, or `Field`'s default, and `Field(...)` or a
+field with no default gives only the value not literal. `default_factory` is not literal. The
+variable is `env_prefix` before the field's name, or the `alias` or `validation_alias` alone. The
+`model_config` keys `env_prefix`, `env_file`, `case_sensitive`, `env_prefix_target`,
+`validate_by_name`, `extra` and `dotenv_filtering` must be literal, merged down the class's bases. An
+env file the entry sends, matched by the end of its path, is read as python-dotenv reads it, and its
+value wins over the default; that value is literal only for a `str` field, since pydantic converts
+any other. An env file the entry does not send is a source errata does not read, named in the
+condition, and with `secrets_dir` set the secrets are too. An env file key no field reads is
+refused, as pydantic-settings refuses it, unless `extra` is `ignore` or `allow`.
+
+**Celery.** A config module is read as `app.config_from_object` reads it. A module that mixes new
+and old names is refused as Celery refuses it, unless each name's other name is also set. The
+properties Celery computes are followed: `broker_read_url` and `broker_write_url` fall back to
+`broker_url`, `task_default_exchange` and `task_default_routing_key` to `task_default_queue`, and
+`timezone` to `TIME_ZONE`. With `namespace`, Celery reads the prefixed name in upper case, then the
+old name, and sees no name in lower case. A file that makes an app with `Celery(...)` gives what it
+writes into `app.conf` by `update`, attribute or item, and the constructor's `broker` and
+`backend`; `config_from_object` there is a source below those writes, which may set any key they do
+not.
+
+The rule is unknown, with the plugin's message naming the file and line, for a star import of a
+module the entry does not send or that is not alone at the top level, an import cycle, a name the
+module may set where errata does not look, such as in a block or a list of names one assignment
+sets, a base class errata cannot read, and a config key that is not literal.
+
+The values of every file of the entry, with their conditions, hold at most `max_bytes` in all, as
+errata counts them. A literal value that would leave too little room for the values after it is
+not literal, its text naming the setting; when the values pass `max_bytes` even so, the rule is
+unknown with the plugin's message.
 
 ## Limits
 

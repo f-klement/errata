@@ -29,17 +29,33 @@ func Parse(file string, lang core.Language, data []byte) (*core.Node, error) {
 	return t.Root, err
 }
 
-// Tree is what ParseMembers reads: the tree, and for the root and each
-// class's mapping in it, whether a word of the row's Constants declared each
-// of its keys where it was assigned last (Const).
+// Tree is what ParseMembers reads: the tree, for the root and each class's
+// mapping in it whether a word of the row's Constants declared each of its
+// keys where it was assigned last (Const), and the callee of each call the
+// tree holds (Called).
 type Tree struct {
 	Root   *core.Node
 	consts map[*core.Node]map[string]bool
+	calls  map[*core.Node]Call
+}
+
+// Call is a call whose arguments are literal, which the tree holds as the
+// mapping of its arguments: the dotted name it calls, as the file wrote it,
+// such as os.environ.get, and the whole call's text, arguments included.
+type Call struct {
+	Callee, Text string
 }
 
 // Const reports whether a word of the row's Constants declared key, a key of
 // m, the root or a class's mapping, where it was assigned last.
 func (t Tree) Const(m *core.Node, key string) bool { return t.consts[m][key] }
+
+// Called is the call n, a mapping of the tree, stands for, and whether it
+// stands for one: false for a mapping the file writes as one.
+func (t Tree) Called(n *core.Node) (Call, bool) {
+	c, ok := t.calls[n]
+	return c, ok
+}
 
 // ParseMembers is Parse that also reads the members of each class, object
 // or module the row's Classes open, at the top or in another class, into a
@@ -69,7 +85,7 @@ func parse(file string, lang core.Language, data []byte, members bool) (Tree, er
 	}
 	p.computed()
 	p.constsOf[p.root] = p.consts
-	return Tree{Root: p.root, consts: p.constsOf}, nil
+	return Tree{Root: p.root, consts: p.constsOf, calls: p.callees}, nil
 }
 
 // newParser is the parser of data, a file of lang's, at its first token;
@@ -91,6 +107,7 @@ func newParser(file string, lang core.Language, data []byte, members bool) *pars
 		fuel:     2*len(data) + 4*core.MaxDepth + 64,
 		budget:   2 * len(data),
 		calls:    map[*core.Node]bool{},
+		callees:  map[*core.Node]Call{},
 		spelt:    map[string]string{},
 	}
 	p.tok = p.t.token()
@@ -149,6 +166,8 @@ type parser struct {
 	// made are the mappings a dotted name made, and calls the lists of a
 	// name's calls.
 	made, calls map[*core.Node]bool
+	// callees is the call each mapping of a call's arguments stands for.
+	callees map[*core.Node]Call
 	// pos is where each key of the root and of each made mapping stands.
 	pos map[*core.Node]map[string]int
 	// spelt is the first spelling of each name, by its lower case, in a
@@ -1537,6 +1556,7 @@ func (p *parser) keyOf(t, n token) (key string, isEntry, ok bool) {
 // computed: it is the call's data, never what the call returns.
 func (p *parser) call(start token, level int) *core.Node {
 	a := args{m: core.NewMapping(p.t.line(start.start))}
+	callee := strings.TrimSpace(p.src[start.start:p.tok.start])
 	p.advance() // the (
 	depth := len(p.open)
 	for p.inside(depth) {
@@ -1549,6 +1569,7 @@ func (p *parser) call(start token, level int) *core.Node {
 	if a.bad {
 		return p.notLiteral(start.start, p.prev.end)
 	}
+	p.callees[a.m] = Call{Callee: callee, Text: p.src[start.start:p.prev.end]}
 	return a.m
 }
 

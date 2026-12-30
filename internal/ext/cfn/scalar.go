@@ -51,6 +51,25 @@ func plainLiteral(text string) bool {
 	return !numberish(text)
 }
 
+// typedKey reports whether YAML 1.1 may type the plain key text as no
+// string: a word yaml11Words holds, true or false, or a text numberish
+// takes. The loaders keep such a key typed, so cfn-lint and PyYAML read
+// True: as the key True, a bool, 010: as the int 8 and 1.10: as the float
+// 1.1, SnakeYAML 1e3: as the double 1000.0, and cfn-lint refuses ~: as a
+// null key (internal/extract/yaml/testdata/keys). A value's rule cannot
+// serve, since a key the loader types is no string even where its value
+// writes back as the text, as true and 10 do. A word stringKeys holds is
+// read as its text.
+func typedKey(text string) bool {
+	return !stringKeys[text] && (text == "true" || text == "false" || yaml11Words[text] || numberish(text))
+}
+
+// stringKeys are the words of yaml11Words that PyYAML, ruamel.yaml (safe
+// and round trip), SnakeYAML and cfn-lint each read as a string key of the
+// text as written: none of them types y, n or = (the key corpus). As a
+// value each stays not literal, on the safe side; keyLiteral reads the key.
+var stringKeys = map[string]bool{"y": true, "Y": true, "n": true, "N": true, "=": true}
+
 // significant is how many significant digits the decimal fraction text
 // holds.
 func significant(text string) int {
@@ -61,9 +80,9 @@ func significant(text string) int {
 // numberChars are the bytes a number or a time YAML 1.1 types may be
 // written with, in any of its loaders, past the prefix of a base: digits,
 // hexadecimal digits (the b of 0b is one already), _, the dot, the colon
-// of a base 60 number, signs, exponents and the T, Z and space of a
-// timestamp.
-const numberChars = "0123456789abcdefABCDEF_.:+-tTzZ "
+// of a base 60 number, signs, exponents and the T, Z, space and tab of a
+// timestamp: cfn-lint 1.64.0 reads 2001-12-14<tab>21:59:43 as a datetime.
+const numberChars = "0123456789abcdefABCDEF_.:+-tTzZ \t"
 
 // numberish reports whether YAML 1.1, or a loader that reads it, may type
 // text as a number or a time: after a sign, a digit or a dot before a
@@ -123,6 +142,12 @@ func scalarLiteral(n *node) bool {
 	}
 	return typedLiteral(n.tag, n.text)
 }
+
+// keyLiteral reports whether CloudFormation names a member by the text of
+// its key n: a plain key, since checkKey refused each plain key typedKey
+// takes, or a key scalarLiteral takes. A plain y is read as the key y,
+// though as a value it is not literal.
+func keyLiteral(n *node) bool { return n.plain || scalarLiteral(n) }
 
 // typedLiteral reports whether a scalar of text under the tag tag is
 // literal: whether the value of the tag's type that PyYAML and SnakeYAML

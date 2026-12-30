@@ -2,6 +2,7 @@ package maven
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 
@@ -87,8 +88,38 @@ func out(r resolved, key, condition string) wire.Value {
 	return v
 }
 
-// values is what s selects in m's POM.
+// values is what s selects in m's POM, a version written out
+// (writtenOut).
 func (s selector) values(m *model) ([]wire.Value, error) {
+	vs, err := s.selected(m)
+	if s.part != partProperty && (s.name == "version" || s.name == "parent.version") {
+		for i, v := range vs {
+			if !v.NotLiteral {
+				text := writtenOut(*v.Text)
+				vs[i].Text = &text
+			}
+		}
+	}
+	return vs, err
+}
+
+// shortVersion is a version of one or two numbers and nothing else.
+var shortVersion = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?$`)
+
+// writtenOut is v, a version, with zeros added up to three numbers when it
+// is a shortVersion. Maven compares 1.2 as 1.2.0 (ComparableVersion of
+// Maven 3.9.16 reads both as 1.2), where errata's semver reads a version of
+// one or two numbers as every release it starts. Any other version, a
+// range among them, is v.
+func writtenOut(v string) string {
+	for shortVersion.MatchString(v) {
+		v += ".0"
+	}
+	return v
+}
+
+// selected is what s selects in m's POM, as the POM gives it.
+func (s selector) selected(m *model) ([]wire.Value, error) {
 	switch s.part {
 	case partField:
 		return s.fieldValues(m)

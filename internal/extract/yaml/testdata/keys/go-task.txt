@@ -1,0 +1,30 @@
+3.45.5
+== list
+{  "tasks": [    {      "name": "0x10",      "task": "0x10",      "desc": "",      "summary": "",      "aliases": [],      "up_to_date": false,      "location": {        "line": 16,        "column": 3,        "taskfile": "/work/Taskfile.yml"      }    },    {      "name": "1e3",      "task": "1e3",      "desc": "",      "summary": "",      "aliases": [],      "up_to_date": false,      "location": {        "line": 17,        "column": 3,        "taskfile": "/work/Taskfile.yml"      }    },    {      "name": "True",      "task": "True",      "desc": "",      "summary": "",      "aliases": [],      "up_to_date": false,      "location": {        "line": 14,        "column": 3,        "taskfile": "/work/Taskfile.yml"      }    },    {      "name": "show",      "task": "show",      "desc": "",      "summary": "",      "aliases": [],      "up_to_date": false,      "location": {        "line": 11,        "column": 3,        "taskfile": "/work/Taskfile.yml"      }    },    {      "name": "~",      "task": "~",      "desc": "",      "summary": "",      "aliases": [],      "up_to_date": false,      "location": {        "line": 15,        "column": 3,        "taskfile": "/work/Taskfile.yml"      }    }  ],  "location": "/work/Taskfile.yml"}
+== show
+task: [show] echo "T=[vt] t=[] H=[vh] h=[] N=[vn] E=[] X=[ve] Y=[vy] ON=[$ON]"
+T=[vt] t=[] H=[vh] h=[] N=[vn] E=[] X=[ve] Y=[vy] ON=[eo]
+== task [True]
+task: [True] echo task-True
+task-True
+== task [true]
+task: No tasks with description available. Try --list-all to list all tasks
+task: Task "true" does not exist. Did you mean "True"?
+== task [0x10]
+task: [0x10] echo task-hex
+task-hex
+== task [16]
+task: No tasks with description available. Try --list-all to list all tasks
+task: Task "16" does not exist
+== task [~]
+task: [~] echo task-null
+task-null
+== task []
+task: No tasks with description available. Try --list-all to list all tasks
+task: Task "" does not exist
+== task [1e3]
+task: [1e3] echo task-1e3
+task-1e3
+== task [1000]
+task: No tasks with description available. Try --list-all to list all tasks
+task: Task "1000" does not exist. Did you mean "0x10"?

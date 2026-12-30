@@ -1,6 +1,6 @@
 # The plugin protocol
 
-This is versions 1 to 7 of the protocol errata speaks with a plugin: an executable that provides
+This is versions 1 to 8 of the protocol errata speaks with a plugin: an executable that provides
 one extractor kind, the provider operations of one kind of live system, or both, released on tags of
 its own. errata has run plugins since v0.5.0. [ADR
 0020](adr/0020-a-plugin-is-an-executable-errata-speaks-to-over-stdin-and-stdout.md) says why a
@@ -30,10 +30,14 @@ Protocol 7 lets a read of a provider's own object mark the values of its reply t
 read for sure ([ADR 0043](adr/0043-a-live-read-marks-the-values-it-could-not-read-for-sure.md)),
 and adds `not_dirs` to an extract request: the paths the entry's searches looked in as directories
 and found to be something else, such as a file, which a tool that opens a path through one fails on.
-Everything this document says of protocol 1 holds in protocols 2 to 7 unless [Protocol
+Protocol 8 lets a search's pattern match files at any depth below a directory, such as
+`group_vars/**`, and name directories it reports when they are there ([ADR
+0045](adr/0045-a-search-walks-below-a-directory-and-reports-the-directories-it-names.md)).
+Everything this document says of protocol 1 holds in protocols 2 to 8 unless [Protocol
 2](#protocol-2), [Protocol 3](#protocol-3), [Protocol 4](#protocol-4), [Protocol 5](#protocol-5),
-[Protocol 6](#protocol-6) or [Protocol 7](#protocol-7) says otherwise, and what it says of protocol
-2 holds in 3 to 7, of 3 in 4 to 7, of 4 in 5 to 7, of 5 in 6 and 7, and of 6 in 7.
+[Protocol 6](#protocol-6), [Protocol 7](#protocol-7) or [Protocol 8](#protocol-8) says otherwise, and
+what it says of protocol 2 holds in 3 to 8, of 3 in 4 to 8, of 4 in 5 to 8, of 5 in 6 to 8, of 6 in 7
+and 8, and of 7 in 8.
 
 ## Contents
 
@@ -52,6 +56,7 @@ Everything this document says of protocol 1 holds in protocols 2 to 7 unless [Pr
 - [Protocol 5](#protocol-5)
 - [Protocol 6](#protocol-6)
 - [Protocol 7](#protocol-7)
+- [Protocol 8](#protocol-8)
 - [Versions](#versions)
 
 ## The plugin
@@ -696,7 +701,8 @@ matches a `/`.
   pattern that holds it on an entry with no `file`, or with `files`, does not load. A `*` in the
   file's own name matches only itself. A file whose name holds `{file}` itself cannot be matched.
 - `*` may stand in a pattern's last name alone. It matches any run of bytes, none and a leading
-  `.` too.
+  `.` too. From protocol 8 on a name `**` may stand before it, or last, and matches any run of
+  directories ([A deep pattern](#a-deep-pattern)).
 - With `fold`, a name matches a pattern when it does after each rune of both is written as the
   least rune that folds to it, as Go's `strings.EqualFold` folds; a byte that is no UTF-8 matches
   only itself. It matches too when it does after both are keyed as APFS keys a name: put in
@@ -719,11 +725,13 @@ an entry's file gets. A matched name that is a directory refuses the entry, as a
 does, even where the tool passes the directory over, as MSBuild passes over a directory
 `obj/App.csproj.d.props/`: errata sends no directory, and a refusal is never a wrong value. A
 matched path an entry's file could not be, such as one with a control character, refuses it too,
-as a `files:` glob that matches one is refused. A matched name that leads nowhere, a dangling
-link, refuses the entry: a tool that lists the directory takes the name and cannot read it, and
-MSBuild fails on such an import (MSB4024). A name a pattern needs as a directory that is a file
-is passed over, and so is a directory that is not there. In each directory of the
-search, errata sends what `names` finds, then what each pattern matches in the order of
+as a `files:` glob that matches one is refused, and so does a matched path that is no UTF-8: a
+request's JSON writes each byte that is no UTF-8 as U+FFFD, so the plugin would be sent a path that
+is not the file's, and `a\xfe.yml` and `a\xff.yml` under one name. A matched name that leads
+nowhere, a dangling link, refuses the entry: a tool that lists the directory takes the name and
+cannot read it, and MSBuild fails on such an import (MSB4024). A name a pattern needs as a
+directory that is a file is passed over, and so is a directory that is not there. In each directory
+of the search, errata sends what `names` finds, then what each pattern matches in the order of
 `patterns`, each pattern's files sorted by their bytes. A path sent before is not sent again.
 
 A listing is whole or the entry is refused; errata never sends part of what a directory holds.
@@ -1038,7 +1046,19 @@ errata holds each value of the `rendered` kind to the marks by reading the objec
 second time with each marked node replaced by a text of its own: a value that holds that text holds
 a marked path. When the entry's path, `fields` or `object_fields` hold a filter (`[?...]`), which
 selects by a value, or when the two reads select different values, errata reads every value of an
-object with marks as not literal. An entry of `applied`, and a plugin's entry that names a render,
+object with marks as not literal.
+
+A read of the `rendered` kind that selects no value of an object whose source varies, one marked
+whole or with marked paths that the entry's `object` selects, is unknown, naming the plugin, unless
+the entry's path leaves every marked pointer at some step below the node it reads at: the object,
+or the container, port, mount or volume the entry names. `spec.template.spec.hostNetwork` leaves
+`/metadata/annotations/rollme`, and so does a container's `securityContext` beside a mark in
+another field of it. An object marked whole is matched by the selector's kind alone, since
+its apiVersion, name or namespace may be what varies. A path that reaches a mark, goes below one, holds a filter or reads an
+object marked whole may select nothing because of a value the plugin could not vouch for, so
+`allow_empty` does not make it pass. An object that does not vary keeps a read of none as empty.
+
+An entry of `applied`, and a plugin's entry that names a render,
 read every value of an object with marks as not literal: a predict may move what a path names, and
 a plugin's value names no path of the object.
 
@@ -1135,15 +1155,125 @@ names nothing, and a request below protocol 7 holds none.
 The plugin reads a path through one of them as its tool does: jsonnet fails on it. A path the walks
 never looked at is still not known (ADR 0030), and the plugin reads it as before.
 
+## Protocol 8
+
+Protocol 8 is protocol 7 with three more members, `dirs` in a search, `dirs` in an extract request
+and `needs_file` in describe's reply, and one more meaning: a pattern's name `**`. Every other
+request and every other reply is protocol 7's.
+
+### Why a deep pattern and dirs
+
+A pattern of protocol 3 to 7 matches names in one directory, or in directories it names on the way.
+Some tools read a directory whole. Helm renders every file below a chart's `templates`, so the
+`templates/tests` that `helm create` writes is read too, and Ansible reads `group_vars/web` as all
+the files below it when it is a directory. A plugin could name neither, and refused the layouts.
+
+A search could not show a directory either: a name that is one refuses the entry, a stop name ends
+the walk without saying which name was there, and a pattern that matches one refuses it. The CUE
+plugin needs to know that a `cue.mod` without `module.cue` is there, since the cue command takes the
+directory as the module's root ([ADR 0044](adr/0044-the-cue-plugin-loads-through-the-files-errata-sent.md)).
+
+### A deep pattern
+
+From protocol 8 on, a name of a pattern that is `**` alone matches any run of directories, none
+too. It may be the pattern's last name or the one before the last, and a pattern holds at most one.
+Any other `*` still stands in the last name alone.
+
+| Pattern | Matches, in a search from `.` |
+|---|---|
+| `group_vars/**` | every file below `group_vars`, at any depth: `group_vars/all.yml`, `group_vars/web/a.yml` |
+| `templates/**/*.yaml` | every file below `templates` whose name ends in `.yaml`, `templates/a.yaml` among them |
+| `**` | every file below the search's directory |
+
+errata lists the directory the names before `**` lead to, and goes down into each directory it
+holds, links followed as a read follows them. It sends each file whose last name matches the last
+name of the pattern, `*` when `**` is last, hidden names too and with `fold` as for any pattern. A
+deep pattern passes over nothing: a directory errata's repository walk passes over, such as
+`vendor` or `.git`, is still walked, since the tool reads it. The files of one deep pattern in one
+directory of the search are sent sorted by the bytes of their paths, so the request is the same
+whatever order the file system lists them in.
+
+The walk is whole or the entry is refused, as a listing is ([Patterns](#patterns)). Beside the
+bounds of every pattern (10000 files matched and 1000000 entries listed for the entry, and its files
+at most `max_bytes` together), a deep pattern goes at most 64 directories below where its `**`
+stands, the depth of errata's own walk, and the walks of an entry's deep patterns enter at most
+200000 directories together, the bound of errata's own walk on the directories it enters. A
+directory two paths of links lead to is entered once by each, so the bound holds a diamond of links,
+whose walk doubles at each level, to its time. errata refuses the entry, never cuts the walk short,
+when a directory lies deeper, when the walks enter more directories, when a link leads back to a
+directory the walk is below (a loop), when a link leads out of the repository, when a directory the
+walk goes down into has a path an entry's file could not be, and when a matched name leads
+nowhere. A link to another
+directory of the repository is walked, and its files are sent under the link's path, as any file
+two paths lead to is. A base that is a file is named in `not_dirs`, as any directory a pattern
+looks in is.
+
+Below protocol 8 a name `**` is two `*`, which match any run of bytes in that one name, as before.
+
+### dirs in a search
+
+```json
+{"names": ["cue.mod/module.cue", "cue.mod"], "dirs": ["cue.mod"], "up": true}
+```
+
+| Member | What it is |
+|---|---|
+| `dirs` | optional, from protocol 8 on: names errata looks at in each directory of the walk, after `names`, as it looks at a stop name: of any kind, links followed, never read. Each that is a directory is named in the request's `dirs` |
+
+A name both `names` and `dirs` hold is sent when it is a file and named in `dirs` when it is a
+directory; a name of `names` alone that is a directory refuses the entry, as before. A name of
+`dirs` alone that is a file is not named, so a plugin that needs to tell a file from nothing names
+it in `names` too. A name that runs through a file names that file in `not_dirs`. A name errata
+cannot look at, such as a link out of the repository, refuses the entry. `dirs` names count toward
+the 1024 paths of an entry with the others, follow their rules, and may stand in a search with no
+name and no pattern. A description below protocol 8 that holds `dirs`, even `[]`, is refused.
+
+### dirs in an extract request
+
+```json
+{
+  "protocol": 8,
+  "op": "extract",
+  "spec": {"path": "a"},
+  "files": [{"path": "m/x.cue", "data": "..."}],
+  "values": {},
+  "max_bytes": 33554432,
+  "dirs": ["m/cue.mod"]
+}
+```
+
+`dirs` lists, in the order the walks met them and each once, the paths of the searches' `dirs`
+that are directories. errata leaves the member out when it names nothing, and a request below
+protocol 8 holds none. Like the files, it is complete: a path of a search's `dirs` that the request
+does not name is no directory.
+
+### needs_file
+
+```json
+{"protocol": 8, "name": "gradle", "version": "0.2.0", "operations": ["extract"], "where": "file",
+ "fields": [], "needs_file": true}
+```
+
+| Member | What it is |
+|---|---|
+| `needs_file` | optional, false when left out, from protocol 8 on and with `extract` alone: an entry of the plugin's kind must name the file it reads, `file`, or `files` where `where` is `files` |
+
+An entry of a plugin whose description declares searches may name no file, and reads what its
+searches find. A plugin whose tool reads the entry's own file first, as Gradle reads its build
+script, cannot tell from the request whether its first file is the entry's own or one a search found.
+With `needs_file` errata refuses, when the config loads, an entry that names neither `file` nor
+`files`. An entry that names a render reads the render's objects, as before. errata refuses a reply
+that holds `needs_file` in protocol 1 to 7, or beside operations without `extract`.
+
 ## Versions
 
-The protocol has one integer version, 7 in this document, and errata speaks 1 to 7. Every change
+The protocol has one integer version, 8 in this document, and errata speaks 1 to 8. Every change
 to a request or a reply is a new version: a member added, removed or given another meaning, a new
 type of field, a new shape. Within one version neither side meets a member it does not know.
 
 A plugin declares the version it speaks in its describe reply, choosing from the versions errata
 offers, and may speak several. errata speaks every version from 1 to its newest, and offers them
-all, `[1, 2, 3, 4, 5, 6, 7]` today. An extractor plugin needs nothing protocol 2 adds and may stay on 1;
+all, `[1, 2, 3, 4, 5, 6, 7, 8]` today. An extractor plugin needs nothing protocol 2 adds and may stay on 1;
 one whose tool searches for its configuration speaks 3, one that reads Kubernetes objects speaks 5,
 and one that reads only the files its entry lists, as csv and hcl do, stays on 1.
 errata-ext-kubernetes speaks 2, 4 and 6, errata-ext-baremetal speaks 4 and 7, errata-ext-istio and
@@ -1158,6 +1288,7 @@ errata-ext-prometheus speak 1 and 5, and errata-ext-jsonnet and errata-ext-cue s
 | 5 | `rendered` in describe, and an entry that reads a render | [Protocol 5](#protocol-5) |
 | 6 | `errata/not-literal-paths` in a render's reply | [Protocol 6](#protocol-6) |
 | 7 | `not_dirs` in an extract request, `not_literal` in a read reply | [Protocol 7](#protocol-7) |
+| 8 | `dirs` in a search and in an extract request, the pattern name `**`, and `needs_file` in describe | [Protocol 8](#protocol-8) |
 
 A release that stops speaking a version is a breaking change of errata, which its release notes name. The five members of describe that choose the version never
 change (describe, above), so the choice works between any two versions.
@@ -1167,8 +1298,8 @@ speak, and every rule with an entry of the plugin's kind is unknown, with a mess
 both sides and what to do:
 
 ```text
-plugin errata-ext-csv 0.4.0 speaks protocol 8, 9, and this errata speaks 1, 2, 3, 4, 5, 6, 7: install a
-release of errata-ext-csv for protocol 1, 2, 3, 4, 5, 6, 7, or upgrade errata
+plugin errata-ext-csv 0.4.0 speaks protocol 9, 10, and this errata speaks 1, 2, 3, 4, 5, 6, 7, 8: install a
+release of errata-ext-csv for protocol 1, 2, 3, 4, 5, 6, 7, 8, or upgrade errata
 ```
 
 The run fails, as it does for a plugin that is not installed, and no rule of another kind is

@@ -317,3 +317,107 @@ func TestAJailsFailregexAndBanActionAreAsserted(t *testing.T) {
 		}
 	}
 }
+
+// actionConfig holds three rules over the sshd jail's action dummy
+// (#414): that it bans by writing to its own file, that its ban takes no
+// more than 120 seconds to time out, and that the jail has it.
+const actionConfig = `checks:
+  - id: dummy-bans-to-its-file
+    reason: the sshd jail's action dummy bans by writing to its own file
+    scope: live
+    provider: baremetal
+    extract:
+      ban: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd, action: dummy, properties: [actionban, timeout]}, sudo: true}, read: {json: {path: properties.actionban}}}}
+    assert: ban.size() == 1 && ban[0].contains('>> /var/run/fail2ban/fail2ban.dummy')
+  - id: dummy-times-out-soon
+    reason: the sshd jail's action dummy times out within 120 seconds
+    scope: live
+    provider: baremetal
+    extract:
+      timeout: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd, action: dummy, properties: [actionban, timeout]}, sudo: true}, read: {json: {path: properties.timeout}}}}
+    assert: int(timeout[0]) <= 120
+  - id: dummy-is-present
+    reason: the sshd jail has the action dummy
+    scope: live
+    provider: baremetal
+    extract:
+      present: {live: {provider: baremetal, object: {host: admin@nas1, fail2ban: {jail: sshd, action: dummy, properties: [actionban, timeout]}, sudo: true}, read: {json: {path: present}}}}
+    assert: present == ['true']
+`
+
+// serveAction has the fake ssh answer get sshd actionproperties dummy with
+// the lab's capture props, exiting with status, or 0 where status is "",
+// and get action for actionban and timeout with the lab's captures.
+func serveAction(t *testing.T, props, status string) {
+	t.Helper()
+	serveFirewall(t, "ufw-status-verbose.txt", "fail2ban-sshd.txt", nil, "")
+	for program, file := range map[string]string{"fail2ban-client.actionproperties": props, "fail2ban-client.action.actionban": "fail2ban-sshd-actionban.txt", "fail2ban-client.action.timeout": "fail2ban-sshd-timeout.txt"} {
+		data, err := os.ReadFile(filepath.Join("../../internal/ext/baremetal/testdata/tool", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		plugintest.Write(t, filepath.Join(fakeDir, program), string(data), 0o644)
+	}
+	statusFile := filepath.Join(fakeDir, "fail2ban-client.actionproperties.status")
+	if err := os.Remove(statusFile); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if status != "" {
+		plugintest.Write(t, statusFile, status, 0o644)
+	}
+}
+
+// The acceptance of #414: a rule asserts properties of a jail's action
+// by its name, end to end through sudo, on what fail2ban 1.1.0 wrote in
+// the lab. errata plugin sudo records get actionproperties and one get
+// action for each property, each a fixed command of the object's words,
+// and the three rules hold on the action dummy's captures. On an action
+// the jail does not have, and on a jail the server does not run, each of
+// which fail2ban-client says with status 255, the rule over present is
+// false and the two over properties find no value, so are unknown; on
+// a property list that names neither property, as the lab's Python
+// action wrote it, present holds and the other two are unknown. Planted
+// breaks: f2bActionAbsent's reply replaced by an error; present left out
+// for a jail the server does not run; a property read with its line
+// break.
+func TestAnActionsPropertiesAreAssertedByName(t *testing.T) {
+	root := firewallRepo(t, actionConfig)
+	lock := filepath.Join(root, plugin.LockFile)
+	pin := lockText(t, lock)
+	if code, out := sudoRecord(t, root); code != cli.ExitOK || out != "errata-ext-baremetal reads the output of fail2ban-client get sshd action dummy actionban as root: recorded\nerrata-ext-baremetal reads the output of fail2ban-client get sshd action dummy timeout as root: recorded\nerrata-ext-baremetal reads the output of fail2ban-client get sshd actionproperties dummy as root: recorded\n" {
+		t.Fatalf("errata plugin sudo: exit %d:\n%s", code, out)
+	}
+	if got := lockText(t, lock); got != pin+"baremetal sudo fail2ban-client get sshd action dummy actionban\nbaremetal sudo fail2ban-client get sshd action dummy timeout\nbaremetal sudo fail2ban-client get sshd actionproperties dummy\n" {
+		t.Errorf("the lock after errata plugin sudo:\n%s", got)
+	}
+	serveAction(t, "fail2ban-sshd-actionproperties.txt", "")
+	if code, out := plug.Check(t, root); code != cli.ExitOK || !strings.Contains(out, "ran 3, skipped 0") {
+		t.Fatalf("the lab's captures: exit %d, want 0 with the three rules run:\n%s", code, out)
+	}
+	ids := []string{"dummy-bans-to-its-file", "dummy-times-out-soon", "dummy-is-present"}
+	for _, c := range []struct {
+		props, status   string
+		fails, unknowns []string
+	}{
+		{"fail2ban-nope-action.stdout", "255", ids[2:], ids[:2]},
+		{"fail2ban-nojail-actionproperties.stdout", "255", ids[2:], ids[:2]},
+		{"fail2ban-bare-actionproperties.txt", "", nil, ids[:2]},
+	} {
+		serveAction(t, c.props, c.status)
+		data, err := os.ReadFile(filepath.Join("../../internal/ext/baremetal/testdata/tool", c.props))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.NewReplacer("'Invalid Action name: nope'", "'Invalid Action name: dummy'", "jail 'nojail'", "jail 'sshd'", "jail bare action bare", "jail sshd action dummy").Replace(string(data))
+		plugintest.Write(t, filepath.Join(fakeDir, "fail2ban-client.actionproperties"), text, 0o644)
+		code, out := plug.Check(t, root)
+		for _, id := range ids {
+			if got := strings.Contains(out, "FALSE "+id); got != slices.Contains(c.fails, id) {
+				t.Errorf("get actionproperties writing %s: exit %d, %s false is %t, want %t:\n%s", c.props, code, id, got, !got, out)
+			}
+			if got := strings.Contains(out, "UNKNOWN "+id); got != slices.Contains(c.unknowns, id) {
+				t.Errorf("get actionproperties writing %s: exit %d, %s unknown is %t, want %t:\n%s", c.props, code, id, got, !got, out)
+			}
+		}
+	}
+}

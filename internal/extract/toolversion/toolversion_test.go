@@ -124,6 +124,50 @@ func TestToolVersionReadsEachFile(t *testing.T) {
 		{"Cargo.toml", "rust", "[package]\nname = \"a\"\nrust-version = \"1.70\"\n", "1.70@Cargo.toml:3"},
 		// File order, not the order of the paths.
 		{"Cargo.toml", "rust", "[workspace.package]\nrust-version = \"1.74\"\n[package]\nrust-version = \"1.70\"\n", "1.74@Cargo.toml:2 1.70@Cargo.toml:4"},
+		// A go.work pins Go for its workspace by go.mod's rule.
+		{"go.work", "go", "go 1.22\n\ntoolchain go1.22.3\n\nuse ./m\n", "1.22.3@go.work:3"},
+		{"go.work", "go", "go 1.27.2\n\nuse ./m\n", "1.27.2@go.work:1"},
+		// The toolchain line counts only when it is newer than the go
+		// line: go 1.27.5 ran go1.28.0 for the first of these, in either
+		// file, and go1.29.1 for the second.
+		{"go.work", "go", "go 1.28.0\n\ntoolchain go1.27.9\n", "1.28.0@go.work:1"},
+		{"go.mod", "go", "module m\ngo 1.28.0\ntoolchain go1.27.9\n", "1.28.0@go.mod:2"},
+		{"go.work", "go", "go 1.22.0\ntoolchain go1.29.1\n", "1.29.1@go.work:2"},
+		{"go.mod", "go", "module m\ngo 1.22.3\ntoolchain go1.22.3-custom\n", "1.22.3@go.mod:2"},
+		{"go.mod", "go", "module m\ngo 1.21rc1\ntoolchain go1.21\n", "1.21rc1@go.mod:2"},
+		// A language version the go line passes over is never fetched:
+		// go 1.27.5 downloaded go1.31.0 for the first; go1.20 is a release.
+		{"go.mod", "go", "module m\ngo 1.31.0\ntoolchain go1.31\n", "1.31.0@go.mod:2"},
+		{"go.mod", "go", "module m\ngo 1.19\ntoolchain go1.20\n", "1.20@go.mod:3"},
+		{"go.work", "go", "use .\n", ""},
+		// global.json: the version is literal where the host runs it or a
+		// later patch of its band, and not where it may run a later band.
+		{"global.json", "dotnet", "{\n  \"sdk\": {\n    \"version\": \"8.0.100\"\n  }\n}\n", "8.0.100@global.json:3"},
+		{"global.json", "dotnet", "{\"sdk\": {\"version\": \"8.0.100\",\n\"rollForward\": \"LatestPatch\"}}", "8.0.100@global.json:1"},
+		{"global.json", "dotnet", "{\"sdk\": {\"rollForward\": \"disable\", \"version\": \"9.0.100-rc.2.24474.11\"}}", "9.0.100-rc.2.24474.11@global.json:1"},
+		{"global.json", "dotnet", "{\"sdk\": {\"version\": \"8.0.100\",\n\"rollForward\": \"latestFeature\"}}", "8.0.100!@global.json:1"},
+		{"global.json", "dotnet", "{\"sdk\": {\"version\": \"8.0.100\", \"rollForward\": \"latestmajor\"}}", "8.0.100!@global.json:1"},
+		{"global.json", "dotnet", "{\"sdk\": {\"rollForward\": \"latestMajor\"}}", ""},
+		// The hosts of SDK 8.0.428 and 9.0.321 read a null rollForward as none.
+		{"global.json", "dotnet", "{\"sdk\": {\"version\": \"8.0.100\", \"rollForward\": null}}", "8.0.100@global.json:1"},
+		// The host read both comments, and ran 8.0.428 for each of these
+		// with 9.0.321 installed beside it; a // or /* inside a string is
+		// the string's.
+		{"global.json", "dotnet", "{\n// c\n\"sdk\":{\"version\":\"8.0.428\"}}", "8.0.428@global.json:3"},
+		{"global.json", "dotnet", "{/* c\n */\"sdk\":{\"version\":\"8.0.428\" // c\r\n}}", "8.0.428@global.json:2"},
+		{"global.json", "dotnet", "{\"sdk\":{\"version\":\"8.0.428\", \"x\": \"a//b/*\\\"\"}}", "8.0.428@global.json:1"},
+		// The host matches keys in their case.
+		{"global.json", "dotnet", "{\"SDK\": {\"Version\": \"8.0.100\"}}", ""},
+		{"global.json", "dotnet", "{\"sdk\": {\"version\": \"8.0.100\", \"allowPrerelease\": false}}", "8.0.100@global.json:1"},
+		{"global.json", "dotnet", "{\"sdk\": {\"version\": \"8.0.100\", \"allowPrerelease\": null}}", "8.0.100@global.json:1"},
+		// A // comment ends at the LF of a CRLF, the CR inside it.
+		{"global.json", "dotnet", "{\r\n// c\r\n\"sdk\":{\"version\":\"8.0.428\"}\r\n}", "8.0.428@global.json:3"},
+		// Package.swift: the swift-tools-version line, as swift package
+		// tools-version read each of these, Swift 6.2.3.
+		{"Package.swift", "swift", "// swift-tools-version:5.9\nimport PackageDescription\n", "5.9@Package.swift:1"},
+		{"Package.swift", "swift", "//\tSwift-Tools-Version:\t5.9.2;hello\r\nimport PackageDescription\n", "5.9.2@Package.swift:1"},
+		{"Package.swift", "swift", "\r\n  // swift-tools-version: 5.10\n", "5.10@Package.swift:2"},
+		{"Package.swift", "swift", "// swift-tools-version:05.9", "05.9!@Package.swift:1"},
 	} {
 		got := values(t, map[string]string{c.name: c.body}, Spec{Tool: c.tool, Files: []string{c.name}})
 		if got != c.want {
@@ -135,7 +179,8 @@ func TestToolVersionReadsEachFile(t *testing.T) {
 // Without files:, the extractor walks the repository for every file that
 // pins the tool, a directory's in the table's order before its
 // subdirectories', and passes over the manifests, which state a range and
-// not a pin.
+// not a pin: Package.swift's tools version is the oldest Swift that reads
+// the manifest. Planted break: go.work and global.json not searched.
 func TestToolVersionFindsEveryFileThatPinsTheTool(t *testing.T) {
 	repo := map[string]string{
 		".tool-versions":     "nodejs 20.11.1\npython 3.12.1\n",
@@ -147,6 +192,9 @@ func TestToolVersionFindsEveryFileThatPinsTheTool(t *testing.T) {
 		".python-version":    "3.12.1\n",
 		".sdkmanrc":          "java=21.0.2-tem\n",
 		"go.mod":             "module m\ngo 1.22\n",
+		"go.work":            "go 1.23.0\nuse .\n",
+		"global.json":        `{"sdk": {"version": "8.0.100"}}`,
+		"Package.swift":      "// swift-tools-version:5.9\n",
 		"rust-toolchain":     "1.75\n",
 		".terraform-version": "1.7.4\n",
 	}
@@ -154,7 +202,9 @@ func TestToolVersionFindsEveryFileThatPinsTheTool(t *testing.T) {
 		{"node", "20.11.1@.tool-versions:1 20.11.1@.nvmrc:1 20.11.0@.node-version:1 18@web/.nvmrc:1"},
 		{"python", "3.12.1@.tool-versions:2 3.12.1@.python-version:1"},
 		{"java", "21.0.2-tem@.sdkmanrc:1"},
-		{"go", "1.22@go.mod:2"},
+		{"go", "1.22@go.mod:2 1.23.0@go.work:1"},
+		{"dotnet", "8.0.100@global.json:1"},
+		{"swift", ""},
 		{"rust", "1.75@rust-toolchain:1"},
 		{"terraform", "1.7.4@.terraform-version:1"},
 		{"ruby", ""},
@@ -329,6 +379,39 @@ func TestToolVersionRefusesWhatDoesNotParse(t *testing.T) {
 		{"rust-toolchain.toml", "rust", "[toolchain]\nchannel = 2024-01-01\n", "rust-toolchain.toml: line 2: the version is a date or a time, not a string; the tool that reads the file refuses it"},
 		{"Cargo.toml", "rust", "[package]\nrust-version = 07:32:00\n", "Cargo.toml: line 2: the version is a date or a time, not a string"},
 		{"pyproject.toml", "python", "[project]\nrequires-python = 1979-05-27T07:32:00Z\n", "pyproject.toml: line 2: the version is a date or a time, not a string"},
+		{"go.work", "go", "go 1.22\nfrob x\n", "go.work:2: unknown directive: frob"},
+		// The dotnet host passes over these files and runs its newest SDK.
+		{"global.json", "dotnet", "{\"sdk\": {\"version\": \"8.0\"}}", `global.json: line 1: sdk.version is "8.0", not an SDK version`},
+		{"global.json", "dotnet", "{\"sdk\": {\"version\": \"8.0.100\",\n\"rollForward\": \"bogus\"}}", `global.json: line 2: sdk.rollForward is "bogus", a policy the dotnet host does not know`},
+		{"global.json", "dotnet", "{\"sdk\": {\"version\": \"8.0.100\", \"rollForward\": 1}}", "global.json: line 1: sdk.rollForward is not a string"},
+		{"global.json", "dotnet", "{\"sdk\": {\"version\": \"8.0.100\",}}", "global.json: "},
+		{"global.json", "dotnet", "{\n\"sdk\": {\"version\": \"8.0.100\"}} /* c", "global.json: line 2: a /* comment that never closes"},
+		{"global.json", "dotnet", "{\"sdk\": {\"version\": \"8.0.100\",\n\"allowPrerelease\": \"yes\"}}", "global.json: line 2: sdk.allowPrerelease is not true, false or null"},
+		{"global.json", "dotnet", "{\"sdk\": {\"version\": \"8.0.100\", \"allowPrerelease\": 1}}", "global.json: line 1: sdk.allowPrerelease is not true, false or null"},
+		// The host's // comment runs to an LF alone, so a CR does not end
+		// it: SDK 8.0.428 and 9.0.321 ran 9.0.321 for each of these.
+		{"global.json", "dotnet", "{\r// c\r\"sdk\":{\"version\":\"8.0.428\"}\r}", "global.json: "},
+		{"global.json", "dotnet", "// c\r{\"sdk\":{\"version\":\"8.0.428\"}}", "global.json: "},
+		{"global.json", "dotnet", "{\"sdk\":{\"version\":\"8.0.428\" // c\r}}", "global.json: "},
+		// go 1.27.5 with GOTOOLCHAIN=auto failed on each of these toolchain
+		// lines, in go.mod and go.work alike.
+		{"go.mod", "go", "module m\n\ngo 1.30.0\n\ntoolchain go1.30.0+auto\n", "go.mod: line 5: toolchain go1.30.0+auto is no Go version"},
+		{"go.work", "go", "go 1.30.0\ntoolchain go1.30.0+auto\n", "go.work: line 2: toolchain go1.30.0+auto is no Go version"},
+		{"go.mod", "go", "module m\n\ngo 1.30\n\ntoolchain go1.30\n", "go.mod: line 5: toolchain go1.30 is a language version"},
+		{"go.work", "go", "go 1.29.0\ntoolchain go1.30\n", "go.work: line 2: toolchain go1.30 is a language version"},
+		{"go.mod", "go", "module m\ntoolchain go1.30\n", "go.mod: line 2: toolchain go1.30 is a language version"},
+		// SwiftPM refuses each of these, or reads it as no spec.
+		{"Package.swift", "swift", "// swift-tools-version:5\n", "Package.swift: line 1: the manifest does not start with a // swift-tools-version: line"},
+		{"Package.swift", "swift", "/* swift-tools-version:5.9 */\n", "Package.swift: line 1: the manifest does not start"},
+		{"Package.swift", "swift", "\xef\xbb\xbf// swift-tools-version:5.9\n", "Package.swift: line 1: the manifest does not start"},
+		{"Package.swift", "swift", "// swift-tools-version:5.9 \n", "Package.swift: line 1: the manifest does not start"},
+		{"Package.swift", "swift", "// swift-tools-version:5.9.2.1\n", "Package.swift: line 1: the manifest does not start"},
+		{"Package.swift", "swift", "// swift-tools-version :5.9\n", "Package.swift: line 1: the manifest does not start"},
+		{"Package.swift", "swift", "/// swift-tools-version:5.9\n", "Package.swift: line 1: the manifest does not start"},
+		{"Package.swift", "swift", "// swift-tools-version:6.0 # x\n", "Package.swift: line 1: the manifest does not start"},
+		{"Package.swift", "swift", "// swift-tools-version:5.9-beta\n", "Package.swift: line 1: the manifest does not start"},
+		{"Package.swift", "swift", "// swift-tools-version:v5.9\n", "Package.swift: line 1: the manifest does not start"},
+		{"Package.swift", "swift", "// comment\n// swift-tools-version:5.9\n", "Package.swift: line 1: the manifest does not start"},
 	} {
 		got := refusal(t, map[string]string{c.name: c.body}, Spec{Tool: c.tool, Files: []string{c.name}})
 		if !strings.Contains(got, c.want) {

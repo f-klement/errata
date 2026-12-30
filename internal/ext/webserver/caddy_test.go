@@ -1,6 +1,7 @@
 package webserver
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -64,16 +65,21 @@ func TestCaddyPlaceholdersAreNotLiteral(t *testing.T) {
 // A file import is read relative to the importing file's directory, a
 // glob over the files errata sends in byte order; a snippet an imported
 // file defines serves the file that imports it. An import errata was not
-// sent makes the rule unknown. Planted break: importFiles resolving from
-// the entry's directory, which looked for conf/parts/b.part.
+// sent makes the rule unknown, and a glob that matches a directory a file
+// errata was sent shows is refused, as Caddy 2.11.9 refuses to import it
+// ("Could not import .../sites/parts: is a directory", #476). Planted
+// break: importFiles resolving from the entry's directory, which looked
+// for parts/b.part.
 func TestCaddyImportsFiles(t *testing.T) {
 	fs := files("conf/Caddyfile", "import snippets.caddy\nimport sites/*\n",
 		"conf/snippets.caddy", "(tls) {\n\ttls internal\n}\n",
-		"conf/sites/b.caddy", "b.example.com {\n\timport tls\n\timport parts/b.part\n}\n",
-		"conf/sites/parts/b.part", "respond b\n",
+		"conf/sites/b.caddy", "b.example.com {\n\timport tls\n\timport ../parts/b.part\n}\n",
+		"conf/parts/b.part", "respond b\n",
 		"conf/sites/a.caddy", "a.example.com {\n\trespond a\n}\n")
-	inc := []string{"conf/snippets.caddy", "conf/sites/*", "conf/sites/parts/b.part"}
-	want(t, read(t, specOf("caddy", "site.respond", inc), fs...), "conf/sites/a.caddy:2=a", "conf/sites/parts/b.part:1=b")
+	inc := []string{"conf/snippets.caddy", "conf/sites/*", "conf/parts/b.part"}
+	want(t, read(t, specOf("caddy", "site.respond", inc), fs...), "conf/sites/a.caddy:2=a", "conf/parts/b.part:1=b")
+	nested := slices.Concat(fs, files("conf/sites/parts/c.part", "respond c\n"))
+	wantContains(t, read(t, specOf("caddy", "site.respond", inc), nested...), "error: conf/Caddyfile:2: the pattern conf/sites/* matches the directory conf/sites/parts")
 	want(t, read(t, specOf("caddy", "site('b.example.com').tls", inc), fs...), "conf/snippets.caddy:2=internal")
 	wantContains(t, read(t, specOf("caddy", "site.respond", []string{"conf/snippets.caddy"}), fs...), "error: conf/Caddyfile:2 reads the files of conf/sites/*")
 }

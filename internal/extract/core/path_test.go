@@ -213,7 +213,16 @@ func num(s string) literal {
 	if !ok {
 		panic(s)
 	}
-	return literal{typ: TypeNumber, num: d}
+	f, _ := strconv.ParseFloat(s, 64)
+	return literal{typ: TypeNumber, num: d, text: s, float: strings.ContainsAny(s, ".eE"), f: f}
+}
+
+// numWritten is the literal a path writes as text, whose value is the
+// number value, written another way.
+func numWritten(text, value string) literal {
+	l := num(text)
+	l.num = num(value).num
+	return l
 }
 
 var (
@@ -236,9 +245,9 @@ func TestParseFilter(t *testing.T) {
 		"a[?@.a == 'x' && @.b == 1]":              {name("a"), filter(eq(str("x"), name("a")), eq(num("1"), name("b")))},
 		"a[?@.a=='x'&&@.b==1]":                    {name("a"), filter(eq(str("x"), name("a")), eq(num("1"), name("b")))},
 		"a[?  @.a  ==  'x'  ]":                    {name("a"), filter(eq(str("x"), name("a")))},
-		"a[?@.n == -1.5e+3]":                      {name("a"), filter(eq(num("-1500"), name("n")))},
-		"a[?@.n == -0]":                           {name("a"), filter(eq(num("0"), name("n")))},
-		"a[?@.n == 0.0E-2]":                       {name("a"), filter(eq(num("0"), name("n")))},
+		"a[?@.n == -1.5e+3]":                      {name("a"), filter(eq(numWritten("-1.5e+3", "-1500"), name("n")))},
+		"a[?@.n == -0]":                           {name("a"), filter(eq(numWritten("-0", "0"), name("n")))},
+		"a[?@.n == 0.0E-2]":                       {name("a"), filter(eq(numWritten("0.0E-2", "0"), name("n")))},
 		"a[?@.b == true]":                         {name("a"), filter(eq(litTrue, name("b")))},
 		"a[?@.b == false]":                        {name("a"), filter(eq(litFalse, name("b")))},
 		"a[?@.b == null]":                         {name("a"), filter(eq(litNull, name("b")))},
@@ -248,9 +257,9 @@ func TestParseFilter(t *testing.T) {
 		"a[?@.s == ']'].b":                        {name("a"), filter(eq(str("]"), name("s"))), name("b")},
 		"$[?@.x == 1][?@.y == 2]":                 {filter(eq(num("1"), name("x"))), filter(eq(num("2"), name("y")))},
 		"a[?@.n == 1e999999999999]":               {name("a"), filter(eq(num("1e999999999999"), name("n")))},
-		"a[?@.n == 1e-1000000000000]":             {name("a"), filter(eq(num("1e-1000000000000"), name("n")))},
+		"a[?@.n == 1e-1000000000000]":             {name("a"), filter(eq(numWritten("1e-1000000000000", "0.1e-999999999999"), name("n")))},
 		"a[?@.n == 1e1000000000000]":              {name("a"), filter(eq(num("1e1000000000000"), name("n")))},
-		"a[?@.n == 0.1e-999999999999]":            {name("a"), filter(eq(num("1e-1000000000000"), name("n")))},
+		"a[?@.n == 0.1e-999999999999]":            {name("a"), filter(eq(numWritten("0.1e-999999999999", "1e-1000000000000"), name("n")))},
 		"a[?@ .b == 1]":                           {name("a"), filter(eq(num("1"), name("b")))},
 		"a[?@.a ['b'] [0] == 1]":                  {name("a"), filter(eq(num("1"), name("a"), name("b"), index(0)))},
 		"a[ ?@.b == 1 ]":                          {name("a"), filter(eq(num("1"), name("b")))},

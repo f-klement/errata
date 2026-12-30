@@ -85,8 +85,27 @@ func readCorpus(t *testing.T, path string) (*txtar.Archive, []oracleCase) {
 	out := make([]oracleCase, len(order))
 	for i, n := range order {
 		out[i] = *byName[n]
+		out[i].writeOut()
 	}
 	return a, out
+}
+
+// writeOut writes each value CMake made of a project()'s VERSION out as
+// the kind writes it (writtenOut): CMake keeps the text as written, and
+// compares 1.2 as 1.2.0, which TestAShortProjectVersionIsWrittenOut cites.
+func (c *oracleCase) writeOut() {
+	if c.spec != `{"command": "project", "arg": "VERSION"}` {
+		return
+	}
+	for _, m := range []map[string][]string{c.oracle, c.before} {
+		for version, vals := range m {
+			w := make([]string, len(vals))
+			for i, v := range vals {
+				w[i] = writtenOut(v)
+			}
+			m[version] = w
+		}
+	}
 }
 
 func (c *oracleCase) set(t *testing.T, part, data string) {

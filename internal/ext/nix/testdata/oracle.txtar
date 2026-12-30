@@ -1,0 +1,4259 @@
+Hand written cases for TestOracle: Nix files with a spec each, Nix 2.36.1's answers and the
+kind's values. TestRegenerateOracle fills in the oracle and want parts; write the rest by hand.
+
+-- flake-url/flake.nix --
+{
+  description = "A flake with pinned inputs";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.05";
+    flake-utils.url = "github:numtide/flake-utils";
+    tool = {
+      type = "github";
+      owner = "example";
+      repo = "tool";
+      rev = "0123456789abcdef0123456789abcdef01234567";
+      flake = false;
+    };
+    other.url = "git+https://example.org/other.git?ref=main";
+    other.inputs.nixpkgs.follows = "nixpkgs";
+  };
+
+  outputs = { self, nixpkgs, flake-utils, ... }:
+    flake-utils.lib.eachDefaultSystem (system: {
+      packages.default = nixpkgs.legacyPackages.${system}.hello;
+    });
+}
+-- flake-url/spec --
+{"path":"inputs.nixpkgs.url"}
+-- flake-url/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-aa10JxMk7y/G62ykBXEQPku/ZIlQAePrfZy%2B7BfqbvY%3D' … while updating the flake input 'flake-utils' … while fetching the input 'github:numtide/flake-utils' error: unable to download 'https://api.github.com/repos/numtide/flake-utils/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "github:NixOS/nixpkgs/nixos-24.05"
+-- flake-url/want --
+flake.nix:5=github:NixOS/nixpkgs/nixos-24.05 [url]
+-- flake-urls/flake.nix --
+{
+  description = "A flake with pinned inputs";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.05";
+    flake-utils.url = "github:numtide/flake-utils";
+    tool = {
+      type = "github";
+      owner = "example";
+      repo = "tool";
+      rev = "0123456789abcdef0123456789abcdef01234567";
+      flake = false;
+    };
+    other.url = "git+https://example.org/other.git?ref=main";
+    other.inputs.nixpkgs.follows = "nixpkgs";
+  };
+
+  outputs = { self, nixpkgs, flake-utils, ... }:
+    flake-utils.lib.eachDefaultSystem (system: {
+      packages.default = nixpkgs.legacyPackages.${system}.hello;
+    });
+}
+-- flake-urls/spec --
+{"path":"inputs.*.url"}
+-- flake-urls/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-DFUX0Aj7C50Z7WyMZ9lBJ99fBggMmVnFUK5ptIMAPvw%3D' … while updating the flake input 'flake-utils' … while fetching the input 'github:numtide/flake-utils' error: unable to download 'https://api.github.com/repos/numtide/flake-utils/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+names ["flake-utils","nixpkgs","other","tool"]
+n0 type string
+n0 value "github:numtide/flake-utils"
+n1 type string
+n1 value "github:NixOS/nixpkgs/nixos-24.05"
+n2 type string
+n2 value "git+https://example.org/other.git?ref=main"
+n3 error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((builtins.elemAt (builtins.attrValues ((import ./flake.nix)."inputs")) 3)."url") | ^ … while evaluating the attribute 'url' at «string»:1:18: 1| builtins.typeOf ((builtins.elemAt (builtins.attrValues ((import ./
+-- flake-urls/want --
+flake.nix:5=github:NixOS/nixpkgs/nixos-24.05 [url] (inputs.nixpkgs.url)
+flake.nix:6=github:numtide/flake-utils [url] (inputs.flake-utils.url)
+flake.nix:14=git+https://example.org/other.git?ref=main [url] (inputs.other.url)
+-- flake-rev/flake.nix --
+{
+  description = "A flake with pinned inputs";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.05";
+    flake-utils.url = "github:numtide/flake-utils";
+    tool = {
+      type = "github";
+      owner = "example";
+      repo = "tool";
+      rev = "0123456789abcdef0123456789abcdef01234567";
+      flake = false;
+    };
+    other.url = "git+https://example.org/other.git?ref=main";
+    other.inputs.nixpkgs.follows = "nixpkgs";
+  };
+
+  outputs = { self, nixpkgs, flake-utils, ... }:
+    flake-utils.lib.eachDefaultSystem (system: {
+      packages.default = nixpkgs.legacyPackages.${system}.hello;
+    });
+}
+-- flake-rev/spec --
+{"path":"inputs.tool.rev"}
+-- flake-rev/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-a3DjUlVI9Okkr2Uj92UsmXANqNdFJbMQCg65CLEihdE%3D' … while updating the flake input 'flake-utils' … while fetching the input 'github:numtide/flake-utils' error: unable to download 'https://api.github.com/repos/numtide/flake-utils/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "0123456789abcdef0123456789abcdef01234567"
+-- flake-rev/want --
+flake.nix:11=0123456789abcdef0123456789abcdef01234567 [rev]
+-- flake-description/flake.nix --
+{
+  description = "A flake with pinned inputs";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.05";
+    flake-utils.url = "github:numtide/flake-utils";
+    tool = {
+      type = "github";
+      owner = "example";
+      repo = "tool";
+      rev = "0123456789abcdef0123456789abcdef01234567";
+      flake = false;
+    };
+    other.url = "git+https://example.org/other.git?ref=main";
+    other.inputs.nixpkgs.follows = "nixpkgs";
+  };
+
+  outputs = { self, nixpkgs, flake-utils, ... }:
+    flake-utils.lib.eachDefaultSystem (system: {
+      packages.default = nixpkgs.legacyPackages.${system}.hello;
+    });
+}
+-- flake-description/spec --
+{"path":"description"}
+-- flake-description/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-a88LYbWs/97g7DrigjyuedWaPZayBL0/AYhwlzOvO70%3D' … while updating the flake input 'flake-utils' … while fetching the input 'github:numtide/flake-utils' error: unable to download 'https://api.github.com/repos/numtide/flake-utils/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "A flake with pinned inputs"
+-- flake-description/want --
+flake.nix:2=A flake with pinned inputs [description]
+-- flake-follows/flake.nix --
+{
+  description = "A flake with pinned inputs";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.05";
+    flake-utils.url = "github:numtide/flake-utils";
+    tool = {
+      type = "github";
+      owner = "example";
+      repo = "tool";
+      rev = "0123456789abcdef0123456789abcdef01234567";
+      flake = false;
+    };
+    other.url = "git+https://example.org/other.git?ref=main";
+    other.inputs.nixpkgs.follows = "nixpkgs";
+  };
+
+  outputs = { self, nixpkgs, flake-utils, ... }:
+    flake-utils.lib.eachDefaultSystem (system: {
+      packages.default = nixpkgs.legacyPackages.${system}.hello;
+    });
+}
+-- flake-follows/spec --
+{"path":"inputs.other.inputs.nixpkgs.follows"}
+-- flake-follows/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-6JLsbJfNPF3/aa6375k8zk0Payxh1ZyoJUKmZb2B4ZA%3D' … while updating the flake input 'flake-utils' … while fetching the input 'github:numtide/flake-utils' error: unable to download 'https://api.github.com/repos/numtide/flake-utils/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "nixpkgs"
+-- flake-follows/want --
+flake.nix:15=nixpkgs [follows]
+-- flake-bool/flake.nix --
+{
+  description = "A flake with pinned inputs";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.05";
+    flake-utils.url = "github:numtide/flake-utils";
+    tool = {
+      type = "github";
+      owner = "example";
+      repo = "tool";
+      rev = "0123456789abcdef0123456789abcdef01234567";
+      flake = false;
+    };
+    other.url = "git+https://example.org/other.git?ref=main";
+    other.inputs.nixpkgs.follows = "nixpkgs";
+  };
+
+  outputs = { self, nixpkgs, flake-utils, ... }:
+    flake-utils.lib.eachDefaultSystem (system: {
+      packages.default = nixpkgs.legacyPackages.${system}.hello;
+    });
+}
+-- flake-bool/spec --
+{"path":"inputs.tool.flake"}
+-- flake-bool/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-w9UqZFl18k7MMyB/FElTxDTSXnDvGYK5sgaOp03ozcM%3D' … while updating the flake input 'flake-utils' … while fetching the input 'github:numtide/flake-utils' error: unable to download 'https://api.github.com/repos/numtide/flake-utils/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type bool
+. value false
+-- flake-bool/want --
+flake.nix:12=false [flake]
+-- flake-outputs/flake.nix --
+{
+  description = "A flake with pinned inputs";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.05";
+    flake-utils.url = "github:numtide/flake-utils";
+    tool = {
+      type = "github";
+      owner = "example";
+      repo = "tool";
+      rev = "0123456789abcdef0123456789abcdef01234567";
+      flake = false;
+    };
+    other.url = "git+https://example.org/other.git?ref=main";
+    other.inputs.nixpkgs.follows = "nixpkgs";
+  };
+
+  outputs = { self, nixpkgs, flake-utils, ... }:
+    flake-utils.lib.eachDefaultSystem (system: {
+      packages.default = nixpkgs.legacyPackages.${system}.hello;
+    });
+}
+-- flake-outputs/spec --
+{"path":"outputs.packages"}
+-- flake-outputs/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-b9GFm5sprMWZmsuZzbTvZe47wwlGMGy2fvEv%2BLf/mNM%3D' … while updating the flake input 'flake-utils' … while fetching the input 'github:numtide/flake-utils' error: unable to download 'https://api.github.com/repos/numtide/flake-utils/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((import ./flake.nix)."outputs"."packages") | ^ … while evaluating the attribute 'outputs.packages' at «string»:1:18: 1| builtins.typeOf ((import ./flake.nix)."outputs"."packages") | ^ (stack trace truncated; use
+-- flake-outputs/want --
+no value: no attribute outputs.packages in the value of flake.nix
+-- flake-extra-attribute/flake.nix --
+{
+  description = "x";
+  version = "1.0";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs";
+  outputs = { self, nixpkgs }: { };
+}
+-- flake-extra-attribute/spec --
+{"path":"inputs.nixpkgs.url"}
+-- flake-extra-attribute/oracle --
+parse 0
+flake 1 error: flake 'path:.' has an unsupported attribute 'version', at /nix/store/fgs7x4pz5gkw9zn8d81f6likq19n8wzv-source/flake.nix:3:3
+. type string
+. value "github:NixOS/nixpkgs"
+-- flake-extra-attribute/want --
+flake.nix:4="github:NixOS/nixpkgs" [url] (Nix may refuse the flake: it holds the attribute version, which a flake may not) not literal
+-- flake-no-outputs/flake.nix --
+{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs";
+}
+-- flake-no-outputs/spec --
+{"path":"inputs.nixpkgs.url"}
+-- flake-no-outputs/oracle --
+parse 0
+flake 1 error: flake 'path:.' lacks attribute 'outputs'
+. type string
+. value "github:NixOS/nixpkgs"
+-- flake-no-outputs/want --
+flake.nix:2="github:NixOS/nixpkgs" [url] (Nix may refuse the flake: it lacks outputs) not literal
+-- flake-computed-description/flake.nix --
+{
+  description = "a" + "b";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs";
+  outputs = _: { };
+}
+-- flake-computed-description/spec --
+{"path":"inputs.nixpkgs.url"}
+-- flake-computed-description/oracle --
+parse 0
+flake 1 error: expected a string but got a thunk at /nix/store/7jxbfzk7mfs6big4600z7090l1d0jrhf-source/flake.nix:2:3
+. type string
+. value "github:NixOS/nixpkgs"
+-- flake-computed-description/want --
+flake.nix:3="github:NixOS/nixpkgs" [url] (Nix may refuse the flake: description is no string as written) not literal
+-- flake-untyped-rev/flake.nix --
+{
+  inputs.nixpkgs = { url = "github:NixOS/nixpkgs"; rev = "abc"; };
+  outputs = _: { };
+}
+-- flake-untyped-rev/spec --
+{"path":"inputs.nixpkgs.url"}
+-- flake-untyped-rev/oracle --
+parse 0
+flake 1 error: unexpected flake input attribute 'rev', at /nix/store/8hyqbff8j588v3akh6wivyxp5ds4z6ab-source/flake.nix:2:3
+. type string
+. value "github:NixOS/nixpkgs"
+-- flake-untyped-rev/want --
+flake.nix:2="github:NixOS/nixpkgs" [url] (Nix may refuse the flake: the input nixpkgs: the attribute rev in an input without a type, which Nix refuses) not literal
+-- flake-nixconfig/flake.nix --
+{
+  nixConfig = {
+    extra-substituters = [ "https://cache.example.org" "https://other.example.org" ];
+    max-jobs = 4;
+  };
+  outputs = { self }: { };
+}
+-- flake-nixconfig/spec --
+{"path":"nixConfig.extra-substituters"}
+-- flake-nixconfig/oracle --
+parse 0
+flake 0
+. type list
+. length 2
+.e0 type string
+.e0 value "https://cache.example.org"
+.e1 type string
+.e1 value "https://other.example.org"
+-- flake-nixconfig/want --
+flake.nix:3=https://cache.example.org [extra-substituters]
+flake.nix:3=https://other.example.org [extra-substituters]
+-- flake-function/flake.nix --
+{ self }: {
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs";
+  outputs = _: { };
+}
+-- flake-function/spec --
+{"path":"inputs.nixpkgs.url"}
+-- flake-function/oracle --
+parse 0
+flake 1 error: … while evaluating the file '/nix/store/6bp82bnkn6r09lbb44xfcmw90dk58vw7-source/flake.nix': error: file '/nix/store/6bp82bnkn6r09lbb44xfcmw90dk58vw7-source/flake.nix' must be an attribute set
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((import ./flake.nix)."inputs"."nixpkgs"."url") | ^ … while evaluating the attribute 'inputs.nixpkgs.url' at «string»:1:18: 1| builtins.typeOf ((import ./flake.nix)."inputs"."nixpkgs"."url") | ^ (stack trace trun
+-- flake-function/want --
+no value: no attribute inputs.nixpkgs.url in the value of flake.nix
+-- flake-let/flake.nix --
+let v = "github:NixOS/nixpkgs"; in {
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs";
+  outputs = _: { };
+}
+-- flake-let/spec --
+{"path":"inputs.nixpkgs.url"}
+-- flake-let/oracle --
+parse 0
+flake 1 error: … while evaluating the file '/nix/store/mb5b2r9149s33xhh41kwvkkikljyfz4i-source/flake.nix': error: file '/nix/store/mb5b2r9149s33xhh41kwvkkikljyfz4i-source/flake.nix' must be an attribute set
+. type string
+. value "github:NixOS/nixpkgs"
+-- flake-let/want --
+flake.nix:2="github:NixOS/nixpkgs" [url] (Nix may refuse the flake: its value is no attribute set) not literal
+-- flake-home-path/flake.nix --
+{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs";
+  outputs = _: { p = ~/x; };
+}
+-- flake-home-path/spec --
+{"path":"inputs.nixpkgs.url"}
+-- flake-home-path/oracle --
+parse 0
+flake 1 error: the path '~/x' can not be resolved in pure mode
+. type string
+. value "github:NixOS/nixpkgs"
+-- flake-home-path/want --
+flake.nix:2="github:NixOS/nixpkgs" [url] (Nix may refuse the flake: a ~ path, which Nix refuses when it evaluates a flake) not literal
+-- derivation-let/default.nix --
+{ lib, stdenv, fetchFromGitHub }:
+
+let
+  version = "1.2.3";
+  src = {
+    owner = "example";
+    rev = "v1.2.3";
+  };
+in
+stdenv.mkDerivation {
+  pname = "hello";
+  inherit version;
+  src = fetchFromGitHub {
+    owner = "example";
+    repo = "hello";
+    rev = "v${version}";
+    hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+  };
+  meta.license = lib.licenses.mit;
+}
+-- derivation-let/q.nix --
+{ lib, stdenv, fetchFromGitHub }:
+
+let
+  version = "1.2.3";
+  src = {
+    owner = "example";
+    rev = "v1.2.3";
+  };
+in
+version
+-- derivation-let/spec --
+{"let":"version"}
+-- derivation-let/oracle --
+parse 0
+. type string
+. value "1.2.3"
+-- derivation-let/want --
+default.nix:4=1.2.3 [version]
+-- derivation-let-path/default.nix --
+{ lib, stdenv, fetchFromGitHub }:
+
+let
+  version = "1.2.3";
+  src = {
+    owner = "example";
+    rev = "v1.2.3";
+  };
+in
+stdenv.mkDerivation {
+  pname = "hello";
+  inherit version;
+  src = fetchFromGitHub {
+    owner = "example";
+    repo = "hello";
+    rev = "v${version}";
+    hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+  };
+  meta.license = lib.licenses.mit;
+}
+-- derivation-let-path/q.nix --
+{ lib, stdenv, fetchFromGitHub }:
+
+let
+  version = "1.2.3";
+  src = {
+    owner = "example";
+    rev = "v1.2.3";
+  };
+in
+src
+-- derivation-let-path/spec --
+{"let":"src.rev"}
+-- derivation-let-path/oracle --
+parse 0
+. type string
+. value "v1.2.3"
+-- derivation-let-path/want --
+default.nix:7=v1.2.3 [rev]
+-- derivation-path/default.nix --
+{ lib, stdenv, fetchFromGitHub }:
+
+let
+  version = "1.2.3";
+  src = {
+    owner = "example";
+    rev = "v1.2.3";
+  };
+in
+stdenv.mkDerivation {
+  pname = "hello";
+  inherit version;
+  src = fetchFromGitHub {
+    owner = "example";
+    repo = "hello";
+    rev = "v${version}";
+    hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+  };
+  meta.license = lib.licenses.mit;
+}
+-- derivation-path/spec --
+{"path":"version"}
+-- derivation-path/oracle --
+parse 0
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."version") | ^ … while selecting a
+-- derivation-path/want --
+default.nix:10=stdenv.mkDerivation {
+  pname = "hello";
+  inherit version;
+  src = fetchFromGitHub {
+    owner = "example";
+    repo = "hello";
+    rev = "v${version}";
+    hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+  };
+  meta.license = lib.licenses.mit;
+} [version] not literal
+-- shell-let/shell.nix --
+{ pkgs ? import <nixpkgs> { } }:
+let
+  nodeVersion = "20";
+in
+pkgs.mkShell {
+  packages = [ pkgs."nodejs_${nodeVersion}" ];
+}
+-- shell-let/q.nix --
+{ pkgs ? import <nixpkgs> { } }:
+let
+  nodeVersion = "20";
+in
+nodeVersion
+-- shell-let/spec --
+{"let":"nodeVersion"}
+-- shell-let/oracle --
+parse 0
+. type string
+. value "20"
+-- shell-let/want --
+shell.nix:3=20 [nodeVersion]
+-- module-ports/configuration.nix --
+{ config, pkgs, ... }:
+{
+  networking.hostName = "box";
+  networking.firewall.allowedTCPPorts = [ 22 80 443 ];
+  services.nginx = {
+    enable = true;
+    virtualHosts."example.org".root = "/srv/www";
+  };
+  services.nginx.virtualHosts."example.org".listen = [ { addr = "0.0.0.0"; port = 8080; } ];
+  users.users.alice.uid = config.ids.uids.alice;
+  system.stateVersion = "24.05";
+}
+-- module-ports/spec --
+{"path":"networking.firewall.allowedTCPPorts"}
+-- module-ports/oracle --
+parse 0
+. type list
+. length 3
+.e0 type int
+.e0 value 22
+.e1 type int
+.e1 value 80
+.e2 type int
+.e2 value 443
+-- module-ports/want --
+configuration.nix:4=22 [allowedTCPPorts]
+configuration.nix:4=80 [allowedTCPPorts]
+configuration.nix:4=443 [allowedTCPPorts]
+-- module-merged/configuration.nix --
+{ config, pkgs, ... }:
+{
+  networking.hostName = "box";
+  networking.firewall.allowedTCPPorts = [ 22 80 443 ];
+  services.nginx = {
+    enable = true;
+    virtualHosts."example.org".root = "/srv/www";
+  };
+  services.nginx.virtualHosts."example.org".listen = [ { addr = "0.0.0.0"; port = 8080; } ];
+  users.users.alice.uid = config.ids.uids.alice;
+  system.stateVersion = "24.05";
+}
+-- module-merged/spec --
+{"path":"services.nginx.virtualHosts.\"example.org\".root"}
+-- module-merged/oracle --
+parse 0
+. type string
+. value "/srv/www"
+-- module-merged/want --
+configuration.nix:7=/srv/www [root]
+-- module-computed/configuration.nix --
+{ config, pkgs, ... }:
+{
+  networking.hostName = "box";
+  networking.firewall.allowedTCPPorts = [ 22 80 443 ];
+  services.nginx = {
+    enable = true;
+    virtualHosts."example.org".root = "/srv/www";
+  };
+  services.nginx.virtualHosts."example.org".listen = [ { addr = "0.0.0.0"; port = 8080; } ];
+  users.users.alice.uid = config.ids.uids.alice;
+  system.stateVersion = "24.05";
+}
+-- module-computed/spec --
+{"path":"users.users.alice.uid"}
+-- module-computed/oracle --
+parse 0
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./configuration.nix))."users"."users"."alice"."uid")
+-- module-computed/want --
+configuration.nix:10=config.ids.uids.alice [uid] not literal
+-- module-wildcard/configuration.nix --
+{ config, pkgs, ... }:
+{
+  networking.hostName = "box";
+  networking.firewall.allowedTCPPorts = [ 22 80 443 ];
+  services.nginx = {
+    enable = true;
+    virtualHosts."example.org".root = "/srv/www";
+  };
+  services.nginx.virtualHosts."example.org".listen = [ { addr = "0.0.0.0"; port = 8080; } ];
+  users.users.alice.uid = config.ids.uids.alice;
+  system.stateVersion = "24.05";
+}
+-- module-wildcard/spec --
+{"path":"services.nginx.*"}
+-- module-wildcard/oracle --
+parse 0
+names ["enable","virtualHosts"]
+n0 type bool
+n0 value true
+n1 type set
+-- module-wildcard/want --
+error: configuration.nix:7: the path ends at an attribute set, which holds no value to compare; add the name of an attribute, or *
+-- module-set/configuration.nix --
+{ config, pkgs, ... }:
+{
+  networking.hostName = "box";
+  networking.firewall.allowedTCPPorts = [ 22 80 443 ];
+  services.nginx = {
+    enable = true;
+    virtualHosts."example.org".root = "/srv/www";
+  };
+  services.nginx.virtualHosts."example.org".listen = [ { addr = "0.0.0.0"; port = 8080; } ];
+  users.users.alice.uid = config.ids.uids.alice;
+  system.stateVersion = "24.05";
+}
+-- module-set/spec --
+{"path":"services.nginx.virtualHosts"}
+-- module-set/oracle --
+parse 0
+. type set
+-- module-set/want --
+error: configuration.nix:7: the path ends at an attribute set, which holds no value to compare; add the name of an attribute, or *
+-- string-escapes/default.nix --
+{ a = "x\ny\t\"q\" \\ \$ \x \r"; }
+-- string-escapes/spec --
+{"path":"a"}
+-- string-escapes/oracle --
+parse 0
+. type string
+. value "x\ny\t\"q\" \\ $ x \r"
+-- string-escapes/want --
+default.nix:1=x
+y	"q" \ $ x  [a]
+-- string-interpolation/default.nix --
+{ v = "1"; a = "v${v}"; }
+-- string-interpolation/spec --
+{"path":"a"}
+-- string-interpolation/oracle --
+parse 1 error: undefined variable 'v' at /work/string-interpolation/default.nix:1:20: 1| { v = "1"; a = "v${v}"; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- string-interpolation/want --
+error: default.nix:1: the variable v, which nothing binds, so Nix refuses the file
+-- string-constant-interpolation/default.nix --
+{ a = "${"x"}"; }
+-- string-constant-interpolation/spec --
+{"path":"a"}
+-- string-constant-interpolation/oracle --
+parse 0
+. type string
+. value "x"
+-- string-constant-interpolation/want --
+default.nix:1="${"x"}" [a] not literal
+-- string-dollar-dollar/default.nix --
+{ a = "$${x} $$ $"; }
+-- string-dollar-dollar/spec --
+{"path":"a"}
+-- string-dollar-dollar/oracle --
+parse 0
+. type string
+. value "$${x} $$ $"
+-- string-dollar-dollar/want --
+default.nix:1=$${x} $$ $ [a]
+-- string-escaped-interpolation/default.nix --
+{ a = "\${x}"; b = "$\{x}"; }
+-- string-escaped-interpolation/spec --
+{"path":"b"}
+-- string-escaped-interpolation/oracle --
+parse 0
+. type string
+. value "${x}"
+-- string-escaped-interpolation/want --
+default.nix:1=${x} [b]
+-- string-escaped-interpolation-a/default.nix --
+{ a = "\${x}"; b = "$\{x}"; }
+-- string-escaped-interpolation-a/spec --
+{"path":"a"}
+-- string-escaped-interpolation-a/oracle --
+parse 0
+. type string
+. value "${x}"
+-- string-escaped-interpolation-a/want --
+default.nix:1=${x} [a]
+-- string-crlf/default.nix --
+{ a = "one
+two
+three"; }
+-- string-crlf/spec --
+{"path":"a"}
+-- string-crlf/oracle --
+parse 0
+. type string
+. value "one\ntwo\nthree"
+-- string-crlf/want --
+default.nix:1=one
+two
+three [a]
+-- string-multiline/default.nix --
+{
+  a = "one
+  two";
+}
+-- string-multiline/spec --
+{"path":"a"}
+-- string-multiline/oracle --
+parse 0
+. type string
+. value "one\n  two"
+-- string-multiline/want --
+default.nix:2=one
+  two [a]
+-- ind-basic/default.nix --
+{
+  a = ''
+    line one
+      indented
+    line three
+  '';
+}
+-- ind-basic/spec --
+{"path":"a"}
+-- ind-basic/oracle --
+parse 0
+. type string
+. value "line one\n  indented\nline three\n"
+-- ind-basic/want --
+default.nix:2=line one
+  indented
+line three
+ [a]
+-- ind-escapes/default.nix --
+{
+  a = ''
+    ''$ ''' ''\n ''\t ''${x} $${y} ' $
+  '';
+}
+-- ind-escapes/spec --
+{"path":"a"}
+-- ind-escapes/oracle --
+parse 0
+. type string
+. value "$ '' \n\t ${x} $${y} ' $\n"
+-- ind-escapes/want --
+default.nix:2=$ '' 
+	 ${x} $${y} ' $
+ [a]
+-- ind-escape-at-start/default.nix --
+{
+  a = ''
+    ''${x}
+      b
+  '';
+}
+-- ind-escape-at-start/spec --
+{"path":"a"}
+-- ind-escape-at-start/oracle --
+parse 0
+. type string
+. value "${x}\n  b\n"
+-- ind-escape-at-start/want --
+default.nix:2=${x}
+  b
+ [a]
+-- ind-tabs/default.nix --
+{
+  a = ''
+	x
+	  y
+  '';
+}
+-- ind-tabs/spec --
+{"path":"a"}
+-- ind-tabs/oracle --
+parse 0
+. type string
+. value "\tx\n\t  y\n"
+-- ind-tabs/want --
+default.nix:2=	x
+	  y
+ [a]
+-- ind-last-line/default.nix --
+{
+  a = ''
+    x
+    '';
+  b = ''
+    x
+    y'';
+}
+-- ind-last-line/spec --
+{"path":"b"}
+-- ind-last-line/oracle --
+parse 0
+. type string
+. value "x\ny"
+-- ind-last-line/want --
+default.nix:5=x
+y [b]
+-- ind-last-line-a/default.nix --
+{
+  a = ''
+    x
+    '';
+}
+-- ind-last-line-a/spec --
+{"path":"a"}
+-- ind-last-line-a/oracle --
+parse 0
+. type string
+. value "x\n"
+-- ind-last-line-a/want --
+default.nix:2=x
+ [a]
+-- ind-same-line/default.nix --
+{ a = ''  first
+    second
+  ''; }
+-- ind-same-line/spec --
+{"path":"a"}
+-- ind-same-line/oracle --
+parse 0
+. type string
+. value "first\n  second\n"
+-- ind-same-line/want --
+default.nix:1=first
+  second
+ [a]
+-- ind-interpolation/default.nix --
+{ v = 1; a = ''
+  x ${toString v}
+''; }
+-- ind-interpolation/spec --
+{"path":"a"}
+-- ind-interpolation/oracle --
+parse 1 error: undefined variable 'v' at /work/ind-interpolation/default.nix:2:16: 1| { v = 1; a = '' 2| x ${toString v} | ^ 3| ''; } 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- ind-interpolation/want --
+error: default.nix:2: the variable v, which nothing binds, so Nix refuses the file
+-- ind-blank-lines/default.nix --
+{
+  a = ''
+
+    x
+
+      y
+  
+  '';
+}
+-- ind-blank-lines/spec --
+{"path":"a"}
+-- ind-blank-lines/oracle --
+parse 0
+. type string
+. value "\nx\n\n  y\n\n"
+-- ind-blank-lines/want --
+default.nix:2=
+x
+
+  y
+
+ [a]
+-- ind-escaped-space/default.nix --
+{
+  a = ''
+  ''\  x
+    y
+  '';
+}
+-- ind-escaped-space/spec --
+{"path":"a"}
+-- ind-escaped-space/oracle --
+parse 0
+. type string
+. value "  x\n  y\n"
+-- ind-escaped-space/want --
+default.nix:2=  x
+  y
+ [a]
+-- ind-empty/default.nix --
+{ a = ''''; b = ''
+''; }
+-- ind-empty/spec --
+{"path":"a"}
+-- ind-empty/oracle --
+parse 0
+. type string
+. value ""
+-- ind-empty/want --
+default.nix:1= [a]
+-- ind-crlf/default.nix --
+{
+  a = ''
+    x
+  '';
+}
+-- ind-crlf/spec --
+{"path":"a"}
+-- ind-crlf/oracle --
+parse 0
+. type string
+. value "x\n"
+-- ind-crlf/want --
+default.nix:2=x
+ [a]
+-- ind-quote/default.nix --
+{ a = ''it's "x"''; }
+-- ind-quote/spec --
+{"path":"a"}
+-- ind-quote/oracle --
+parse 0
+. type string
+. value "it's \"x\""
+-- ind-quote/want --
+default.nix:1=it's "x" [a]
+-- int-leading-zeros/default.nix --
+{ a = 007; b = 00; }
+-- int-leading-zeros/spec --
+{"path":"a"}
+-- int-leading-zeros/oracle --
+parse 0
+. type int
+. value 7
+-- int-leading-zeros/want --
+default.nix:1=7 [a]
+-- int-max/default.nix --
+{ a = 9223372036854775807; }
+-- int-max/spec --
+{"path":"a"}
+-- int-max/oracle --
+parse 0
+. type int
+. value 9223372036854775807
+-- int-max/want --
+default.nix:1=9223372036854775807 [a]
+-- int-overflow/default.nix --
+{ a = 9223372036854775808; b = 1; }
+-- int-overflow/spec --
+{"path":"b"}
+-- int-overflow/oracle --
+parse 1 error: invalid integer '9223372036854775808' at /work/int-overflow/default.nix:1:7: 1| { a = 9223372036854775808; b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- int-overflow/want --
+error: default.nix:1: the integer 9223372036854775808, past 64 bits, which Nix refuses
+-- int-negative/default.nix --
+{ a = -5; b = - 5; c = -0; d = (-7); e = - -1; }
+-- int-negative/spec --
+{"path":"*"}
+-- int-negative/oracle --
+parse 0
+names ["a","b","c","d","e"]
+n0 type int
+n0 value -5
+n1 type int
+n1 value -5
+n2 type int
+n2 value 0
+n3 type int
+n3 value -7
+n4 type int
+n4 value 1
+-- int-negative/want --
+default.nix:1=-5 [a] (a)
+default.nix:1=-5 [b] (b)
+default.nix:1=0 [c] (c)
+default.nix:1=-7 [d] (d)
+default.nix:1=- -1 [e] (e) not literal
+-- int-negative-shadowed/default.nix --
+let __sub = a: b: 42; in { a = -5; }
+-- int-negative-shadowed/spec --
+{"path":"a"}
+-- int-negative-shadowed/oracle --
+parse 0
+. type int
+. value 42
+-- int-negative-shadowed/want --
+default.nix:1=-5 [a] not literal
+-- float/default.nix --
+{ a = 1.5; b = .5; c = 2.0e3; d = 1.; }
+-- float/spec --
+{"path":"*"}
+-- float/oracle --
+parse 0
+names ["a","b","c","d"]
+n0 type float
+n0 value 1.5
+n1 type float
+n1 value 0.5
+n2 type float
+n2 value 2000.0
+n3 type float
+n3 value 1.0
+-- float/want --
+default.nix:1=1.5 [a] (a) not literal
+default.nix:1=.5 [b] (b) not literal
+default.nix:1=2.0e3 [c] (c) not literal
+default.nix:1=1. [d] (d) not literal
+-- bool-null/default.nix --
+{ a = true; b = false; c = null; }
+-- bool-null/spec --
+{"path":"*"}
+-- bool-null/oracle --
+parse 0
+names ["a","b","c"]
+n0 type bool
+n0 value true
+n1 type bool
+n1 value false
+n2 type null
+n2 value null
+-- bool-null/want --
+default.nix:1=true [a] (a)
+default.nix:1=false [b] (b)
+default.nix:1=null [c] (c)
+-- bool-let-shadowed/default.nix --
+let true = false; in { a = true; b = null; }
+-- bool-let-shadowed/spec --
+{"path":"a"}
+-- bool-let-shadowed/oracle --
+parse 0
+. type bool
+. value false
+-- bool-let-shadowed/want --
+default.nix:1=true [a] not literal
+-- bool-rec-shadowed/default.nix --
+rec { false = true; a = false; }
+-- bool-rec-shadowed/spec --
+{"path":"a"}
+-- bool-rec-shadowed/oracle --
+parse 0
+. type bool
+. value true
+-- bool-rec-shadowed/want --
+default.nix:1=false [a] not literal
+-- bool-formal-shadowed/default.nix --
+{ null ? 1 }: { a = null; }
+-- bool-formal-shadowed/spec --
+{"path":"a"}
+-- bool-formal-shadowed/oracle --
+parse 0
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while evaluating the at
+-- bool-formal-shadowed/want --
+default.nix:1=null [a] not literal
+-- bool-with/default.nix --
+with { true = 1; }; { a = true; }
+-- bool-with/spec --
+{"path":"a"}
+-- bool-with/oracle --
+parse 0
+. type bool
+. value true
+-- bool-with/want --
+default.nix:1=true [a]
+-- bool-merged-rec/default.nix --
+{ a = rec { true = false; }; a.z = true; }
+-- bool-merged-rec/spec --
+{"path":"a.z"}
+-- bool-merged-rec/oracle --
+parse 0
+. type bool
+. value false
+-- bool-merged-rec/want --
+default.nix:1=true [z] not literal
+-- path-relative/default.nix --
+{ a = ./src; b = ../x/y.nix; c = a/b; }
+-- path-relative/spec --
+{"path":"*"}
+-- path-relative/oracle --
+parse 0
+names ["a","b","c"]
+n0 type path
+n1 type path
+n2 type path
+-- path-relative/want --
+default.nix:1=./src [a] (a) not literal
+default.nix:1=../x/y.nix [b] (b) not literal
+default.nix:1=a/b [c] (c) not literal
+-- path-trailing-slash/default.nix --
+{ a = ./src/; b = 1; }
+-- path-trailing-slash/spec --
+{"path":"b"}
+-- path-trailing-slash/oracle --
+parse 1 error: path has a trailing slash at /work/path-trailing-slash/default.nix:1:13: 1| { a = ./src/; b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- path-trailing-slash/want --
+error: default.nix:1: the path ./src/ ends in a slash, which Nix refuses
+-- path-interpolated/default.nix --
+{ v = "x"; a = ./src/${v}; b = 1; }
+-- path-interpolated/spec --
+{"path":"b"}
+-- path-interpolated/oracle --
+parse 1 error: undefined variable 'v' at /work/path-interpolated/default.nix:1:24: 1| { v = "x"; a = ./src/${v}; b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- path-interpolated/want --
+error: default.nix:1: a path with ${ in it, which the plugin does not read
+-- path-home/default.nix --
+{ a = ~/x; b = 1; }
+-- path-home/spec --
+{"path":"*"}
+-- path-home/oracle --
+parse 0
+names ["a","b"]
+n0 type path
+n1 type int
+n1 value 1
+-- path-home/want --
+default.nix:1=~/x [a] (a) not literal
+default.nix:1=1 [b] (b)
+-- path-search/default.nix --
+{ a = <nixpkgs>; b = 1; }
+-- path-search/spec --
+{"path":"*"}
+-- path-search/oracle --
+parse 0
+names ["a","b"]
+n0 error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((builtins.elemAt (builtins.attrValues ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix
+n1 type int
+n1 value 1
+-- path-search/want --
+default.nix:1=<nixpkgs> [a] (a) not literal
+default.nix:1=1 [b] (b)
+-- uri/default.nix --
+{ a = https://example.org/x?y=1; b = x:y; }
+-- uri/spec --
+{"path":"*"}
+-- uri/oracle --
+parse 0
+names ["a","b"]
+n0 type string
+n0 value "https://example.org/x?y=1"
+n1 type string
+n1 value "x:y"
+-- uri/want --
+default.nix:1=https://example.org/x?y=1 [a] (a) not literal
+default.nix:1=x:y [b] (b) not literal
+-- uri-or-lambda/default.nix --
+{ a = x: x; b = x:x; }
+-- uri-or-lambda/spec --
+{"path":"b"}
+-- uri-or-lambda/oracle --
+parse 0
+. type string
+. value "x:x"
+-- uri-or-lambda/want --
+default.nix:1=x:x [b] not literal
+-- rec/default.nix --
+rec { a = "x"; b = a; c = 1; }
+-- rec/spec --
+{"path":"*"}
+-- rec/oracle --
+parse 0
+names ["a","b","c"]
+n0 type string
+n0 value "x"
+n1 type string
+n1 value "x"
+n2 type int
+n2 value 1
+-- rec/want --
+default.nix:1=x [a] (a)
+default.nix:1=a [b] (b) not literal
+default.nix:1=1 [c] (c)
+-- rec-overrides/default.nix --
+rec { a = 1; __overrides = { a = 2; }; }
+-- rec-overrides/spec --
+{"path":"a"}
+-- rec-overrides/oracle --
+parse 0
+. type int
+. value 2
+-- rec-overrides/want --
+default.nix:1=1 [a] (in a rec set with __overrides, which replaces its attributes) not literal
+-- let-in-attribute/default.nix --
+{ a = let x = 1; in { b = "s"; c = x; }; }
+-- let-in-attribute/spec --
+{"path":"a.*"}
+-- let-in-attribute/oracle --
+parse 0
+names ["b","c"]
+n0 type string
+n0 value "s"
+n1 type int
+n1 value 1
+-- let-in-attribute/want --
+default.nix:1=s [b] (a.b)
+default.nix:1=x [c] (a.c) not literal
+-- with-attribute/default.nix --
+{ pkgs }: with pkgs; { a = "x"; b = hello; }
+-- with-attribute/spec --
+{"path":"*"}
+-- with-attribute/oracle --
+parse 0
+names ["a","b"]
+n0 type string
+n0 value "x"
+n1 error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((builtins.elemAt (builtins.attrValues ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix
+-- with-attribute/want --
+default.nix:1=x [a] (a)
+default.nix:1=hello [b] (b) not literal
+-- inherit/default.nix --
+let x = 1; in { inherit x; inherit (builtins) currentSystem; y = 2; }
+-- inherit/spec --
+{"path":"*"}
+-- inherit/oracle --
+parse 0
+names ["currentSystem","x","y"]
+n0 type string
+n0 value "x86_64-linux"
+n1 type int
+n1 value 1
+n2 type int
+n2 value 2
+-- inherit/want --
+default.nix:1=x [x] (x) not literal
+default.nix:1=currentSystem [currentSystem] (currentSystem) not literal
+default.nix:1=2 [y] (y)
+-- merge-paths/default.nix --
+{ a.b = 1; x = 0; a.c = 2; }
+-- merge-paths/spec --
+{"path":"a.*"}
+-- merge-paths/oracle --
+parse 0
+names ["b","c"]
+n0 type int
+n0 value 1
+n1 type int
+n1 value 2
+-- merge-paths/want --
+default.nix:1=1 [b] (a.b)
+default.nix:1=2 [c] (a.c)
+-- merge-set-then-path/default.nix --
+{ a = { b = 1; }; a.c = 2; }
+-- merge-set-then-path/spec --
+{"path":"a.c"}
+-- merge-set-then-path/oracle --
+parse 0
+. type int
+. value 2
+-- merge-set-then-path/want --
+default.nix:1=2 [c]
+-- merge-path-then-set/default.nix --
+{ a.b = 1; a = { c = 2; }; }
+-- merge-path-then-set/spec --
+{"path":"a.c"}
+-- merge-path-then-set/oracle --
+parse 0
+. type int
+. value 2
+-- merge-path-then-set/want --
+default.nix:1=2 [c]
+-- merge-two-sets/default.nix --
+{ a = { b = 1; }; a = { c = 2; }; }
+-- merge-two-sets/spec --
+{"path":"a.*"}
+-- merge-two-sets/oracle --
+parse 0
+names ["b","c"]
+n0 type int
+n0 value 1
+n1 type int
+n1 value 2
+-- merge-two-sets/want --
+default.nix:1=1 [b] (a.b)
+default.nix:1=2 [c] (a.c)
+-- merge-nested/default.nix --
+{ a = { b = { c = 1; }; }; a = { b = { d = 2; }; }; }
+-- merge-nested/spec --
+{"path":"a.b.d"}
+-- merge-nested/oracle --
+parse 0
+. type int
+. value 2
+-- merge-nested/want --
+default.nix:1=2 [d]
+-- merge-rec-keeps-scope/default.nix --
+{ a = rec { x = 1; }; a.y = x; }
+-- merge-rec-keeps-scope/spec --
+{"path":"a.x"}
+-- merge-rec-keeps-scope/oracle --
+parse 0
+. type int
+. value 1
+-- merge-rec-keeps-scope/want --
+default.nix:1=1 [x]
+-- merge-rec-lost/default.nix --
+{ a.y = x; a = rec { x = 1; }; }
+-- merge-rec-lost/spec --
+{"path":"a.y"}
+-- merge-rec-lost/oracle --
+parse 1 error: undefined variable 'x' at /work/merge-rec-lost/default.nix:1:9: 1| { a.y = x; a = rec { x = 1; }; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a"."y") | ^ … while selecting an 
+-- merge-rec-lost/want --
+error: default.nix:1: the variable x, which nothing binds, so Nix refuses the file
+-- duplicate/default.nix --
+{ a = 1; a = 2; }
+-- duplicate/spec --
+{"path":"a"}
+-- duplicate/oracle --
+parse 1 error: attribute 'a' already defined at /work/duplicate/default.nix:1:3 at /work/duplicate/default.nix:1:10: 1| { a = 1; a = 2; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- duplicate/want --
+error: default.nix:1: the attribute a is already defined at line 1, which Nix refuses
+-- duplicate-path-then-value/default.nix --
+{ a.b = 1; a = 2; }
+-- duplicate-path-then-value/spec --
+{"path":"a.b"}
+-- duplicate-path-then-value/oracle --
+parse 1 error: attribute 'a' already defined at /work/duplicate-path-then-value/default.nix:1:3 at /work/duplicate-path-then-value/default.nix:1:12: 1| { a.b = 1; a = 2; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a"."b") | ^ … while selecting an 
+-- duplicate-path-then-value/want --
+error: default.nix:1: the attribute a is already defined at line 1, which Nix refuses
+-- duplicate-value-then-path/default.nix --
+{ a = 1; a.b = 2; }
+-- duplicate-value-then-path/spec --
+{"path":"a"}
+-- duplicate-value-then-path/oracle --
+parse 1 error: attribute 'a' already defined at /work/duplicate-value-then-path/default.nix:1:3 at /work/duplicate-value-then-path/default.nix:1:10: 1| { a = 1; a.b = 2; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- duplicate-value-then-path/want --
+error: default.nix:1: the attribute a is already defined at line 1, which Nix refuses
+-- duplicate-inherit/default.nix --
+let a = 1; in { inherit a; a = 2; }
+-- duplicate-inherit/spec --
+{"path":"a"}
+-- duplicate-inherit/oracle --
+parse 1 error: attribute 'a' already defined at /work/duplicate-inherit/default.nix:1:25 at /work/duplicate-inherit/default.nix:1:28: 1| let a = 1; in { inherit a; a = 2; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- duplicate-inherit/want --
+error: default.nix:1: the attribute a is already defined at line 1, which Nix refuses
+-- duplicate-nested/default.nix --
+{ x = 1; a = { b = 1; }; a = { b = 2; }; }
+-- duplicate-nested/spec --
+{"path":"x"}
+-- duplicate-nested/oracle --
+parse 1 error: attribute 'a.b' already defined at /work/duplicate-nested/default.nix:1:16 at /work/duplicate-nested/default.nix:1:32: 1| { x = 1; a = { b = 1; }; a = { b = 2; }; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."x") | ^ … while selecting an attr
+-- duplicate-nested/want --
+error: default.nix:1: the attribute a.b is already defined at line 1, which Nix refuses
+-- duplicate-quoted/default.nix --
+{ a = 1; "a" = 2; }
+-- duplicate-quoted/spec --
+{"path":"a"}
+-- duplicate-quoted/oracle --
+parse 1 error: attribute 'a' already defined at /work/duplicate-quoted/default.nix:1:3 at /work/duplicate-quoted/default.nix:1:10: 1| { a = 1; "a" = 2; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- duplicate-quoted/want --
+error: default.nix:1: the attribute a is already defined at line 1, which Nix refuses
+-- duplicate-let/default.nix --
+let a = 1; a = 2; in { b = 1; }
+-- duplicate-let/spec --
+{"path":"b"}
+-- duplicate-let/oracle --
+parse 1 error: attribute 'a' already defined at /work/duplicate-let/default.nix:1:5 at /work/duplicate-let/default.nix:1:12: 1| let a = 1; a = 2; in { b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- duplicate-let/want --
+error: default.nix:1: the attribute a is already defined at line 1, which Nix refuses
+-- duplicate-formal/default.nix --
+{ a, a }: { b = 1; }
+-- duplicate-formal/spec --
+{"path":"b"}
+-- duplicate-formal/oracle --
+parse 1 error: duplicate formal function argument 'a' at /work/duplicate-formal/default.nix:1:6: 1| { a, a }: { b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- duplicate-formal/want --
+error: default.nix:1: the formal argument a named twice, which Nix refuses
+-- duplicate-formal-at/default.nix --
+a@{ a }: { b = 1; }
+-- duplicate-formal-at/spec --
+{"path":"b"}
+-- duplicate-formal-at/oracle --
+parse 1 error: duplicate formal function argument 'a' at /work/duplicate-formal-at/default.nix:1:1: 1| a@{ a }: { b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- duplicate-formal-at/want --
+error: default.nix:1: the formal argument a named twice, which Nix refuses
+-- dynamic/default.nix --
+{ ${"a"} = 1; b = 2; }
+-- dynamic/spec --
+{"path":"b"}
+-- dynamic/oracle --
+parse 0
+. type int
+. value 2
+-- dynamic/want --
+default.nix:1=2 [b]
+-- dynamic-clash/default.nix --
+{ a = 1; ${"a"} = 2; }
+-- dynamic-clash/spec --
+{"path":"a"}
+-- dynamic-clash/oracle --
+parse 1 error: attribute 'a' already defined at /work/dynamic-clash/default.nix:1:3 at /work/dynamic-clash/default.nix:1:10: 1| { a = 1; ${"a"} = 2; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- dynamic-clash/want --
+error: default.nix:1: the attribute a is already defined at line 1, which Nix refuses
+-- dynamic-let/default.nix --
+let ${"a"} = 1; in { b = 1; }
+-- dynamic-let/spec --
+{"path":"b"}
+-- dynamic-let/oracle --
+parse 0
+. type int
+. value 1
+-- dynamic-let/want --
+default.nix:1=1 [b]
+-- dynamic-inherit/default.nix --
+{ inherit ${"a"}; b = 1; }
+-- dynamic-inherit/spec --
+{"path":"b"}
+-- dynamic-inherit/oracle --
+parse 1 error: undefined variable 'a' at /work/dynamic-inherit/default.nix:1:11: 1| { inherit ${"a"}; b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- dynamic-inherit/want --
+error: default.nix:1: the variable a, which nothing binds, so Nix refuses the file
+-- undefined-variable/default.nix --
+{ a = 1; b = x; }
+-- undefined-variable/spec --
+{"path":"a"}
+-- undefined-variable/oracle --
+parse 1 error: undefined variable 'x' at /work/undefined-variable/default.nix:1:14: 1| { a = 1; b = x; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- undefined-variable/want --
+error: default.nix:1: the variable x, which nothing binds, so Nix refuses the file
+-- undefined-in-function/default.nix --
+{ a = 1; f = y: z; }
+-- undefined-in-function/spec --
+{"path":"a"}
+-- undefined-in-function/oracle --
+parse 1 error: undefined variable 'z' at /work/undefined-in-function/default.nix:1:17: 1| { a = 1; f = y: z; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- undefined-in-function/want --
+error: default.nix:1: the variable z, which nothing binds, so Nix refuses the file
+-- with-binds-nothing/default.nix --
+with { }; { a = 1; b = x; }
+-- with-binds-nothing/spec --
+{"path":"a"}
+-- with-binds-nothing/oracle --
+parse 0
+. type int
+. value 1
+-- with-binds-nothing/want --
+default.nix:1=1 [a]
+-- assert/default.nix --
+assert 1 == 1; { a = 1; }
+-- assert/spec --
+{"path":"a"}
+-- assert/oracle --
+parse 0
+. type int
+. value 1
+-- assert/want --
+default.nix:1=1 [a] (under an assert, which Nix may fail) not literal
+-- curried/default.nix --
+a: { b ? 1 }: let c = 2; in { d = "x"; }
+-- curried/spec --
+{"path":"d"}
+-- curried/oracle --
+parse 0
+. type string
+. value "x"
+-- curried/want --
+default.nix:1=x [d]
+-- legacy-let/default.nix --
+{ a = let { body = 1; }; b = 2; }
+-- legacy-let/spec --
+{"path":"*"}
+-- legacy-let/oracle --
+parse 0
+names ["a","b"]
+n0 type int
+n0 value 1
+n1 type int
+n1 value 2
+-- legacy-let/want --
+default.nix:1=let { body = 1; } [a] (a) not literal
+default.nix:1=2 [b] (b)
+-- quoted-names/default.nix --
+{ "a.b" = 1; "" = 2; or = 3; "if" = 4; }
+-- quoted-names/spec --
+{"path":"*"}
+-- quoted-names/oracle --
+parse 0
+names ["","a.b","if","or"]
+n0 type int
+n0 value 2
+n1 type int
+n1 value 1
+n2 type int
+n2 value 4
+n3 type int
+n3 value 3
+-- quoted-names/want --
+default.nix:1=1 [a.b] ("a.b")
+default.nix:1=2 [] ("")
+default.nix:1=3 [or] (or)
+default.nix:1=4 [if] (if)
+-- quoted-path/default.nix --
+{ "a.b" = 1; }
+-- quoted-path/spec --
+{"path":"\"a.b\""}
+-- quoted-path/oracle --
+parse 0
+. type int
+. value 1
+-- quoted-path/want --
+default.nix:1=1 [a.b]
+-- keyword-name/default.nix --
+{ if = 1; b = 2; }
+-- keyword-name/spec --
+{"path":"b"}
+-- keyword-name/oracle --
+parse 1 error: syntax error, unexpected 'if', expecting 'inherit' at /work/keyword-name/default.nix:1:3: 1| { if = 1; b = 2; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- keyword-name/want --
+error: default.nix:1: "if", which Nix's grammar does not take there
+-- nonassociative/default.nix --
+{ a = 1 == 2 == 3; b = 1; }
+-- nonassociative/spec --
+{"path":"b"}
+-- nonassociative/oracle --
+parse 1 error: syntax error, unexpected '==' at /work/nonassociative/default.nix:1:14: 1| { a = 1 == 2 == 3; b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- nonassociative/want --
+error: default.nix:1: "==", which Nix's grammar does not take there
+-- nonassociative-compare/default.nix --
+{ a = 1 < 2 > 3; b = 1; }
+-- nonassociative-compare/spec --
+{"path":"b"}
+-- nonassociative-compare/oracle --
+parse 1 error: syntax error, unexpected '>' at /work/nonassociative-compare/default.nix:1:13: 1| { a = 1 < 2 > 3; b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- nonassociative-compare/want --
+error: default.nix:1: ">", which Nix's grammar does not take there
+-- has-attribute-twice/default.nix --
+{ a = x ? b ? c; b = 1; }
+-- has-attribute-twice/spec --
+{"path":"b"}
+-- has-attribute-twice/oracle --
+parse 1 error: undefined variable 'x' at /work/has-attribute-twice/default.nix:1:7: 1| { a = x ? b ? c; b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- has-attribute-twice/want --
+error: default.nix:1: the variable x, which nothing binds, so Nix refuses the file
+-- pipe/default.nix --
+{ a = 1 |> toString; b = 1; }
+-- pipe/spec --
+{"path":"b"}
+-- pipe/oracle --
+parse 1 error: experimental Nix feature 'pipe-operators' is disabled; add '--extra-experimental-features pipe-operators' to enable it at /work/pipe/default.nix:1:9: 1| { a = 1 |> toString; b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- pipe/want --
+error: default.nix:1: the pipe operator |>, which Nix refuses unless its experimental feature pipe-operators is on
+-- list/default.nix --
+{ a = [ 1 "a" true null (-1) [ 2 ] { b = 1; } ./x 1.5 ]; }
+-- list/spec --
+{"path":"a"}
+-- list/oracle --
+parse 0
+. type list
+. length 9
+.e0 type int
+.e0 value 1
+.e1 type string
+.e1 value "a"
+.e2 type bool
+.e2 value true
+.e3 type null
+.e3 value null
+.e4 type int
+.e4 value -1
+.e5 type list
+.e6 type set
+.e7 type path
+.e8 type float
+.e8 value 1.5
+-- list/want --
+default.nix:1=1 [a]
+default.nix:1=a [a]
+default.nix:1=true [a]
+default.nix:1=null [a]
+default.nix:1=-1 [a]
+default.nix:1=[ 2 ] [a] not literal
+default.nix:1={ b = 1; } [a] not literal
+default.nix:1=./x [a] not literal
+default.nix:1=1.5 [a] not literal
+-- list-negative/default.nix --
+{ a = [ 1 -1 ]; b = 1; }
+-- list-negative/spec --
+{"path":"b"}
+-- list-negative/oracle --
+parse 1 error: syntax error, unexpected '-' at /work/list-negative/default.nix:1:11: 1| { a = [ 1 -1 ]; b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- list-negative/want --
+error: default.nix:1: "-", which Nix's grammar does not take there
+-- list-empty/default.nix --
+{ a = [ ]; }
+-- list-empty/spec --
+{"path":"a"}
+-- list-empty/oracle --
+parse 0
+. type list
+. length 0
+-- list-empty/want --
+no value: no attribute a in the value of default.nix
+-- comments/default.nix --
+/* a */ { # b
+  a = /**/ 1; /** doc */ b = /***/ 2; # c
+}
+-- comments/spec --
+{"path":"*"}
+-- comments/oracle --
+parse 0
+names ["a","b"]
+n0 type int
+n0 value 1
+n1 type int
+n1 value 2
+-- comments/want --
+default.nix:2=1 [a] (a)
+default.nix:2=2 [b] (b)
+-- unclosed-comment/default.nix --
+{ a = 1; } /* x
+-- unclosed-comment/spec --
+{"path":"a"}
+-- unclosed-comment/oracle --
+parse 1 error: syntax error, unexpected '*' at /work/unclosed-comment/default.nix:1:13: 1| { a = 1; } /* x | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- unclosed-comment/want --
+error: default.nix:1: "*", which Nix's grammar does not take there
+-- path-ends-at-set/default.nix --
+{ a = { b = 1; }; }
+-- path-ends-at-set/spec --
+{"path":"a"}
+-- path-ends-at-set/oracle --
+parse 0
+. type set
+-- path-ends-at-set/want --
+error: default.nix:1: the path ends at an attribute set, which holds no value to compare; add the name of an attribute, or *
+-- past-a-literal/default.nix --
+{ a = "x"; }
+-- past-a-literal/spec --
+{"path":"a.b"}
+-- past-a-literal/oracle --
+parse 0
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a"."b") | ^ … while evaluating th
+-- past-a-literal/want --
+no value: no attribute a.b in the value of default.nix
+-- past-a-call/default.nix --
+{ a = builtins.listToAttrs [ ]; }
+-- past-a-call/spec --
+{"path":"a.b"}
+-- past-a-call/oracle --
+parse 0
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a"."b") | ^ … while evaluating th
+-- past-a-call/want --
+default.nix:1=builtins.listToAttrs [ ] [a] not literal
+-- missing/default.nix --
+{ a = 1; }
+-- missing/spec --
+{"path":"b"}
+-- missing/oracle --
+parse 0
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while evaluating the at
+-- missing/want --
+no value: no attribute b in the value of default.nix
+-- select-or/default.nix --
+{ a = { }.b or 1; b = x.y or 2; }
+-- select-or/spec --
+{"path":"a"}
+-- select-or/oracle --
+parse 1 error: undefined variable 'x' at /work/select-or/default.nix:1:23: 1| { a = { }.b or 1; b = x.y or 2; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- select-or/want --
+error: default.nix:1: the variable x, which nothing binds, so Nix refuses the file
+-- cursed-or/default.nix --
+{ a = toString or; b = 1; }
+-- cursed-or/spec --
+{"path":"b"}
+-- cursed-or/oracle --
+parse 1 error: undefined variable 'or' at /work/cursed-or/default.nix:1:7: 1| { a = toString or; b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- cursed-or/want --
+error: default.nix:1: the variable or, which nothing binds, so Nix refuses the file
+-- cur-pos/default.nix --
+{ a = __curPos; b = 1; }
+-- cur-pos/spec --
+{"path":"b"}
+-- cur-pos/oracle --
+parse 0
+. type int
+. value 1
+-- cur-pos/want --
+default.nix:1=1 [b]
+-- formals-trailing-comma/default.nix --
+{ a, b, }: { c = 1; }
+-- formals-trailing-comma/spec --
+{"path":"c"}
+-- formals-trailing-comma/oracle --
+parse 0
+. type int
+. value 1
+-- formals-trailing-comma/want --
+default.nix:1=1 [c]
+-- formals-ellipsis-first/default.nix --
+{ ..., a }: { c = 1; }
+-- formals-ellipsis-first/spec --
+{"path":"c"}
+-- formals-ellipsis-first/oracle --
+parse 1 error: syntax error, unexpected ',', expecting '}' at /work/formals-ellipsis-first/default.nix:1:6: 1| { ..., a }: { c = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."c") | ^ … while selecting an attr
+-- formals-ellipsis-first/want --
+error: default.nix:1: ",", which Nix's grammar does not take there
+-- empty-set-lambda/default.nix --
+{ }: { c = 1; }
+-- empty-set-lambda/spec --
+{"path":"c"}
+-- empty-set-lambda/oracle --
+parse 0
+. type int
+. value 1
+-- empty-set-lambda/want --
+default.nix:1=1 [c]
+-- inherit-empty/default.nix --
+{ inherit; a = 1; }
+-- inherit-empty/spec --
+{"path":"a"}
+-- inherit-empty/oracle --
+parse 0
+. type int
+. value 1
+-- inherit-empty/want --
+default.nix:1=1 [a]
+-- let-empty/default.nix --
+let in { a = 1; }
+-- let-empty/spec --
+{"path":"a"}
+-- let-empty/oracle --
+parse 0
+. type int
+. value 1
+-- let-empty/want --
+default.nix:1=1 [a]
+-- let-spec-missing/default.nix --
+let a = 1; in { b = 2; }
+-- let-spec-missing/q.nix --
+let a = 1; in b
+-- let-spec-missing/spec --
+{"let":"b"}
+-- let-spec-missing/oracle --
+parse 0
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./q.nix))) | ^ … while evaluating a branch conditi
+-- let-spec-missing/want --
+no value: no let at the top of default.nix binds b
+-- utf8/default.nix --
+{ a = "héllo ✓"; }
+-- utf8/spec --
+{"path":"a"}
+-- utf8/oracle --
+parse 0
+. type string
+. value "héllo ✓"
+-- utf8/want --
+default.nix:1=héllo ✓ [a]
+-- float-like-select/default.nix --
+{ a = { }; b = a.0; }
+-- float-like-select/spec --
+{"path":"b"}
+-- float-like-select/oracle --
+parse 1 error: undefined variable 'a' at /work/float-like-select/default.nix:1:16: 1| { a = { }; b = a.0; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- float-like-select/want --
+error: default.nix:1: the variable a, which nothing binds, so Nix refuses the file
+-- computed-name/default.nix --
+{ ${toString "a"} = 1; b = 2; }
+-- computed-name/spec --
+{"path":"b"}
+-- computed-name/oracle --
+parse 0
+. type int
+. value 2
+-- computed-name/want --
+default.nix:1=2 [b] (in a set that computes the name of an attribute, which may be this one) not literal
+-- computed-name-clash/default.nix --
+{ a = 1; ${"a" + ""} = 2; }
+-- computed-name-clash/spec --
+{"path":"a"}
+-- computed-name-clash/oracle --
+parse 0
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- computed-name-clash/want --
+default.nix:1=1 [a] (in a set that computes the name of an attribute, which may be this one) not literal
+-- computed-name-let/default.nix --
+let ${"a" + ""} = 1; in { b = 1; }
+-- computed-name-let/spec --
+{"path":"b"}
+-- computed-name-let/oracle --
+parse 1 error: dynamic attributes not allowed in let at /work/computed-name-let/default.nix:1:1: 1| let ${"a" + ""} = 1; in { b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- computed-name-let/want --
+error: default.nix:1: a let whose attribute name is computed, which Nix refuses
+-- computed-name-inherit/default.nix --
+let a = 1; in { inherit ${"a" + ""}; b = 1; }
+-- computed-name-inherit/spec --
+{"path":"b"}
+-- computed-name-inherit/oracle --
+parse 1 error: dynamic attributes not allowed in inherit at /work/computed-name-inherit/default.nix:1:25: 1| let a = 1; in { inherit ${"a" + ""}; b = 1; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- computed-name-inherit/want --
+error: default.nix:1: an inherited attribute whose name is computed, which Nix refuses
+-- plain-name-inherit/default.nix --
+let a = 1; in { inherit ${"a"} ${''b''}; b = 2; }
+-- plain-name-inherit/spec --
+{"path":"b"}
+-- plain-name-inherit/oracle --
+parse 1 error: attribute 'b' already defined at /work/plain-name-inherit/default.nix:1:32 at /work/plain-name-inherit/default.nix:1:42: 1| let a = 1; in { inherit ${"a"} ${''b''}; b = 2; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."b") | ^ … while selecting an attr
+-- plain-name-inherit/want --
+error: default.nix:1: the attribute b is already defined at line 1, which Nix refuses
+-- plain-name-indented/default.nix --
+{ ${''
+    a
+  ''} = 1; "a\n" = 2; }
+-- plain-name-indented/spec --
+{"path":"*"}
+-- plain-name-indented/oracle --
+parse 1 error: attribute '"a\n"' already defined at /work/plain-name-indented/default.nix:1:3 at /work/plain-name-indented/default.nix:3:12: 2| a 3| ''} = 1; "a\n" = 2; } | ^ 4| 
+names error error: … while calling the 'attrNames' builtin at «string»:1:1: 1| builtins.attrNames ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))) | ^ … while evaluating a br
+-- plain-name-indented/want --
+error: default.nix:3: the attribute "a
+" is already defined at line 1, which Nix refuses
+-- plain-name-nested/default.nix --
+{ ${''${"a"}''} = 1; ${("b")} = 2; c = 3; }
+-- plain-name-nested/spec --
+{"path":"*"}
+-- plain-name-nested/oracle --
+parse 0
+names ["a","b","c"]
+n0 type int
+n0 value 1
+n1 type int
+n1 value 2
+n2 type int
+n2 value 3
+-- plain-name-nested/want --
+default.nix:1=1 [a] (a)
+default.nix:1=2 [b] (b)
+default.nix:1=3 [c] (c)
+-- plain-name-nested-clash/default.nix --
+{ ${''${"a"}''} = 1; a = 2; }
+-- plain-name-nested-clash/spec --
+{"path":"a"}
+-- plain-name-nested-clash/oracle --
+parse 1 error: attribute 'a' already defined at /work/plain-name-nested-clash/default.nix:1:3 at /work/plain-name-nested-clash/default.nix:1:22: 1| { ${''${"a"}''} = 1; a = 2; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- plain-name-nested-clash/want --
+error: default.nix:1: the attribute a is already defined at line 1, which Nix refuses
+-- empty-indented-name/default.nix --
+{ ${''''} = 1; "" = 2; }
+-- empty-indented-name/spec --
+{"path":"\"\""}
+-- empty-indented-name/oracle --
+parse 1 error: attribute '""' already defined at /work/empty-indented-name/default.nix:1:3 at /work/empty-indented-name/default.nix:1:16: 1| { ${''''} = 1; "" = 2; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."") | ^ … while selecting an attri
+-- empty-indented-name/want --
+error: default.nix:1: the attribute "" is already defined at line 1, which Nix refuses
+-- spaces-indented-name/default.nix --
+{ ${''  ''} = 1; "" = 2; }
+-- spaces-indented-name/spec --
+{"path":"\"\""}
+-- spaces-indented-name/oracle --
+parse 1 error: attribute '""' already defined at /work/spaces-indented-name/default.nix:1:3 at /work/spaces-indented-name/default.nix:1:18: 1| { ${'' ''} = 1; "" = 2; } | ^ 2| 
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."") | ^ … while selecting an attri
+-- spaces-indented-name/want --
+error: default.nix:1: the attribute "" is already defined at line 1, which Nix refuses
+-- interpolated-quoted-name/default.nix --
+{ "${"a"}" = 1; a = 2; }
+-- interpolated-quoted-name/spec --
+{"path":"a"}
+-- interpolated-quoted-name/oracle --
+parse 0
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- interpolated-quoted-name/want --
+default.nix:1=2 [a] (in a set that computes the name of an attribute, which may be this one) not literal
+-- has-attribute-chain/default.nix --
+{ a = { } ? b ? c; b = 1; }
+-- has-attribute-chain/spec --
+{"path":"b"}
+-- has-attribute-chain/oracle --
+parse 0
+. type int
+. value 1
+-- has-attribute-chain/want --
+default.nix:1=1 [b]
+-- interpolated-name-in-braces/default.nix --
+{ ${"${"a"}"} = 1; a = 2; }
+-- interpolated-name-in-braces/spec --
+{"path":"a"}
+-- interpolated-name-in-braces/oracle --
+parse 0
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."a") | ^ … while selecting an attr
+-- interpolated-name-in-braces/want --
+default.nix:1=2 [a] (in a set that computes the name of an attribute, which may be this one) not literal
+-- interpolated-indented-name/default.nix --
+{ ${''x${"a"}''} = 1; xa = 2; }
+-- interpolated-indented-name/spec --
+{"path":"xa"}
+-- interpolated-indented-name/oracle --
+parse 0
+. error error: … while calling the 'typeOf' builtin at «string»:1:1: 1| builtins.typeOf ((let app = v: if builtins.isFunction v then app (v (builtins.mapAttrs (n: d: throw "errata: the argument ${n}") (builtins.functionArgs v))) else v; in app (import ./default.nix))."xa") | ^ … while selecting an att
+-- interpolated-indented-name/want --
+default.nix:1=2 [xa] (in a set that computes the name of an attribute, which may be this one) not literal
+-- flake-ref-f01/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r"; inputs.b.follows = "a"; outputs = { self, ... }: { }; }
+-- flake-ref-f01/spec --
+{"path":"description"}
+-- flake-ref-f01/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-MRRnEn5nzaiRY3AURlSYG7tYQIJTwBvaXuXu4ncGGOU%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-f01/want --
+flake.nix:1=d [description]
+-- flake-ref-f02/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r"; inputs.b.follows = "nosuch"; outputs = { self, ... }: { }; }
+-- flake-ref-f02/spec --
+{"path":"description"}
+-- flake-ref-f02/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-ttaa7QLhYl4tBhK0YhR5t0ATkAAm336WQFbKgFVIUuM%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-f02/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input b: follows "nosuch" names no input of the flake, which Nix refuses) not literal
+-- flake-ref-f03/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r"; inputs.b.follows = "a b"; outputs = { self, ... }: { }; }
+-- flake-ref-f03/spec --
+{"path":"description"}
+-- flake-ref-f03/oracle --
+parse 0
+flake 1 error: … while evaluating flake attribute 'follows' at /nix/store/632mhh5fh2862wspw59599dbh44dlvzq-source/flake.nix:1:51: 1| { description = "d"; inputs.a.url = "github:o/r"; inputs.b.follows = "a b"; outputs = { self, ... }: { }; } | ^ 2| error: invalid flake input attribute path element 'a b' Try 'nix --help' for more information.
+. type string
+. value "d"
+-- flake-ref-f03/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input b: follows "a b" is no path of input names, which Nix refuses) not literal
+-- flake-ref-f04/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r"; inputs.b.follows = ""; outputs = { self, ... }: { }; }
+-- flake-ref-f04/spec --
+{"path":"description"}
+-- flake-ref-f04/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-gKpwC9SC9VwDVWOrdmUHYXbahp67B/PmSENAtkNZI9Q%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-f04/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input b: follows "" with an empty name, which the kind does not check) not literal
+-- flake-ref-f05/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r"; inputs.b.follows = "a//x"; outputs = { self, ... }: { }; }
+-- flake-ref-f05/spec --
+{"path":"description"}
+-- flake-ref-f05/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-H7fpZJy%2B3%2B5ANrs9/LU0NzIcJNd4K5JrTyS0SLlMDa0%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-f05/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input b: follows "a//x" with an empty name, which the kind does not check) not literal
+-- flake-ref-f06/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r"; inputs.a.inputs.c.follows = "a"; outputs = { self, ... }: { }; }
+-- flake-ref-f06/spec --
+{"path":"description"}
+-- flake-ref-f06/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-nTuKGG6ZHrsJmhOV3KInHD0VAX3ipN5x0UcfnQhzOCU%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-f06/want --
+flake.nix:1=d [description]
+-- flake-ref-f07/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r"; inputs.b.follows = "a/c"; outputs = { self, ... }: { }; }
+-- flake-ref-f07/spec --
+{"path":"description"}
+-- flake-ref-f07/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-DZamlGiuBK%2BlqNhHWMxzN1oS/a/G30MVBHYJ1%2BxDXxM%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-f07/want --
+flake.nix:1=d [description]
+-- flake-ref-f08/flake.nix --
+{ description = "d"; inputs.self.submodules = true; outputs = { self, ... }: { }; }
+-- flake-ref-f08/spec --
+{"path":"description"}
+-- flake-ref-f08/oracle --
+parse 0
+flake 0
+. type string
+. value "d"
+-- flake-ref-f08/want --
+flake.nix:1=d [description]
+-- flake-ref-f09/flake.nix --
+{ description = "d"; inputs.self.foo = "x"; outputs = { self, ... }: { }; }
+-- flake-ref-f09/spec --
+{"path":"description"}
+-- flake-ref-f09/oracle --
+parse 0
+flake 1 error: flake 'self' attribute 'foo' is not supported
+. type string
+. value "d"
+-- flake-ref-f09/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input self: the attribute foo, which Nix does not take for self) not literal
+-- flake-ref-f10/flake.nix --
+{ description = "d"; inputs.self.lfs = true; outputs = { self, ... }: { }; }
+-- flake-ref-f10/spec --
+{"path":"description"}
+-- flake-ref-f10/oracle --
+parse 0
+flake 0
+. type string
+. value "d"
+-- flake-ref-f10/want --
+flake.nix:1=d [description]
+-- flake-ref-f11/flake.nix --
+{ description = "d"; inputs.a.inputs.b.url = "github:o"; outputs = { self, ... }: { }; }
+-- flake-ref-f11/spec --
+{"path":"description"}
+-- flake-ref-f11/oracle --
+parse 0
+flake 1 error: … while evaluating flake attribute 'inputs' at /nix/store/d7bl1qwbhd9smqw1gj2p4ji61b6q8iqq-source/flake.nix:1:22: 1| { description = "d"; inputs.a.inputs.b.url = "github:o"; outputs = { self, ... }: { }; } | ^ 2| error: URL 'github:o' is invalid
+. type string
+. value "d"
+-- flake-ref-f11/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the input b: the url "github:o" lacks an owner or a repository, which Nix refuses) not literal
+-- flake-ref-f12/flake.nix --
+{ description = "d"; inputs.b.follows = "/a"; outputs = { self, ... }: { }; }
+-- flake-ref-f12/spec --
+{"path":"description"}
+-- flake-ref-f12/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-Kwhhc38n26GO%2BytF7Mu4Qj1T8Ej0PzS5aIxgURJPiG8%3D' error: input 'b' follows a non-existent input 'a'
+. type string
+. value "d"
+-- flake-ref-f12/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input b: follows "/a" with an empty name, which the kind does not check) not literal
+-- flake-ref-f13/flake.nix --
+{ description = "d"; inputs.a = { }; outputs = { self, ... }: { }; }
+-- flake-ref-f13/spec --
+{"path":"description"}
+-- flake-ref-f13/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-gMz/y/xi13tlyiUNI0DbvWl5yr4JiN%2BcWpYu0p0xE6g%3D' … while updating the flake input 'a' error: cannot find flake 'flake:a' in the flake registries
+. type string
+. value "d"
+-- flake-ref-f13/want --
+flake.nix:1=d [description]
+-- flake-ref-f14/flake.nix --
+{ description = "d"; inputs.a.flake = false; outputs = { self, ... }: { }; }
+-- flake-ref-f14/spec --
+{"path":"description"}
+-- flake-ref-f14/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-H24LnJFToyoHFyRUhSKBGgamTTQZTe7hh7c6HcyNVV0%3D' … while updating the flake input 'a' error: cannot find flake 'flake:a' in the flake registries
+. type string
+. value "d"
+-- flake-ref-f14/want --
+flake.nix:1=d [description]
+-- flake-ref-n00/flake.nix --
+{ description = "d";  outputs = { self, ... }: { }; }
+-- flake-ref-n00/spec --
+{"path":"description"}
+-- flake-ref-n00/oracle --
+parse 0
+flake 0
+. type string
+. value "d"
+-- flake-ref-n00/want --
+flake.nix:1=d [description]
+-- flake-ref-t01/flake.nix --
+{ description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t01/spec --
+{"path":"description"}
+-- flake-ref-t01/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-VK43fl23MILiySAGT/F4qOjLb42Jsp5ssS1FJkyHlLM%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-t01/want --
+flake.nix:1=d [description]
+-- flake-ref-t02/flake.nix --
+{ description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; rev = "nothex"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t02/spec --
+{"path":"description"}
+-- flake-ref-t02/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/7c3lmhw6dqg30jx2ihl7sgaq3wx60w8m-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; rev = "nothex"; }; outputs = { self, ... }: { }; } | ^ 2| error: hash 'nothex' has wrong length for hash algorithm 'sha1'
+. type string
+. value "d"
+-- flake-ref-t02/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the commit hash "nothex", which the kind does not check) not literal
+-- flake-ref-t03/flake.nix --
+{ description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; ref = "a..b"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t03/spec --
+{"path":"description"}
+-- flake-ref-t03/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/3wjpl3k47db2jgnwxz2sr5agrlwx8hb7-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; ref = "a..b"; }; outputs = { self, ... }: { }; } | ^ 2| error: input {"owner":"o","ref":"a..b","repo":"r","type":"github"} contains an invalid branch/tag name
+. type string
+. value "d"
+-- flake-ref-t03/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the branch or tag name "a..b", which the kind does not check) not literal
+-- flake-ref-t04/flake.nix --
+{ description = "d"; inputs.a = { type = "github"; owner = "o"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t04/spec --
+{"path":"description"}
+-- flake-ref-t04/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/l15a550xg524ji68kzaz18xp2xl040ca-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "github"; owner = "o"; }; outputs = { self, ... }: { }; } | ^ 2| error: input attribute 'repo' is missing
+. type string
+. value "d"
+-- flake-ref-t04/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: it lacks the attribute repo, which a github input requires) not literal
+-- flake-ref-t05/flake.nix --
+{ description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; bogus = "x"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t05/spec --
+{"path":"description"}
+-- flake-ref-t05/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/y33cr5ijc2sxh80spngcfp1vw9klpf0w-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; bogus = "x"; }; outputs = { self, ... }: { }; } | ^ 2| error: input attribute 'bogus' not supported by scheme 'github'
+. type string
+. value "d"
+-- flake-ref-t05/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the attribute bogus, which Nix does not take for a github input) not literal
+-- flake-ref-t06/flake.nix --
+{ description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; ref = "m"; rev = "0123456789abcdef0123456789abcdef01234567"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t06/spec --
+{"path":"description"}
+-- flake-ref-t06/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/lzalp9nabvxcb6i95863jaipfja4wpd0-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; ref = "m"; rev = "0123456789abcdef0123456789abcdef01234567"; }; outputs = { self, ... }: { }; } | ^ 2| error: input {"owner":"o","ref":"m","repo":"r","rev":"0123456789abcdef0123456789abcdef01234567","type":"github"} contains both a commit hash ('0123456789abcdef0123456789abcdef01234567') and a branch/tag name ('m')
+. type string
+. value "d"
+-- flake-ref-t06/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: it names both a branch or tag and a commit, which Nix refuses) not literal
+-- flake-ref-t07/flake.nix --
+{ description = "d"; inputs.a = { type = "git"; url = "https://example.org/x"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t07/spec --
+{"path":"description"}
+-- flake-ref-t07/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-5zwiMwz6bSXg8aJ9LDJONBc%2B51bzGZyRMOAEsTCaric%3D' … while updating the flake input 'a' … while fetching the input 'git+https://example.org/x' error: Failed to fetch git repository 'https://example.org/x'
+. type string
+. value "d"
+-- flake-ref-t07/want --
+flake.nix:1=d [description]
+-- flake-ref-t08/flake.nix --
+{ description = "d"; inputs.a = { type = "git"; url = "https://example.org/x"; ref = "a..b"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t08/spec --
+{"path":"description"}
+-- flake-ref-t08/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/l2w5q2nr379bvvj8kgiiny6i1pi5aqdi-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "git"; url = "https://example.org/x"; ref = "a..b"; }; outputs = { self, ... }: { }; } | ^ 2| error: invalid Git branch/tag name 'a..b'
+. type string
+. value "d"
+-- flake-ref-t08/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the branch or tag name "a..b", which the kind does not check) not literal
+-- flake-ref-t09/flake.nix --
+{ description = "d"; inputs.a = { type = "git"; url = "https://example.org/x"; rev = "xyz"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t09/spec --
+{"path":"description"}
+-- flake-ref-t09/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-0hrQwDyHLIVIO98g8YnRhbUCM1/71BLzvgXjaeryUVA%3D' … while updating the flake input 'a' error: hash 'xyz' has wrong length for hash algorithm 'sha1'
+. type string
+. value "d"
+-- flake-ref-t09/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the commit hash "xyz", which the kind does not check) not literal
+-- flake-ref-t10/flake.nix --
+{ description = "d"; inputs.a = { type = "git"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t10/spec --
+{"path":"description"}
+-- flake-ref-t10/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/aq1497b16lnlhr2828305iv1yzlldf2w-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "git"; }; outputs = { self, ... }: { }; } | ^ 2| error: input attribute 'url' is missing
+. type string
+. value "d"
+-- flake-ref-t10/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: it lacks the attribute url, which a git input requires) not literal
+-- flake-ref-t11/flake.nix --
+{ description = "d"; inputs.a = { type = "git"; url = "https://example.org/x"; shallow = "yes"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t11/spec --
+{"path":"description"}
+-- flake-ref-t11/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/wdi6c6qknh41p57jvgiyi2q19mfc683p-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "git"; url = "https://example.org/x"; shallow = "yes"; }; outputs = { self, ... }: { }; } | ^ 2| error: input attribute 'shallow' is not a Boolean
+. type string
+. value "d"
+-- flake-ref-t11/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the attribute shallow is not of the kind a git input takes, which Nix refuses) not literal
+-- flake-ref-t12/flake.nix --
+{ description = "d"; inputs.a = { type = "nosuch"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t12/spec --
+{"path":"description"}
+-- flake-ref-t12/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-nRR91FP67mxF0/rBG3nPkc%2BmF7iajdslNyF1W8p7fUc%3D' … while updating the flake input 'a' error: cannot show unsupported input '{"type":"nosuch"}'
+. type string
+. value "d"
+-- flake-ref-t12/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the type "nosuch", which the kind does not check) not literal
+-- flake-ref-t13/flake.nix --
+{ description = "d"; inputs.a = { type = "path"; path = "./sub"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t13/spec --
+{"path":"description"}
+-- flake-ref-t13/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-rt0lSJzxfy5ctmgKVEZtjlaMxYRH%2BsklS7aPCcmnxSs%3D' … while updating the flake input 'a' error: path '/nix/store/nm6xdbilf9dk81ygr5f9kd2a0vwzajrs-source/sub/flake.nix' does not exist
+. type string
+. value "d"
+-- flake-ref-t13/want --
+flake.nix:1=d [description]
+-- flake-ref-t14/flake.nix --
+{ description = "d"; inputs.a = { type = "tarball"; url = "https://example.org/x.tar.gz"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t14/spec --
+{"path":"description"}
+-- flake-ref-t14/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-j74MZ7BChVqksvFh1c27gmc9hwr%2BWipFHRtNTvS3ue0%3D' … while updating the flake input 'a' … while fetching the input 'https://example.org/x.tar.gz' error: unable to download 'https://example.org/x.tar.gz': Could not connect to server (7) Failed to connect to example.org:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-t14/want --
+flake.nix:1=d [description]
+-- flake-ref-t15/flake.nix --
+{ description = "d"; inputs.a = { type = "tarball"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t15/spec --
+{"path":"description"}
+-- flake-ref-t15/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-7dm99oHmbBjrRi90rGIMCrcVvnmnElUqgQxUQpXSUWY%3D' … while updating the flake input 'a' error: input attribute 'url' is missing
+. type string
+. value "d"
+-- flake-ref-t15/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: it lacks the attribute url, which a tarball input requires) not literal
+-- flake-ref-t16/flake.nix --
+{ description = "d"; inputs.a = { type = "indirect"; id = "nixpkgs"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t16/spec --
+{"path":"description"}
+-- flake-ref-t16/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-45DJXd2RWRPWC9gJWx45hYg6tycVFfaysikDGinaxNI%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs' in the flake registries
+. type string
+. value "d"
+-- flake-ref-t16/want --
+flake.nix:1=d [description]
+-- flake-ref-t17/flake.nix --
+{ description = "d"; inputs.a = { type = "indirect"; id = "1x"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t17/spec --
+{"path":"description"}
+-- flake-ref-t17/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/3dxiwzg4i426zr679psk4k4b4w1w8sk8-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "indirect"; id = "1x"; }; outputs = { self, ... }: { }; } | ^ 2| error: '1x' is not a valid flake ID
+. type string
+. value "d"
+-- flake-ref-t17/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the id "1x" names no flake, which Nix refuses) not literal
+-- flake-ref-t18/flake.nix --
+{ description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; dir = "sub"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t18/spec --
+{"path":"description"}
+-- flake-ref-t18/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-YZkq1F/iy9FtjrpT5G27ka3mGjfqrzvs%2B5xC/5uCrEA%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-t18/want --
+flake.nix:1=d [description]
+-- flake-ref-t19/flake.nix --
+{ description = "d"; inputs.a = { type = "github"; owner = 1; repo = "r"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t19/spec --
+{"path":"description"}
+-- flake-ref-t19/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/wzrmgnc7qv431d335ks6ci1wwabskl7a-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "github"; owner = 1; repo = "r"; }; outputs = { self, ... }: { }; } | ^ 2| error: input attribute 'owner' is not a string {"owner":1,"repo":"r","type":"github"}
+. type string
+. value "d"
+-- flake-ref-t19/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the attribute owner is not of the kind a github input takes, which Nix refuses) not literal
+-- flake-ref-t20/flake.nix --
+{ description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; lastModified = "5"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t20/spec --
+{"path":"description"}
+-- flake-ref-t20/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/kq7xcvigpk2nrg3r4vh4cykdv3fslaxy-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; lastModified = "5"; }; outputs = { self, ... }: { }; } | ^ 2| error: input attribute 'lastModified' is not an integer
+. type string
+. value "d"
+-- flake-ref-t20/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the attribute lastModified is not of the kind a github input takes, which Nix refuses) not literal
+-- flake-ref-t21/flake.nix --
+{ description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; host = "a_b"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t21/spec --
+{"path":"description"}
+-- flake-ref-t21/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/gp1awfgv64v6awvp488hc9hx0ckhyyk1-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; host = "a_b"; }; outputs = { self, ... }: { }; } | ^ 2| error: input {"host":"a_b","owner":"o","repo":"r","type":"github"} contains an invalid instance host
+. type string
+. value "d"
+-- flake-ref-t21/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the host "a_b", which the kind does not check) not literal
+-- flake-ref-t22/flake.nix --
+{ description = "d"; inputs.a = { type = "file"; url = "https://example.org/x"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t22/spec --
+{"path":"description"}
+-- flake-ref-t22/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-3oh%2BUZ4tePEduOVaI/IL7dwTq9jixB69m28imioz2j0%3D' … while updating the flake input 'a' … while fetching the input 'https://example.org/x' error: unable to download 'https://example.org/x': Could not connect to server (7) Failed to connect to example.org:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-t22/want --
+flake.nix:1=d [description]
+-- flake-ref-t23/flake.nix --
+{ description = "d"; inputs.a = { type = "git"; url = "git@example.org:x/y"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t23/spec --
+{"path":"description"}
+-- flake-ref-t23/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-n844R0gGACkoAqaXM1elKqZ/QqLCcZDOlYcUqLt%2Bygg%3D' … while updating the flake input 'a' … while fetching the input 'git+ssh://git@example.org/x/y' error: Failed to fetch git repository 'ssh://git@example.org/x/y'
+. type string
+. value "d"
+-- flake-ref-t23/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "git@example.org:x/y", which the kind does not check) not literal
+-- flake-ref-t24/flake.nix --
+{ description = "d"; inputs.a = { type = "indirect"; id = "nixpkgs"; ref = "a..b"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t24/spec --
+{"path":"description"}
+-- flake-ref-t24/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-KfsiuEgNjf/x6DcBXpvsWrewwIPamyF2MVH3r22Y92Q%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs/a..b' in the flake registries
+. type string
+. value "d"
+-- flake-ref-t24/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the branch or tag name "a..b", which the kind does not check) not literal
+-- flake-ref-t25/flake.nix --
+{ description = "d"; inputs.a = { type = "indirect"; id = "nixpkgs"; rev = "xyz"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t25/spec --
+{"path":"description"}
+-- flake-ref-t25/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-/aAlFYALdUp8PifBgrDsGzcjJGZIV%2BMwAAjj1Jkn4i8%3D' … while updating the flake input 'a' error: hash 'xyz' has wrong length for hash algorithm 'sha1'
+. type string
+. value "d"
+-- flake-ref-t25/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the commit hash "xyz", which the kind does not check) not literal
+-- flake-ref-t26/flake.nix --
+{ description = "d"; inputs.a = { type = "path"; path = "./sub"; rev = "xyz"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t26/spec --
+{"path":"description"}
+-- flake-ref-t26/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-W8R5YWmsLUOawixDwhkJyEG%2BpKxFDFTHa7mQv9S4HSs%3D' … while updating the flake input 'a' error: path '/nix/store/rfm5437q1n1h7gb02n46nlmf2kxcl0z5-source/sub/flake.nix' does not exist
+. type string
+. value "d"
+-- flake-ref-t26/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the attribute rev of a path input, which the kind does not check) not literal
+-- flake-ref-t27/flake.nix --
+{ description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; ref = ""; }; outputs = { self, ... }: { }; }
+-- flake-ref-t27/spec --
+{"path":"description"}
+-- flake-ref-t27/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/rgg5vdnlamvzpw73kcfpgm0z7nizw0zr-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = "github"; owner = "o"; repo = "r"; ref = ""; }; outputs = { self, ... }: { }; } | ^ 2| error: input {"owner":"o","ref":"","repo":"r","type":"github"} contains an invalid branch/tag name
+. type string
+. value "d"
+-- flake-ref-t27/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the branch or tag name "", which the kind does not check) not literal
+-- flake-ref-t28/flake.nix --
+{ description = "d"; inputs.a = { type = "github"; owner = ""; repo = "r"; }; outputs = { self, ... }: { }; }
+-- flake-ref-t28/spec --
+{"path":"description"}
+-- flake-ref-t28/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-djxp5597uP54KAEXd92qnTgDyf5H4pDBadPQQ3L/ilU%3D' … while updating the flake input 'a' … while fetching the input 'github:/r' error: unable to download 'https://api.github.com/repos//r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-t28/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the owner or repository "/r", which the kind does not check) not literal
+-- flake-ref-t29/flake.nix --
+{ description = "d"; inputs.a = { type = 1; }; outputs = { self, ... }: { }; }
+-- flake-ref-t29/spec --
+{"path":"description"}
+-- flake-ref-t29/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/qkirh8knwfsa64l90kb3581v04i16v6z-source/flake.nix:1:22: 1| { description = "d"; inputs.a = { type = 1; }; outputs = { self, ... }: { }; } | ^ 2| error: input attribute 'type' is not a string {"type":1}
+. type string
+. value "d"
+-- flake-ref-t29/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: its type is no string as written, which Nix refuses) not literal
+-- flake-ref-u01/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r"; outputs = { self, ... }: { }; }
+-- flake-ref-u01/spec --
+{"path":"description"}
+-- flake-ref-u01/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-mDaQ1AFNf3M2byiW/lAiPew3WMjuqNI5AFqhLC7M%2BHE%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u01/want --
+flake.nix:1=d [description]
+-- flake-ref-u02/flake.nix --
+{ description = "d"; inputs.a.url = "github:o"; outputs = { self, ... }: { }; }
+-- flake-ref-u02/spec --
+{"path":"description"}
+-- flake-ref-u02/oracle --
+parse 0
+flake 1 error: URL 'github:o' is invalid
+. type string
+. value "d"
+-- flake-ref-u02/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "github:o" lacks an owner or a repository, which Nix refuses) not literal
+-- flake-ref-u03/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/main"; outputs = { self, ... }: { }; }
+-- flake-ref-u03/spec --
+{"path":"description"}
+-- flake-ref-u03/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-jHHSV%2BTx/mYlD/6EpYzsK2s4DwlPnwyuop8/78WtjnY%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/main' error: unable to download 'https://api.github.com/repos/o/r/commits/main': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u03/want --
+flake.nix:1=d [description]
+-- flake-ref-u04/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/0123456789abcdef0123456789abcdef01234567"; outputs = { self, ... }: { }; }
+-- flake-ref-u04/spec --
+{"path":"description"}
+-- flake-ref-u04/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-QKQU%2BADCeXkHKBhmxDHcSSpTgYec7ihuf/0GlHH/6fs%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/0123456789abcdef0123456789abcdef01234567' error: unable to download 'https://github.com/o/r/archive/0123456789abcdef0123456789abcdef01234567.tar.gz': Could not connect to server (7) Failed to connect to github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u04/want --
+flake.nix:1=d [description]
+-- flake-ref-u05/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/a..b"; outputs = { self, ... }: { }; }
+-- flake-ref-u05/spec --
+{"path":"description"}
+-- flake-ref-u05/oracle --
+parse 0
+flake 1 error: input {"owner":"o","ref":"a..b","repo":"r","type":"github"} contains an invalid branch/tag name
+. type string
+. value "d"
+-- flake-ref-u05/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the branch or tag name "a..b", which the kind does not check) not literal
+-- flake-ref-u06/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/release/24.05"; outputs = { self, ... }: { }; }
+-- flake-ref-u06/spec --
+{"path":"description"}
+-- flake-ref-u06/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-93csPpbG0F%2BmE2baZOlzrJfOzsbnhhNjQYJCGmjE6ns%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/release%2F24.05' error: unable to download 'https://api.github.com/repos/o/r/commits/release/24.05': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u06/want --
+flake.nix:1=d [description]
+-- flake-ref-u07/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r?ref=main"; outputs = { self, ... }: { }; }
+-- flake-ref-u07/spec --
+{"path":"description"}
+-- flake-ref-u07/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-eaw23zdScvgfiOLadtA5Q8HEC0lveJTKZI14a0CzPaY%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/main' error: unable to download 'https://api.github.com/repos/o/r/commits/main': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u07/want --
+flake.nix:1=d [description]
+-- flake-ref-u08/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r?rev=0123456789abcdef0123456789abcdef01234567"; outputs = { self, ... }: { }; }
+-- flake-ref-u08/spec --
+{"path":"description"}
+-- flake-ref-u08/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-mvaMAqQ11GJRbVYET/lJZdlQkV26TxBG3gVnLqu48Ec%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/0123456789abcdef0123456789abcdef01234567' error: unable to download 'https://github.com/o/r/archive/0123456789abcdef0123456789abcdef01234567.tar.gz': Could not connect to server (7) Failed to connect to github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u08/want --
+flake.nix:1=d [description]
+-- flake-ref-u09/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r?rev=xyz"; outputs = { self, ... }: { }; }
+-- flake-ref-u09/spec --
+{"path":"description"}
+-- flake-ref-u09/oracle --
+parse 0
+flake 1 error: hash 'xyz' has wrong length for hash algorithm 'sha1'
+. type string
+. value "d"
+-- flake-ref-u09/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the commit hash "xyz", which the kind does not check) not literal
+-- flake-ref-u10/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r?dir=sub"; outputs = { self, ... }: { }; }
+-- flake-ref-u10/spec --
+{"path":"description"}
+-- flake-ref-u10/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-/z1b8R6x2c/gbS3eZB%2BgnOuxo9X30a5eXYOKumJ9Cbg%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u10/want --
+flake.nix:1=d [description]
+-- flake-ref-u11/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r?foo=1"; outputs = { self, ... }: { }; }
+-- flake-ref-u11/spec --
+{"path":"description"}
+-- flake-ref-u11/oracle --
+parse 0
+flake 1 error: URL 'github:o/r?foo=1' contains unknown parameter 'foo'
+. type string
+. value "d"
+-- flake-ref-u11/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "github:o/r?foo=1" has the parameter foo, which Nix refuses) not literal
+-- flake-ref-u12/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/main?rev=0123456789abcdef0123456789abcdef01234567"; outputs = { self, ... }: { }; }
+-- flake-ref-u12/spec --
+{"path":"description"}
+-- flake-ref-u12/oracle --
+parse 0
+flake 1 error: input {"owner":"o","ref":"main","repo":"r","rev":"0123456789abcdef0123456789abcdef01234567","type":"github"} contains both a commit hash ('0123456789abcdef0123456789abcdef01234567') and a branch/tag name ('main')
+. type string
+. value "d"
+-- flake-ref-u12/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: it names both a branch or tag and a commit, which Nix refuses) not literal
+-- flake-ref-u13/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r#x"; outputs = { self, ... }: { }; }
+-- flake-ref-u13/spec --
+{"path":"description"}
+-- flake-ref-u13/oracle --
+parse 0
+flake 1 error: unexpected fragment 'x' in flake reference 'github:o/r#x'
+. type string
+. value "d"
+-- flake-ref-u13/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "github:o/r#x" has a fragment or a percent escape, which the kind does not check) not literal
+-- flake-ref-u14/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r?host=git.example.org"; outputs = { self, ... }: { }; }
+-- flake-ref-u14/spec --
+{"path":"description"}
+-- flake-ref-u14/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-n89y4nSiLqdyQ75AglI0PFCqhA192Z7IAr24x6QT4Ho%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r?host=git.example.org' error: unable to download 'https://git.example.org/api/v3/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to git.example.org:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u14/want --
+flake.nix:1=d [description]
+-- flake-ref-u15/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r?host=a_b"; outputs = { self, ... }: { }; }
+-- flake-ref-u15/spec --
+{"path":"description"}
+-- flake-ref-u15/oracle --
+parse 0
+flake 1 error: input {"host":"a_b","owner":"o","repo":"r","type":"github"} contains an invalid instance host
+. type string
+. value "d"
+-- flake-ref-u15/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the host "a_b", which the kind does not check) not literal
+-- flake-ref-u16/flake.nix --
+{ description = "d"; inputs.a.url = "gitlab:o/r"; outputs = { self, ... }: { }; }
+-- flake-ref-u16/spec --
+{"path":"description"}
+-- flake-ref-u16/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-ykp64wzNnc8/G22EqDzCSMsTYzwtdEUFwU0Vw6Ogamw%3D' … while updating the flake input 'a' … while fetching the input 'gitlab:o/r' error: unable to download 'https://gitlab.com/api/v4/projects/o%2Fr/repository/commits?ref_name=HEAD': Could not connect to server (7) Failed to connect to gitlab.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u16/want --
+flake.nix:1=d [description]
+-- flake-ref-u17/flake.nix --
+{ description = "d"; inputs.a.url = "sourcehut:~o/r"; outputs = { self, ... }: { }; }
+-- flake-ref-u17/spec --
+{"path":"description"}
+-- flake-ref-u17/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-39mzq3UwPB3%2BJ2IV6xnNrxNQT%2BSqDmQMTpl6Qw8vJbo%3D' … while updating the flake input 'a' … while fetching the input 'sourcehut:~o/r' error: unable to download 'https://git.sr.ht/~o/r/HEAD': Could not connect to server (7) Failed to connect to git.sr.ht:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u17/want --
+flake.nix:1=d [description]
+-- flake-ref-u18/flake.nix --
+{ description = "d"; inputs.a.url = "nixpkgs"; outputs = { self, ... }: { }; }
+-- flake-ref-u18/spec --
+{"path":"description"}
+-- flake-ref-u18/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-bTlFeJ3hPQJJ/sFeKpAW/RqgnsCc5C2D9kqLOe4C0Gw%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs' in the flake registries
+. type string
+. value "d"
+-- flake-ref-u18/want --
+flake.nix:1=d [description]
+-- flake-ref-u19/flake.nix --
+{ description = "d"; inputs.a.url = "nixpkgs/nixos-24.05"; outputs = { self, ... }: { }; }
+-- flake-ref-u19/spec --
+{"path":"description"}
+-- flake-ref-u19/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-NHmyI8k5Lz2ZHfKR8CgXgc2n6a4H86s/xpok4aVoJxk%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs/nixos-24.05' in the flake registries
+. type string
+. value "d"
+-- flake-ref-u19/want --
+flake.nix:1=d [description]
+-- flake-ref-u20/flake.nix --
+{ description = "d"; inputs.a.url = "nixpkgs/0123456789abcdef0123456789abcdef01234567"; outputs = { self, ... }: { }; }
+-- flake-ref-u20/spec --
+{"path":"description"}
+-- flake-ref-u20/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-suFzPlfO8raOROS7YJXWp1sXFv66bUT3sYl9NGBErYo%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs/0123456789abcdef0123456789abcdef01234567' in the flake registries
+. type string
+. value "d"
+-- flake-ref-u20/want --
+flake.nix:1=d [description]
+-- flake-ref-u21/flake.nix --
+{ description = "d"; inputs.a.url = "nixpkgs/main/0123456789abcdef0123456789abcdef01234567"; outputs = { self, ... }: { }; }
+-- flake-ref-u21/spec --
+{"path":"description"}
+-- flake-ref-u21/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-z5etddP8dyf5YhrMJnWLHPyumJ6iMaSa%2BTOtAgLRyA4%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs/main/0123456789abcdef0123456789abcdef01234567' in the flake registries
+. type string
+. value "d"
+-- flake-ref-u21/want --
+flake.nix:1=d [description]
+-- flake-ref-u22/flake.nix --
+{ description = "d"; inputs.a.url = "nixpkgs/a/b"; outputs = { self, ... }: { }; }
+-- flake-ref-u22/spec --
+{"path":"description"}
+-- flake-ref-u22/oracle --
+parse 0
+flake 1 error: in flake URL 'flake:nixpkgs/a/b', 'b' is not a commit hash
+. type string
+. value "d"
+-- flake-ref-u22/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "nixpkgs/a/b", a flake name with a branch, a tag or a commit outside what it takes, which the kind does not check) not literal
+-- flake-ref-u23/flake.nix --
+{ description = "d"; inputs.a.url = "flake:nixpkgs"; outputs = { self, ... }: { }; }
+-- flake-ref-u23/spec --
+{"path":"description"}
+-- flake-ref-u23/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-kCQj%2B4eGQOe5ykryFebWjd3JhIj/Vwa%2BzdUYDOnwTKs%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs' in the flake registries
+. type string
+. value "d"
+-- flake-ref-u23/want --
+flake.nix:1=d [description]
+-- flake-ref-u24/flake.nix --
+{ description = "d"; inputs.a.url = "flake:nixpkgs/a..b"; outputs = { self, ... }: { }; }
+-- flake-ref-u24/spec --
+{"path":"description"}
+-- flake-ref-u24/oracle --
+parse 0
+flake 1 error: in flake URL 'flake:nixpkgs/a..b', 'a..b' is not a commit hash or branch/tag name
+. type string
+. value "d"
+-- flake-ref-u24/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "flake:nixpkgs/a..b", a flake name with a branch, a tag or a commit outside what it takes, which the kind does not check) not literal
+-- flake-ref-u25/flake.nix --
+{ description = "d"; inputs.a.url = "git+https://example.org/x"; outputs = { self, ... }: { }; }
+-- flake-ref-u25/spec --
+{"path":"description"}
+-- flake-ref-u25/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-H9VXgAzQgy36yjSwiBnwzyv5AQsy5tip3Vco7CL1z3E%3D' … while updating the flake input 'a' … while fetching the input 'git+https://example.org/x' error: Failed to fetch git repository 'https://example.org/x'
+. type string
+. value "d"
+-- flake-ref-u25/want --
+flake.nix:1=d [description]
+-- flake-ref-u26/flake.nix --
+{ description = "d"; inputs.a.url = "git+https://example.org/x?ref=main"; outputs = { self, ... }: { }; }
+-- flake-ref-u26/spec --
+{"path":"description"}
+-- flake-ref-u26/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-mv6ZK34ZwRRN1IbfKIOjL1hZGMGlox3%2Bi48gr8V9COU%3D' … while updating the flake input 'a' … while fetching the input 'git+https://example.org/x?ref=main' error: Failed to fetch git repository 'https://example.org/x'
+. type string
+. value "d"
+-- flake-ref-u26/want --
+flake.nix:1=d [description]
+-- flake-ref-u27/flake.nix --
+{ description = "d"; inputs.a.url = "git+https://example.org/x?ref=a..b"; outputs = { self, ... }: { }; }
+-- flake-ref-u27/spec --
+{"path":"description"}
+-- flake-ref-u27/oracle --
+parse 0
+flake 1 error: invalid Git branch/tag name 'a..b'
+. type string
+. value "d"
+-- flake-ref-u27/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the branch or tag name "a..b", which the kind does not check) not literal
+-- flake-ref-u28/flake.nix --
+{ description = "d"; inputs.a.url = "git+https://example.org/x?rev=xyz"; outputs = { self, ... }: { }; }
+-- flake-ref-u28/spec --
+{"path":"description"}
+-- flake-ref-u28/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-9CmyfH7BFFmPXUUFE/PSqoRJvoWHYleCfA8T3JxwdCo%3D' … while updating the flake input 'a' error: hash 'xyz' has wrong length for hash algorithm 'sha1'
+. type string
+. value "d"
+-- flake-ref-u28/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the commit hash "xyz", which the kind does not check) not literal
+-- flake-ref-u29/flake.nix --
+{ description = "d"; inputs.a.url = "git+ssh://git@example.org/x"; outputs = { self, ... }: { }; }
+-- flake-ref-u29/spec --
+{"path":"description"}
+-- flake-ref-u29/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-/DNuaT4Z3lQ05FAnHPN3seuiYb5/oLwbekapATU6d%2BA%3D' … while updating the flake input 'a' … while fetching the input 'git+ssh://git@example.org/x' error: Failed to fetch git repository 'ssh://git@example.org/x'
+. type string
+. value "d"
+-- flake-ref-u29/want --
+flake.nix:1=d [description]
+-- flake-ref-u30/flake.nix --
+{ description = "d"; inputs.a.url = "https://example.org/x.tar.gz"; outputs = { self, ... }: { }; }
+-- flake-ref-u30/spec --
+{"path":"description"}
+-- flake-ref-u30/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-Y2YBNbFHkQ3DnnhN/fgIlOhxepYLtpY9wE9pdo91lAc%3D' … while updating the flake input 'a' … while fetching the input 'https://example.org/x.tar.gz' error: unable to download 'https://example.org/x.tar.gz': Could not connect to server (7) Failed to connect to example.org:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u30/want --
+flake.nix:1=d [description]
+-- flake-ref-u31/flake.nix --
+{ description = "d"; inputs.a.url = "https://example.org/x"; outputs = { self, ... }: { }; }
+-- flake-ref-u31/spec --
+{"path":"description"}
+-- flake-ref-u31/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-JImSS2gMqEF/3lFwMEUhT7zfVqk/uZoh7GGmluqnNTc%3D' … while updating the flake input 'a' … while fetching the input 'https://example.org/x' error: unable to download 'https://example.org/x': Could not connect to server (7) Failed to connect to example.org:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u31/want --
+flake.nix:1=d [description]
+-- flake-ref-u32/flake.nix --
+{ description = "d"; inputs.a.url = "path:./sub"; outputs = { self, ... }: { }; }
+-- flake-ref-u32/spec --
+{"path":"description"}
+-- flake-ref-u32/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-eXOFlITz%2BNTZcomVLQwVf2jOMg5vmb6FASJjWmRxwm0%3D' … while updating the flake input 'a' error: path '/nix/store/v8383vjph7h0p91y0xij218il8iyn6dd-source/sub/flake.nix' does not exist
+. type string
+. value "d"
+-- flake-ref-u32/want --
+flake.nix:1=d [description]
+-- flake-ref-u33/flake.nix --
+{ description = "d"; inputs.a.url = "path:/nonexistent"; outputs = { self, ... }: { }; }
+-- flake-ref-u33/spec --
+{"path":"description"}
+-- flake-ref-u33/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-ScgtDHQ5yTspCWjHJQzGyB5KsZ5Rqwksix2t7uijcmc%3D' … while updating the flake input 'a' … while fetching the input 'path:/nonexistent' error: opening file "/nonexistent": No such file or directory
+. type string
+. value "d"
+-- flake-ref-u33/want --
+flake.nix:1=d [description]
+-- flake-ref-u34/flake.nix --
+{ description = "d"; inputs.a.url = "path:./sub?foo=1"; outputs = { self, ... }: { }; }
+-- flake-ref-u34/spec --
+{"path":"description"}
+-- flake-ref-u34/oracle --
+parse 0
+flake 1 error: path URL 'path:./sub?foo=1' has unsupported parameter 'foo'
+. type string
+. value "d"
+-- flake-ref-u34/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "path:./sub?foo=1" has a query, which the kind does not check) not literal
+-- flake-ref-u35/flake.nix --
+{ description = "d"; inputs.a.url = "./sub"; outputs = { self, ... }: { }; }
+-- flake-ref-u35/spec --
+{"path":"description"}
+-- flake-ref-u35/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-Jmnz0f1hXbkTDjAW8AfVtTuiZ/qulp6Lbw8OyUv2NhE%3D' … while updating the flake input 'a' error: path '/nix/store/zw4r8mzqab0fxq4i39aiy0jkz4nm8j24-source/sub/flake.nix' does not exist
+. type string
+. value "d"
+-- flake-ref-u35/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "./sub", a path, which the kind does not check) not literal
+-- flake-ref-u36/flake.nix --
+{ description = "d"; inputs.a.url = "nosuch:x"; outputs = { self, ... }: { }; }
+-- flake-ref-u36/spec --
+{"path":"description"}
+-- flake-ref-u36/oracle --
+parse 0
+flake 1 error: input 'nosuch:x' is unsupported
+. type string
+. value "d"
+-- flake-ref-u36/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "nosuch:x" of the scheme "nosuch", which the kind does not check) not literal
+-- flake-ref-u37/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/"; outputs = { self, ... }: { }; }
+-- flake-ref-u37/spec --
+{"path":"description"}
+-- flake-ref-u37/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-RvBZygX7Rjk4msyNj2gXEb9L9d8JULSp31DUp33gKiA%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u37/want --
+flake.nix:1=d [description]
+-- flake-ref-u38/flake.nix --
+{ description = "d"; inputs.a.url = "github://o/r"; outputs = { self, ... }: { }; }
+-- flake-ref-u38/spec --
+{"path":"description"}
+-- flake-ref-u38/oracle --
+parse 0
+flake 1 error: URL 'github://o/r' is invalid
+. type string
+. value "d"
+-- flake-ref-u38/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "github://o/r" has an authority or an absolute path, which the kind does not check) not literal
+-- flake-ref-u39/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/-x"; outputs = { self, ... }: { }; }
+-- flake-ref-u39/spec --
+{"path":"description"}
+-- flake-ref-u39/oracle --
+parse 0
+flake 1 error: input {"owner":"o","ref":"-x","repo":"r","type":"github"} contains an invalid branch/tag name
+. type string
+. value "d"
+-- flake-ref-u39/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the branch or tag name "-x", which the kind does not check) not literal
+-- flake-ref-u40/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/HEAD"; outputs = { self, ... }: { }; }
+-- flake-ref-u40/spec --
+{"path":"description"}
+-- flake-ref-u40/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-ern8AB4l22AX5eGpfQtwosKRFjdvTyMwu6lPOJGqDKc%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/HEAD' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u40/want --
+flake.nix:1=d [description]
+-- flake-ref-u41/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/x.lock"; outputs = { self, ... }: { }; }
+-- flake-ref-u41/spec --
+{"path":"description"}
+-- flake-ref-u41/oracle --
+parse 0
+flake 1 error: input {"owner":"o","ref":"x.lock","repo":"r","type":"github"} contains an invalid branch/tag name
+. type string
+. value "d"
+-- flake-ref-u41/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the branch or tag name "x.lock", which the kind does not check) not literal
+-- flake-ref-u42/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r?ref=main&ref=dev"; outputs = { self, ... }: { }; }
+-- flake-ref-u42/spec --
+{"path":"description"}
+-- flake-ref-u42/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-ecynca5wYAdmHm6z9l6cjgKSrCr/ExXMCxALtzWuurs%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/main' error: unable to download 'https://api.github.com/repos/o/r/commits/main': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u42/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the query of the url "github:o/r?ref=main&ref=dev", which the kind does not check) not literal
+-- flake-ref-u43/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/main?ref=dev"; outputs = { self, ... }: { }; }
+-- flake-ref-u43/spec --
+{"path":"description"}
+-- flake-ref-u43/oracle --
+parse 0
+flake 1 error: URL 'github:o/r/main?ref=dev' contains multiple branch/tag names
+. type string
+. value "d"
+-- flake-ref-u43/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "github:o/r/main?ref=dev" names ref twice, which Nix refuses) not literal
+-- flake-ref-u44/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r?ref=main&rev=0123456789abcdef0123456789abcdef01234567"; outputs = { self, ... }: { }; }
+-- flake-ref-u44/spec --
+{"path":"description"}
+-- flake-ref-u44/oracle --
+parse 0
+flake 1 error: input {"owner":"o","ref":"main","repo":"r","rev":"0123456789abcdef0123456789abcdef01234567","type":"github"} contains both a commit hash ('0123456789abcdef0123456789abcdef01234567') and a branch/tag name ('main')
+. type string
+. value "d"
+-- flake-ref-u44/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: it names both a branch or tag and a commit, which Nix refuses) not literal
+-- flake-ref-u45/flake.nix --
+{ description = "d"; inputs.a.url = "git+https://example.org/x?rev=0123456789abcdef0123456789abcdef01234567&ref=main"; outputs = { self, ... }: { }; }
+-- flake-ref-u45/spec --
+{"path":"description"}
+-- flake-ref-u45/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-/dK9mQ5qHy79RnnvVFqXufAfhqn9lgLxTKfxAqMftvg%3D' … while updating the flake input 'a' … while fetching the input 'git+https://example.org/x?ref=main&rev=0123456789abcdef0123456789abcdef01234567' error: Failed to fetch git repository 'https://example.org/x'
+. type string
+. value "d"
+-- flake-ref-u45/want --
+flake.nix:1=d [description]
+-- flake-ref-u46/flake.nix --
+{ description = "d"; inputs.a.url = "github:../r"; outputs = { self, ... }: { }; }
+-- flake-ref-u46/spec --
+{"path":"description"}
+-- flake-ref-u46/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-OXe1%2BGMSE%2BEXspmS8r6np/UV8260Os8LtiifIRSUwWE%3D' … while updating the flake input 'a' … while fetching the input 'github:../r' error: unable to download 'https://api.github.com/repos/../r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u46/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the owner or repository "../r", which the kind does not check) not literal
+-- flake-ref-u47/flake.nix --
+{ description = "d"; inputs.a.url = "hg+https://example.org/x"; outputs = { self, ... }: { }; }
+-- flake-ref-u47/spec --
+{"path":"description"}
+-- flake-ref-u47/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-isIJ00V5sIg28NpvTbkdcE5eOJcIa0a8o02wqeiUnCs%3D' … while updating the flake input 'a' … while fetching the input 'hg+https://example.org/x' error: hg failed with exit code 127
+. type string
+. value "d"
+-- flake-ref-u47/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "hg+https://example.org/x" of the scheme "hg+https", which the kind does not check) not literal
+-- flake-ref-u48/flake.nix --
+{ description = "d"; inputs.a.url = "git+file:///tmp/x"; outputs = { self, ... }: { }; }
+-- flake-ref-u48/spec --
+{"path":"description"}
+-- flake-ref-u48/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-%2B%2BqNqSUewslLFyduZ5GTjy%2ByX5TFvQ7tAeehjCwHqs0%3D' … while updating the flake input 'a' … while fetching the input 'git+file:///tmp/x' error: Git repository "/tmp/x" does not exist.
+. type string
+. value "d"
+-- flake-ref-u48/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "git+file:///tmp/x" of the scheme "git+file", which the kind does not check) not literal
+-- flake-ref-u49/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r"; inputs.a.flake = false; outputs = { self, ... }: { }; }
+-- flake-ref-u49/spec --
+{"path":"description"}
+-- flake-ref-u49/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-rrhtz35MqLx50/S%2BrVNlO3F/xjaNolguEb9myvNCUrE%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u49/want --
+flake.nix:1=d [description]
+-- flake-ref-u50/flake.nix --
+{ description = "d"; inputs.a.url = "https://example.org/x"; inputs.a.flake = false; outputs = { self, ... }: { }; }
+-- flake-ref-u50/spec --
+{"path":"description"}
+-- flake-ref-u50/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-EBx13J%2BnmUnGkGtdkydWTqA40Y1/1BenizLVC6MDqEs%3D' … while updating the flake input 'a' … while fetching the input 'https://example.org/x' error: unable to download 'https://example.org/x': Could not connect to server (7) Failed to connect to example.org:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u50/want --
+flake.nix:1=d [description]
+-- flake-ref-u51/flake.nix --
+{ description = "d"; inputs.a.url = "tarball+https://example.org/x"; outputs = { self, ... }: { }; }
+-- flake-ref-u51/spec --
+{"path":"description"}
+-- flake-ref-u51/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-Mzqbl/dC%2BxwOWcvn8a5bjcb84HoPsZXXrNW6/198xrA%3D' … while updating the flake input 'a' … while fetching the input 'https://example.org/x' error: unable to download 'https://example.org/x': Could not connect to server (7) Failed to connect to example.org:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u51/want --
+flake.nix:1=d [description]
+-- flake-ref-u52/flake.nix --
+{ description = "d"; inputs.a.url = "github:O-o.1/R_r.2"; outputs = { self, ... }: { }; }
+-- flake-ref-u52/spec --
+{"path":"description"}
+-- flake-ref-u52/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-HJ/swcreaRILvAWX/RopKrGYJO2QJ7VY7aUkFPTIwiU%3D' … while updating the flake input 'a' … while fetching the input 'github:O-o.1/R_r.2' error: unable to download 'https://api.github.com/repos/O-o.1/R_r.2/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u52/want --
+flake.nix:1=d [description]
+-- flake-ref-u53/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/v1.0+x"; outputs = { self, ... }: { }; }
+-- flake-ref-u53/spec --
+{"path":"description"}
+-- flake-ref-u53/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-mlF9pwREoMumx6StvLuTErsSw8L/5Pmn8HFb43/md4Y%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/v1.0%2Bx' error: unable to download 'https://api.github.com/repos/o/r/commits/v1.0+x': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u53/want --
+flake.nix:1=d [description]
+-- flake-ref-u54/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/a@b"; outputs = { self, ... }: { }; }
+-- flake-ref-u54/spec --
+{"path":"description"}
+-- flake-ref-u54/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-4UN5YEmzxR8CRjWepNo81uwLy9cfABp7F4Y0RK4c49A%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/a@b' error: unable to download 'https://api.github.com/repos/o/r/commits/a@b': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u54/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the branch or tag name "a@b", which the kind does not check) not literal
+-- flake-ref-u55/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/@"; outputs = { self, ... }: { }; }
+-- flake-ref-u55/spec --
+{"path":"description"}
+-- flake-ref-u55/oracle --
+parse 0
+flake 1 error: input {"owner":"o","ref":"@","repo":"r","type":"github"} contains an invalid branch/tag name
+. type string
+. value "d"
+-- flake-ref-u55/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the branch or tag name "@", which the kind does not check) not literal
+-- flake-ref-u56/flake.nix --
+{ description = "d"; inputs.a.url = "git+https://example.org:8443/x/y.git"; outputs = { self, ... }: { }; }
+-- flake-ref-u56/spec --
+{"path":"description"}
+-- flake-ref-u56/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-bTAzUirU1QyS8AQ1uAEpMkH2C2RLQBFFq8kA57AUCao%3D' … while updating the flake input 'a' … while fetching the input 'git+https://example.org:8443/x/y.git' error: Failed to fetch git repository 'https://example.org:8443/x/y.git'
+. type string
+. value "d"
+-- flake-ref-u56/want --
+flake.nix:1=d [description]
+-- flake-ref-u57/flake.nix --
+{ description = "d"; inputs.a.url = "git+https://example.org/x?dir=sub"; outputs = { self, ... }: { }; }
+-- flake-ref-u57/spec --
+{"path":"description"}
+-- flake-ref-u57/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-xEEKgilzQYqVxp0ed78ppmp72w6kSuZQVyocdjll4wg%3D' … while updating the flake input 'a' … while fetching the input 'git+https://example.org/x' error: Failed to fetch git repository 'https://example.org/x'
+. type string
+. value "d"
+-- flake-ref-u57/want --
+flake.nix:1=d [description]
+-- flake-ref-u58/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r?narHash=x"; outputs = { self, ... }: { }; }
+-- flake-ref-u58/spec --
+{"path":"description"}
+-- flake-ref-u58/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-bnhiiSCLadJN/q33DQz6PjzZ/JwM0HIxhl0whBED5p8%3D' … while updating the flake input 'a' error: hash 'x' is not SRI
+. type string
+. value "d"
+-- flake-ref-u58/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "github:o/r?narHash=x" has narHash, which the kind does not check) not literal
+-- flake-ref-u59/flake.nix --
+{ description = "d"; inputs.a.url = "github:o/r/0123456789ABCDEF0123456789ABCDEF01234567"; outputs = { self, ... }: { }; }
+-- flake-ref-u59/spec --
+{"path":"description"}
+-- flake-ref-u59/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-EIi8M2klAifMvNB0abHgPY9kae3d5vgYtLAJmXspL9c%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/0123456789abcdef0123456789abcdef01234567' error: unable to download 'https://github.com/o/r/archive/0123456789abcdef0123456789abcdef01234567.tar.gz': Could not connect to server (7) Failed to connect to github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-u59/want --
+flake.nix:1=d [description]
+-- flake-ref-u60/flake.nix --
+{ description = "d"; inputs.a.url = "git+https://example.org/x?shallow=1"; outputs = { self, ... }: { }; }
+-- flake-ref-u60/spec --
+{"path":"description"}
+-- flake-ref-u60/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-36p8aJLVghPFuWxtH0MiQJRiFl/9zSgB%2BdeZXOdMTKU%3D' … while updating the flake input 'a' … while fetching the input 'git+https://example.org/x?shallow=1' error: Failed to fetch git repository 'https://example.org/x'
+. type string
+. value "d"
+-- flake-ref-u60/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the url "git+https://example.org/x?shallow=1" has the parameter shallow, which the kind does not check) not literal
+-- flake-ref-z01/flake.nix --
+{ description = "d"; outputs = { self }: { x = __currentSystem; }; }
+-- flake-ref-z01/spec --
+{"path":"description"}
+-- flake-ref-z01/oracle --
+parse 0
+flake 1 error: undefined variable '__currentSystem' at /nix/store/gh2bdqshq4j4k9nadpwjn77v8mfxq4ab-source/flake.nix:1:48: 1| { description = "d"; outputs = { self }: { x = __currentSystem; }; } | ^ 2|
+. type string
+. value "d"
+-- flake-ref-z01/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the variable __currentSystem, which Nix leaves unbound when it evaluates a flake) not literal
+-- flake-ref-z02/flake.nix --
+{ description = "d"; outputs = { self }: let t = __currentTime; in { }; }
+-- flake-ref-z02/spec --
+{"path":"description"}
+-- flake-ref-z02/oracle --
+parse 0
+flake 1 error: undefined variable '__currentTime' at /nix/store/czhxfsjwqrzwdvjyqji77v4xz8wgjhid-source/flake.nix:1:50: 1| { description = "d"; outputs = { self }: let t = __currentTime; in { }; } | ^ 2|
+. type string
+. value "d"
+-- flake-ref-z02/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the variable __currentTime, which Nix leaves unbound when it evaluates a flake) not literal
+-- flake-ref-z03/flake.nix --
+{ description = "d"; outputs = { self }: { x = builtins.currentSystem; }; }
+-- flake-ref-z03/spec --
+{"path":"description"}
+-- flake-ref-z03/oracle --
+parse 0
+flake 0
+. type string
+. value "d"
+-- flake-ref-z03/want --
+flake.nix:1=d [description]
+-- flake-ref-z04/flake.nix --
+{ description = "d"; outputs = { self }: with { }; { x = __currentSystem; }; }
+-- flake-ref-z04/spec --
+{"path":"description"}
+-- flake-ref-z04/oracle --
+parse 0
+flake 0
+. type string
+. value "d"
+-- flake-ref-z04/want --
+flake.nix:1=d [description]
+-- flake-ref-z05/flake.nix --
+{ description = "d"; inputs.b.follows = "c"; outputs = { self, c }: { }; }
+-- flake-ref-z05/spec --
+{"path":"description"}
+-- flake-ref-z05/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-9Dc%2BjDOsihbnFWz1eJadnRSYjxOopLfjb5c32R1JWcE%3D' … while updating the flake input 'c' error: cannot find flake 'flake:c' in the flake registries
+. type string
+. value "d"
+-- flake-ref-z05/want --
+flake.nix:1=d [description]
+-- flake-ref-z06/flake.nix --
+{ description = "d"; inputs.b.follows = "a"; outputs = { self }: { }; }
+-- flake-ref-z06/spec --
+{"path":"description"}
+-- flake-ref-z06/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-Cxg%2BMHRQmL/wPxv9PvOJNZi2I7at46R1xUUFLIPbWLo%3D' error: input 'b' follows a non-existent input 'a'
+. type string
+. value "d"
+-- flake-ref-z06/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input b: follows "a" names no input of the flake, which Nix refuses) not literal
+-- flake-ref-z07/flake.nix --
+{ description = "d"; inputs.self.submodules = "1"; outputs = { self }: { }; }
+-- flake-ref-z07/spec --
+{"path":"description"}
+-- flake-ref-z07/oracle --
+parse 0
+flake 0
+. type string
+. value "d"
+-- flake-ref-z07/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input self: the attribute submodules not written as a boolean, which the kind does not check) not literal
+-- flake-ref-z08/flake.nix --
+{ description = "d"; inputs.a.inputs.b.follows = "c"; outputs = { self }: { }; }
+-- flake-ref-z08/spec --
+{"path":"description"}
+-- flake-ref-z08/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-YD4jGK8gxVx7OcVf7%2Ba9I%2BUlxiOrQ9iSyqcg399EFKA%3D' … while updating the flake input 'a' error: cannot find flake 'flake:a' in the flake registries
+. type string
+. value "d"
+-- flake-ref-z08/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the input a: the input b: follows "c" names no input of the flake, which Nix refuses) not literal
+-- flake-ref-v-cyc1/flake.nix --
+{
+  description = "d";
+  inputs.a.follows = "b"; inputs.b.follows = "a";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-cyc1/spec --
+{"path":"description"}
+-- flake-ref-v-cyc1/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-ZVwfAjLDuDLHp7lJdHU5HD8kzPCOj/pRXDOL7t203Ms%3D' error: follow cycle detected: [b -> a -> b]
+. type string
+. value "d"
+-- flake-ref-v-cyc1/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: follows "b", whose input b follows another, which the kind does not check) not literal
+-- flake-ref-v-cyc2/flake.nix --
+{
+  description = "d";
+  inputs.a.follows = "a";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-cyc2/spec --
+{"path":"description"}
+-- flake-ref-v-cyc2/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-TY8gCEqOraN3nvlla6xhK3yqYBZs8XVQfUljnHdKuWM%3D' error: follow cycle detected: [a -> a]
+. type string
+. value "d"
+-- flake-ref-v-cyc2/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: follows "a", whose input a follows another, which the kind does not check) not literal
+-- flake-ref-v-cyc3/flake.nix --
+{
+  description = "d";
+  inputs.a = { url = "github:o/r"; inputs.x.follows = "a"; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-cyc3/spec --
+{"path":"description"}
+-- flake-ref-v-cyc3/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-If%2BhG1IkTH3autpp8jsRANqIEtsajDr9fcL6%2B46S7RQ%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-cyc3/want --
+flake.nix:2=d [description]
+-- flake-ref-v-dbl/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "github:o/r/a//b";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-dbl/spec --
+{"path":"description"}
+-- flake-ref-v-dbl/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-7VKvyKiucNiey2cgGcymXidg8ctfARHHU%2BojDVWWlOo%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/a%2Fb' error: unable to download 'https://api.github.com/repos/o/r/commits/a/b': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-dbl/want --
+flake.nix:2=d [description]
+-- flake-ref-v-f2a/flake.nix --
+{ description = "d"; outputs = _: { x = __currentSystem; }; }
+-- flake-ref-v-f2a/spec --
+{"path":"description"}
+-- flake-ref-v-f2a/oracle --
+parse 0
+flake 1 error: undefined variable '__currentSystem' at /nix/store/l8anrf4x4vdvvy6h2a92k6jz3k3krazi-source/flake.nix:1:41: 1| { description = "d"; outputs = _: { x = __currentSystem; }; } | ^ 2|
+. type string
+. value "d"
+-- flake-ref-v-f2a/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the variable __currentSystem, which Nix leaves unbound when it evaluates a flake) not literal
+-- flake-ref-v-f2b/flake.nix --
+let t = __currentTime; in { description = "d"; outputs = _: { }; }
+-- flake-ref-v-f2b/spec --
+{"path":"description"}
+-- flake-ref-v-f2b/oracle --
+parse 0
+flake 1 error: undefined variable '__currentTime' at /nix/store/10y3dbyqama0l8qmrv53bsjbskiqkjdi-source/flake.nix:1:9: 1| let t = __currentTime; in { description = "d"; outputs = _: { }; } | ^ 2|
+. type string
+. value "d"
+-- flake-ref-v-f2b/want --
+flake.nix:1="d" [description] (Nix may refuse the flake: the variable __currentTime, which Nix leaves unbound when it evaluates a flake) not literal
+-- flake-ref-v-f2c/flake.nix --
+{ description = "d"; outputs = _: { x = builtins.currentSystem; }; }
+-- flake-ref-v-f2c/spec --
+{"path":"description"}
+-- flake-ref-v-f2c/oracle --
+parse 0
+flake 0
+. type string
+. value "d"
+-- flake-ref-v-f2c/want --
+flake.nix:1=d [description]
+-- flake-ref-v-f2d/flake.nix --
+{ description = "d"; outputs = _: { x = __storePath; y = __nixPath; z = __getEnv; }; }
+-- flake-ref-v-f2d/spec --
+{"path":"description"}
+-- flake-ref-v-f2d/oracle --
+parse 0
+flake 0
+. type string
+. value "d"
+-- flake-ref-v-f2d/want --
+flake.nix:1=d [description]
+-- flake-ref-v-f2e/flake.nix --
+{ description = "d"; outputs = _: { x = <nixpkgs>; }; }
+-- flake-ref-v-f2e/spec --
+{"path":"description"}
+-- flake-ref-v-f2e/oracle --
+parse 0
+flake 0
+. type string
+. value "d"
+-- flake-ref-v-f2e/want --
+flake.nix:1=d [description]
+-- flake-ref-v-ff1/flake.nix --
+{
+  description = "d";
+  inputs.a = { url = "github:o/r"; inputs.b.follows = "c"; }; inputs.c.url = "github:o/s";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-ff1/spec --
+{"path":"description"}
+-- flake-ref-v-ff1/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-%2BKJ4h8Xii7pMB7MJWvAiNoHacKEOzirBOKmjvem%2BAXQ%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-ff1/want --
+flake.nix:2=d [description]
+-- flake-ref-v-flk1/flake.nix --
+{
+  description = "d";
+  inputs.a = { url = "github:o/r"; flake = false; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-flk1/spec --
+{"path":"description"}
+-- flake-ref-v-flk1/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-mBcB44yOhKLt2vUQiT8BqosVvvVS/gD/hPFvHRDgLEM%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-flk1/want --
+flake.nix:2=d [description]
+-- flake-ref-v-fol2/flake.nix --
+{
+  description = "d";
+  inputs.a.follows = "b/c"; inputs.b.url = "github:o/r";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-fol2/spec --
+{"path":"description"}
+-- flake-ref-v-fol2/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-0qzx6fb9GHdfUyAdcq1BSEp8elQNnlWGOBDz0BfxjUM%3D' … while updating the flake input 'b' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-fol2/want --
+flake.nix:2=d [description]
+-- flake-ref-v-fol3/flake.nix --
+{
+  description = "d";
+  inputs.a.follows = "b";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-fol3/spec --
+{"path":"description"}
+-- flake-ref-v-fol3/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-WVKvmtUZvglMAr/hUFXVhrSmuVtrPFuVUMlAcdPgy2s%3D' error: input 'a' follows a non-existent input 'b'
+. type string
+. value "d"
+-- flake-ref-v-fol3/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: follows "b" names no input of the flake, which Nix refuses) not literal
+-- flake-ref-v-gh1/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "github"; owner = "o"; repo = "r"; lastModified = 0; host = "h"; dir = "a"; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-gh1/spec --
+{"path":"description"}
+-- flake-ref-v-gh1/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-Guvh/IbvNx2A1oWoRiJ2PGaKZ54a0rAWsAUVMrjIagE%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r?host=h' error: unable to download 'https://h/api/v3/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to h:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-gh1/want --
+flake.nix:2=d [description]
+-- flake-ref-v-gh2/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "github:o/r/a.lockb";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-gh2/spec --
+{"path":"description"}
+-- flake-ref-v-gh2/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-oXNoRlj/K7PhJ7zKyYQSha3z8GX/oJsSIZmdiCg4Aec%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/a.lockb' error: unable to download 'https://api.github.com/repos/o/r/commits/a.lockb': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-gh2/want --
+flake.nix:2=d [description]
+-- flake-ref-v-gh3/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "github:o/r?dir=a&ref=b&host=c";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-gh3/spec --
+{"path":"description"}
+-- flake-ref-v-gh3/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-R2DA%2BgZNkTCkzEhelzrbpMjJhAkZSp1QryGPI83Mve0%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/b?host=c' error: unable to download 'https://c/api/v3/repos/o/r/commits/b': Could not connect to server (7) Failed to connect to c:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-gh3/want --
+flake.nix:2=d [description]
+-- flake-ref-v-gh4/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "github:O-/R_";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-gh4/spec --
+{"path":"description"}
+-- flake-ref-v-gh4/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-4Od0qRGpypE5rMuxWAmjf2S/W1CEhL0cVtOfVIIiQls%3D' … while updating the flake input 'a' … while fetching the input 'github:O-/R_' error: unable to download 'https://api.github.com/repos/O-/R_/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-gh4/want --
+flake.nix:2=d [description]
+-- flake-ref-v-gh5/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "github:o/r/0123456789ABCDEF0123456789ABCDEF01234567";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-gh5/spec --
+{"path":"description"}
+-- flake-ref-v-gh5/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-TgXlt7MJPWc6yvKRhfOn1DPsE5uaXwsHetj%2BwBdFoPI%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/0123456789abcdef0123456789abcdef01234567' error: unable to download 'https://github.com/o/r/archive/0123456789abcdef0123456789abcdef01234567.tar.gz': Could not connect to server (7) Failed to connect to github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-gh5/want --
+flake.nix:2=d [description]
+-- flake-ref-v-gh6/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "github:o/r/x/0123456789abcdef0123456789abcdef01234567";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-gh6/spec --
+{"path":"description"}
+-- flake-ref-v-gh6/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-j2CXijJq98Mk696mwqLO67rsyc1Db20iJLwuo61meTA%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/x%2F0123456789abcdef0123456789abcdef01234567' error: unable to download 'https://api.github.com/repos/o/r/commits/x/0123456789abcdef0123456789abcdef01234567': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-gh6/want --
+flake.nix:2=d [description]
+-- flake-ref-v-gh7/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "github:o/r?ref=a/b";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-gh7/spec --
+{"path":"description"}
+-- flake-ref-v-gh7/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-RDJ6v/0qKWeDI8z3YAB3/jlljExlajX8vZLrGKr26z4%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/a%2Fb' error: unable to download 'https://api.github.com/repos/o/r/commits/a/b': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-gh7/want --
+flake.nix:2=d [description]
+-- flake-ref-v-gh8/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "github"; owner = "o"; repo = "r"; ref = "a"; inputs.b.follows = ""; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-gh8/spec --
+{"path":"description"}
+-- flake-ref-v-gh8/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-dSqJMWttgp/36BNXaGkdf0eqSgXmH/RAjRMB41Bby3Q%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/a' error: unable to download 'https://api.github.com/repos/o/r/commits/a': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-gh8/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the input b: follows "" with an empty name, which the kind does not check) not literal
+-- flake-ref-v-git1/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "git"; url = "ssh://git@h/r"; shallow = true; allRefs = true; exportIgnore = true; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-git1/spec --
+{"path":"description"}
+-- flake-ref-v-git1/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-hCCnaO3fFdUcV1zbs0q92IIHx8hWuiWb/QPGryaU8Xg%3D' … while updating the flake input 'a' … while fetching the input 'git+ssh://git@h/r?exportIgnore=1&shallow=1' error: Failed to fetch git repository 'ssh://git@h/r'
+. type string
+. value "d"
+-- flake-ref-v-git1/want --
+flake.nix:2=d [description]
+-- flake-ref-v-git2/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "git+https://h";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-git2/spec --
+{"path":"description"}
+-- flake-ref-v-git2/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-VQCWiBAKSb3TGq7p4giRHRCOZRJfk7pW9sJkbk4txKo%3D' … while updating the flake input 'a' … while fetching the input 'git+https://h' error: Failed to fetch git repository 'https://h'
+. type string
+. value "d"
+-- flake-ref-v-git2/want --
+flake.nix:2=d [description]
+-- flake-ref-v-git3/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "git+https://h/r?rev=0123456789abcdef0123456789abcdef01234567&ref=main";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-git3/spec --
+{"path":"description"}
+-- flake-ref-v-git3/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-2ml3OR9QdIpoxoemXgUUBN%2B6BPcV8EEZCbbaKbR2of4%3D' … while updating the flake input 'a' … while fetching the input 'git+https://h/r?ref=main&rev=0123456789abcdef0123456789abcdef01234567' error: Failed to fetch git repository 'https://h/r'
+. type string
+. value "d"
+-- flake-ref-v-git3/want --
+flake.nix:2=d [description]
+-- flake-ref-v-git4/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "git"; url = "git+https://h/r"; ref = "a"; rev = "0123456789abcdef0123456789abcdef01234567"; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-git4/spec --
+{"path":"description"}
+-- flake-ref-v-git4/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-lGQkSNnJ5pRWDOGWrnIYQqXDjdiHkcfFjiIfPZTAilI%3D' … while updating the flake input 'a' … while fetching the input 'git+https://h/r?ref=a&rev=0123456789abcdef0123456789abcdef01234567' error: Failed to fetch git repository 'https://h/r'
+. type string
+. value "d"
+-- flake-ref-v-git4/want --
+flake.nix:2=d [description]
+-- flake-ref-v-git5/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "git+ssh://h/~u/r";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-git5/spec --
+{"path":"description"}
+-- flake-ref-v-git5/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-%2BVw4aGGYRc8PTPjTdMWAri0YTXd%2BNfFeCvsLBoxoeRo%3D' … while updating the flake input 'a' … while fetching the input 'git+ssh://h/~u/r' error: Failed to fetch git repository 'ssh://h/~u/r'
+. type string
+. value "d"
+-- flake-ref-v-git5/want --
+flake.nix:2=d [description]
+-- flake-ref-v-host1/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "gitlab:o/r?host=h.example&dir=a/b";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-host1/spec --
+{"path":"description"}
+-- flake-ref-v-host1/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-1IuAEzQE9K8uK1ick7CjCUmaw0QNj6axSbYpwoxR7eU%3D' … while updating the flake input 'a' … while fetching the input 'gitlab:o/r?host=h.example' error: unable to download 'https://h.example/api/v4/projects/o%2Fr/repository/commits?ref_name=HEAD': Could not connect to server (7) Failed to connect to h.example:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-host1/want --
+flake.nix:2=d [description]
+-- flake-ref-v-ind1/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "indirect"; id = "nixpkgs"; ref = "x"; rev = "0123456789abcdef0123456789abcdef01234567"; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-ind1/spec --
+{"path":"description"}
+-- flake-ref-v-ind1/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-6rFs4XVYx5Yp9kyYcik0UxBKRuE4zwkV4TBljVNk7bA%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs/x/0123456789abcdef0123456789abcdef01234567' in the flake registries
+. type string
+. value "d"
+-- flake-ref-v-ind1/want --
+flake.nix:2=d [description]
+-- flake-ref-v-ind2/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "nixpkgs/nixos-24.05/0123456789abcdef0123456789abcdef01234567";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-ind2/spec --
+{"path":"description"}
+-- flake-ref-v-ind2/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-LdnjqLS3Q9l5G%2BXK9eNP1zRrhq1Y2sDF62FiGkvbnSc%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs/nixos-24.05/0123456789abcdef0123456789abcdef01234567' in the flake registries
+. type string
+. value "d"
+-- flake-ref-v-ind2/want --
+flake.nix:2=d [description]
+-- flake-ref-v-ind3/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "flake://nixpkgs";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-ind3/spec --
+{"path":"description"}
+-- flake-ref-v-ind3/oracle --
+parse 0
+flake 1 error: GitHub URL 'flake://nixpkgs' is invalid
+. type string
+. value "d"
+-- flake-ref-v-ind3/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "flake://nixpkgs" has an authority, which the kind does not check) not literal
+-- flake-ref-v-ind4/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "flake:/nixpkgs";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-ind4/spec --
+{"path":"description"}
+-- flake-ref-v-ind4/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-LIG1uX5vaY/iKLVvtJRISZpyvW8g7YuyN/Ausz%2Byr%2BY%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs' in the flake registries
+. type string
+. value "d"
+-- flake-ref-v-ind4/want --
+flake.nix:2=d [description]
+-- flake-ref-v-ind5/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "flake:nixpkgs//x";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-ind5/spec --
+{"path":"description"}
+-- flake-ref-v-ind5/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-E7qiAGZ3i8UQLxnWymsDQfLnKICRoIJptC/1ZdS/sw0%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs/x' in the flake registries
+. type string
+. value "d"
+-- flake-ref-v-ind5/want --
+flake.nix:2=d [description]
+-- flake-ref-v-ind6/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "flake://nixpkgs/x";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-ind6/spec --
+{"path":"description"}
+-- flake-ref-v-ind6/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-nmQ89/Ly09B1j9Lcm1Eo2acJhpT6h17kIpa2uASwnNM%3D' … while updating the flake input 'a' error: cannot find flake 'flake:x' in the flake registries
+. type string
+. value "d"
+-- flake-ref-v-ind6/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "flake://nixpkgs/x" has an authority, which the kind does not check) not literal
+-- flake-ref-v-ind7/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "flake:nixpkgs/";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-ind7/spec --
+{"path":"description"}
+-- flake-ref-v-ind7/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-8Ut2OI6WW7A5t0h%2BPGBbVlJm27EK4dD5PUERzqHePMY%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs' in the flake registries
+. type string
+. value "d"
+-- flake-ref-v-ind7/want --
+flake.nix:2=d [description]
+-- flake-ref-v-path1/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "path"; path = "/abs"; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-path1/spec --
+{"path":"description"}
+-- flake-ref-v-path1/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-9ktVjiPUDWY8mD3INzd24wLejeAoXCPHeqkIqNmJEkw%3D' … while updating the flake input 'a' … while fetching the input 'path:/abs' error: opening file "/abs": No such file or directory
+. type string
+. value "d"
+-- flake-ref-v-path1/want --
+flake.nix:2=d [description]
+-- flake-ref-v-path2/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "path"; path = ".."; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-path2/spec --
+{"path":"description"}
+-- flake-ref-v-path2/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-2U8B4bnstgDP31MhRyA/cpHcoINdMn8RKR%2BEohkfZ2o%3D' … while updating the flake input 'a' error: access to absolute path '/nix/store/flake.nix' is forbidden in pure evaluation mode (use '--impure' to override)
+. type string
+. value "d"
+-- flake-ref-v-path2/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the path "..", which the kind does not check) not literal
+-- flake-ref-v-path3/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "path:.";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-path3/spec --
+{"path":"description"}
+-- flake-ref-v-path3/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-ihKLCItjLjGi/ZkcEY4zvx0DSXuqdkDZC88i9Un2q3g%3D' … while updating the flake input 'a' … while updating the flake input 'a/a' error: found circular import of flake 'path:.'
+. type string
+. value "d"
+-- flake-ref-v-path3/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "path:.", which the kind does not check) not literal
+-- flake-ref-v-path4/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "path:~/x";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-path4/spec --
+{"path":"description"}
+-- flake-ref-v-path4/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-mS0lZTFf/zlftbRmU8%2BFebTXGJQBOhW9KlO6hrvFApA%3D' … while updating the flake input 'a' error: path '/nix/store/31fil5cmvcinnjmgz1lpiywi8pwz7hiw-source/~/x/flake.nix' does not exist
+. type string
+. value "d"
+-- flake-ref-v-path4/want --
+flake.nix:2=d [description]
+-- flake-ref-v-path5/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "path"; path = "."; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-path5/spec --
+{"path":"description"}
+-- flake-ref-v-path5/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-wM2Z92Dj1uLP95lOpXCzWQm5TfphhJQLu3NPNEXiloM%3D' … while updating the flake input 'a' … while updating the flake input 'a/a' error: found circular import of flake 'path:.'
+. type string
+. value "d"
+-- flake-ref-v-path5/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the path ".", which the kind does not check) not literal
+-- flake-ref-v-path6/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "path:/";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-path6/spec --
+{"path":"description"}
+-- flake-ref-v-path6/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-xn0%2BuaUfg/MsKUMRaV%2B01NavQuiAncfKGYSi8Q99yq4%3D' … while updating the flake input 'a' … while fetching the input 'path:/' error: file '/full' has an unsupported type
+. type string
+. value "d"
+-- flake-ref-v-path6/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "path:/", which the kind does not check) not literal
+-- flake-ref-v-plus/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "github:o/r/a+b";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-plus/spec --
+{"path":"description"}
+-- flake-ref-v-plus/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-OTYXrNreatekVG%2Bkp40cwKo2JeIkG4PMCld8eoYMU3A%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/a%2Bb' error: unable to download 'https://api.github.com/repos/o/r/commits/a+b': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-plus/want --
+flake.nix:2=d [description]
+-- flake-ref-v-port1/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "git+https://h:99999/r";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-port1/spec --
+{"path":"description"}
+-- flake-ref-v-port1/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-34YSwPcBcUs4KM/RF8s4TqQjO2PS8PSAR4BDjsX0SvQ%3D' … while updating the flake input 'a' error: path '/nix/store/4lzw3dbkwyk68zyav3syll1c0jnkjp6b-source/git+https:/h:99999/r/flake.nix' does not exist
+. type string
+. value "d"
+-- flake-ref-v-port1/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "git+https://h:99999/r", which the kind does not check) not literal
+-- flake-ref-v-port2/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "https://h:70000/x.tar.gz";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-port2/spec --
+{"path":"description"}
+-- flake-ref-v-port2/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-xwyQh2metWwsYvkjlzU5s4V3fQPSkfhidPTsJKKZEdI%3D' … while updating the flake input 'a' error: path '/nix/store/131fq7kv8n0s76dvk23srn592621zady-source/https:/h:70000/x.tar.gz/flake.nix' does not exist
+. type string
+. value "d"
+-- flake-ref-v-port2/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "https://h:70000/x.tar.gz", which the kind does not check) not literal
+-- flake-ref-v-port3/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "git+ssh://git@h:65536/r";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-port3/spec --
+{"path":"description"}
+-- flake-ref-v-port3/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-9PgS7aSXTufogHKITVnt6hpFWv6qa3286jnHPjaPo3w%3D' … while updating the flake input 'a' error: path '/nix/store/jh4m5vgds8dwkixpd0viplzrwvw6nka3-source/git+ssh:/git@h:65536/r/flake.nix' does not exist
+. type string
+. value "d"
+-- flake-ref-v-port3/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "git+ssh://git@h:65536/r", which the kind does not check) not literal
+-- flake-ref-v-port4/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "git"; url = "https://h:99999/r"; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-port4/spec --
+{"path":"description"}
+-- flake-ref-v-port4/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/jhj0i4mij7590jxnisaxa215gqpf4mi8-source/flake.nix:3:3: 2| description = "d"; 3| inputs.a = { type = "git"; url = "https://h:99999/r"; }; | ^ 4| outputs = { self, ... }: { }; error: port '99999' is invalid
+. type string
+. value "d"
+-- flake-ref-v-port4/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "https://h:99999/r", which the kind does not check) not literal
+-- flake-ref-v-self1/flake.nix --
+{
+  description = "d";
+  inputs.self.submodules = true; inputs.self.lfs = false;
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-self1/spec --
+{"path":"description"}
+-- flake-ref-v-self1/oracle --
+parse 0
+flake 0
+. type string
+. value "d"
+-- flake-ref-v-self1/want --
+flake.nix:2=d [description]
+-- flake-ref-v-tar1/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "tarball"; url = "http://h/x.tar.gz"; revCount = 3; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-tar1/spec --
+{"path":"description"}
+-- flake-ref-v-tar1/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-RPhxsL2/LwtMWI1ukqeMGacKtAXf4v467P3t5krlXBA%3D' … while updating the flake input 'a' … while fetching the input 'http://h/x.tar.gz' error: unable to download 'http://h/x.tar.gz': Could not connect to server (7) Failed to connect to 127.0.0.1:9 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-tar1/want --
+flake.nix:2=d [description]
+-- flake-ref-v-tar2/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "file"; url = "https://h/x"; dir = "a"; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-tar2/spec --
+{"path":"description"}
+-- flake-ref-v-tar2/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-gCLM2y0qKfzdwGDLhyj03qKQ%2BCPsZFC4%2Bsd3pHdGaUg%3D' … while updating the flake input 'a' … while fetching the input 'https://h/x' error: unable to download 'https://h/x': Could not connect to server (7) Failed to connect to h:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-tar2/want --
+flake.nix:2=d [description]
+-- flake-ref-v-tar3/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "https://h/x.tar.gz?";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-tar3/spec --
+{"path":"description"}
+-- flake-ref-v-tar3/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-gsQxmPk8qRa/JZM15dVgDKZmmcILxo8ixPeq9zd3lFM%3D' … while updating the flake input 'a' … while fetching the input 'https://h/x.tar.gz' error: unable to download 'https://h/x.tar.gz': Could not connect to server (7) Failed to connect to h:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-tar3/want --
+flake.nix:2=d [description]
+-- flake-ref-v-tar4/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "tarball+https://h/x";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-tar4/spec --
+{"path":"description"}
+-- flake-ref-v-tar4/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-yAT1w4HEPrbm3bwogGbjx6jyCxR%2BW0ytz0gboGylWwk%3D' … while updating the flake input 'a' … while fetching the input 'https://h/x' error: unable to download 'https://h/x': Could not connect to server (7) Failed to connect to h:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-tar4/want --
+flake.nix:2=d [description]
+-- flake-ref-v-tar5/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "http://u@h/x.zip";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-tar5/spec --
+{"path":"description"}
+-- flake-ref-v-tar5/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-EEAaXc29ucEOJ91QDOOoJ2IsMClckOMP7OXMU5044Ic%3D' … while updating the flake input 'a' … while fetching the input 'http://u@h/x.zip' error: unable to download 'http://h/x.zip': Could not connect to server (7) Failed to connect to 127.0.0.1:9 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-tar5/want --
+flake.nix:2=d [description]
+-- flake-ref-v-tar6/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "file+https://h";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-tar6/spec --
+{"path":"description"}
+-- flake-ref-v-tar6/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-HvPCo5NN30HlnAYXKUcRQhS/c2XR58jYfNDtAsy/0kc%3D' … while updating the flake input 'a' … while fetching the input 'https://h' error: unable to download 'https://h': Could not connect to server (7) Failed to connect to h:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-tar6/want --
+flake.nix:2=d [description]
+-- flake-ref-v-tar7/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "https://h";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-tar7/spec --
+{"path":"description"}
+-- flake-ref-v-tar7/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-puKhYIU/xhoKOh0NsTeV%2BfB3KZWW0mYAZRJE9LxxQjQ%3D' … while updating the flake input 'a' … while fetching the input 'https://h' error: unable to download 'https://h': Could not connect to server (7) Failed to connect to h:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-tar7/want --
+flake.nix:2=d [description]
+-- flake-ref-v-tilde1/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "github:~o/r";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-tilde1/spec --
+{"path":"description"}
+-- flake-ref-v-tilde1/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-0LVTM0BDGAxKgZryatLya88HfDU4LKAGgKWBGvhRRTg%3D' … while updating the flake input 'a' … while fetching the input 'github:~o/r' error: unable to download 'https://api.github.com/repos/~o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-tilde1/want --
+flake.nix:2=d [description]
+-- flake-ref-v-tilde2/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "sourcehut:~o/r";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-tilde2/spec --
+{"path":"description"}
+-- flake-ref-v-tilde2/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-UYshaiSCDyBaa5F3QpEmsrInhzby4Ow%2BKCt1l4xFWhE%3D' … while updating the flake input 'a' … while fetching the input 'sourcehut:~o/r' error: unable to download 'https://git.sr.ht/~o/r/HEAD': Could not connect to server (7) Failed to connect to git.sr.ht:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-tilde2/want --
+flake.nix:2=d [description]
+-- flake-ref-v-trail/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "github:o/r/";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-trail/spec --
+{"path":"description"}
+-- flake-ref-v-trail/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-q32cvn4iBCp9C0XatAuTCGn%2BJ8m5TnqFOCNV/DY9dIs%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-trail/want --
+flake.nix:2=d [description]
+-- flake-ref-v-us1/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "github:o/r/_foo";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-us1/spec --
+{"path":"description"}
+-- flake-ref-v-us1/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-g5CpbJSk1eWv43OvunREHyVycmk%2B79X7JN7CCMEwc4k%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/_foo' error: unable to download 'https://api.github.com/repos/o/r/commits/_foo': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-us1/want --
+flake.nix:2=d [description]
+-- flake-ref-v-us2/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "flake:nixpkgs/_foo";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-us2/spec --
+{"path":"description"}
+-- flake-ref-v-us2/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-DfOm1Vf4VCAt2A%2BQkcz6ixwOWTkBZMOts%2BphJ9SxPbs%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs/_foo' in the flake registries
+. type string
+. value "d"
+-- flake-ref-v-us2/want --
+flake.nix:2=d [description]
+-- flake-ref-v-us3/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "github"; owner = "o"; repo = "r"; ref = "_foo"; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-us3/spec --
+{"path":"description"}
+-- flake-ref-v-us3/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-mWI7j9VOqXu1vkwpSc2f3Ghr3zHBOTFj8ian2nx49nU%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r/_foo' error: unable to download 'https://api.github.com/repos/o/r/commits/_foo': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-v-us3/want --
+flake.nix:2=d [description]
+-- flake-ref-v-us4/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "git+https://h/r?ref=_x";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-us4/spec --
+{"path":"description"}
+-- flake-ref-v-us4/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-p3WuI2FlS4F9mTUkkGHjzyBMEE%2BDn3x5yXglgjQ54JM%3D' … while updating the flake input 'a' … while fetching the input 'git+https://h/r?ref=_x' error: Failed to fetch git repository 'https://h/r'
+. type string
+. value "d"
+-- flake-ref-v-us4/want --
+flake.nix:2=d [description]
+-- flake-ref-v-us5/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "indirect"; id = "nixpkgs"; ref = "_x"; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-v-us5/spec --
+{"path":"description"}
+-- flake-ref-v-us5/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-ftHXlP5wF1ZNtavHm/YYXVpLlPF8AEKFg8k/QvJTCT4%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs/_x' in the flake registries
+. type string
+. value "d"
+-- flake-ref-v-us5/want --
+flake.nix:2=d [description]
+-- flake-ref-w01/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "path:./.";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w01/spec --
+{"path":"description"}
+-- flake-ref-w01/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-Ht1NX2FvYWe6HgdXr/dJrLVNy%2Bo2N0RoOVrj9xB8ZuU%3D' … while updating the flake input 'a' … while updating the flake input 'a/a' error: found circular import of flake 'path:./.'
+. type string
+. value "d"
+-- flake-ref-w01/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "path:./.", which the kind does not check) not literal
+-- flake-ref-w02/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "path:sub/..";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w02/spec --
+{"path":"description"}
+-- flake-ref-w02/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-aLkEYOt2gn0Wlk9zvYNs8bCwYkEmstxqRAdURmG1r%2Bk%3D' … while updating the flake input 'a' … while updating the flake input 'a/a' error: found circular import of flake 'path:sub/..'
+. type string
+. value "d"
+-- flake-ref-w02/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "path:sub/..", which the kind does not check) not literal
+-- flake-ref-w03/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "path:./flake.nix";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w03/spec --
+{"path":"description"}
+-- flake-ref-w03/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-6wvwMhiTzPFwy2IQSU9D%2BGyW4T7K%2BXaE3aNp8VHb2Rc%3D' … while updating the flake input 'a' error: path '/nix/store/z5r10n44aq9wkj8qwb9kvmgx2plqnfhh-source/flake.nix/flake.nix' does not exist
+. type string
+. value "d"
+-- flake-ref-w03/want --
+flake.nix:2=d [description]
+-- flake-ref-w04/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "path:flake.nix";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w04/spec --
+{"path":"description"}
+-- flake-ref-w04/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-M9zf2S17KzfOthUI5Elrz8Ln95fgIVFOB2uA%2Bnn2B1k%3D' … while updating the flake input 'a' error: path '/nix/store/6h6qcarb5mzr4l490ijnwlsap2wkif4k-source/flake.nix/flake.nix' does not exist
+. type string
+. value "d"
+-- flake-ref-w04/want --
+flake.nix:2=d [description]
+-- flake-ref-w05/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "path"; path = "./."; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w05/spec --
+{"path":"description"}
+-- flake-ref-w05/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-S%2B0FbMzsdfS4%2B04TyFHsa/eHrv6PNArzyhU6oNBODyU%3D' … while updating the flake input 'a' … while updating the flake input 'a/a' error: found circular import of flake 'path:./.'
+. type string
+. value "d"
+-- flake-ref-w05/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the path "./.", which the kind does not check) not literal
+-- flake-ref-w06/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "path:..";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w06/spec --
+{"path":"description"}
+-- flake-ref-w06/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-G9P7cuPU/7Qd5lg7fsyxyjxLFprcdU3GNTr3l51WW30%3D' … while updating the flake input 'a' error: access to absolute path '/nix/store/flake.nix' is forbidden in pure evaluation mode (use '--impure' to override)
+. type string
+. value "d"
+-- flake-ref-w06/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "path:..", which the kind does not check) not literal
+-- flake-ref-w07/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "git+https://h:65535/r";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w07/spec --
+{"path":"description"}
+-- flake-ref-w07/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-RxFEGJvCRsOpyqCj4q9Si1MjyLhQ3cjwBwzYS1wxZgg%3D' … while updating the flake input 'a' … while fetching the input 'git+https://h:65535/r' error: Failed to fetch git repository 'https://h:65535/r'
+. type string
+. value "d"
+-- flake-ref-w07/want --
+flake.nix:2=d [description]
+-- flake-ref-w08/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "git"; url = "https://h:65536/r"; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w08/spec --
+{"path":"description"}
+-- flake-ref-w08/oracle --
+parse 0
+flake 1 error: … while evaluating flake input at /nix/store/cd4bk9z2w43aa69ash9v58d3dcih0zc0-source/flake.nix:3:3: 2| description = "d"; 3| inputs.a = { type = "git"; url = "https://h:65536/r"; }; | ^ 4| outputs = { self, ... }: { }; error: port '65536' is invalid
+. type string
+. value "d"
+-- flake-ref-w08/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "https://h:65536/r", which the kind does not check) not literal
+-- flake-ref-w09/flake.nix --
+{
+  description = "d";
+  inputs.a = { type = "tarball"; url = "https://h:65536/x.tar.gz"; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w09/spec --
+{"path":"description"}
+-- flake-ref-w09/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-403SzzxcRWImzSpb%2Bse1cknsZU%2BJvR7l7iW32HU2Y2A%3D' … while updating the flake input 'a' error: port '65536' is invalid
+. type string
+. value "d"
+-- flake-ref-w09/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "https://h:65536/x.tar.gz", which the kind does not check) not literal
+-- flake-ref-w10/flake.nix --
+{
+  description = "d";
+  inputs.a.follows = "b"; inputs.b.follows = "c"; inputs.c.url = "github:o/r";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w10/spec --
+{"path":"description"}
+-- flake-ref-w10/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-YuRjyDZfQEmw2abhTgGwrkGWo5llnoSlMoDCa3swo%2Bs%3D' … while updating the flake input 'c' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-w10/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: follows "b", whose input b follows another, which the kind does not check) not literal
+-- flake-ref-w11/flake.nix --
+{
+  description = "d";
+  inputs.a.follows = "b/x"; inputs.b.follows = "a";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w11/spec --
+{"path":"description"}
+-- flake-ref-w11/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-7diot0X34mw2%2BQJFLZ4FvPgqGYypmwYuiQuBNAGwMjs%3D' error: follow cycle detected: [b/x -> a -> b/x]
+. type string
+. value "d"
+-- flake-ref-w11/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: follows "b/x", whose input b follows another, which the kind does not check) not literal
+-- flake-ref-w12/flake.nix --
+{
+  description = "d";
+  inputs.a = { url = "github:o/r"; inputs.x.follows = "a/x"; };
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w12/spec --
+{"path":"description"}
+-- flake-ref-w12/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-GXC6qe63JoiTbMf8Gpv3BGBwdJAIeTbIwb3z0tfMRhM%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-w12/want --
+flake.nix:2=d [description]
+-- flake-ref-w13/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "flake:///nixpkgs";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w13/spec --
+{"path":"description"}
+-- flake-ref-w13/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-/JSVVIvGUAW8805ozmidnpF1QAJiBBl8t6mPFbr0D7g%3D' … while updating the flake input 'a' error: cannot find flake 'flake:nixpkgs' in the flake registries
+. type string
+. value "d"
+-- flake-ref-w13/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "flake:///nixpkgs" has an authority, which the kind does not check) not literal
+-- flake-ref-w14/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "path:./sub/.";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w14/spec --
+{"path":"description"}
+-- flake-ref-w14/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-/wT3xyGKhvDJHKObFpTz7WyTxT%2B7c0cYVLRlAdWDXao%3D' … while updating the flake input 'a' error: path '/nix/store/hz23bag8svv0j1rpvqhd963f4pwdwjq8-source/sub/flake.nix' does not exist
+. type string
+. value "d"
+-- flake-ref-w14/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the url "path:./sub/.", which the kind does not check) not literal
+-- flake-ref-w15/flake.nix --
+{
+  description = "d";
+  inputs.a = { url = "github:o/r"; inputs.b.follows = "c"; }; inputs.c.follows = "a";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w15/spec --
+{"path":"description"}
+-- flake-ref-w15/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-wjYFrldPLEdLAagbvhGnO%2BbAVN8cYQCPByZCSWhvMbQ%3D' … while updating the flake input 'a' … while fetching the input 'github:o/r' error: unable to download 'https://api.github.com/repos/o/r/commits/HEAD': Could not connect to server (7) Failed to connect to api.github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+. type string
+. value "d"
+-- flake-ref-w15/want --
+flake.nix:2="d" [description] (Nix may refuse the flake: the input a: the input b: follows "c", whose input c follows another, which the kind does not check) not literal
+-- flake-ref-w16/flake.nix --
+{
+  description = "d";
+  inputs.a.url = "path:./sub";
+  outputs = { self, ... }: { };
+}
+-- flake-ref-w16/spec --
+{"path":"description"}
+-- flake-ref-w16/oracle --
+parse 0
+flake 1 error: … while updating the lock file of flake 'path:.?lastModified=1&narHash=sha256-yaxVx1n3gl8s0HwdYBX7/Eo6W%2B6NvUmKNwlyxX1%2BrGc%3D' … while updating the flake input 'a' error: path '/nix/store/qf0wlglg6xq2fp6f7mv2xm1aaiv72h7c-source/sub/flake.nix' does not exist
+. type string
+. value "d"
+-- flake-ref-w16/want --
+flake.nix:2=d [description]

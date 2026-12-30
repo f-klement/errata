@@ -127,6 +127,7 @@ func TestMaxDepthIsCores(t *testing.T) {
 // names the parser looks ahead past. The planted break: the rest of
 // the file read for each token's text.
 func TestIsLinear(t *testing.T) {
+	slowOnly(t)
 	for _, unit := range []string{
 		"a = 1\n", "a b c d ", "v = \"${a}$b\" ", "f(x, ", "implementation 'g:a:1', ", "def ", "x.",
 		"dependencies { ", "[a: ",

@@ -27,9 +27,14 @@ import (
 // that is not running, and in a lab server of its own for the regular
 // expressions and the actions of jails with none, one and two actions.
 
-// f2bJail is what fail2ban names: one jail.
+// f2bJail is what fail2ban names: one jail, and for a read of one of its
+// actions (f2baction.go), the action and the properties of it to read.
+// Action is a pointer so an empty name written is refused, not read as
+// none (checkF2bAction).
 type f2bJail struct {
-	Jail string `json:"jail"`
+	Jail       string   `json:"jail"`
+	Action     *string  `json:"action,omitempty"`
+	Properties []string `json:"properties,omitempty"`
 }
 
 // jailName is a jail's name the plugin hands fail2ban-client: a letter, a
@@ -49,40 +54,75 @@ const maxJail = 255
 // fail2banModule is fail2ban: a jail, {jail}, read strictly (parseJail)
 // into jail, whose status the read replies as a JSON document.
 var fail2banModule = module{
-	key: "fail2ban", takes: "a jail as {jail: sshd}",
+	key: "fail2ban", takes: "a jail as {jail: sshd}, or properties of its action as {jail: sshd, action: nftables, properties: [actionban]}",
 	set:       func(s Spec) bool { return s.Fail2ban != nil },
 	modifiers: noModifiers,
-	parse: func(s *Spec) (err error) {
-		s.jail, err = parseJail(s.Fail2ban)
+	parse: func(s *Spec) error {
+		j, err := parseJail(s.Fail2ban)
+		s.jail, s.f2bAction, s.f2bProps = j.Jail, j.action(), j.Properties
 		return err
 	},
-	path:     func(s Spec) (string, error) { return "/fail2ban/" + s.jail + ".json", nil },
+	path:     f2bPath,
 	kind:     always(kindTool),
 	tool:     fail2banTool,
 	sudo:     sudoTool,
-	document: func(s Spec) document { return document{"fail2ban jail " + s.jail, "running"} },
-	exists:   alwaysReplies(fail2banTool, "json, such as json: {path: running}, which is false for a jail the server does not run"),
+	document: f2bDocumentOf,
+	exists:   f2bExists,
 }
 
-// fail2banTool is the tool read of s's jail.
+// f2bExists is exists' refusal of s, naming the field of its document
+// that says whether the thing it names is there: running for a jail, and
+// present for an action.
+func f2bExists(s Spec) error {
+	reader := "json, such as json: {path: running}, which is false for a jail the server does not run"
+	if s.f2bAction != "" {
+		reader = "json, such as json: {path: present}, which is false for an action the jail does not have"
+	}
+	return alwaysReplies(fail2banTool, reader)(s)
+}
+
+// fail2banTool is the tool read of s's jail, or of its action where s
+// names one (f2bActionTool).
 func fail2banTool(s Spec) tool {
+	if s.f2bAction != "" {
+		return f2bActionTool(s)
+	}
 	return tool{key: "fail2ban", argv: []string{"fail2ban-client", "status", s.jail}, more: f2bMore(s.jail), check: run.fail2banReply, absent: run.f2bAbsent}
 }
 
+// f2bPath is the reply's path of s's jail, or of its action.
+func f2bPath(s Spec) (string, error) {
+	if s.f2bAction != "" {
+		return "/fail2ban/" + s.jail + "/" + s.f2bAction + ".json", nil
+	}
+	return "/fail2ban/" + s.jail + ".json", nil
+}
+
+// f2bDocumentOf is the document s's read replies: its jail's, or its
+// action's.
+func f2bDocumentOf(s Spec) document {
+	if s.f2bAction != "" {
+		return document{"fail2ban jail " + s.jail + " action " + s.f2bAction, "present"}
+	}
+	return document{"fail2ban jail " + s.jail, "running"}
+}
+
 // parseJail reads raw, the object's fail2ban, strictly, as the object
-// itself is read: a jail's name, required. No fail2ban is no jail.
-func parseJail(raw json.RawMessage) (string, error) {
+// itself is read: a jail's name, required, and an action with the
+// properties of it to read, which go together (checkF2bAction). No
+// fail2ban is no jail.
+func parseJail(raw json.RawMessage) (f2bJail, error) {
 	if raw == nil {
-		return "", nil
+		return f2bJail{}, nil
 	}
 	var j f2bJail
 	if err := wire.DecodeSpec(raw, &j); err != nil {
-		return "", fmt.Errorf("fail2ban names a jail as {jail: sshd}: %w", err)
+		return f2bJail{}, fmt.Errorf("fail2ban names a jail as {jail: sshd}, or properties of its action as {jail: sshd, action: nftables, properties: [actionban]}: %w", err)
 	}
 	if len(j.Jail) > maxJail || !jailName.MatchString(j.Jail) {
-		return "", fmt.Errorf("fail2ban jail %q is no jail name the plugin hands fail2ban-client: a letter, a digit or _, then letters, digits and ._@+-, at most %d", j.Jail, maxJail)
+		return f2bJail{}, fmt.Errorf("fail2ban jail %q is no jail name the plugin hands fail2ban-client: a letter, a digit or _, then letters, digits and ._@+-, at most %d", j.Jail, maxJail)
 	}
-	return j.Jail, nil
+	return j, checkF2bAction(j)
 }
 
 // f2bDoc is the document of a jail: its name, whether the server runs it,

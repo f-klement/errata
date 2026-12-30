@@ -384,7 +384,8 @@ func TestASpecRequestTakesFail2banAndUfwWithJsonAlone(t *testing.T) {
 		`{"reader":"regex","object":{"host":"nas1","fail2ban":{"jail":"sshd"}}},` +
 		`{"reader":"text","object":{"host":"nas1","ufw":"status"}},` +
 		`{"reader":"exists","object":{"host":"nas1","fail2ban":{"jail":"sshd"}}},` +
-		`{"reader":"exists","object":{"host":"nas1","ufw":"status","sudo":true}}]}`
+		`{"reader":"exists","object":{"host":"nas1","ufw":"status","sudo":true}},` +
+		`{"reader":"exists","object":{"host":"nas1","fail2ban":{"jail":"sshd","action":"dummy","properties":["actionban"]}}}]}`
 	if err := wire.Decode([]byte(respond(t, req)), &reply); err != nil {
 		t.Fatal(err)
 	}
@@ -395,6 +396,7 @@ func TestASpecRequestTakesFail2banAndUfwWithJsonAlone(t *testing.T) {
 		"ufw status replies a JSON document, which text would not read as its fields; read it with json, such as json: {path: 'rules[*]', as: record, fields: {action: action, port: to_port, from: from_address}}",
 		"fail2ban always replies what fail2ban-client status sshd writes while it runs, which exists would read as true whatever it holds; read it with json, such as json: {path: running}, which is false for a jail the server does not run",
 		"ufw always replies what ufw status verbose writes while it runs, which exists would read as true whatever it holds; read it with json, such as json: {path: status}, which is inactive for a firewall that is off",
+		"fail2ban always replies what fail2ban-client get sshd actionproperties dummy writes while it runs, which exists would read as true whatever it holds; read it with json, such as json: {path: present}, which is false for an action the jail does not have",
 	}
 	if len(reply.Specs) != len(want) {
 		t.Fatalf("%d results for %d entries", len(reply.Specs), len(want))

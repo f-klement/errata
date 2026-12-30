@@ -27,12 +27,13 @@ import (
 // Protocols are the versions of the protocol this package answers for an
 // extractor plugin, lowest first: 1; 3, whose build reply may name the
 // searches of an entry's tool; 5, whose describe reply may say the plugin
-// reads rendered objects; and 7, whose extract request may name the paths
-// the searches found to be no directory. Versions 2, 4 and 6 add only what
+// reads rendered objects; 7, whose extract request may name the paths
+// the searches found to be no directory; and 8, whose searches may name
+// directories and match a pattern at any depth. Versions 2, 4 and 6 add only what
 // a provider uses, so an extractor plugin speaks the version below one of
 // them. A plugin moves to a new version by one change here, which answers
 // it, and the version added to its Kind's Speaks.
-var Protocols = []int{wire.Protocol, wire.Protocol3, wire.Protocol5, wire.Protocol7}
+var Protocols = []int{wire.Protocol, wire.Protocol3, wire.Protocol5, wire.Protocol7, wire.Protocol8}
 
 // Kind is one extractor plugin: what it says of itself in describe, and the
 // functions of its own package that read a spec, describe an entry and
@@ -48,6 +49,10 @@ type Kind[S any] struct {
 	// Rendered says it reads Kubernetes objects, which describe says in
 	// protocol 5 and later, so an entry of its kind may read a render.
 	Rendered bool
+	// NeedsFile says an entry of its kind must name its file, which
+	// describe says in protocol 8 and later, so errata refuses an entry
+	// whose searches would stand in for it.
+	NeedsFile bool
 	// Where is describe's where: wire.WhereFile or wire.WhereFiles.
 	Where string
 	// Fields are the keys an entry takes besides errata's, in the order
@@ -111,6 +116,7 @@ func (k Kind[S]) Respond(request []byte) ([]byte, error) {
 
 // check refuses a Kind whose Speaks is empty, out of order, or names a
 // version Protocols does not hold, or that is Rendered and speaks no
+// version that can say so, or that needs an entry's file and speaks no
 // version that can say so. It holds every plugin to what this package
 // answers: each plugin's tests send their requests through Respond, so a
 // plugin that states another version fails them all.
@@ -126,16 +132,27 @@ func (k Kind[S]) check() error {
 			return fmt.Errorf("errata-ext-%s lists the versions it speaks as %s, not lowest first", k.Name, versions(k.Speaks))
 		}
 	}
-	if k.Rendered && k.Speaks[len(k.Speaks)-1] < wire.Protocol5 {
+	return k.checkSays()
+}
+
+// checkSays refuses a Kind that is Rendered, or needs an entry's file,
+// and speaks no version that can say so.
+func (k Kind[S]) checkSays() error {
+	newest := k.Speaks[len(k.Speaks)-1]
+	if k.Rendered && newest < wire.Protocol5 {
 		return fmt.Errorf("errata-ext-%s reads rendered objects and speaks %s, none of which says so", k.Name, versions(k.Speaks))
+	}
+	if k.NeedsFile && newest < wire.Protocol8 {
+		return fmt.Errorf("errata-ext-%s needs an entry's file and speaks %s, none of which says so", k.Name, versions(k.Speaks))
 	}
 	return nil
 }
 
 // describe replies to a describe request: the newest version of Speaks
 // that errata offers, else the versions the plugin speaks. From protocol 2
-// on the reply names extract as its operation, and from 5 on it says
-// whether the plugin reads rendered objects.
+// on the reply names extract as its operation, from 5 on it says
+// whether the plugin reads rendered objects, and from 8 on whether an
+// entry must name its file.
 func (k Kind[S]) describe(request []byte) ([]byte, error) {
 	var req wire.DescribeRequest
 	if err := wire.Decode(request, &req); err != nil {
@@ -156,6 +173,9 @@ func (k Kind[S]) describe(request []byte) ([]byte, error) {
 	}
 	if chosen >= wire.Protocol5 {
 		d.Rendered = k.Rendered
+	}
+	if chosen >= wire.Protocol8 {
+		d.NeedsFile = k.NeedsFile
 	}
 	return json.Marshal(d)
 }

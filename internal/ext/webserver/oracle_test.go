@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -68,12 +69,12 @@ var oracleAloneShare = map[string]int{
 // oracleCase is one case: its name (dialect/kind-n), dialect and kind, the
 // entry's name, the entry's includes, the environment the server ran
 // under, the server's files, and the server's answer. adapt is caddy
-// adapt's, for a Caddy case.
+// adapt's, for a Caddy case, and want the verdict a fixed case must get.
 type oracleCase struct {
-	name, dialect, kind, entry string
-	includes, env              []string
-	files                      map[string][]byte
-	answer, adapt              string
+	name, dialect, kind, entry, want string
+	includes, env                    []string
+	files                            map[string][]byte
+	answer, adapt                    string
 }
 
 // oracleDeliberate are the differences the plugin makes on purpose, by the
@@ -143,6 +144,36 @@ func TestOracle(t *testing.T) {
 	}
 	if os.Getenv("ERRATA_WEBSERVER_ORACLE_WRITE") != "" && !t.Failed() {
 		writeOracleTxtar(t, oracleCorpus, files)
+	}
+}
+
+// oracleFixed is the fixed cases: forms a seed seldom draws, with the
+// answers the servers gave in their pods (testdata/oracle/run.sh, and
+// caddy.go for Caddy), each with the verdict it must get. #476 found an
+// include of a path the server opens as written, such as include /;,
+// include a.conf/; or import /etc/caddy/a.caddy/, which the plugin cleaned
+// to a file the server never opens.
+const oracleFixed = "testdata/oracle-fixed.txtar"
+
+// TestOracleFixed holds each fixed case to its verdict. Planted breaks:
+// ngxOpenRE without crit, which judged the 16 tok cases differ;
+// judgeNginxInc without path.Clean, which judged inc-476-0005 differ;
+// keepsWritten nginx alone, which read parse-476-0000; dirEnd without its
+// Caddy case, which left parse-476-0004 unknown; dirEnd without its
+// malformed pattern case, which read parse-476-0009; judgeNginxInc
+// cleaning without the root, which judged inc-476-0014 differ.
+// inc-476-0012 and 0013 are alone whether the plugin refuses them or, as
+// it does, leaves them unknown; TestNginxIncludePatternOfDirectories
+// holds which.
+func TestOracleFixed(t *testing.T) {
+	cases := oracleCases(t, readOracleTxtar(t, oracleFixed))
+	if len(cases) != 41 {
+		t.Fatalf("%s holds %d cases, want 41", oracleFixed, len(cases))
+	}
+	for _, c := range cases {
+		if verdict, why := judge(c); verdict != c.want {
+			t.Errorf("%s: %s, want %s: %s", c.name, verdict, c.want, why)
+		}
 	}
 }
 
@@ -261,6 +292,8 @@ func (c *oracleCase) readCase(text string) {
 			c.includes = append(c.includes, v)
 		case "env":
 			c.env = append(c.env, v)
+		case "want":
+			c.want = v
 		}
 	}
 }
@@ -347,8 +380,10 @@ func unread(n *node) string {
 
 // ngxOpenRE is the include nginx could not open or read, by the path it
 // made of the argument, and ... when nginx cut the message short (its
-// NGX_MAX_ERROR_STR), the path then the part of it that fit.
-var ngxOpenRE = regexp.MustCompile(`(?s)nginx: \[emerg\] (?:open|pread)\(\) "(.*?)(" failed|\.\.\.) \(\d+: [^)]*\) in ` + regexp.QuoteMeta(oracleRoot) + `/nginx\.conf:\d+\n`)
+// NGX_MAX_ERROR_STR), the path then the part of it that fit. nginx logs a
+// failed open at emerg with the include's file and line, and a failed
+// read, of a directory it opened, at crit with neither (#476).
+var ngxOpenRE = regexp.MustCompile(`(?s)nginx: \[(?:emerg|crit)\] (?:open|pread)\(\) "(.*?)(" failed|\.\.\.) \(\d+: [^)]*\)(?: in ` + regexp.QuoteMeta(oracleRoot) + `/nginx\.conf:\d+)?\n`)
 
 // judgeNginxTok compares the argument of include W, the path nginx opens,
 // with the plugin's reading of includx W.
@@ -445,7 +480,10 @@ func judgeNginxInc(c oracleCase) (string, string) {
 	}
 	var want []string
 	for _, m := range ngxDumpRE.FindAllStringSubmatch(c.answer, -1) {
-		want = append(want, m[1])
+		// nginx names a file by the path it opened, such as sub/../a.conf
+		// or ../webserver-oracle/a.conf, and the plugin by the path it
+		// cleans to under the root.
+		want = append(want, strings.TrimPrefix(path.Join(oracleRoot, m[1]), oracleRoot+"/"))
 	}
 	var got []string
 	var walk func(n *node)

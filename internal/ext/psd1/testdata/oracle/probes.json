@@ -896,5 +896,15 @@
 {"name": "fix-key12", "text": "@{\n  ModuleVersion = 1\n  MODULEVERSION = 2\n}\n"},
 {"name": "fix-key13", "text": "@{\n  Ii = 1\n  iI = 2\n}\n"},
 {"name": "fix-key14", "text": "@{\n  Name = 1\n  NAME = 2\n}\n"},
-{"name": "fix-key15", "text": "@{\n  'file' = 1\n  \"FILE\" = 2\n}\n"}
+{"name": "fix-key15", "text": "@{\n  'file' = 1\n  \"FILE\" = 2\n}\n"},
+{"name": "mix-mod00", "text": "@{\n  ModuleVersion = '1.0'\n  GUID = 'b5b1f6c4-3b7e-4f0b-9b0e-1c2d3e4f5a6b'\n  RequiredModules = @(@{ModuleName='Alpha';ModuleVersion='01.0'}, @{ModuleName='Beta';ModuleVersion='2.0'})\n}\n", "manifest": true},
+{"name": "mix-mod01", "text": "@{\n  ModuleVersion = '1.0'\n  GUID = 'b5b1f6c4-3b7e-4f0b-9b0e-1c2d3e4f5a6b'\n  RequiredModules = @('', @{ModuleName='Beta';RequiredVersion='2.5'})\n}\n", "manifest": true},
+{"name": "mix-mod02", "text": "@{\n  ModuleVersion = '1.0'\n  GUID = 'b5b1f6c4-3b7e-4f0b-9b0e-1c2d3e4f5a6b'\n  RequiredModules = @(@{ModuleName='Gamma';ModuleVersion='01.0'}, @{ModuleName='Gamma';ModuleVersion='3.0'})\n}\n", "manifest": true},
+{"name": "mix-mod03", "text": "@{\n  ModuleVersion = '1.0'\n  GUID = 'b5b1f6c4-3b7e-4f0b-9b0e-1c2d3e4f5a6b'\n  RequiredModules = @(@{ModuleName='Gamma';ModuleVersion='3.0'}, @{ModuleName='Gamma';ModuleVersion='01.0'})\n}\n", "manifest": true},
+{"name": "mix-mod04", "text": "@{\n  ModuleVersion = '1.0'\n  GUID = 'b5b1f6c4-3b7e-4f0b-9b0e-1c2d3e4f5a6b'\n  RequiredModules = @('Alpha', @{ModuleName='Beta';MaximumVersion=' 9.9'}, @{ModuleName='Delta';RequiredVersion='1.5'})\n}\n", "manifest": true},
+{"name": "mix-mod05", "text": "@{\n  ModuleVersion = '1.0'\n  GUID = 'b5b1f6c4-3b7e-4f0b-9b0e-1c2d3e4f5a6b'\n  RequiredModules = @(@{ModuleName=42;ModuleVersion='1.0'}, @{ModuleName='Beta';ModuleVersion='2.0'})\n}\n", "manifest": true},
+{"name": "mix-mod06", "text": "@{\n  ModuleVersion = '1.0'\n  GUID = 'b5b1f6c4-3b7e-4f0b-9b0e-1c2d3e4f5a6b'\n  RequiredModules = @(@{ModuleName=42;ModuleVersion='1.0'}, 'Alpha', @{ModuleName='Delta';ModuleVersion='1.0'})\n}\n", "manifest": true},
+{"name": "mix-mod07", "text": "@{\n  ModuleVersion = '1.0'\n  GUID = 'b5b1f6c4-3b7e-4f0b-9b0e-1c2d3e4f5a6b'\n  RequiredModules = @('', '', @{ModuleName='Gamma';ModuleVersion='3.1'}, 'Alpha')\n}\n", "manifest": true},
+{"name": "mix-mod08", "text": "@{\n  ModuleVersion = '1.0'\n  GUID = 'b5b1f6c4-3b7e-4f0b-9b0e-1c2d3e4f5a6b'\n  RequiredModules = @(@{ModuleName='Delta';ModuleVersion=' 1.0'}, 'Delta', @{ModuleName='Alpha';RequiredVersion='1.0'})\n}\n", "manifest": true},
+{"name": "mix-mod09", "text": "@{\n  ModuleVersion = '1.0'\n  GUID = 'b5b1f6c4-3b7e-4f0b-9b0e-1c2d3e4f5a6b'\n  RequiredModules = @{ModuleName='Beta';ModuleVersion='+2.0'}, 'Gamma', @{ModuleName='Alpha';ModuleVersion='0.9'}\n}\n", "manifest": true}
 ]

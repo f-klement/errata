@@ -85,6 +85,12 @@ type literal struct {
 	str string  // a string
 	num decimal // a number
 	b   bool    // true or false
+	// text is a number as the path wrote it, float whether it holds a .
+	// or an e, and f its double: what Clojure reads the same text as
+	// (clojureEquals).
+	text  string
+	float bool
+	f     float64
 }
 
 // Path is a parsed path, with the text it was parsed from for messages.
@@ -755,8 +761,10 @@ func scanNumber(s string, i int) (literal, int, error) {
 	if err != nil {
 		return literal{}, i, err
 	}
-	d, _ := parseDecimal(s[i:j]) // reads every number the grammar above takes
-	return literal{typ: TypeNumber, num: d}, j, nil
+	text := s[i:j]
+	d, _ := parseDecimal(text) // reads every number the grammar above takes
+	f, _ := strconv.ParseFloat(text, 64)
+	return literal{typ: TypeNumber, num: d, text: text, float: strings.ContainsAny(text, ".eE"), f: f}, j, nil
 }
 
 // scanDigits returns the byte after the run of digits from byte j.
@@ -988,36 +996,56 @@ func yamlPrefixed(t string) (string, bool) {
 	return "", false
 }
 
-// number is n's value as numberOf reads it, read on the first comparison
-// and kept: an alias shares its anchor's node, and many aliases of one long
-// number would otherwise read it once for each.
-func (n *Node) number() (decimal, bool) {
+// number is n's value as numberOf reads it, or clojureNumberOf for a
+// number of FormClojure, read on the first comparison and kept: an alias
+// shares its anchor's node, and many aliases of one long number would
+// otherwise read it once for each.
+func (n *Node) number() *number {
 	if n.num == nil {
-		d, ok := numberOf(n.Text)
-		n.num = &number{d, ok}
+		if n.Form == FormClojure {
+			v := clojureNumberOf(n.Text)
+			n.num = &v
+		} else {
+			d, ok := numberOf(n.Text)
+			n.num = &number{d: d, ok: ok}
+		}
 	}
-	return n.num.d, n.num.ok
+	return n.num
 }
 
 // equals reports whether n is a scalar of l's type and value, compared as
 // RFC 9535 compares: a number equals a number of the same value, whatever
-// the spelling, and a string never equals a number.
-func (l literal) equals(n *Node) bool {
+// the spelling, and a string never equals a number. A number of
+// FormClojure compares as Clojure does, and refuses where the language's
+// own answer is unclear (clojureEquals).
+func (l literal) equals(n *Node) (bool, error) {
 	if n == nil || n.Shape != Scalar || n.Type != l.typ {
-		return false
+		return false, nil
 	}
 	switch l.typ {
 	case TypeString:
-		return n.Text == l.str
+		return n.Text == l.str, nil
 	case TypeNumber:
-		d, ok := n.number()
-		return ok && d == l.num
+		return l.equalsNumber(n)
 	case TypeBool:
 		// YAML writes true as true, True or TRUE.
-		return strings.EqualFold(n.Text, "true") == l.b
+		return strings.EqualFold(n.Text, "true") == l.b, nil
 	default: // null
-		return true
+		return true, nil
 	}
+}
+
+// equalsNumber is equals for a number scalar n: by value, or as Clojure
+// compares for a number of FormClojure.
+func (l literal) equalsNumber(n *Node) (bool, error) {
+	v := n.number()
+	if !v.ok {
+		return false, nil
+	}
+	if n.Form == FormClojure {
+		return l.clojureEquals(n, v)
+	}
+	return v.d == l.num, nil
 }
 
 // notLiteralError is a filter's refusal to compare a value the file only
@@ -1107,7 +1135,7 @@ func (m *meter) holdsTerm(c term, n *Node) (bool, error) {
 	if cur != nil && cur.NotLiteral {
 		return false, notLiteralError{cur}
 	}
-	return c.lit.equals(cur), nil
+	return c.lit.equals(cur)
 }
 
 // follow is the node the steps, each a key or an index, select from n, or

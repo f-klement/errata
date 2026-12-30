@@ -87,12 +87,12 @@ func (s *Spec) extractor(ctx context.Context) (check.Extractor, error) {
 
 // where checks the entry's file or files, and keeps them in x. An entry
 // whose description declares searches may name neither: it reads what
-// its searches find.
+// its searches find, unless the plugin's describe reply sets needs_file.
 func (x *extractor) where() error {
 	w, key := x.s.where, x.s.plugin.pin.Name
 	switch {
-	case w.Files == nil && w.File == "" && len(x.s.res.searches) > 0:
-		return nil
+	case w.Files == nil && w.File == "":
+		return x.noFileNamed()
 	case w.Files == nil:
 		src, err := core.CheckSource(key, w.File, w.MaxBytes)
 		x.src = src
@@ -104,6 +104,22 @@ func (x *extractor) where() error {
 	}
 	f, err := core.CheckFiles(key, w.Files, w.MaxBytes)
 	x.files = &f
+	return err
+}
+
+// noFileNamed is where's answer for an entry that names neither file nor
+// files: nil when the description declares searches and the plugin does
+// not set needs_file, since it reads what they find, and else why the
+// entry needs a file.
+func (x *extractor) noFileNamed() error {
+	key := x.s.plugin.pin.Name
+	switch {
+	case x.s.plugin.desc.NeedsFile:
+		return fmt.Errorf("%s: plugin %s reads the entry's own file, which its searches do not stand in for, and the entry names neither file: nor files:; write file: for the file the tool reads", key, x.s.plugin.exe.label)
+	case len(x.s.res.searches) > 0:
+		return nil
+	}
+	_, err := core.CheckSource(key, "", x.s.where.MaxBytes)
 	return err
 }
 
@@ -130,12 +146,13 @@ func (x *extractor) rendering(ctx context.Context) error {
 }
 
 // walk is one search as errata walks it: the directories it looks in,
-// nearest first, the names it tries in each, the patterns it matches in
+// nearest first, the names it tries in each, the names it reports when
+// each is a directory (wire.Search's Dirs), the patterns it matches in
 // each after them, and the stop names whose presence in a directory ends
 // the walk after that directory.
 type walk struct {
-	dirs, names, stop []string
-	patterns          []pattern
+	dirs, names, dirNames, stop []string
+	patterns                    []pattern
 }
 
 // walks are the entry's searches as errata walks them, in their order, nil
@@ -154,7 +171,7 @@ func (s *Spec) walks() ([]walk, error) {
 		if err != nil {
 			return nil, err
 		}
-		w := walk{dirs: dirs, names: search.Names, stop: search.Stop, patterns: patterns}
+		w := walk{dirs: dirs, names: search.Names, dirNames: search.Dirs, stop: search.Stop, patterns: patterns}
 		if err := s.checkPaths(seen, w); err != nil {
 			return nil, err
 		}
@@ -194,7 +211,7 @@ func (s *Spec) checkPaths(seen map[string]bool, w walk) error {
 		texts[i] = p.text
 	}
 	for _, d := range w.dirs {
-		for _, n := range slices.Concat(w.names, texts, w.stop) {
+		for _, n := range slices.Concat(w.names, w.dirNames, texts, w.stop) {
 			p := path.Join(d, n)
 			if seen[p] {
 				continue
@@ -229,7 +246,7 @@ func (x *extractor) Extract(ctx context.Context, root string) ([]check.Value, er
 // that file's line 0, since a rendered line is no line of the file, and
 // not literal where the render says so (provider.Rendered).
 func (x *extractor) ExtractWith(ctx context.Context, root string, values map[string][]check.Value) ([]check.Value, error) {
-	files, notDirs, r, err := x.sources(ctx, root)
+	files, seen, r, err := x.sources(ctx, root)
 	if err != nil {
 		return nil, err
 	}
@@ -242,8 +259,11 @@ func (x *extractor) ExtractWith(ctx context.Context, root string, values map[str
 	}
 	req := wire.ExtractRequest{Protocol: x.s.plugin.desc.Protocol, Op: wire.OpExtract, Spec: object(x.s.res.fields), Files: files, Values: sent, MaxBytes: x.limit}
 	if req.Protocol >= wire.Protocol7 {
-		req.NotDirs = notDirs
+		req.NotDirs = seen.notDirs
 	}
+	// dirs is empty below protocol 8, which has no search with dirs
+	// (wire.Description.CheckSearches).
+	req.Dirs = seen.dirs
 	out, stderr, err := x.s.plugin.exe.run(ctx, req, limits{timeout: extractTimeout, stdout: x.stdoutBound(files)})
 	if err != nil {
 		return nil, err
@@ -256,23 +276,31 @@ func (x *extractor) ExtractWith(ctx context.Context, root string, values map[str
 }
 
 // sources are the files the extract request sends: the entry's own, read
-// under root, with the paths its searches found to be no directory
-// (read), or for an entry that names a render, the objects the render
-// returns as files, with what the render says of them.
-func (x *extractor) sources(ctx context.Context, root string) ([]wire.File, []string, provider.Rendered, error) {
+// under root, with what its searches saw of directories (read), or for an
+// entry that names a render, the objects the render returns as files,
+// with what the render says of them.
+func (x *extractor) sources(ctx context.Context, root string) ([]wire.File, looked, provider.Rendered, error) {
 	if x.renders == nil {
-		files, notDirs, err := x.read(ctx, root)
-		return files, notDirs, nil, err
+		files, seen, err := x.read(ctx, root)
+		return files, seen, nil, err
 	}
 	r, err := x.renders.Render(ctx, root, x.provider)
 	if err != nil || r == nil {
-		return nil, nil, nil, err
+		return nil, looked{}, nil, err
 	}
 	files := make([]wire.File, len(r.Files()))
 	for i, f := range r.Files() {
 		files[i] = wire.File{Path: f.Path, Data: f.Data}
 	}
-	return files, nil, r, nil
+	return files, looked{}, r, nil
+}
+
+// looked is what an entry's searches saw of directories, each path in the
+// order the walks met it and once: the paths they looked in as a
+// directory and found to be none, the request's not_dirs, and the paths
+// of a search's dirs that are directories, the request's dirs.
+type looked struct {
+	notDirs, dirs []string
 }
 
 // fromRender is vs, values the plugin read in r's files, each at its
@@ -358,25 +386,25 @@ func (x *extractor) stdoutBound(files []wire.File) int64 {
 // read reads the entry's files under root with every check a built in
 // reader's files get, and then each path its searches name that is there,
 // the files of a set or a search at most max_bytes in all, and returns
-// them with the paths the searches found to be no directory.
-func (x *extractor) read(ctx context.Context, root string) ([]wire.File, []string, error) {
+// them with what the searches saw of directories.
+func (x *extractor) read(ctx context.Context, root string) ([]wire.File, looked, error) {
 	if x.files == nil && x.walks == nil {
 		data, err := x.src.Read(ctx, root)
 		if err != nil {
-			return nil, nil, err
+			return nil, looked{}, err
 		}
-		return []wire.File{{Path: x.src.File, Data: data}}, nil, nil
+		return []wire.File{{Path: x.src.File, Data: data}}, looked{}, nil
 	}
 	if err := x.checkRoot(root); err != nil {
-		return nil, nil, err
+		return nil, looked{}, err
 	}
 	named, err := x.named(ctx, root)
 	if err != nil || len(named) == 0 && x.walks == nil {
-		return nil, nil, err
+		return nil, looked{}, err
 	}
 	r, err := core.OpenReader(ctx, root)
 	if err != nil {
-		return nil, nil, err
+		return nil, looked{}, err
 	}
 	defer r.Close()
 	return x.readSet(r, named)
@@ -449,46 +477,56 @@ func (x *extractor) named(ctx context.Context, root string) ([]core.Named, error
 
 // readSet reads each of named with r, and then walks each search, each
 // file to what the files before it left of max_bytes. It returns the
-// files with the paths the walks found to be no directory.
-func (x *extractor) readSet(r *core.Reader, named []core.Named) ([]wire.File, []string, error) {
+// files with what the walks saw of directories.
+func (x *extractor) readSet(r *core.Reader, named []core.Named) ([]wire.File, looked, error) {
 	// files is [] and never nil, which the request would write as null.
-	s := sending{files: []wire.File{}, left: x.limit, at: map[string]bool{}, sent: map[string]bool{}, listed: maxListed, isNotDir: map[string]bool{}}
+	s := sending{files: []wire.File{}, left: x.limit, at: map[string]bool{}, sent: map[string]bool{}, listed: maxListed, once: map[string]bool{}}
 	for _, n := range named {
 		if err := x.add(r, &s, n.File); err != nil {
-			return nil, nil, err
+			return nil, looked{}, err
 		}
 	}
 	for _, w := range x.walks {
 		if err := x.search(r, &s, w); err != nil {
-			return nil, nil, err
+			return nil, looked{}, err
 		}
 	}
-	return s.files, s.notDirs, nil
+	return s.files, s.looked, nil
 }
 
 // sending is what an extract request's files hold so far: the files, what
 // is left of max_bytes, where each of the entry's own files is once the
 // links on its way are followed, each path sent, the entries the listings
 // of patterns may still read (core.Reader.Matching), the files patterns
-// matched, and the paths a walk looked in as a directory and found to be
-// none, in the order it found them, each once.
+// matched, the directories the walks of deep patterns entered, and what
+// the walks saw of directories so far, with once holding each path
+// recorded there, keyed by its member.
 type sending struct {
-	files    []wire.File
-	left     int64
-	at       map[string]bool
-	sent     map[string]bool
-	listed   int
-	matches  int
-	notDirs  []string
-	isNotDir map[string]bool
+	files   []wire.File
+	left    int64
+	at      map[string]bool
+	sent    map[string]bool
+	listed  int
+	matches int
+	entered int
+	looked
+	once map[string]bool
 }
 
 // notDir records dir, a path a walk looked in as a directory and found to
 // be none, once.
 func (s *sending) notDir(dir string) {
-	if !s.isNotDir[dir] {
-		s.isNotDir[dir] = true
+	if !s.once["not_dirs "+dir] {
+		s.once["not_dirs "+dir] = true
 		s.notDirs = append(s.notDirs, dir)
+	}
+}
+
+// dir records dir, a path of a search's dirs that is a directory, once.
+func (s *sending) dir(dir string) {
+	if !s.once["dirs "+dir] {
+		s.once["dirs "+dir] = true
+		s.dirs = append(s.dirs, dir)
 	}
 }
 
@@ -538,15 +576,26 @@ func (x *extractor) search(r *core.Reader, s *sending, w walk) error {
 }
 
 // searchIn sends each path w names in the directory d that is there, in
-// w's order, then each file w's patterns match there, pattern by pattern.
+// w's order, then records each of w's dir names there that is a
+// directory, then sends each file w's patterns match there, pattern by
+// pattern. A name w's dir names hold too is not read when it is a
+// directory.
 func (x *extractor) searchIn(r *core.Reader, s *sending, w walk, d string) error {
 	for _, n := range w.names {
+		if slices.Contains(w.dirNames, n) && isDir(r, path.Join(d, n)) {
+			continue
+		}
 		if err := x.addSearched(r, s, path.Join(d, n)); err != nil {
 			return err
 		}
 	}
+	for _, n := range w.dirNames {
+		if err := lookDir(r, s, d, n); err != nil {
+			return err
+		}
+	}
 	for _, p := range w.patterns {
-		if err := x.matchIn(r, s, d, p, p.names); err != nil {
+		if err := x.matchIn(r, s, d, d, p, p.names); err != nil {
 			return err
 		}
 	}
@@ -563,10 +612,16 @@ func (x *extractor) searchIn(r *core.Reader, s *sending, w walk, d string) error
 // since the tool takes it by one name, and an entry's file that is a link
 // to it must not hide that name from the plugin.
 func (x *extractor) addSearched(r *core.Reader, s *sending, p string) error {
+	return x.addSearchedAs(r, s, p, p)
+}
+
+// addSearchedAs is addSearched of p read by real, the path of the same
+// file with links on the way resolved.
+func (x *extractor) addSearchedAs(r *core.Reader, s *sending, p, real string) error {
 	if s.sent[p] {
 		return nil
 	}
-	data, err := r.Read(core.Source{File: p, Limit: s.left})
+	data, err := r.Read(core.Source{File: real, Limit: s.left})
 	switch {
 	case errors.Is(err, syscall.ENOTDIR):
 		notDirOn(r, s, p)
@@ -593,6 +648,34 @@ func notDirOn(r *core.Reader, s *sending, p string) {
 			return
 		}
 	}
+}
+
+// lookDir records the path of n, a name of a search's dirs, in the
+// directory d when it is a directory, links followed, as a stop name is
+// looked at. A name that is not there, or is something else, is passed
+// over; one that runs through a file records the name on its way that is
+// no directory, as addSearched does. A name errata cannot look at, such
+// as a link out of the repository, refuses the entry: the plugin would
+// read it as no directory.
+func lookDir(r *core.Reader, s *sending, d, n string) error {
+	p := path.Join(d, n)
+	info, err := r.Stat(core.Source{File: p})
+	switch {
+	case err == nil && info.IsDir():
+		s.dir(p)
+	case notThere(err) && strings.Contains(n, "/"):
+		notDirOn(r, s, p)
+	case err != nil && !notThere(err):
+		return err
+	}
+	return nil
+}
+
+// isDir reports whether p is there and is a directory, as a read looks at
+// it, links followed.
+func isDir(r *core.Reader, p string) bool {
+	info, err := r.Stat(core.Source{File: p})
+	return err == nil && info.IsDir()
 }
 
 // noDir reports whether p is there and is no directory, as a read looks

@@ -3,9 +3,14 @@ package toolversion
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	goversion "go/version"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
+
+	"golang.org/x/mod/modfile"
 
 	"github.com/f-klement/errata/internal/extract/core"
 	"github.com/f-klement/errata/internal/extract/core/gomod"
@@ -35,7 +40,7 @@ type fileKind struct {
 	// pyproject.toml does not set it, and the parser refuses the file. The
 	// files of lines drop the mark in their own readers.
 	skipsBOM bool
-	read     func(x *extractor, f file, data []byte, add func(text string, line int) error) error
+	read     func(x *extractor, f file, data []byte, add adder) error
 }
 
 // kinds is the table of every file the extractor reads, by name.
@@ -50,16 +55,19 @@ var kinds = []*fileKind{
 	{name: ".ruby-version", tools: []string{"ruby"}, searched: true, single: true, read: readFirst},
 	{name: ".go-version", tools: []string{"go"}, searched: true, single: true, read: readFirst},
 	{name: "go.mod", tools: []string{"go"}, searched: true, read: readGoMod},
+	{name: "go.work", tools: []string{"go"}, searched: true, read: readGoWork},
 	{name: ".terraform-version", tools: []string{"terraform"}, searched: true, single: true, read: readFirst},
 	{name: ".java-version", tools: []string{"java"}, searched: true, single: true, read: readFirst},
 	{name: "rust-toolchain", tools: []string{"rust"}, searched: true, skipsBOM: true, read: readRustToolchain},
 	{name: "rust-toolchain.toml", tools: []string{"rust"}, searched: true, skipsBOM: true, read: readTOML},
 	{name: ".bazelversion", tools: []string{"bazel"}, searched: true, single: true, read: readFirst},
 	{name: ".bun-version", tools: []string{"bun"}, searched: true, single: true, read: readFirst},
+	{name: "global.json", tools: []string{"dotnet"}, searched: true, skipsBOM: true, read: readGlobalJSON},
 	{name: "VERSION", anyTool: true, single: true, read: readFirst},
 	{name: "package.json", skipsBOM: true, read: readPackageJSON},
 	{name: "pyproject.toml", tools: []string{"python"}, read: readTOML},
 	{name: "Cargo.toml", tools: []string{"rust"}, skipsBOM: true, read: readTOML},
+	{name: "Package.swift", tools: []string{"swift"}, read: readSwiftTools},
 }
 
 // kindOf is the row for a file's base name, nil when the table has none.
@@ -204,13 +212,13 @@ var errDone = errors.New("done")
 // on each line a tool and then its versions, the first one wanted and each
 // after it a fallback. Every version of the tool is a value; a line under
 // the tool's alias (nodejs, golang) is the tool's too.
-func readToolVersions(x *extractor, _ file, data []byte, add func(string, int) error) error {
+func readToolVersions(x *extractor, _ file, data []byte, add adder) error {
 	return eachLine(data, func(name []byte, versions *fields, _ int) error {
 		if string(name) != x.tool && aliases[string(name)] != x.tool {
 			return nil
 		}
 		for v, ok := versions.next(); ok; v, ok = versions.next() {
-			if err := add(string(v), versions.line()); err != nil {
+			if err := add(string(v), versions.line(), false); err != nil {
 				return err
 			}
 		}
@@ -223,7 +231,7 @@ func readToolVersions(x *extractor, _ file, data []byte, add func(string, int) e
 // candidate the spec names with no version. sdk env ends a line at \n
 // alone; errata numbers each line where its text starts, past white space
 // and a lone \r, as it numbers every file's lines.
-func readSdkmanrc(x *extractor, _ file, data []byte, add func(string, int) error) error {
+func readSdkmanrc(x *extractor, _ file, data []byte, add adder) error {
 	data = core.DropBOM(data)
 	lines := core.NewLineCursor(data)
 	for left := data; len(left) != 0; { // != leaves no boundary that loops for ever
@@ -249,7 +257,7 @@ func readSdkmanrc(x *extractor, _ file, data []byte, add func(string, int) error
 		if value = bytes.TrimRightFunc(trimmed, unicode.IsSpace); len(value) == 0 {
 			return core.LineError(n, "%s names no version", x.tool)
 		}
-		if err := add(string(value), lines.At(at)); err != nil {
+		if err := add(string(value), lines.At(at), false); err != nil {
 			return err
 		}
 	}
@@ -259,9 +267,9 @@ func readSdkmanrc(x *extractor, _ file, data []byte, add func(string, int) error
 // readFirst reads a file that holds one version: the first field of its
 // first line that holds one. nvm, rbenv, goenv, tfenv, jenv, bazelisk and bun
 // read that and nothing after it, so a later line is no claim.
-func readFirst(_ *extractor, _ file, data []byte, add func(string, int) error) error {
+func readFirst(_ *extractor, _ file, data []byte, add adder) error {
 	err := eachLine(data, func(first []byte, _ *fields, n int) error {
-		if err := add(string(first), n); err != nil {
+		if err := add(string(first), n, false); err != nil {
 			return err
 		}
 		return errDone
@@ -275,22 +283,22 @@ func readFirst(_ *extractor, _ file, data []byte, add func(string, int) error) e
 // readEvery reads a .python-version file as pyenv's version-file-read does:
 // the first word of every line, each a version pyenv activates. A second
 // word on a line is no version.
-func readEvery(_ *extractor, _ file, data []byte, add func(string, int) error) error {
+func readEvery(_ *extractor, _ file, data []byte, add adder) error {
 	return eachLine(data, func(first []byte, _ *fields, n int) error {
-		return add(string(first), n)
+		return add(string(first), n, false)
 	})
 }
 
 // readRuntime reads a runtime.txt file, Heroku's: python-, then the version,
 // on its first line. The value is the version, without python-, since the
 // prefix names the tool, as the first field of a .tool-versions line does.
-func readRuntime(_ *extractor, _ file, data []byte, add func(string, int) error) error {
+func readRuntime(_ *extractor, _ file, data []byte, add adder) error {
 	err := eachLine(data, func(first []byte, _ *fields, n int) error {
 		v, ok := bytes.CutPrefix(first, []byte("python-"))
 		if !ok || len(v) == 0 {
 			return core.LineError(n, "%s is not python-<version>, the form Heroku reads", core.Quote(string(first)))
 		}
-		if err := add(string(v), n); err != nil {
+		if err := add(string(v), n, false); err != nil {
 			return err
 		}
 		return errDone
@@ -304,7 +312,7 @@ func readRuntime(_ *extractor, _ file, data []byte, add func(string, int) error)
 // readRustToolchain reads a rust-toolchain file as rustup does: a file that
 // parses as TOML is read as rust-toolchain.toml is, and a file of one line
 // that does not is the legacy form, that line the channel.
-func readRustToolchain(x *extractor, f file, data []byte, add func(string, int) error) error {
+func readRustToolchain(x *extractor, f file, data []byte, add adder) error {
 	raw := data // readTOML drops the mark itself
 	data = core.DropBOM(data)
 	text := bytes.TrimSpace(data)
@@ -317,36 +325,133 @@ func readRustToolchain(x *extractor, f file, data []byte, add func(string, int) 
 		}
 		if _, err := x.parsers.TOML(data); err != nil {
 			lead := len(data) - len(bytes.TrimLeftFunc(data, unicode.IsSpace))
-			return add(string(text), core.LineOf(data, lead))
+			return add(string(text), core.LineOf(data, lead), false)
 		}
 	}
 	return readTOML(x, f, raw, add)
 }
 
 // readGoMod reads the Go a go.mod pins with golang.org/x/mod/modfile, which
-// the go command parses it with, and by the go command's rule: the toolchain
-// directive's version when the file has one, and the go directive's when it
-// has none, since the go command then runs the go directive's version. With
-// both, the go directive is the oldest Go the module builds with, another
-// fact, which a regex extractor reads. The toolchain's name is go and the
-// version, go1.22.3, and the value leaves out the go, as runtime.txt's
-// python- is left out, so it agrees with .go-version; toolchain default
-// stays default. A go.mod the go command refuses, such as one with an
-// unknown directive, is refused here too.
-func readGoMod(_ *extractor, f file, data []byte, add func(string, int) error) error {
+// the go command parses it with, and by the go command's rule (goPin). With
+// both lines, the go directive is also the oldest Go the module builds
+// with, another fact, which a regex extractor reads. A go.mod the go command
+// refuses, such as one with an unknown directive, is refused here too.
+func readGoMod(_ *extractor, f file, data []byte, add adder) error {
 	mod, err := gomod.Parse(f.Source, data)
 	if err != nil {
 		return named{err}
 	}
-	if mod.Toolchain != nil {
-		name := mod.Toolchain.Name
-		if name != "default" {
-			name = strings.TrimPrefix(name, "go")
-		}
-		return add(name, gomod.LastTokenLine(data, mod.Toolchain.Syntax))
+	return goPin(data, mod.Go, mod.Toolchain, add)
+}
+
+// readGoWork reads the Go a go.work pins, by readGoMod's rule. In workspace
+// mode the go command picks its Go from the go.work's go and toolchain lines
+// and passes over those of each module's go.mod, so a go.work pins Go for
+// every module it uses.
+func readGoWork(_ *extractor, f file, data []byte, add adder) error {
+	work, err := gomod.ParseWork(f.Source, data)
+	if err != nil {
+		return named{err}
 	}
-	if mod.Go != nil {
-		return add(mod.Go.Version, gomod.LastTokenLine(data, mod.Go.Syntax))
+	return goPin(data, work.Go, work.Toolchain, add)
+}
+
+// goPin adds the Go a file's go and toolchain lines make the go command
+// run, by its rule (cmd/go/internal/toolchain, "Accept toolchain only if it
+// is > our min"): the toolchain line's version when it is newer than the go
+// line's by go/version.Compare, which passes over a custom suffix such as
+// -bigcorp, and the go line's otherwise. go 1.28.0 with toolchain go1.27.9
+// made go 1.27.5 download and run go1.28.0. A toolchain line alone, or
+// toolchain default, which names no version, is added as it stands.
+func goPin(data []byte, goLine *modfile.Go, tc *modfile.Toolchain, add adder) error {
+	if err := goToolchainRuns(goLine, tc); err != nil {
+		return core.LineError(gomod.LastTokenLine(data, tc.Syntax), "%v", err)
+	}
+	switch {
+	case tc != nil && (goLine == nil || tc.Name == "default" || goversion.Compare(tc.Name, "go"+goLine.Version) > 0):
+		return add(goToolchain(tc.Name), gomod.LastTokenLine(data, tc.Syntax), false)
+	case goLine != nil:
+		return add(goLine.Version, gomod.LastTokenLine(data, goLine.Syntax), false)
 	}
 	return nil
+}
+
+// goToolchainRuns refuses a toolchain line the go command fails on, as
+// go 1.27.5 did with GOTOOLCHAIN=auto: a name whose version, after go and
+// before a -suffix, is no Go version, such as go1.30.0+auto, which it
+// refuses before it runs anything; and, when the line is the one it picks
+// (the go line is not newer), a language version from 1.21 on, such as
+// go1.30, which names no release it can download.
+func goToolchainRuns(goLine *modfile.Go, tc *modfile.Toolchain) error {
+	if tc == nil || tc.Name == "default" {
+		return nil
+	}
+	v := toolchainVersion(tc.Name)
+	if v == "" {
+		return fmt.Errorf("toolchain %s is no Go version, and the go command refuses the file", tc.Name)
+	}
+	picked := goLine == nil || goversion.Compare(v, "go"+goLine.Version) >= 0
+	if picked && goversion.Lang(v) == v && goversion.Compare(v, "go1.21") >= 0 {
+		return fmt.Errorf("toolchain %s is a language version, not a release such as %s.0, and the go command fails to download it", tc.Name, v)
+	}
+	return nil
+}
+
+// toolchainVersion is the Go version a toolchain name gives the go
+// command (gover.FromToolchain): go and the version, a -suffix left out,
+// such as go1.30.0 for go1.30.0-custom; "" for a name it refuses.
+func toolchainVersion(name string) string {
+	v, _, _ := strings.Cut(name, "-")
+	if strings.ContainsAny(name, `\/`) || !goversion.IsValid(v) {
+		return ""
+	}
+	return v
+}
+
+// goToolchain is the version a toolchain directive names: its name is go
+// and the version, go1.22.3, and the value leaves out the go, as
+// runtime.txt's python- is left out, so it agrees with .go-version;
+// toolchain default stays default.
+func goToolchain(name string) string {
+	if name == "default" {
+		return name
+	}
+	return strings.TrimPrefix(name, "go")
+}
+
+// swiftTools is the swift-tools-version line as SwiftPM 6.2's
+// ToolsVersionParser reads it, first in the manifest: blanks and line ends
+// before it, //, blanks, the label in any case with its colon, blanks, a
+// version of two or three numbers, then a line end, the end of the file, or
+// a ; and anything to the line's end. SwiftPM refuses a blank before the
+// colon, a blank or a comment after the version, one number, four numbers
+// and a v; it reads a spec on a later line, after a comment, only from tools
+// version 6.0 on, so errata refuses that too. Measured with swift package
+// tools-version, Swift 6.2.3.
+var swiftTools = regexp.MustCompile(`^[ \t\r\n]*//[ \t]*(?i:swift-tools-version):[ \t]*([0-9]+\.[0-9]+(?:\.[0-9]+)?)(?:;[^\r\n]*)?(?:\r?\n|$)`)
+
+// readSwiftTools reads the Swift tools version a Package.swift needs, the
+// version of its swift-tools-version line, as the file writes it: 5.9,
+// which SwiftPM reads as 5.9.0. A number with a leading zero, which SwiftPM
+// reads without it, is not literal. A manifest with no such line first,
+// which SwiftPM reads as tools version 3.1 and no longer builds, is refused,
+// and so is one that starts with a byte order mark, which SwiftPM reads so.
+func readSwiftTools(_ *extractor, _ file, data []byte, add adder) error {
+	m := swiftTools.FindSubmatchIndex(data)
+	if m == nil {
+		return core.LineError(1, "the manifest does not start with a // swift-tools-version: line SwiftPM reads, such as // swift-tools-version: 5.9")
+	}
+	v := string(data[m[2]:m[3]])
+	return add(v, core.LineOf(data, m[2]), leadingZero(v))
+}
+
+// leadingZero reports whether a dotted version has a number written with a
+// leading zero, such as 05.9.
+func leadingZero(v string) bool {
+	for _, n := range strings.Split(v, ".") {
+		if len(n) > 1 && n[0] == '0' {
+			return true
+		}
+	}
+	return false
 }

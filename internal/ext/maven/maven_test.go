@@ -86,3 +86,27 @@ func check(t *testing.T, name, path, want string, files ...wire.File) {
 		t.Errorf("%s: %s gives\n  %s\nwant\n  %s", name, path, g, want)
 	}
 }
+
+// A version of one or two numbers is written out to three (writtenOut),
+// the project's, its parent's, a dependency's and a plugin's, since Maven
+// compares 1.2 as 1.2.0 (ComparableVersion of Maven 3.9.16). A version of
+// three numbers, one with a qualifier, a range and a property stay as
+// written. Planted breaks: writtenOut adding one zero only; values
+// writing out a property; values leaving parent.version out.
+func TestAShortVersionIsWrittenOut(t *testing.T) {
+	f := func(version, rest string) wire.File {
+		return accepttest.File("pom.xml", pomText("<parent><groupId>g</groupId><artifactId>p</artifactId><version>3</version><relativePath/></parent>\n<artifactId>a</artifactId><version>"+version+"</version>\n<properties><version>17</version></properties>\n"+rest))
+	}
+	for version, want := range map[string]string{"1.2": "1.2.0", "2": "2.0.0", "1.2.3": "1.2.3", "33.0-jre": "33.0-jre", "1.2.0.1": "1.2.0.1"} {
+		check(t, version, "version", want+"@pom.xml:3", f(version, ""))
+	}
+	check(t, "the parent's", "parent.version", "3.0.0@pom.xml:2", f("1", ""))
+	check(t, "a property", "properties.version", "17@pom.xml:4", f("1", ""))
+	own := func(rest string) wire.File {
+		return accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId><version>1</version>\n"+rest))
+	}
+	deps := "<dependencies>" + dep("x", "a", "<version>4.12</version>") + dep("x", "b", "<version>[1.0,2.0)</version>") + "</dependencies>\n"
+	check(t, "dependencies", "dependencies.dependency.version", "4.12.0@pom.xml:3 | [1.0,2.0)@pom.xml:3", own(deps))
+	plugins := "<build><plugins><plugin><artifactId>m</artifactId><version>3.1</version></plugin></plugins></build>\n"
+	check(t, "a plugin", "build.plugins.plugin.version", "3.1.0@pom.xml:3", own(plugins))
+}

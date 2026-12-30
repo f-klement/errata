@@ -69,6 +69,7 @@ func TestTheBytesNamesExpandToAreBounded(t *testing.T) {
 // keeping every namespace of a prefix and finding one bound twice by a
 // scan (rebinding); binding scanning the values kept (namespaces).
 func TestAReadIsLinearInTheFile(t *testing.T) {
+	slowOnly(t)
 	for _, c := range []struct {
 		name, spec, head, statement string
 		n                           int

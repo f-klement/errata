@@ -10,7 +10,9 @@
 // exists, so for those not sent is not there. A path a search looked in
 // as a directory and found to be none, such as a file, a request of
 // protocol 7 names in not_dirs, and Request holds it: a tool fails on a
-// path through it, rather than finding nothing there.
+// path through it, rather than finding nothing there. A name of a
+// search's dirs that is a directory a request of protocol 8 names in
+// dirs, and Request holds that too.
 //
 // Like wire and serve, it imports nothing of errata's but wire, and from
 // the standard library only packages that open no file, start no program
@@ -36,10 +38,13 @@ type Files struct {
 	// in lower case, to it.
 	notDirs       map[string]bool
 	foldedNotDirs map[string]string
+	// dirs are the request's dirs.
+	dirs map[string]bool
 }
 
 // Request is the files of req by their clean names, as Index has them,
-// with the paths its not_dirs names, which NotDir and FoldNotDir find.
+// with the paths its not_dirs names, which NotDir and FoldNotDir find,
+// and the paths its dirs names, which Dir finds.
 func Request(req wire.ExtractRequest) (*Files, error) {
 	x, err := Index(req.Files)
 	if err != nil {
@@ -49,6 +54,9 @@ func Request(req wire.ExtractRequest) (*Files, error) {
 		name := path.Clean(p)
 		x.notDirs[name] = true
 		x.foldedNotDirs[strings.ToLower(name)] = name
+	}
+	for _, p := range req.Dirs {
+		x.dirs[path.Clean(p)] = true
 	}
 	return x, nil
 }
@@ -61,7 +69,7 @@ func Request(req wire.ExtractRequest) (*Files, error) {
 // reads. errata sends neither.
 func Index(files []wire.File) (*Files, error) {
 	x := &Files{byName: make(map[string]wire.File, len(files)), folded: make(map[string]string, len(files)), names: make([]string, 0, len(files)),
-		notDirs: map[string]bool{}, foldedNotDirs: map[string]string{}}
+		notDirs: map[string]bool{}, foldedNotDirs: map[string]string{}, dirs: map[string]bool{}}
 	for _, f := range files {
 		if strings.HasPrefix(f.Path, "/") {
 			return nil, fmt.Errorf("%s: an absolute path, and errata sends each file's path from the top of the repository", f.Path)
@@ -113,6 +121,12 @@ func (x *Files) Fold(name string) (wire.File, bool) {
 // it to be none: the request's not_dirs names it, in any spelling
 // path.Clean makes of it. A tool fails on a path through it.
 func (x *Files) NotDir(name string) bool { return x.notDirs[path.Clean(name)] }
+
+// Dir reports whether a search's dirs named name and found it to be a
+// directory: the request's dirs names it, in any spelling path.Clean
+// makes of it. A name a search's dirs hold that the request's dirs lack
+// is no directory: errata reports every one that is.
+func (x *Files) Dir(name string) bool { return x.dirs[path.Clean(name)] }
 
 // FoldNotDir is the path of the request's not_dirs that is name, or else
 // differs from it in case alone, as strings.ToLower folds it, and whether

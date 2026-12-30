@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -52,36 +54,124 @@ type tree struct {
 // at a name goes through the directory that holds it, so it costs one
 // lookup, where a look through the root walks every directory on the way
 // again; a file set's files, in git's order, share their directories.
-// It holds at most maxChain, so a deep path cannot hold a descriptor for
-// each of its directories; a look below that goes through the deepest one
-// by the rest of its path.
+// It names every directory of the path it stands in, however deep, and
+// holds open at most maxChain of them, or most where that is set, the
+// deepest, so a deep path cannot hold a descriptor for each of its
+// directories and a look in the deepest still costs one lookup. One it
+// names and holds closed, above those or not needed yet, is opened when a
+// look needs it (open).
 type chain struct {
 	names []string   // the directory names below the root, in order
-	roots []*os.Root // roots[i] is open on names[:i+1]
+	roots []*os.Root // roots[i] is open on names[:i+1], or nil
+	most  int        // the most it holds open, maxChain when 0 (Descent's is deeper)
+	// path is names joined by filepath.Separator, and ends[i] the length of
+	// names[:i+1] joined, so locate finds the directory of a path without
+	// splitting it.
+	path string
+	ends []int
+	// lo and hi bound the directories open: roots[lo:hi] are, no other.
+	lo, hi int
 }
 
-// maxChain is the most directories a tree holds open below its root, the
-// depth a walk may go (DefaultWalk).
+// maxChain is the most directories a tree holds open below its root.
 const maxChain = 64
+
+// limit is the most directories c holds open.
+func (c *chain) limit() int {
+	if c.most > 0 {
+		return c.most
+	}
+	return maxChain
+}
 
 // at is the directory to look up rel in, a path relative to t's root, and
 // the name to look up there: rel's last name, or the rest of rel below the
-// deepest directory the chain holds, as when a directory on the way is
-// too deep or cannot be opened.
+// deepest directory the chain could open on the way, as when a directory
+// on the way cannot be opened.
 func (t tree) at(rel string) (*os.Root, string) {
-	names := splitPath(rel)
-	if len(names) == 0 {
-		return t.Root, rel // the root itself
-	}
-	dirs := names[:len(names)-1]
-	c := t.dirs
-	c.partFrom(dirs)
-	t.extend(c, dirs)
-	held := min(len(dirs), len(c.names)) // rel's directories the chain holds
-	return t.dirAt(c, held), filepath.Join(names[held:]...)
+	held, rest := t.locate(rel)
+	return t.dirAt(t.dirs, held), rest
 }
 
-// shared is how many of dirs, from the first, the chain holds.
+// locate is at's answer as the chain holds it: how many of the chain's
+// directories lead to the one to look up rel in, open, and the name to
+// look up there. A path whose directory the chain names whole, written as
+// the chain joins it, is found by a comparison of bytes, with nothing
+// split, so a look in a deep directory a descent stands in costs no more
+// than one at the root. Any other path is split, the chain parted from it
+// and named down it.
+func (t tree) locate(rel string) (int, string) {
+	if locating != nil {
+		locating(rel)
+	}
+	c := t.dirs
+	if k, name, ok := c.holding(rel); ok {
+		if _, held, _ := t.open(c, k); held == k {
+			return k, name
+		}
+	}
+	names := splitPath(rel)
+	if len(names) == 0 {
+		return 0, rel // the root itself
+	}
+	dirs := names[:len(names)-1]
+	c.partFrom(dirs)
+	c.name(dirs)
+	_, held, _ := t.open(c, len(dirs))
+	return held, filepath.Join(names[held:]...)
+}
+
+// locating, when a test sets it, is told of each path locate looks up by
+// its whole path, so the test can count what a read costs in paths.
+// A test that sets it must not run in parallel with any test that reads.
+var locating func(rel string)
+
+// holding is how many of c's directories make up the directory of rel and
+// rel's last name, when rel is one plain name in a directory c names
+// whole, spelled as c joins it, or a plain name at the root. ok is false
+// for any other path, such as one with an empty name, a . or a slash where
+// the separator is another, which locate splits.
+func (c *chain) holding(rel string) (int, string, bool) {
+	i := strings.LastIndexByte(rel, filepath.Separator)
+	name := rel[i+1:]
+	if name == "" || name == "." || strings.ContainsRune(name, '/') {
+		return 0, "", false
+	}
+	if i < 0 {
+		return 0, name, true
+	}
+	dir := rel[:i]
+	k, found := slices.BinarySearch(c.ends, len(dir))
+	if !found || c.path[:len(dir)] != dir {
+		return 0, "", false
+	}
+	return k + 1, name, true
+}
+
+// push names the directory name below the deepest c names, closed, for
+// open to open when a look needs it.
+func (c *chain) push(name string) {
+	if len(c.names) > 0 {
+		c.path += string(filepath.Separator)
+	}
+	c.path += name
+	c.names, c.roots, c.ends = append(c.names, name), append(c.roots, nil), append(c.ends, len(c.path))
+}
+
+// namesAt reports whether the chain's name after its first held is name.
+func (c *chain) namesAt(held int, name string) bool {
+	return held < len(c.names) && c.names[held] == name
+}
+
+// name pushes the names of dirs below what the chain names of them: it
+// names their first ones already (partFrom).
+func (c *chain) name(dirs []string) {
+	for _, n := range dirs[len(c.names):] {
+		c.push(n)
+	}
+}
+
+// shared is how many of dirs, from the first, the chain names.
 func (c *chain) shared(dirs []string) int {
 	keep := 0
 	for keep < len(c.names) && keep < len(dirs) && c.names[keep] == dirs[keep] {
@@ -100,30 +190,76 @@ func (c *chain) partFrom(dirs []string) {
 	if keep == len(dirs) {
 		return
 	}
-	for _, r := range c.roots[keep:] {
-		_ = r.Close()
-	}
-	c.names, c.roots = c.names[:keep], c.roots[:keep]
+	c.truncate(keep)
 }
 
-// extend opens dirs onto the chain, below what it holds of them, to
-// maxChain deep, and stops at a directory that cannot be opened.
-func (t tree) extend(c *chain, dirs []string) {
-	for len(c.names) < min(len(dirs), maxChain) {
-		name := dirs[len(c.names)]
-		r, err := t.dirAt(c, len(c.roots)).OpenRoot(name)
+// truncate closes and forgets the directories of c past its first keep.
+func (c *chain) truncate(keep int) {
+	for i := max(c.lo, keep); i < c.hi; i++ {
+		_ = c.roots[i].Close()
+	}
+	clear(c.roots[keep:])
+	if keep > 0 {
+		c.path = c.path[:c.ends[keep-1]]
+	} else {
+		c.path = ""
+	}
+	c.names, c.roots, c.ends = c.names[:keep], c.roots[:keep], c.ends[:keep]
+	c.hi = min(c.hi, keep)
+	c.lo = min(c.lo, c.hi)
+}
+
+// open is the directory of the chain's first held names, the root when
+// held is 0, and how many it opened: held, or fewer where a directory on
+// the way cannot be opened, with the error of that open. Each is opened
+// from the deepest open one above it, so a walk down the chain opens each
+// directory once, and past the chain's limit the shallowest open one is
+// closed. A directory above every open one is opened from the root, and
+// those are closed.
+func (t tree) open(c *chain, held int) (*os.Root, int, error) {
+	if held == 0 {
+		return t.Root, 0, nil
+	}
+	if r := c.roots[held-1]; r != nil {
+		return r, held, nil
+	}
+	from := c.hi // the first to open
+	if c.lo == c.hi || held-1 < c.lo {
+		c.closeOpen()
+		from = 0
+	}
+	for i := from; i < held; i++ {
+		r, err := t.dirAt(c, i).OpenRoot(c.names[i])
 		if err != nil {
-			// The look below goes through the rest of the path, and
-			// gives the error the file system gives it there, such as
-			// ENOTDIR for a name below a file.
-			return
+			// The chain keeps naming it: the next look that needs it
+			// opens it again, and fails as this one did, or opens one
+			// put there since.
+			return t.dirAt(c, i), i, err
 		}
-		c.names, c.roots = append(c.names, name), append(c.roots, r)
+		if c.lo == c.hi {
+			c.lo = i
+		}
+		c.roots[i], c.hi = r, i+1
+		if c.hi-c.lo > c.limit() {
+			_ = c.roots[c.lo].Close()
+			c.roots[c.lo], c.lo = nil, c.lo+1
+		}
 	}
+	return c.roots[held-1], held, nil
 }
 
-// dirAt is the deepest of the first held directories of the chain, or the
-// root when held is 0.
+// closeOpen closes every directory the chain holds open, and keeps their
+// names.
+func (c *chain) closeOpen() {
+	for i := c.lo; i < c.hi; i++ {
+		_ = c.roots[i].Close()
+		c.roots[i] = nil
+	}
+	c.lo, c.hi = 0, 0
+}
+
+// dirAt is the directory of the chain's first held names, which open
+// opened, or the root when held is 0.
 func (t tree) dirAt(c *chain, held int) *os.Root {
 	if held > 0 {
 		return c.roots[held-1]
@@ -135,12 +271,6 @@ func (t tree) dirAt(c *chain, held int) *os.Root {
 func (t tree) lstat(rel string) (fs.FileInfo, error) {
 	r, name := t.at(rel)
 	return r.Lstat(name)
-}
-
-// readlink is Readlink of rel in t, through the directory that holds it.
-func (t tree) readlink(rel string) (string, error) {
-	r, name := t.at(rel)
-	return r.Readlink(name)
 }
 
 // fixtureKey is the context key of the fixture a witness's run reads.
@@ -482,10 +612,7 @@ func inFixture(realRoot string) error {
 // close closes the directories t holds below its root, and t, unless it
 // is the fixture the engine holds.
 func (t tree) close() {
-	for _, r := range t.dirs.roots {
-		_ = r.Close()
-	}
-	t.dirs.names, t.dirs.roots = nil, nil
+	t.dirs.truncate(0)
 	if !t.held {
 		_ = t.Close()
 	}
@@ -501,10 +628,18 @@ func (t tree) close() {
 // check.LiveDir is refused (hiddenLive). On any other run it passes what
 // resolve finds.
 func (t tree) find(file string) (string, fs.FileMode, error) {
+	return t.findFrom(".", file, file)
+}
+
+// findFrom is find of file, which is rest below dir, a directory relative
+// to t's root with no link on the way: the route starts at dir and takes
+// only rest's names, so a look at a name in a directory a walk stands in
+// costs that name's route, not its whole path's (Descent.Look).
+func (t tree) findFrom(dir, rest, file string) (string, fs.FileMode, error) {
 	if err := t.hiddenLive(file, file); err != nil {
 		return "", 0, err
 	}
-	rel, mode, err := t.resolve(file)
+	rel, mode, err := t.resolve(dir, rest, file)
 	var miss missedAt
 	switch {
 	case err == nil:
@@ -907,26 +1042,33 @@ func (d indexEntry) Info() (fs.FileInfo, error) {
 // back in, since those directories are real: t.real is the root with its
 // own links resolved, and the route is followed by name, touching nothing
 // above the root. A .. in file itself is resolved by name first, by Clean,
-// before any link.
-func (t tree) resolve(file string) (string, fs.FileMode, error) {
-	r, err := t.walk(file)
+// before any link. The route starts at dir, a directory relative to t's
+// root with no link on the way ("." for the root), and takes the names of
+// rest, the path below it; file names the read in an error.
+func (t tree) resolve(dir, rest, file string) (string, fs.FileMode, error) {
+	r, err := t.walk(dir, rest, file)
 	if err != nil {
 		return "", 0, err
 	}
 	return r.rel, r.mode, nil
 }
 
-// walk is resolve's route to file: where it ends, relative to t's root, and
-// every link it followed on the way. On an error the route holds the links
-// followed before it.
-func (t tree) walk(file string) (route, error) {
-	r := route{todo: splitPath(filepath.Clean(file)), cur: t.real, mode: fs.ModeDir}
+// walk is resolve's route to rest below dir: where it ends, relative to t's
+// root, and every link it followed on the way. On an error the route holds
+// the links followed before it.
+func (t tree) walk(dir, rest, file string) (route, error) {
+	r := route{todo: splitPath(filepath.Clean(rest)), in: true, mode: fs.ModeDir}
+	t.standAt(&r, dir)
 	for len(r.todo) > 0 {
 		name := r.todo[0]
 		r.todo = r.todo[1:]
 		if err := t.step(file, &r, name); err != nil {
 			return r, err
 		}
+	}
+	if r.in {
+		r.rel = r.at("")
+		return r, nil
 	}
 	if !within(t.real, r.cur) {
 		return r, errOutside
@@ -936,22 +1078,133 @@ func (t tree) walk(file string) (route, error) {
 	return r, err
 }
 
-// route is where resolve stands on its way to a file.
+// standAt starts the route at dir, a directory relative to t's root with
+// no link on the way. One the chain names whole, as a descent stands in
+// it, is taken as the chain holds it, by a comparison of bytes; any other
+// is split, and its first look names it on the chain.
+func (t tree) standAt(r *route, dir string) {
+	if dir == "." || dir == "" {
+		return
+	}
+	c := t.dirs
+	if k, found := slices.BinarySearch(c.ends, len(dir)); found && c.path[:len(dir)] == dir {
+		r.path, r.depth, r.held = append(r.path, dir...), k+1, k+1
+		return
+	}
+	names := splitPath(filepath.Clean(dir))
+	r.path, r.depth = append(r.path, strings.Join(names, string(filepath.Separator))...), len(names)
+}
+
+// route is where resolve stands on its way to a file. Inside the root it
+// stands at path, depth names below the root, which the chain names first
+// while the route stands in a directory (held), so each step looks at its
+// name in the directory the chain holds open and adds the name to path: a
+// route costs its length once, where a look at each name by its whole
+// path, from the root, cost the square of its depth.
 type route struct {
-	todo []string    // the names still to take
-	cur  string      // the path reached, which holds no link
-	mode fs.FileMode // of cur
+	todo  []string // the names still to take
+	in    bool     // it stands at the root or below it, at path
+	path  []byte   // the names below the root, joined by the separator
+	depth int      // how many names path holds
+	held  int      // how many of them, from the first, the chain names
+	// cur is the path reached once the route leaves the root by a link's
+	// .. or an absolute target, a directory above the root on the way
+	// back to it, which holds no link.
+	cur  string
+	mode fs.FileMode // of where it stands
 	via  []string    // the links followed so far, each relative to the root
-	rel  string      // cur relative to the root, once the route ends
+	rel  string      // where it ends, relative to the root
+}
+
+// at is the path of name below where the route stands inside the root, or
+// of where it stands for an empty name: "." at the root.
+func (r *route) at(name string) string {
+	switch {
+	case r.depth == 0 && name == "":
+		return "."
+	case r.depth == 0:
+		return name
+	case name == "":
+		return string(r.path)
+	}
+	return string(r.path) + string(filepath.Separator) + name
 }
 
 // step takes the next name, name, of the route to file, which ends at
 // t.real or below it.
 func (t tree) step(file string, r *route, name string) error {
 	if name == ".." {
-		r.cur, r.mode = filepath.Dir(r.cur), fs.ModeDir // cur holds no link, so .. is its parent
+		t.up(r)
 		return nil
 	}
+	if !r.in {
+		return t.stepAbove(file, r, name)
+	}
+	c := t.dirs
+	dir, look := t.Root, name
+	if r.held == r.depth {
+		dir, r.held, _ = t.open(c, r.depth) // fewer where a directory on the way cannot be opened
+	}
+	if r.held < r.depth {
+		// The route stands below a file, or past a directory that
+		// cannot be opened, which the chain does not name: the look
+		// goes by the whole path, names its directories on the chain,
+		// and gives the error the file system gives there.
+		dir, look = t.at(r.at(name))
+		r.held = min(len(c.names), r.depth)
+	}
+	info, err := dir.Lstat(look)
+	if err != nil {
+		return t.missed(file, r.at(name), err, r.todo)
+	}
+	if t.index != nil {
+		if err := t.form(file, r.at(name), info.Mode(), true, len(r.todo) == 0); err != nil {
+			return err
+		}
+	}
+	if info.Mode()&fs.ModeSymlink == 0 {
+		r.down(c, name, info.Mode())
+		return nil
+	}
+	return t.throughLink(file, r.at(name), r, dir, look)
+}
+
+// down moves the route to name, below where it stands inside the root,
+// which is of mode and no link. A directory goes on the chain after the
+// route's names, where the chain names them all.
+func (r *route) down(c *chain, name string, mode fs.FileMode) {
+	if mode.IsDir() && r.held == r.depth {
+		if !c.namesAt(r.depth, name) {
+			c.truncate(r.depth)
+			c.push(name)
+		}
+		r.held++
+	}
+	if r.depth > 0 {
+		r.path = append(r.path, filepath.Separator)
+	}
+	r.path, r.depth, r.mode = append(r.path, name...), r.depth+1, mode
+}
+
+// up moves the route to the parent of where it stands, which holds no
+// link, so .. is its parent: the root's is above it.
+func (t tree) up(r *route) {
+	switch {
+	case !r.in:
+		r.cur = filepath.Dir(r.cur)
+	case r.depth == 0:
+		r.in, r.cur = false, filepath.Dir(t.real)
+	default:
+		r.path, r.depth = r.path[:max(0, bytes.LastIndexByte(r.path, filepath.Separator))], r.depth-1
+		r.held = min(r.held, r.depth)
+	}
+	r.mode = fs.ModeDir
+}
+
+// stepAbove is step from cur, a directory above the root: the route goes
+// on above it, comes back in at the root, or leaves for anywhere else,
+// which is refused.
+func (t tree) stepAbove(file string, r *route, name string) error {
 	next := filepath.Join(r.cur, name)
 	if !within(t.real, next) {
 		if !within(next, t.real) {
@@ -964,18 +1217,23 @@ func (t tree) step(file string, r *route, name string) error {
 	if err != nil {
 		return err
 	}
-	info, err := t.lstat(at)
+	dir, look := t.at(at)
+	info, err := dir.Lstat(look)
 	if err != nil {
 		return t.missed(file, at, err, r.todo)
 	}
 	if err := t.form(file, at, info.Mode(), true, len(r.todo) == 0); err != nil {
 		return err
 	}
-	if info.Mode()&fs.ModeSymlink == 0 {
-		r.cur, r.mode = next, info.Mode()
-		return nil
+	if info.Mode()&fs.ModeSymlink != 0 {
+		return t.throughLink(file, at, r, dir, look)
 	}
-	return t.throughLink(file, at, r)
+	r.in, r.path, r.depth, r.held, r.cur = true, r.path[:0], 0, 0, ""
+	for _, n := range splitPath(at) {
+		r.down(t.dirs, n, fs.ModeDir)
+	}
+	r.mode = info.Mode()
+	return nil
 }
 
 // missed is the error of a route to file that found nothing at at, with
@@ -994,8 +1252,8 @@ func (t tree) missed(file, at string, err error, todo []string) error {
 }
 
 // throughLink puts the target of the link at at, on the route to file, in
-// front of the names still to take.
-func (t tree) throughLink(file, at string, r *route) error {
+// front of the names still to take. The link is name in dir.
+func (t tree) throughLink(file, at string, r *route, dir *os.Root, name string) error {
 	if r.via = append(r.via, at); len(r.via) > maxLinks {
 		return errors.New("too many levels of symbolic links")
 	}
@@ -1006,12 +1264,12 @@ func (t tree) throughLink(file, at string, r *route) error {
 	if err := t.linked(file, at); err != nil {
 		return err
 	}
-	target, err := t.readlink(at)
+	target, err := dir.Readlink(name)
 	if err != nil {
 		return bare(err)
 	}
 	if filepath.IsAbs(target) {
-		r.cur = filepath.VolumeName(target) + string(filepath.Separator)
+		r.in, r.cur = false, filepath.VolumeName(target)+string(filepath.Separator)
 	}
 	r.todo = append(splitPath(target), r.todo...)
 	return nil

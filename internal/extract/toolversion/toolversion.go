@@ -334,14 +334,14 @@ func (r *reading) add(f file, got []check.Value) error {
 // FromData returns the versions of the tool in data, the bytes of f.
 func (x extractor) FromData(f file, data []byte) ([]check.Value, error) {
 	var out []check.Value
-	add := func(text string, line int) error {
+	add := func(text string, line int, computed bool) error {
 		if err := core.CheckVersion(line, text); err != nil {
 			return err
 		}
 		if len(out) == core.MaxValues {
 			return named{core.TooManyValues(f.File)}
 		}
-		out = append(out, check.Value{Text: text, At: check.Location{File: f.File, Line: line}, NotLiteral: notLiteral(text)})
+		out = append(out, check.Value{Text: text, At: check.Location{File: f.File, Line: line}, NotLiteral: computed || notLiteral(text)})
 		return nil
 	}
 	err := f.kind.read(&x, f, data, add)
@@ -357,6 +357,12 @@ func (x extractor) FromData(f file, data []byte) ([]check.Value, error) {
 	}
 	return out, nil
 }
+
+// adder adds a version a file pins, at its line. computed marks one the file
+// writes that names no version the tool runs, such as global.json's under a
+// rollForward that lets the host pick a newer SDK; notLiteral marks the
+// versions that are names, such as lts/*, whatever the file.
+type adder func(text string, line int, computed bool) error
 
 // named is an error whose message names the file already.
 type named struct{ error }

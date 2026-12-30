@@ -37,6 +37,11 @@ var toolCases = []toolCase{
 		{[]string{"get", "sshd", "ignoreregex"}, "fail2ban-ignoreregex-none.txt"},
 		{[]string{"get", "sshd", "actions"}, "fail2ban-sshd-actions.txt"},
 	}},
+	// #414: properties of a jail's action, by its name.
+	{"fail2ban", `{"host":"admin@nas1","fail2ban":{"jail":"sshd","action":"dummy","properties":["actionban","timeout"]}`, "fail2ban-client", []string{"get", "sshd", "actionproperties", "dummy"}, "fail2ban/sshd/dummy.json", "fail2ban-sshd-actionproperties.txt", "fail2ban-action.json", []toolStep{
+		{[]string{"get", "sshd", "action", "dummy", "actionban"}, "fail2ban-sshd-actionban.txt"},
+		{[]string{"get", "sshd", "action", "dummy", "timeout"}, "fail2ban-sshd-timeout.txt"},
+	}},
 	{"ufw", `{"host":"admin@nas1","ufw":"status"`, "ufw", []string{"status", "verbose"}, "ufw/status.json", "ufw-commented.txt", "ufw-commented.json", []toolStep{
 		{[]string{"status", "numbered"}, "ufw-commented-numbered.txt"},
 	}},

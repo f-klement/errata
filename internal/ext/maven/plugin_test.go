@@ -57,7 +57,7 @@ func TestPluginInheritedIsRefused(t *testing.T) {
 	root := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>\n<build><plugins>"+plug("maven-source-plugin", "<version>3</version><inherited>false</inherited>")+"</plugins></build>\n"))
 	child := accepttest.File("c/pom.xml", pomText("<parent><groupId>g</groupId><artifactId>root</artifactId><version>1</version></parent><artifactId>c</artifactId>\n"))
 	check(t, "inherited", inContext("build.plugins.plugin.version", "pom.xml"), "error: pom.xml: line 3: the plugin org.apache.maven.plugins:maven-source-plugin sets inherited...", root, child)
-	check(t, "own", inContext("build.plugins.plugin.version", "c/pom.xml"), "3@pom.xml:3", root, child)
+	check(t, "own", inContext("build.plugins.plugin.version", "c/pom.xml"), "3.0.0@pom.xml:3", root, child)
 	execution := accepttest.File("pom.xml", pomText("<groupId>g</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>\n<build><plugins>"+plug("maven-source-plugin", "<version>3</version><executions><execution><id>x</id><inherited>false</inherited></execution></executions>")+"</plugins></build>\n"))
 	check(t, "an execution's", inContext("build.plugins.plugin.version", "pom.xml"), "error: pom.xml: line 3: the plugin org.apache.maven.plugins:maven-source-plugin sets inherited...", execution, child)
 	managed := func(parentEntry string) []wire.File {

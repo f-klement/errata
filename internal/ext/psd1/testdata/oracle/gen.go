@@ -23,11 +23,12 @@
 // load. Answers that differ otherwise stop the merge.
 //
 // The cases are the files the first probes asked about, the three files of
-// ../samples, the hand written cases of probes.json (a review's and its
-// fix's), then seeded generated ones: a hashtable of strings of the four kinds, numbers,
-// constants, variables, arrays and hashtables, spread over lines with
-// comments, line continuations and semicolons, and a quarter of them with
-// one character inserted, deleted or swapped. Each is asked of
+// ../samples, the hand written cases of probes.json (a review's, its
+// fix's, and module lists that mix literal records with others), then
+// seeded generated ones: a hashtable of strings of the four kinds,
+// numbers, constants, variables, arrays and hashtables, spread over lines
+// with comments, line continuations and semicolons, and a quarter of them
+// with one character inserted, deleted or swapped. Each is asked of
 // Import-PowerShellDataFile. The manifest cases are module manifests whose
 // RequiredModules name stub modules oracle.ps1 installs, asked of
 // Test-ModuleManifest too.
@@ -414,7 +415,9 @@ var fixed = []struct{ name, text string }{
 
 // stubs are the modules oracle.ps1 installs, each at one version, for the
 // manifests' RequiredModules: the generated manifests name the first four,
-// and ../samples/Tools.psd1 the rest.
+// ../samples/Tools.psd1 the next four, and probes.json names 42 with a
+// number, a name the kind does not vouch for. Not 1: review-mod36 asks
+// about RequiredModules = 1, which names a module no stub provides.
 var stubs = []struct{ name, version, guid string }{
 	{"Alpha", "1.0", "11111111-1111-1111-1111-111111111111"},
 	{"Beta", "2.5", "22222222-2222-2222-2222-222222222222"},
@@ -424,6 +427,7 @@ var stubs = []struct{ name, version, guid string }{
 	{"Pester", "5.5.0", "66666666-6666-6666-6666-666666666666"},
 	{"PSScriptAnalyzer", "1.22.0", "77777777-7777-7777-7777-777777777777"},
 	{"platyPS", "0.14.2", "88888888-8888-8888-8888-888888888888"},
+	{"42", "1.0", "99999999-9999-9999-9999-999999999999"},
 }
 
 // seeds are the generator's seeds, one run of cases each.

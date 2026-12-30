@@ -1,0 +1,117 @@
+["#sops", "sops 3.13.3"]
+~	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type <nil>): %!	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type <nil>): %!
+null	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type <nil>): %!	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type <nil>): %!
+Null	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type <nil>): %!	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type <nil>): %!
+NULL	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type <nil>): %!	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type <nil>): %!
+nULL	ok:nULL	{	"nULL":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+true	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type bool): %!s	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type bool): %!s
+True	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type bool): %!s	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type bool): %!s
+TRUE	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type bool): %!s	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type bool): %!s
+tRUE	ok:tRUE	{	"tRUE":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+false	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type bool): %!s	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type bool): %!s
+False	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type bool): %!s	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type bool): %!s
+FALSE	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type bool): %!s	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type bool): %!s
+yes	ok:"yes"	{	"yes":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+Yes	ok:"Yes"	{	"Yes":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+YES	ok:"YES"	{	"YES":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+yEs	ok:yEs	{	"yEs":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+no	ok:"no"	{	"no":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+No	ok:"No"	{	"No":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+NO	ok:"NO"	{	"NO":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+on	ok:"on"	{	"on":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+On	ok:"On"	{	"On":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+ON	ok:"ON"	{	"ON":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+off	ok:"off"	{	"off":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+Off	ok:"Off"	{	"Off":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+OFF	ok:"OFF"	{	"OFF":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+y	ok:"y"	{	"y":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+Y	ok:"Y"	{	"Y":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+n	ok:"n"	{	"n":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+N	ok:"N"	{	"N":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+0	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+1	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+10	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+-1	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
++1	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+010	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+017	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+08	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+09	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+0019	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+0o17	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+0O17	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+0x10	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+0X10	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+0xff	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+0xFF	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+-0x10	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
++0x10	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+0b101	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+0B101	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+-0b101	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+1_000	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+0_1	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+0x_1	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+0b_1	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+1__0	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+1_	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type int): %!s(
+_1	ok:_1	{	"_1":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+1:20	ok:"1:20"	{	"1:20":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+190:20:30	ok:"190:20:30"	{	"190:20:30":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+-1:20	ok:"-1:20"	{	"-1:20":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+1:20.5	ok:"1:20.5"	{	"1:20.5":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+1:60	ok:1:60	{	"1:60":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+12345678901234567890	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type uint64): %	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type uint64): %
+1.0	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+1.10	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+1.	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+.5	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
++.5	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+-.5	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+0.1	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+3.14	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+1e3	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+1E3	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+1e+3	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+1e-3	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+1.0e3	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+1.0e+3	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+-1.5e-3	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+1.5E3	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+1_000.5	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+6.8523015e+5	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+685.230_15e+03	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+1e400	ok:1e400	{	"1e400":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+.inf	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+.Inf	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+.INF	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
++.inf	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+-.inf	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+.nan	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+.NaN	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+.NAN	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type float64): 	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type float64): 
+inf	ok:inf	{	"inf":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+nan	ok:nan	{	"nan":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+2001-01-01	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type time.Time)	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type time.Time)
+2001-1-1	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type time.Time)	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type time.Time)
+2001-12-14t21:59:43.10-05:00	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type time.Time)	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type time.Time)
+2001-12-14 21:59:43.10 -5	ok:2001-12-14 21:59:43.10 -5	{	"2001-12-1421:59:43.10-5":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+2001-12-15T02:59:43.1Z	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type time.Time)	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type time.Time)
+2001-12-15T02:59:43Z	ERROR:Error encrypting tree: Error walking tree: Tree contains a non-string key (type time.Time)	-	Error decrypting tree: Error walking tree: Tree contains a non-string key (type time.Time)
+=	ok:=	{	"=":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+foo	ok:foo	{	"foo":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+18.x	ok:18.x	{	"18.x":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+1h	ok:1h	{	"1h":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+10.0.0.0/16	ok:10.0.0.0/16	{	"10.0.0.0/16":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+1.2.3	ok:1.2.3	{	"1.2.3":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+0x	ok:0x	{	"0x":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+0o	ok:0o	{	"0o":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+0b	ok:0b	{	"0b":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+.5a	ok:.5a	{	".5a":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+1e	ok:1e	{	"1e":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+e3	ok:e3	{	"e3":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+Yes!	ok:Yes!	{	"Yes!":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+onx	ok:onx	{	"onx":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+0xg	ok:0xg	{	"0xg":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+v1	ok:v1	{	"v1":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with
+1.0.0	ok:1.0.0	{	"1.0.0":"x"}	Error decrypting tree: Error walking tree: Could not decrypt value: Could not decrypt with

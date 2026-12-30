@@ -97,6 +97,8 @@ file it matches, as it sends a searched path. The MSBuild search is
 - **Smallest step that says it.** One token and one wildcard cover a name made from the file and
   a run of bytes no one can list. A `*` before the last name, `**`, `?` and classes are left out:
   no tool this was designed for needs them, and each would make a pattern list more directories.
+  Protocol 8 adds `**`, for Helm's `templates` and Ansible's `group_vars` ([ADR
+  0045](0045-a-search-walks-below-a-directory-and-reports-the-directories-it-names.md)).
 - **Over, not under.** `fold` matches a name two ways, and either is a match. The first folds
   each rune as Go's `strings.EqualFold` does, which takes more names as equal than NTFS or .NET's
   ordinal compare does. The second keys both sides as APFS does: Unicode's NFD, then full case

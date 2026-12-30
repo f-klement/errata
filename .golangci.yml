@@ -158,7 +158,9 @@ linters:
         # yaml.v3, go-toml's unstable parser, and path, whose Clean reads a
         # string; the python-tool plugin imports go-toml's unstable parser and
         # path, which cleans and joins names as strings and opens nothing; the
-        # proto plugin imports emicklei/proto; the msbuild plugin imports
+        # tool-config plugin imports yaml.v3, go-toml's unstable parser,
+        # encoding/xml and path, as the plugins above do; the proto plugin
+        # imports emicklei/proto; the msbuild plugin imports
         # encoding/xml, whose decoder reads the bytes it is handed and resolves
         # no external entity, and path. depguard reads only this repository's
         # files, so a test of internal/plugin/install holds the modules each
@@ -188,11 +190,15 @@ linters:
             - "!**/internal/ext/jsonl/*.go"
             - "!**/internal/ext/istio/*.go"
             - "!**/internal/ext/cluster-config/*.go"
+            - "!**/internal/ext/devloop/*.go"
             - "!**/internal/ext/encrypted/*.go"
             - "!**/internal/ext/taskrunner/*.go"
             - "!**/internal/ext/python-deps/*.go"
             - "!**/internal/ext/helmfile/*.go"
+            - "!**/internal/ext/jvm/*.go"
             - "!**/internal/ext/dockerbuild/*.go"
+            - "!**/internal/ext/ansible/*.go"
+            - "!**/internal/ext/python-framework/*.go"
             - "!**/internal/ext/baremetal/*.go"
             - "!**/internal/ext/truenas/*.go"
             - "!**/internal/ext/truenas/truenastest/*.go"
@@ -204,6 +210,7 @@ linters:
             - "!**/internal/ext/js-deps/*.go"
             - "!**/internal/ext/rego/*.go"
             - "!**/internal/ext/rust-framework/*.go"
+            - "!**/internal/ext/edn/*.go"
             - "!$test"
           allow:
             - bytes$
@@ -587,6 +594,38 @@ linters:
             - github.com/f-klement/errata/internal/check$
             - github.com/f-klement/errata/internal/extract/core$
             - github.com/f-klement/errata/internal/extract/json$
+        # The edn plugin reads EDN with its own reader into core's tree, and reads the path,
+        # as: map and as: record with core, as jsonl does; check's values carry them. core also
+        # holds the reads of files a built in reader makes, so it imports os and path/filepath;
+        # the plugin calls none of them, and the linker leaves each out. This rule holds the
+        # plugin's own package to plugin-is-offline's list, the standard packages its reader
+        # computes with, and those three packages, and a test of cmd/errata-ext-edn holds the
+        # functions the executable links to a baseline program's, as jsonl's test does.
+        edn-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/edn/*.go"
+            - "!$test"
+          allow:
+            - bytes$
+            - encoding/binary$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - hash/fnv$
+            - io$
+            - math$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - time$
+            - unicode$
+            - unicode/utf8$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/check$
+            - github.com/f-klement/errata/internal/extract/core$
         # The cluster-config plugin reads the config files of kind, k3d, minikube, k3s, kubeadm
         # and Talos with errata's own yaml and json readers, yaml11 for the files the tools read
         # as YAML 1.1, yaml.v3's node decoder for the merge keys k3s's loader drops, and
@@ -645,6 +684,40 @@ linters:
             - github.com/f-klement/errata/internal/extract/core/workload$
             - github.com/f-klement/errata/internal/extract/json$
             - github.com/f-klement/errata/internal/extract/yaml$
+        # The devloop plugin reads skaffold.yaml and devspace.yaml with the yaml reader's parse
+        # and core's path reading, and a Tiltfile with the bazel plugin's Starlark parse
+        # (buildtools' build package), and returns check's values. core holds the reads of files
+        # a built in reader makes, so it imports os and path/filepath; the plugin calls none of
+        # them, and a test of cmd/errata-ext-devloop holds the functions the executable links to
+        # a baseline program's, as istio's test does. math and math/big compare Starlark's
+        # numbers and Skaffold's, and net/url parses a Tilt link as Tilt does; none opens a
+        # file or the network.
+        devloop-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/devloop/*.go"
+            - "!$test"
+          allow:
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - math$
+            - math/big$
+            - net/url$
+            - path$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - time$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/check$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/yaml$
+            - github.com/f-klement/errata/internal/ext/bazel$
+            - github.com/bazel-contrib/buildtools/v10/build$
         # The encrypted plugin reads YAML and JSON with errata's own readers, the yaml and json
         # kinds' parsers, a manifest's objects and pod specs with core/workload, and a path with
         # core's path reading, which check's values carry. core also holds the reads of files a
@@ -785,8 +858,8 @@ linters:
         # The js-deps plugin reads package.json and deno.lock with the json kind's parser,
         # pnpm-workspace.yaml with the yaml kind's, and bun.lock, deno.json and deno.jsonc with
         # the jsonc kind's, into core's nodes, and a range with core/npmrange, the dependency
-        # reader's. It walks a pnpm-workspace.yaml's yaml.v3 nodes again for the tags on its
-        # keys, which the yaml reader does not note; yaml.v3 opens no file. core holds the reads of files a built in reader makes, and the plugin calls
+        # reader's. The yaml reader notes how the file wrote each key (yaml.ParseKeyed), so
+        # the plugin imports no YAML library of its own. core holds the reads of files a built in reader makes, and the plugin calls
         # none of them: a test of cmd/errata-ext-js-deps builds the plugin and holds every
         # function it links from os, syscall, golang.org/x/sys, io/fs, path/filepath, net and
         # the packages below them to what a baseline program built beside it links, as
@@ -809,7 +882,6 @@ linters:
             - strings$
             - unicode$
             - unicode/utf8$
-            - go.yaml.in/yaml/v3$
             - github.com/f-klement/errata/internal/plugin/wire$
             - github.com/f-klement/errata/internal/plugin/serve$
             - github.com/f-klement/errata/internal/plugin/sent$
@@ -906,6 +978,106 @@ linters:
             - github.com/moby/patternmatcher$
             - github.com/zclconf/go-cty/cty$
             - github.com/zclconf/go-cty/cty/convert$
+        # The jvm plugin reads Spring Boot's, Logback's and Log4j's files with errata's own
+        # properties, YAML, JSON and XML readers, as the ticket asks (#70), and its trees with
+        # core's nodes. core also holds the reads of files a built in reader makes, so it imports
+        # os and path/filepath; the plugin calls none of them, and the linker leaves each out.
+        # This rule holds the plugin's own package to plugin-is-offline's list and those
+        # packages, and a test of cmd/errata-ext-jvm holds every function it links to what a
+        # baseline program built beside it links, as taskrunner-is-offline's test does.
+        jvm-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/jvm/*.go"
+            - "!$test"
+          allow:
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - math$
+            - path$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/plugin/sent$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/core/xmlparse$
+            - github.com/f-klement/errata/internal/extract/json$
+            - github.com/f-klement/errata/internal/extract/properties$
+            - github.com/f-klement/errata/internal/extract/yaml$
+        # The ansible plugin reads an inventory's INI with errata's own INI reader, the ini
+        # kind's Ansible dialect, and its YAML, group_vars, host_vars and requirements files with
+        # errata's YAML reader, the yaml kind's parser, as the ticket asks (#316). The yaml reader
+        # notes no key's tag, so the plugin walks yaml.v3's nodes again for the tags Ansible's
+        # loader refuses, as js-deps does; the yaml reader links yaml.v3 already. core, ini and
+        # yaml hold the reads of files a built in reader makes, so they import os, io/fs and
+        # path/filepath; the plugin calls none of them, and the linker leaves each out. This rule
+        # holds the plugin's own package to plugin-is-offline's list and those packages, and a
+        # test of cmd/errata-ext-ansible holds every function it links from os, syscall,
+        # golang.org/x/sys, io/fs, path/filepath, net and the packages below them to what a
+        # baseline program built beside it links, as encrypted-is-offline's test does.
+        ansible-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/ansible/*.go"
+            - "!$test"
+          allow:
+            - bytes$
+            - cmp$
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - path$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - unicode$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/plugin/sent$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/ini$
+            - github.com/f-klement/errata/internal/extract/yaml$
+            - go.yaml.in/yaml/v3$
+        # The python-framework plugin reads Python settings modules with the literal reader the
+        # literal and code kinds share, core/litparse, as the ticket asks (#73), its trees and
+        # paths with core's nodes and path reading, and check's values; it reads a pydantic env
+        # file with the dotenv plugin's package, which plugin-is-offline holds. core also holds
+        # the reads of files a built in reader makes, so it imports os and path/filepath; the
+        # plugin calls none of them, and the linker leaves each out. This rule holds the
+        # plugin's own package to plugin-is-offline's list and those packages, and a test of
+        # cmd/errata-ext-python-framework holds every function it links from os, syscall,
+        # golang.org/x/sys, io/fs, path/filepath, net and the packages below them to what a
+        # baseline program built beside it links, as taskrunner-is-offline's test does.
+        python-framework-is-offline:
+          list-mode: strict
+          files:
+            - "**/internal/ext/python-framework/*.go"
+            - "!$test"
+          allow:
+            - encoding/json$
+            - errors$
+            - fmt$
+            - io$
+            - maps$
+            - path$
+            - regexp$
+            - slices$
+            - strconv$
+            - strings$
+            - unicode$
+            - github.com/f-klement/errata/internal/plugin/wire$
+            - github.com/f-klement/errata/internal/plugin/serve$
+            - github.com/f-klement/errata/internal/check$
+            - github.com/f-klement/errata/internal/extract/core$
+            - github.com/f-klement/errata/internal/extract/core/litparse$
+            - github.com/f-klement/errata/internal/ext/dotenv$
         # errata plugin install fetches, and a run never does (ADR 0021), so one package of
         # errata's binary reaches the network: internal/plugin/install. Every other package of
         # internal and cmd is held off the packages that open a connection (net, net/http,

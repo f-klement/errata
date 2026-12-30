@@ -1,0 +1,1 @@
+{"jail":"sshd","running":"true","action":"dummy","present":"true","properties":{"actionban":"printf %b \"+\u003cip\u003e\\n\" \u003e\u003e /var/run/fail2ban/fail2ban.dummy\necho \"[sshd] dummy /var/run/fail2ban/fail2ban.dummy -- banned \u003cip\u003e (family: \u003cfamily\u003e)\"","timeout":"60"}}

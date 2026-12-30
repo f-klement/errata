@@ -368,6 +368,62 @@ func TestARunSendsWhatAPatternMadeFromTheFileMatches(t *testing.T) {
 	}
 }
 
+// A run reads what a protocol 8 plugin's search finds below a directory
+// and which of its dir names are directories: errata check with the fake
+// installed sends each file below group_vars, at any depth and sorted by
+// its path, and names m/cue.mod, a directory with no module.cue, in the
+// request's dirs, and the rule reports what the plugin found. Planted
+// breaks: the extractor's walks taking no dir names, which reported no
+// directory; compile never making a pattern deep, which refused the
+// directory group_vars/web.
+func TestARunSendsWhatAProtocol8SearchFinds(t *testing.T) {
+	path, _ := fakePlugin(t, t.TempDir(), "delver")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	root := t.TempDir()
+	var out, errs bytes.Buffer
+	if code := Execute(t.Context(), []string{"plugin", "install", "--root", root, "--file", path}, &out, &errs); code != ExitOK {
+		t.Fatalf("install: exit %d: %s", code, errs.String())
+	}
+	for name, text := range map[string]string{
+		"m/x.cue":                  "x\n",
+		"m/cue.mod/gen/lib.cue":    "g\n",
+		"group_vars/all.yml":       "a\n",
+		"group_vars/web/sub/b.yml": "b\n",
+		"group_vars/web/a.yml":     "w\n",
+		"pin.yaml":                 "v: x\n",
+		"errata.yaml": `checks:
+  - id: layout
+    reason: r
+    scope: repo
+    extract:
+      found: {delver: {file: m/x.cue, word: w, mode: search, tags: {up: "1", dirs: cue.mod, patterns: "group_vars/**"}}}
+      pin: {yaml: {file: pin.yaml, path: v}}
+    agree: [found, pin]
+`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out.Reset()
+	if code := Execute(t.Context(), []string{"check", "--root", root, "--config", filepath.Join(root, "errata.yaml")}, &out, &errs); code != ExitErrata {
+		t.Fatalf("exit %d: %s%s", code, out.String(), errs.String())
+	}
+	want := `"m/x.cue=x\n" at m/x.cue (found)
+          "group_vars/all.yml=a\n" at m/x.cue (found)
+          "group_vars/web/a.yml=w\n" at m/x.cue (found)
+          "group_vars/web/sub/b.yml=b\n" at m/x.cue (found)
+          "a dir: m/cue.mod" at m/x.cue (found)
+          "x" at pin.yaml:1 (pin)
+`
+	if !strings.Contains(out.String(), want) {
+		t.Errorf("the run does not report what the search found:\n%s", out.String())
+	}
+}
+
 // A provider of protocol 4 is asked at load whether it reads each live
 // entry's own object: its refusal is a config error, exit 2, naming the
 // plugin, the object and the reader; a reply that breaks the protocol

@@ -13,13 +13,38 @@ import (
 )
 
 // parsers are the yaml and json kinds' parsers, which workload.Parse reads
-// a manifest with, as the facade hands them to the k8s kind.
-var parsers = core.Parsers{
-	YAML: func(data []byte, expanded int) ([]*core.Node, int, error) {
-		return yaml.ParseNoted(data, expanded, nil)
-	},
-	JSON: ej.Parse,
+// a manifest with, as the facade hands them to the k8s kind. The YAML one
+// sets *typed to the first key of the file that sops would not load
+// (sopsTyped), if there is one, for a SOPS file to refuse.
+func parsers(typed **yaml.Key) core.Parsers {
+	note := func(k yaml.Key) {
+		if *typed == nil && sopsTyped(k) {
+			*typed = &k
+		}
+	}
+	return core.Parsers{
+		YAML: func(data []byte, expanded int) ([]*core.Node, int, error) {
+			return yaml.ParseKeyed(data, expanded, nil, note, nil)
+		},
+		JSON: ej.Parse,
+	}
 }
+
+// sopsTyped reports whether sops refuses the key k: sops 3.13.3 loads a
+// YAML file with yaml.v3 into values of any type and refuses a key that
+// is no string, so a key yaml.v3 resolves to a null, a bool, a number or
+// a time, such as a plain True, ~, 0x10, 1.10 or 2001-01-01, or one under
+// those tags, makes it refuse the file, to encrypt and to decrypt, where
+// errata's tree names the key by its text
+// (internal/extract/yaml/testdata/keys/sops.tsv). Under any other tag
+// yaml.v3 loads a key as a string, which sops reads: !!binary as its
+// decoded bytes, as errata's tree names it, and a local tag such as
+// !custom, or a tag yaml.v3 does not know, as its text. A merge key
+// resolves to !!merge, and is the reader's to read.
+func sopsTyped(k yaml.Key) bool { return sopsTypedTags[k.Resolved] }
+
+// sopsTypedTags are the tags of the keys yaml.v3 loads as no string.
+var sopsTypedTags = map[string]bool{"!!null": true, "!!bool": true, "!!int": true, "!!float": true, "!!timestamp": true}
 
 // format is how a file is read, chosen by its name as sops chooses it.
 type format int
@@ -117,7 +142,8 @@ func (r *reading) load(f wire.File) (source, error) {
 // that key from every document. Any other file is read as a manifest, each
 // value that holds {{ not literal, and a SealedSecret's ciphertext hidden.
 func (r *reading) loadTree(f wire.File) (source, error) {
-	docs, err := workload.Parse(core.Source{File: f.Path, Limit: r.limit}, parsers, f.Data, r.spent)
+	var typed *yaml.Key
+	docs, err := workload.Parse(core.Source{File: f.Path, Limit: r.limit}, parsers(&typed), f.Data, r.spent)
 	if err != nil {
 		return source{}, err
 	}
@@ -128,6 +154,10 @@ func (r *reading) loadTree(f wire.File) (source, error) {
 		}
 		hideSealed(docs)
 		return src, nil
+	}
+	if typed != nil {
+		return source{}, fmt.Errorf("%s:%d: sops cannot load the file: the key %s is a %s to its YAML loader, yaml.v3, and sops refuses a key that is no string; quote it",
+			f.Path, typed.Line, core.Quote(typed.Text), typed.Resolved)
 	}
 	meta := docs[0].Field["sops"]
 	for _, d := range docs {

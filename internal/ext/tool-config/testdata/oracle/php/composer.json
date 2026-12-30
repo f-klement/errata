@@ -1,0 +1,6 @@
+{
+    "description": "The NEON oracle of the tool-config plugin: nette/neon at the release its corpus came from (neon_oracle_test.go).",
+    "require": {
+        "nette/neon": "3.4.10"
+    }
+}

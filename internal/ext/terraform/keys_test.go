@@ -334,3 +334,53 @@ func TestAJSONStringWithATemplateIsNotLiteral(t *testing.T) {
 		}
 	}
 }
+
+// A short version reads as Terraform reads it (writtenOut): written out
+// to three numbers bare and after =, <= and >, as is in the other
+// comparators, and a ~> of one number not literal where hashicorp/go-version
+// reads it, as a lower bound alone, though a provider's go-versions reads
+// it as RubyGems does. Planted breaks: writtenOut padding after >=;
+// threeNumbers adding one zero only; versions leaving required_version
+// out; coreReader's ~> test passing a ~> of one number.
+func TestAShortVersionIsWrittenOut(t *testing.T) {
+	tf := `terraform {
+  required_version = "1.14"
+  required_providers {
+    a = { source = "x/a", version = "= 1.2" }
+    b = { source = "x/b", version = ">= 1.2, <= 2, > 1, < 3.1, != 1.5, ~> 1" }
+    c = { source = "x/c", version = "v1.2.3, 1.2-beta" }
+  }
+}
+terraform {
+  required_version = "~> 1"
+}
+module "m" {
+  source  = "x/m/aws"
+  version = "~> 1.2"
+}
+module "n" {
+  source  = "x/n/aws"
+  version = "~> 2"
+}
+`
+	lock := `provider "registry.terraform.io/x/a" {
+  version     = "1.2"
+  constraints = "1"
+}
+`
+	fs := files("m/main.tf", tf, "m/.terraform.lock.hcl", lock)
+	for spec, want := range map[string]string{
+		`{"dir": "m", "key": "required_version"}`:               "m/main.tf:2=1.14.0\nm/main.tf:10=~> 1 (not literal)",
+		`{"dir": "m", "provider": "x/a", "key": "constraint"}`:  "m/main.tf:4== 1.2.0",
+		`{"dir": "m", "provider": "x/b", "key": "constraint"}`:  "m/main.tf:5=>= 1.2, <= 2.0.0, > 1.0.0, < 3.1, != 1.5, ~> 1",
+		`{"dir": "m", "provider": "x/c", "key": "constraint"}`:  "m/main.tf:6=v1.2.3, 1.2-beta",
+		`{"dir": "m", "module": "m", "key": "version"}`:         "m/main.tf:14=~> 1.2",
+		`{"dir": "m", "module": "n", "key": "version"}`:         "m/main.tf:18=~> 2 (not literal)",
+		`{"dir": "m", "provider": "x/a", "key": "version"}`:     "m/.terraform.lock.hcl:2=1.2.0",
+		`{"dir": "m", "provider": "x/a", "key": "constraints"}`: "m/.terraform.lock.hcl:3=1.0.0",
+	} {
+		if got := read(t, spec, fs...); got != want {
+			t.Errorf("%s: got %q, want %q", spec, got, want)
+		}
+	}
+}

@@ -93,6 +93,9 @@ func (r *reader) call() (result, error) {
 		return none("the module block %s sets no %s", r.s.module, r.s.key), nil
 	}
 	v, err := r.value(*st, r.s.key, "the module's "+r.s.key)
+	if r.s.key == "version" {
+		return result{values: versions([]wire.Value{v}, coreReader)}, err
+	}
 	return result{values: []wire.Value{v}}, err
 }
 
@@ -105,7 +108,9 @@ func (r *reader) terraformBlock() (result, error) {
 		return none("%s", why), err
 	}
 	if r.s.key == "required_version" {
-		return r.settings(m.versions, "no terraform block of %s sets required_version", r.where())
+		res, err := r.settings(m.versions, "no terraform block of %s sets required_version", r.where())
+		res.values = versions(res.values, coreReader)
+		return res, err
 	}
 	head, rest, _ := strings.Cut(r.s.key, ".")
 	b := m.backend

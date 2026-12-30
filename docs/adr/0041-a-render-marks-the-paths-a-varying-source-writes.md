@@ -69,6 +69,21 @@ the entry's path, `fields` or `object_fields` selects by a value, which a marked
 and a second read that selects other values shows the same; either reads every value of an object
 with marks as not literal.
 
+A read that selects nothing has no value to mark. Before #416 the `rendered` kind returned it as an
+empty list, so with `allow_empty` a negated `exists`, an `all` or a `size() == 0` passed on a filter
+beside a marked value, where the value the source writes could have been selected. A read that
+selects no value of an object whose source varies is therefore unknown, naming the plugin, where its
+path may reach a value the source writes: the object is marked whole, or the path, read from the
+object or from the container, port, mount or volume the entry names, does not leave every marked
+pointer at some step (a filter never does). An object marked whole is matched by the selector's kind
+alone: the mark may hold its apiVersion, name or namespace, as a chart's Capabilities choose an
+apiVersion, so a selector by any of them may select it in another render. Kind stays literal for
+this match, though a marker there also marks the object whole: a template whose kind varies is rare,
+and reading it as varying would make every empty read of a chart with any whole mark unknown. A path
+apart from every mark, such as a field the object does not write, still reads empty, and so does any
+read of an object that does not vary. The live kind holds a reply's marked files to the same rule
+([ADR 0043](0043-a-live-read-marks-the-values-it-could-not-read-for-sure.md)).
+
 The `applied` kind and a plugin's entry that names a render keep the object's grain: a predict may
 move or default what a path names, and a plugin's value names a line, not a path. An applied entry
 lost a rendered object's mark altogether before this change, since the predict returns objects

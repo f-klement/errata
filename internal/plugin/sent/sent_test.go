@@ -236,3 +236,23 @@ func TestARequestsNotDirsAreFoundAsItsFilesAre(t *testing.T) {
 		t.Error("Request took a file Index refuses")
 	}
 }
+
+// Request holds a request's dirs apart from its not_dirs: Dir finds each
+// under any spelling path.Clean makes of it, and no other path, a path of
+// not_dirs and a file sent included. Planted breaks: Request dropping
+// dirs; Dir not cleaning its argument; Dir reading not_dirs.
+func TestARequestsDirsAreFoundApartFromItsNotDirs(t *testing.T) {
+	req := wire.ExtractRequest{Protocol: wire.Protocol8, Files: files("m/a.cue"), NotDirs: []string{"lib"}, Dirs: []string{"m/cue.mod", "cue.mod"}}
+	x, err := Request(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"m/cue.mod": true, "./m/x/../cue.mod": true, "cue.mod": true, "CUE.MOD": false, "lib": false, "m/a.cue": false, "m": false} {
+		if got := x.Dir(name); got != want {
+			t.Errorf("Dir(%q) = %v, want %v", name, got, want)
+		}
+	}
+	if x.NotDir("cue.mod") {
+		t.Error("a path of dirs reads as one of not_dirs")
+	}
+}

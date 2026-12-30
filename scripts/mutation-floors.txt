@@ -145,6 +145,9 @@ internal/ext/python-deps           85        85      5
 # ext/python-tool: new with the Python tool configuration plugin (#69), held to
 # the same floor.
 internal/ext/python-tool           85        85      5
+# ext/tool-config: new with the language toolchain configuration plugin (#72),
+# held to the same floor.
+internal/ext/tool-config           85        85      5
 # ext/proto: new with the Protocol Buffers plugin (#49), held to the same floor.
 internal/ext/proto                 85        85      5
 # ext/gemspec: new with the gemspec plugin (#322), held to the same floor.
@@ -163,6 +166,8 @@ internal/ext/cluster-config        85        85      5
 # held to the same floor.
 internal/ext/prometheus            85        85      5
 internal/ext/alertmanager          85        85      5
+# ext/devloop: new with the Skaffold, DevSpace and Tilt plugin (#95), held to the same floor.
+internal/ext/devloop               85        85      5
 # ext/cmake and ext/meson: new with the CMake and Meson plugins (#61), held to the same floor.
 internal/ext/cmake                 85        85      5
 internal/ext/meson                 85        85      5
@@ -179,8 +184,12 @@ internal/ext/openapi               85        85      5
 internal/ext/js-deps               85        85      5
 # ext/grafana: new with the Grafana plugin (#315), held to the same floor.
 internal/ext/grafana               85        85      5
+# ext/ansible: new with the Ansible plugin (#316), held to the same floor.
+internal/ext/ansible               85        85      5
 # ext/truenas: new with the TrueNAS plugin (#394), held to the same floor.
 internal/ext/truenas               85        85      5
+# ext/jvm: new with the JVM application configuration plugin (#70), held to the same floor.
+internal/ext/jvm                   85        85      5
 # ext/webserver: new with the web server plugin (#42), held to the same floor.
 internal/ext/webserver             85        85      5
 # ext/terraform: new with the Terraform and OpenTofu plugin (#313), held to the same floor.
@@ -202,6 +211,10 @@ internal/ext/rego                  85        85      5
 internal/ext/rust-framework        85        85      5
 # ext/dockerbuild: new with the Docker build configs plugin (#96), held to the same floor.
 internal/ext/dockerbuild           85        85      5
+# ext/edn: new with the EDN plugin (#303), held to the same floor.
+internal/ext/edn                   85        85      5
+# ext/python-framework: new with the Python framework settings plugin (#73), held to the same floor.
+internal/ext/python-framework      85        85      5
 # The facade: 100%, efficacy 100%, 22 of 22 covered since tool_version (#46) on
 # 2026-10-23. It read 65.00% before, 7 of its 20 mutants after the first func
 # literal of the kinds table, with a floor of 64, until the comparisons that say
@@ -444,3 +457,5 @@ scripts/testreach                  85        85      5      mutant 16.4 pass 16.
 scripts/weakened                   85        85      5      mutant 0.4 pass 0.2 measuring 3 measured 2026-11-14
 # ext/psd1: new with the PowerShell data file plugin (#309), held to the same floor.
 internal/ext/psd1                  85        85      5
+# ext/nix: new with the Nix plugin (#87), held to the same floor.
+internal/ext/nix                   85        85      5

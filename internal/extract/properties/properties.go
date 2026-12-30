@@ -108,6 +108,22 @@ func Build(p Spec) (check.Extractor, error) {
 	return core.EntryExtractor{Source: src, Query: core.Query{Key: l.key, HasKey: true}, Read: core.TemplateRead(p.File, l.read), NotLiteral: notLiteral(p.File)}, nil
 }
 
+// Read reads data as java.util.Properties.load reads it in encoding,
+// iso-8859-1 or utf-8 as Spec.Encoding names them, and calls visit with
+// every key and value in file order, at the line where the key starts. It
+// is the reader of a plugin that reads a properties file as a JVM tool
+// loads it, such as Spring Boot or Log4j, so the plugin reads the bytes as
+// this kind does. Its work is bounded by the file's size, as Build's is.
+func Read(data []byte, encoding string, visit func(key, value string, line int) error) error {
+	enc, err := parseEncoding(encoding)
+	if err != nil || enc == asciiOnly {
+		return fmt.Errorf("properties: Read takes iso-8859-1 or utf-8, not %s", core.Quote(encoding))
+	}
+	return loader{enc: enc}.read(data, core.NewMeter(len(data)), func(e *core.Entry) error {
+		return visit(string(e.Key), string(e.Value), e.Line)
+	})
+}
+
 // An encoding is how the loader that reads a file turns its bytes into
 // characters. Java's loaders differ, and a \uXXXX escape reads the same
 // under all of them:

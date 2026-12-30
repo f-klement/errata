@@ -227,3 +227,36 @@ func TestAnExtractRequestNamesNotDirsFromProtocol7(t *testing.T) {
 		t.Fatalf("%s, %v", out, err)
 	}
 }
+
+// From protocol 8 on an extract request may name dirs, the paths of the
+// searches' dirs that are directories, beside not_dirs and by its rules:
+// each once, each a path of names joined by /, never empty; below
+// protocol 8 it holds none, and errata leaves it out when it has none.
+// Planted breaks: dirs left unchecked, which took every row; the
+// protocol check at Protocol7, which took protocol 7's; not_dirs' check
+// returning before dirs is checked, which took a bad dirs beside a good
+// not_dirs.
+func TestAnExtractRequestNamesDirsFromProtocol8(t *testing.T) {
+	const tail = `"op": "extract", "spec": {}, "files": [], "values": {}, "max_bytes": 1`
+	for raw, want := range map[string]string{
+		`{"protocol": 7, ` + tail + `, "dirs": ["cue.mod"]}`:                       "protocol 7 has no member dirs",
+		`{"protocol": 8, ` + tail + `, "dirs": []}`:                                "dirs is empty",
+		`{"protocol": 8, ` + tail + `, "dirs": ["a", "a"]}`:                        `dirs names "a" twice`,
+		`{"protocol": 8, ` + tail + `, "dirs": ["../a"]}`:                          "dirs: the path",
+		`{"protocol": 8, ` + tail + `, "not_dirs": ["lib"], "dirs": ["a", "a"]}`:   `dirs names "a" twice`,
+		`{"protocol": 8, ` + tail + `, "not_dirs": ["lib", "lib"], "dirs": ["a"]}`: `not_dirs names "lib" twice`,
+	} {
+		var r ExtractRequest
+		if err := Decode([]byte(raw), &r); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %s", raw, err, want)
+		}
+	}
+	var r ExtractRequest
+	if err := Decode([]byte(`{"protocol": 8, `+tail+`, "not_dirs": ["lib"], "dirs": ["m/cue.mod", "cue.mod"]}`), &r); err != nil || !slices.Equal(r.Dirs, []string{"m/cue.mod", "cue.mod"}) || !slices.Equal(r.NotDirs, []string{"lib"}) {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	out, err := json.Marshal(ExtractRequest{Protocol: Protocol8, Op: OpExtract, Spec: json.RawMessage(`{}`), Files: []File{}, Values: map[string][]Value{}, MaxBytes: 1})
+	if err != nil || strings.Contains(string(out), "dirs") {
+		t.Fatalf("%s, %v", out, err)
+	}
+}

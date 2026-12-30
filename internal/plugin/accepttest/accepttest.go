@@ -52,6 +52,9 @@ type Plugin struct {
 	// NotDirs are each extract request's not_dirs, from protocol 7 on: the
 	// paths errata's searches found to be no directory.
 	NotDirs []string
+	// Dirs are each extract request's dirs, from protocol 8 on: the paths
+	// of errata's searches' dirs that are directories.
+	Dirs []string
 }
 
 // Within is p with max_bytes maxBytes.
@@ -64,6 +67,13 @@ func (p Plugin) Within(maxBytes int64) Plugin {
 // searches found each to be no directory.
 func (p Plugin) WithNotDirs(paths ...string) Plugin {
 	p.NotDirs = paths
+	return p
+}
+
+// WithDirs is p with the dirs paths, as errata sends them when the dirs
+// of its searches name each and each is a directory.
+func (p Plugin) WithDirs(paths ...string) Plugin {
+	p.Dirs = paths
 	return p
 }
 
@@ -183,7 +193,7 @@ func (p Plugin) Accept(t T, b wire.Built, files ...wire.File) (wire.ExtractReply
 	if files == nil {
 		files = []wire.File{}
 	}
-	out := p.Send(t, wire.ExtractRequest{Protocol: p.protocol(), Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: p.maxBytes(), NotDirs: p.NotDirs})
+	out := p.Send(t, wire.ExtractRequest{Protocol: p.protocol(), Op: wire.OpExtract, Spec: b.Spec, Files: files, Values: map[string][]wire.Value{}, MaxBytes: p.maxBytes(), NotDirs: p.NotDirs, Dirs: p.Dirs})
 	reply, values, err := plugin.AcceptExtract(d, out, files, p.maxBytes())
 	if err != nil {
 		return reply, nil, fmt.Errorf("errata refuses the extract reply %s: %w", out, err)

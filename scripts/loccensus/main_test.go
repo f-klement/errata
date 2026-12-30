@@ -37,6 +37,7 @@ func realTree(t *testing.T) []string {
 // file of a language the census has no rule for is still counted, as other.
 // The planted break: census skipping a file of no known language.
 func TestEveryTrackedFileIsCountedOnce(t *testing.T) {
+	slowOnly(t)
 	files := realTree(t)
 	rows, err := census(root, files)
 	if err != nil {

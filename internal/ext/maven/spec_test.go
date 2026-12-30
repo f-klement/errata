@@ -98,7 +98,7 @@ func TestFieldDefaults(t *testing.T) {
 func TestMavenConfig(t *testing.T) {
 	p := accepttest.File("app/pom.xml", pomText("<groupId>g</groupId><artifactId>a</artifactId>\n<properties><x>pom</x></properties>\n<version>${x}</version>\n"))
 	for cfg, want := range map[string]string{
-		"-Dx=1\n":                  "1@.mvn/maven.config:1",
+		"-Dx=1\n":                  "1.0.0@.mvn/maven.config:1",
 		"-Dx\n":                    "true@.mvn/maven.config:1",
 		"--batch-mode\n-Dy=2\n":    "pom@app/pom.xml:3",
 		"# -Dx=no\n\n-Dx=a\n-Dx=b": "b@.mvn/maven.config:4",

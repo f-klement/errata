@@ -85,23 +85,24 @@ func TestCheckSearches(t *testing.T) {
 	}
 }
 
-// The describe reply of protocols 3, 4, 6 and 7 is protocol 2's, and
-// errata offers 1 to 7. Planted breaks: versionMembers without the case of
-// protocol 3, of protocol 4, of protocol 6 or of protocol 7, which refused
-// the reply.
+// The describe reply of protocols 3, 4, 6, 7 and 8 is protocol 2's, and
+// errata offers 1 to 8. Planted breaks: versionMembers without the case of
+// protocol 3, of protocol 4, of protocol 6, of protocol 7 or of protocol
+// 8, which refused the reply.
 func TestProtocol3DescribesAsProtocol2(t *testing.T) {
 	for _, raw := range []string{
 		`{"protocol": 3, "name": "py", "version": "0.1.0", "operations": ["extract"], "where": "files", "fields": []}`,
 		`{"protocol": 4, "name": "py", "version": "0.1.0", "operations": ["extract"], "where": "files", "fields": []}`,
 		`{"protocol": 6, "name": "py", "version": "0.1.0", "operations": ["extract"], "where": "files", "fields": []}`,
 		`{"protocol": 7, "name": "py", "version": "0.1.0", "operations": ["extract"], "where": "files", "fields": []}`,
+		`{"protocol": 8, "name": "py", "version": "0.1.0", "operations": ["extract"], "where": "files", "fields": []}`,
 	} {
 		var d DescribeReply
 		if err := Decode([]byte(raw), &d); err != nil || d.Check() != nil || !d.Provides(OpExtract) || d.Provides(OpRead) {
 			t.Fatalf("%s: %+v, %v", raw, d, err)
 		}
 	}
-	if !slices.Equal(Protocols, []int{Protocol, Protocol2, Protocol3, Protocol4, Protocol5, Protocol6, Protocol7}) {
+	if !slices.Equal(Protocols, []int{Protocol, Protocol2, Protocol3, Protocol4, Protocol5, Protocol6, Protocol7, Protocol8}) {
 		t.Fatalf("Protocols is %v", Protocols)
 	}
 }
@@ -175,6 +176,53 @@ func TestCheckSearchesTakesPatterns(t *testing.T) {
 		err := Description{Searches: []Search{c.search}}.CheckSearches(Protocol3)
 		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 			t.Errorf("%+v: got %v, want %q", c.search.Patterns, err, c.want)
+		}
+	}
+}
+
+// From protocol 8 on a search may name dirs, and a pattern may hold one
+// name ** as its last name or the one before it. dirs decodes as an
+// optional member, counts toward MaxCandidates, is checked as names are,
+// and may stand alone in a search; below protocol 8 it is refused, and a
+// pattern's ** is checked as two * are, so a/** passes there and a/**/x
+// does not. Planted breaks: the protocol check of dirs dropped; dirs left
+// out of the total; dirs not checked by checkNames; a search of dirs
+// alone refused as naming no file; ** taken anywhere before the last
+// name; a second ** taken; ** taken as a name below protocol 8.
+func TestCheckSearchesTakesDirsAndRecursivePatterns(t *testing.T) {
+	var d Description
+	raw := `{"label": "l", "not_literal": false, "shape": "flat", "fields": [], "reads": [], "searches": [{"names": ["cue.mod/module.cue"], "dirs": ["cue.mod"], "patterns": ["group_vars/**"]}]}`
+	if err := Decode([]byte(raw), &d); err != nil || !slices.Equal(d.Searches[0].Dirs, []string{"cue.mod"}) {
+		t.Fatalf("%+v, %v", d.Searches, err)
+	}
+	many := make([]string, MaxCandidates)
+	for i := range many {
+		many[i] = "n" + strconv.Itoa(i)
+	}
+	for _, c := range []struct {
+		protocol int
+		search   Search
+		want     string
+	}{
+		{8, Search{Names: []string{}, Dirs: []string{"cue.mod"}}, ""},
+		{8, Search{Names: []string{"cue.mod"}, Dirs: []string{"cue.mod"}}, ""},
+		{7, Search{Names: []string{"a"}, Dirs: []string{"cue.mod"}}, "protocol 7 has no member dirs in a search"},
+		{7, Search{Names: []string{"a"}, Dirs: []string{}}, "protocol 7 has no member dirs in a search"},
+		{8, Search{Names: []string{}, Dirs: []string{"a", "a"}}, `its dirs: it names "a" twice`},
+		{8, Search{Names: []string{}, Dirs: []string{"../a"}}, "its dirs: the path"},
+		{8, Search{Names: many[:MaxCandidates-1], Dirs: []string{"x"}}, ""},
+		{8, Search{Names: many, Dirs: []string{"x"}}, "more than 1024"},
+		{8, Search{Names: []string{}, Patterns: []string{"group_vars/**", "**", "**/*.yml", "t/**/{file}.*"}, Fold: true}, ""},
+		{8, Search{Names: []string{}, Patterns: []string{"a/**/b/c"}}, `"a/**/b/c" holds ** before the name before its last`},
+		{8, Search{Names: []string{}, Patterns: []string{"**/**"}}, `"**/**" holds ** twice`},
+		{8, Search{Names: []string{}, Patterns: []string{"a/**x/b"}}, "holds a * before its last name"},
+		{8, Search{Names: []string{}, Patterns: []string{"a/*/b"}}, "holds a * before its last name"},
+		{7, Search{Names: []string{}, Patterns: []string{"a/**"}}, ""},
+		{7, Search{Names: []string{}, Patterns: []string{"a/**/b"}}, "holds a * before its last name"},
+	} {
+		err := Description{Searches: []Search{c.search}}.CheckSearches(c.protocol)
+		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("protocol %d, %+v: got %v, want %q", c.protocol, c.search, err, c.want)
 		}
 	}
 }

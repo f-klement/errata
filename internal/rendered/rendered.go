@@ -229,7 +229,11 @@ func (x *extractor) ExtractWith(ctx context.Context, root string, _ map[string][
 	if err != nil {
 		return nil, err
 	}
-	return valuesIn(ctx, root, Key, x.reader, objs, filters(x.s.Path, x.s.Fields, x.s.ObjectFields))
+	vs, read, err := valuesIn(ctx, root, Key, x.reader, objs, filters(x.s.Path, x.s.Fields, x.s.ObjectFields))
+	if err != nil {
+		return nil, err
+	}
+	return vs, x.unread(objs, read)
 }
 
 // filters reports whether path, or a path of fields or objectFields, holds
@@ -263,21 +267,26 @@ func render(ctx context.Context, key string, p provider.Provider, src provider.S
 // holds a variable Flux replaces is not literal, as the k8s reader marks
 // one in a manifest. A value of an object with marks is not literal where
 // it holds a marked path (atMarks); filters says the reader selects by a
-// value, as a filter does.
-func valuesIn(ctx context.Context, root, key string, reader core.FileReader, objs []provider.Object, filters bool) ([]check.Value, error) {
+// value, as a filter does. read says, for each of objs, whether reader
+// selected a value of it.
+func valuesIn(ctx context.Context, root, key string, reader core.FileReader, objs []provider.Object, filters bool) ([]check.Value, []bool, error) {
 	substitutes, err := gitopsres.Substitutes(ctx, root, extract.Parsers().YAML)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	stream, err := documents(key, objs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	vs, err := reader.FromShared(stream, &core.Spent{})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return placed(vs, objs, substitutes, atMarks(key, reader, objs, vs, stream, filters)), nil
+	read := make([]bool, len(objs))
+	for _, v := range vs {
+		read[v.At.Line/2-1] = true
+	}
+	return placed(vs, objs, substitutes, atMarks(key, reader, objs, vs, stream, filters)), read, nil
 }
 
 // sentinel is the text atMarks writes at each marked path. A stream that

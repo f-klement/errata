@@ -70,11 +70,15 @@ type Spec struct {
 	Needrestart string          `json:"needrestart,omitempty"`
 	Systemd     string          `json:"systemd,omitempty"`
 	eth         ethtoolSpec
-	// Fail2ban names a jail, {jail}, read strictly as the object is
-	// (parseJail) into jail; Ufw takes status (fail2ban.go, ufw.go).
-	Fail2ban json.RawMessage `json:"fail2ban,omitempty"`
-	Ufw      string          `json:"ufw,omitempty"`
-	jail     string
+	// Fail2ban names a jail, {jail}, or properties of its action,
+	// {jail, action, properties}, read strictly as the object is
+	// (parseJail) into jail, f2bAction and f2bProps; Ufw takes status
+	// (fail2ban.go, f2baction.go, ufw.go).
+	Fail2ban  json.RawMessage `json:"fail2ban,omitempty"`
+	Ufw       string          `json:"ufw,omitempty"`
+	jail      string
+	f2bAction string
+	f2bProps  []string
 
 	// path is the absolute path on the host the read fetches, or for a
 	// package the reply's path with a / before it (packagePath).

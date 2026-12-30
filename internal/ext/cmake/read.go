@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -396,8 +397,29 @@ func (s spec) project(args []earg) []picked {
 	if i+1 == len(args) || projectKeywords[args[i+1].text] {
 		return nil
 	}
-	return []picked{{args[i+1], s.projectWhy(args, len(at), first, i)}}
+	v := args[i+1]
+	if s.arg == "VERSION" {
+		v.text = writtenOut(v.text)
+	}
+	return []picked{{v, s.projectWhy(args, len(at), first, i)}}
 }
+
+// writtenOut is v, a project's version, with zeros added up to three
+// numbers when it has one or two numbers and nothing else. CMake compares
+// 1.2 as 1.2.0 (measured with CMake 4.3.4: 1.2 VERSION_EQUAL 1.2.0, and
+// 1.2 VERSION_LESS 1.2.3), where errata's semver reads a version of one or
+// two numbers as every release it starts. Any other text is v. A version
+// CMake refuses or rewrites is not literal (projectVersionWhy), and a value
+// that is not literal is given as written.
+func writtenOut(v string) string {
+	for shortVersion.MatchString(v) {
+		v += ".0"
+	}
+	return v
+}
+
+// shortVersion is a version of one or two numbers and nothing else.
+var shortVersion = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?$`)
 
 // projectPlaces are the places of the spec's keyword in a project() call,
 // and the place of its first keyword, or 0.

@@ -94,7 +94,7 @@ func TestAProfileMatchesByTheExpandedKey(t *testing.T) {
 	check(t, "a profile's key not known", "dependencies.dependency.version", `error: pom.xml: line 7: the groupId of the entry at line 7, "${env.G}", is not known before Maven runs...`, pom("junit", "", "${env.G}", ""))
 	check(t, "an empty classifier, the project's", "dependencies.dependency.version", "?4.12@pom.xml:4", pom("junit", "<classifier/>", "junit", ""))
 	check(t, "an empty classifier, the profile's", "dependencies.dependency.version", "?4.12@pom.xml:4", pom("junit", "", "junit", "<classifier/>"))
-	check(t, "an empty classifier, managed", "dependencyManagement.dependencies.dependency.version", `4.12@pom.xml:3 | ?4.13.2@pom.xml:5 if profile "p" of pom.xml is active`, accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version>
+	check(t, "an empty classifier, managed", "dependencyManagement.dependencies.dependency.version", `4.12.0@pom.xml:3 | ?4.13.2@pom.xml:5 if profile "p" of pom.xml is active`, accepttest.File("pom.xml", pomText(`<groupId>g</groupId><artifactId>a</artifactId><version>1</version>
 <dependencyManagement><dependencies>`+dep("junit", "junit", "<version>4.12</version><classifier/>")+`</dependencies></dependencyManagement>
 <profiles><profile><id>p</id><activation><activeByDefault>true</activeByDefault></activation>
 <dependencyManagement><dependencies>`+dep("junit", "junit", "<version>4.13.2</version>")+`</dependencies></dependencyManagement>

@@ -65,7 +65,8 @@ func describe(s spec) wire.Description {
 // dialect's loader refuses or skips a line of; and with no value, saying
 // why, when the spec names a key no file sets.
 func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
-	values, err := serve.EachFile(req.Files, func(f wire.File, room int) ([]wire.Value, error) { return s.read(f, req.MaxBytes, room) })
+	left := newReply(req.MaxBytes)
+	values, err := serve.EachFile(req.Files, func(f wire.File, room int) ([]wire.Value, error) { return s.read(f, req.MaxBytes, room, left) })
 	switch {
 	case err != nil:
 		return serve.Failed(err)

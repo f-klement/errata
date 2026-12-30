@@ -1,0 +1,2 @@
+The jail sshd action dummy has the following properties:
+ESCAPE_CRE, ESCAPE_VN_CRE, actionban, actioncheck, actionflush, actionreban, actionreload, actionrepair, actionstart, actionstop, actionunban, actname, banEpoch, chain, init, name, port, protocol, target, timeout, to_target

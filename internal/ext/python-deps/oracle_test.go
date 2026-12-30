@@ -180,11 +180,25 @@ func (ta *tally) compare(t *testing.T, file, data, name string, want []string, r
 		ta.agree++
 	case err != nil:
 		ta.overRefused++
-	case !slices.Equal(sorted(have), sorted(want)):
+	case !slices.Equal(sorted(have), sorted(writtenOutAll(want))):
 		t.Errorf("%s for %s: the kind reads %q, the tool %q\n%s", file, name, have, want, data)
 	default:
 		ta.agree++
 	}
+}
+
+// writtenOutAll is want, the values the tool's reading makes, with each
+// literal one written out as the kind writes it (writtenOut): the tool
+// compares 1.26 as 1.26.0, which TestAShortVersionIsWrittenOut cites,
+// and keeps the text as written.
+func writtenOutAll(want []string) []string {
+	out := slices.Clone(want)
+	for i, w := range out {
+		if !strings.HasPrefix(w, "!") {
+			out[i] = writtenOut(w)
+		}
+	}
+	return out
 }
 
 // sorted is a sorted copy of s.
@@ -250,7 +264,7 @@ func TestPipfilesAgreeWithPipenv(t *testing.T) {
 						have[i] = "!"
 					}
 				}
-				if !slices.Equal(have, want) {
+				if !slices.Equal(have, writtenOutAll(want)) {
 					t.Errorf("Pipfile for %s: the kind reads %q, pipenv %q\n%s", name, have, want, c.File)
 					continue
 				}
@@ -307,7 +321,7 @@ func TestPipfileLocksAgreeWithPipenv(t *testing.T) {
 			switch {
 			case err != nil:
 				ta.overRefused++
-			case !slices.Equal(have, want):
+			case !slices.Equal(have, writtenOutAll(want)):
 				t.Errorf("Pipfile.lock for %s: the kind reads %q, pipenv %q\n%s", name, have, want, c.File)
 			default:
 				ta.agree++
@@ -433,7 +447,7 @@ func TestSetupCfgsAgreeWithSetuptools(t *testing.T) {
 			switch {
 			case err != nil:
 				ta.overRefused++
-			case !slices.Equal(sorted(clauses(have)), sorted(clauses(want))):
+			case !slices.Equal(sorted(clauses(have)), sorted(clauses(writtenOutAll(want)))):
 				t.Errorf("setup.cfg for %s: the kind reads %q, setuptools %q\n%s", name, have, want, c.File)
 			default:
 				ta.agree++
@@ -500,6 +514,14 @@ func TestPixiLocksAgreeWithRattler(t *testing.T) {
 				if v = strings.TrimPrefix(v, "!"); !slices.Contains(set, v) {
 					set = append(set, v)
 				}
+			}
+			// The kind writes a literal version out and leaves the others
+			// as written, and the two forms compare alike in rattler.
+			for i, v := range set {
+				set[i] = writtenOut(v)
+			}
+			for i, v := range want {
+				want[i] = writtenOut(v)
 			}
 			if !slices.Equal(sorted(set), sorted(want)) {
 				t.Errorf("pixi.lock for %s: the kind reads %q, rattler %q\n%s", name, set, want, c.File)

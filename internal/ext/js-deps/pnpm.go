@@ -24,6 +24,7 @@ type workspace struct {
 	path     string
 	catalogs map[string]*core.Node
 	order    []string // the catalogs' names in the file's order
+	keys     *keys    // how the file wrote its keys
 }
 
 // defaultCatalog is the name of the catalog a range catalog: names, which
@@ -37,11 +38,12 @@ const defaultCatalog = "default"
 // string, and the default catalog defined twice. An empty file defines no
 // catalog.
 func readWorkspace(f wire.File, limit int64) (*workspace, error) {
-	t, err := core.Source{File: f.Path, Limit: limit}.ParseManifest(f.Data, workspaceName, core.YAMLFormat, firstDocument, false)
+	ks := newKeys(f.Data)
+	t, err := core.Source{File: f.Path, Limit: limit}.ParseManifest(f.Data, workspaceName, core.YAMLFormat, ks.firstDocument, false)
 	if err != nil {
 		return nil, placed(f.Path, err)
 	}
-	w := &workspace{path: f.Path, catalogs: map[string]*core.Node{}}
+	w := &workspace{path: f.Path, catalogs: map[string]*core.Node{}, keys: ks}
 	if t == nil || t.Shape == core.Scalar && t.Type == core.TypeNull {
 		return w, nil
 	}
@@ -54,33 +56,35 @@ func readWorkspace(f wire.File, limit int64) (*workspace, error) {
 	return w, w.define(t)
 }
 
-// firstDocument is the first document of a YAML file, nil for a file of
-// none, as js-yaml's load gives pnpm undefined for it. A file with a tag
-// pnpm's loader would refuse or read into no string, such as !custom,
-// !!binary or !!int, anywhere in it, is refused: on a value (taggedLine)
-// or on a key (keyTag), at the first line of either.
-func firstDocument(data []byte) (*core.Node, error) {
+// firstDocument is the first document of data, a YAML file, nil for a
+// file of none, as js-yaml's load gives pnpm undefined for it, with ks
+// reading its keys. ks's cursor reads data. A file with a tag pnpm's
+// loader would refuse or read into no string, such as !custom, !!binary
+// or !!int, anywhere in it, is refused: on a value (taggedLine, and
+// keys.tagged for a !!str js-yaml drops) or on a key (keys), at the first
+// line of any.
+func (ks *keys) firstDocument(data []byte) (*core.Node, error) {
 	tagged := 0
-	docs, _, err := yaml.ParseNoted(data, 0, func(n *core.Node, tag string, _ bool) {
+	docs, _, err := yaml.ParseKeyed(data, 0, func(n *core.Node, tag string, _ bool) {
 		tagged = taggedLine(tagged, n, tag)
-	})
+	}, ks.note, ks.tagged)
 	if err != nil || len(docs) == 0 {
 		return nil, err
 	}
 	if len(docs) > 1 {
 		return nil, core.LineError(docs[1].Line, "a second YAML document, which pnpm's loader refuses")
 	}
-	if line, why := firstTag(data, tagged); line > 0 {
+	if line, why := ks.firstTag(tagged); line > 0 {
 		return nil, core.LineError(line, "%s", why)
 	}
 	return docs[0], nil
 }
 
-// firstTag is the first line of data, a YAML file, that holds a tag the
-// plugin refuses, and why, 0 for none: tagged, the first value's line
-// taggedLine found, or the first key's keyTag finds, before it.
-func firstTag(data []byte, tagged int) (int, string) {
-	line, why := keyTag(data)
+// firstTag is the first line of the file that holds a tag the plugin
+// refuses, and why, 0 for none: tagged, the first value's line taggedLine
+// found, or the first key's or value's ks found, before it.
+func (ks *keys) firstTag(tagged int) (int, string) {
+	line, why := ks.line, ks.why
 	if tagged > 0 && (line == 0 || tagged <= line) {
 		return tagged, tagWhy
 	}
@@ -173,7 +177,7 @@ func (w *workspace) named(n *core.Node) error {
 		return fail(w.path, n, "catalogs is %s, and pnpm reads a mapping of each catalog by its name", kindOf(n))
 	}
 	for i, name := range n.Keys {
-		if err := w.plainKey("catalog name", name, n.Vals[i]); err != nil {
+		if err := w.plainKey("catalog name", n, name, n.Vals[i]); err != nil {
 			return err
 		}
 		if isNull(n.Vals[i]) {
@@ -199,7 +203,7 @@ func (w *workspace) catalog(name string, n *core.Node) error {
 		return fail(w.path, n, "the catalog %s is %s, and pnpm reads a mapping of each package to its range", core.Quote(name), kindOf(n))
 	}
 	for i, pkg := range n.Keys {
-		if err := w.plainKey("package", pkg, n.Vals[i]); err != nil {
+		if err := w.plainKey("package", n, pkg, n.Vals[i]); err != nil {
 			return err
 		}
 		if _, ok := str(n.Vals[i]); !ok {
@@ -214,20 +218,33 @@ func (w *workspace) catalog(name string, n *core.Node) error {
 	return nil
 }
 
-// plainKey refuses key, a catalog name or a package of a catalog, whose
-// text js-yaml, pnpm's loader, types as other than a string when the
-// key is plain (jsTyped): it makes the key a property name with String(),
-// so pnpm reads the catalog 1.10 as 1.1, 1e3 as 1000, and ~ and null as
-// one key, which it refuses as a repeat. The tree keeps a key's text and
-// not whether the file quoted it, so a quoted one is refused too. val is
-// the key's value, whose KeyLine is the key's line.
-func (w *workspace) plainKey(what, key string, val *core.Node) error {
-	if typ := jsTyped(key); typ != "" {
-		line := int(val.KeyLine)
-		if line == 0 {
-			line = val.Line
-		}
-		return fmt.Errorf("%s:%d: the %s %s is %s to pnpm's YAML loader when it is not quoted, which pnpm reads under another name; the plugin cannot tell a quoted key, so rename it", w.path, line, what, core.Quote(key), typ)
+// plainKey refuses key, a catalog name or a package of the mapping m, a
+// catalogs or a catalog, when the file did not write it as a string
+// (keys.quoted) and its text is one js-yaml, pnpm's loader, types as
+// other than a string (jsTyped): it makes the key a property name with
+// String(), so pnpm reads the catalog 1.10 as 1.1, 1e3 as 1000, and ~ and
+// null as one key, which it refuses as a repeat. A quoted '1.10' is the
+// string pnpm reads, and so is a key under a tag on its text's line, ! 1.10
+// among them (keys). A key a merge key gave m, whose writing is not m's,
+// is refused, on the safe side. A quoted key js-yaml would
+// type is refused in a mapping with a merge key: a merged plain key of
+// its text, which yaml.v3's merge drops, is another key to js-yaml, so
+// pnpm read the catalogs '1.10' and 1.1 from '1.10' beside a merge of
+// 1.10. val is the key's value, whose KeyLine is the key's line.
+func (w *workspace) plainKey(what string, m *core.Node, key string, val *core.Node) error {
+	typ := jsTyped(key)
+	if typ == "" {
+		return nil
+	}
+	line := int(val.KeyLine)
+	if line == 0 {
+		line = val.Line
+	}
+	if !w.keys.quoted(m, key) {
+		return fmt.Errorf("%s:%d: the %s %s, not quoted, is %s to pnpm's YAML loader, which pnpm may read under another name; quote it", w.path, line, what, core.Quote(key), typ)
+	}
+	if w.keys.merges[m] {
+		return fmt.Errorf("%s:%d: the %s %s is quoted in a mapping with a merge key <<, and a merged %s, not quoted, is %s to pnpm's YAML loader, which keeps it as another key where the plugin's reader drops it; write the merged keys out", w.path, line, what, core.Quote(key), key, typ)
 	}
 	return nil
 }

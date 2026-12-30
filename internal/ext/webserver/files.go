@@ -91,6 +91,11 @@ func (e *unsent) Error() string { return e.why }
 // pattern. An *unsent error says the entry did not send what it reads;
 // another error that the server refuses the include.
 func (r *reader) included(at token, written, dir string) ([]wire.File, error) {
+	if r.keepsWritten(written) {
+		if files, done, err := r.asWritten(at, written, dir); done {
+			return files, err
+		}
+	}
 	name, err := r.includeName(at, written, dir)
 	if err != nil {
 		return nil, err
@@ -136,15 +141,20 @@ func (r *reader) includeName(at token, written, dir string) (string, error) {
 // byte order, as glob(3) and Go's filepath.Glob order them, a * matching no
 // name that starts with a dot unless the pattern's name does. errata can
 // list them only when includes covers the pattern and its only wildcard
-// is a * in the last name.
+// is a * in the last name. A directory it matches, which a file errata was
+// sent under shows, is refused: glob(3) and Go's glob list it, and nginx
+// and Caddy refuse to read it as a file.
 func (r *reader) globbed(at token, name string) ([]wire.File, error) {
 	if err := r.unglobbable(at, name); err != nil {
 		return nil, err
 	}
+	if d, ok := r.dirMatching(name); ok {
+		return nil, fmt.Errorf("%s: the pattern %s matches the directory %s, which the server refuses to read as a file", at.at(), name, d)
+	}
 	_, base := path.Split(name)
 	var names []string
 	for _, n := range r.x.Names() {
-		if ok, _ := path.Match(name, n); ok && (!strings.HasPrefix(path.Base(n), ".") || strings.HasPrefix(base, ".")) {
+		if ok, _ := path.Match(name, n); ok && globLists(base, path.Base(n)) {
 			names = append(names, n)
 		}
 	}

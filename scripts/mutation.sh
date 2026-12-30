@@ -98,7 +98,8 @@
 # a package. Its verdict line names the entry, <package>@<k>/<n>. Each shard times the same
 # pass and the same mutant, so only shard 1 prints the package's floors row. gremlins v0.6.0
 # selects mutants only by file and by diff, so a shard is a set of files, not a range of
-# mutants.
+# mutants. A shard's summary line ends with its counts (shard_counts), from which
+# ci/land-record.sh judges a package's shards together.
 set -eu
 GREMLINS=${GREMLINS:-gremlins}
 
@@ -1310,6 +1311,15 @@ scope_note() {
     fi
 }
 
+# shard_counts <ran> <killed> <timed out> <not covered> <not viable>: what a shard's summary line
+# adds, its counts, so that the shards of one package can be judged together: ci/land-record.sh
+# sums them to file one record of the package once every shard passed (#468). The line of a
+# whole package adds nothing.
+shard_counts() {
+    [ -e "$pw/shard" ] || return 0
+    printf ' Counts: ran %s, killed %s, timed out %s, not covered %s, not viable %s.' "$@"
+}
+
 # judge_pass <package> [no-cap]: the verdict on the pass's counts, against the package's floors:
 # figures, verdict and rc (0 when it passed). no-cap leaves out the timeout cap, the one check a
 # busy node can fail on its own; every other check fails on what the tests did, whatever the
@@ -1423,7 +1433,7 @@ unleash() {
     reach_ok=""
     if nothing_to_judge "$p"; then
         echo "==> mutation: $p: its dry run counts no mutant on the changed lines since $diff_base, and none that no test reaches, so no pass runs"
-        echo "$p: passed. No mutants on its changed lines, by the dry run; no pass ran." >>"$pw/summary"
+        echo "$p: passed. No mutants on its changed lines, by the dry run; no pass ran.$(shard_counts 0 0 0 0 0)" >>"$pw/summary"
         return 0
     fi
     yielded_from=$(yielded_s)
@@ -1550,7 +1560,7 @@ unleash() {
         echo "==> mutation: $p: limit per mutant $(seconds "$coef" "$gpass") s: coefficient $coef times gremlins' pass of $gpass s"
     fi
     judge_pass "$p"
-    echo "$p: $verdict. $figures Timed out: $timedout of $ran.$(scope_note)" >>"$pw/summary"
+    echo "$p: $verdict. $figures Timed out: $timedout of $ran.$(scope_note)$(shard_counts "$ran" "$killed" "$timedout" "$uncovered" "${notviable:-0}")" >>"$pw/summary"
     [ "$rc" -eq 0 ]
 }
 

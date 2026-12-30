@@ -84,7 +84,7 @@ func describe(name string) {
 	}
 	switch name {
 	case "newer":
-		reply(map[string]any{"protocols": []int{8, 9}, "name": name, "version": version})
+		reply(map[string]any{"protocols": []int{9, 10}, "name": name, "version": version})
 		return
 	case "liar":
 		name = "other"
@@ -184,8 +184,9 @@ func builtOf(s spec, rule string) wire.Built {
 // searchOf is the search an entry of mode search declares: its names, []
 // when it has none, the directory its tag dir names, a walk upward when its
 // tag up is set, the stop names its tag stop lists and the patterns its
-// tag patterns lists, each joined by commas, and fold when its tag fold is
-// set. An extract of mode search with no file replies no_value.
+// tag patterns lists and the dir names its tag dirs lists, each joined by
+// commas, and fold when its tag fold is set. An extract of mode search
+// with no file replies no_value.
 func searchOf(s spec) wire.Search {
 	search := wire.Search{Names: s.Names}
 	if search.Names == nil {
@@ -203,6 +204,8 @@ func searchOf(s spec) wire.Search {
 			search.Patterns = strings.Split(t.Value, ",")
 		case "fold":
 			search.Fold = true
+		case "dirs":
+			search.Dirs = strings.Split(t.Value, ",")
 		}
 	}
 	return search
@@ -236,6 +239,9 @@ func extract(name string, in []byte) {
 		}
 		for _, d := range req.NotDirs {
 			paths = append(paths, "not a dir: "+d)
+		}
+		for _, d := range req.Dirs {
+			paths = append(paths, "a dir: "+d)
 		}
 		if len(paths) == 0 {
 			msg := "no file found; the tool looks in the home directory next"
@@ -357,8 +363,9 @@ var fields = []wire.Field{
 // requests (specs); metal7, metal4 in protocol 7; renderer, of render
 // alone; both, of extract and read; badops, which names an operation the
 // protocol lacks; searcher, an extractor plugin of protocol 3; seeker,
-// searcher in protocol 7; and manifests, an extractor plugin of protocol 5
-// that reads rendered objects.
+// searcher in protocol 7; delver, searcher in protocol 8; insister,
+// delver that needs an entry's file; and manifests, an extractor plugin of
+// protocol 5 that reads rendered objects.
 func describe2(name string) (wire.DescribeReply, bool) {
 	d := wire.DescribeReply{Protocol: wire.Protocol2, Name: name, Version: version}
 	switch name {
@@ -386,10 +393,15 @@ func describe2(name string) (wire.DescribeReply, bool) {
 		d.Operations, d.Where, d.Fields = []string{wire.OpExtract, wire.OpRead}, wire.WhereFiles, fields
 	case "badops":
 		d.Operations = []string{"apply"}
-	case "searcher", "seeker":
+	case "searcher", "seeker", "delver", "insister":
 		d.Protocol, d.Operations, d.Where, d.Fields = wire.Protocol3, []string{wire.OpExtract}, wire.WhereFiles, fields
-		if name == "seeker" {
+		switch name {
+		case "seeker":
 			d.Protocol = wire.Protocol7
+		case "delver":
+			d.Protocol = wire.Protocol8
+		case "insister":
+			d.Protocol, d.NeedsFile = wire.Protocol8, true
 		}
 	case "manifests":
 		d.Protocol, d.Operations, d.Where, d.Fields, d.Rendered = wire.Protocol5, []string{wire.OpExtract}, wire.WhereFiles, fields, true

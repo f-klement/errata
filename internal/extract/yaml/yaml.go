@@ -236,7 +236,65 @@ func Parse(data []byte) ([]*core.Node, error) {
 // the node, and the text the file wrote in the node. An alias is noted
 // once, as its anchor.
 func ParseNoted(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), meaningful ...string) ([]*core.Node, int, error) {
-	return parseNoted(data, expanded, note, nil, meaningful)
+	return parseNoted(data, expanded, note, nil, nil, nil, meaningful)
+}
+
+// Key is a mapping key as the file wrote it, which the tree keeps as its
+// text alone: a reader whose format's loader types a plain key by its text
+// tells "1.10" from 1.10 by it.
+type Key struct {
+	// Map is the mapping that holds the key, and Text the key's name in
+	// it, as Field and Keys have it.
+	Map  *core.Node
+	Text string
+	// Tag is the tag the file wrote on the key, such as !!str, in yaml.v3's
+	// short form, "" for none: yaml.v3 resolves the non-specific tag ! as
+	// no tag. Quoted is whether the key's own style writes it as a string:
+	// quoted, or a literal or folded block scalar. A key under a tag alone
+	// is not: js-yaml drops a tag that ends its line before a plain scalar
+	// on the next, so where the tag stands decides it. An alias key has
+	// its anchor's tag and quoting, since a loader names it by the
+	// anchor's scalar.
+	Tag    string
+	Quoted bool
+	// Resolved is the tag yaml.v3 resolves the key to, short as Tag: the
+	// tag the file wrote, !!str for a quoted key, and for a plain key the
+	// type its text has in yaml.v3's schema, such as !!bool for True,
+	// !!null for ~ and !!int for 0x10. A tool that loads the file with
+	// yaml.v3 into values of any type reads such a key as that value, not
+	// as Text: sops refuses a key that is no string. A loader of another
+	// schema types a plain key by its own rules, which its reader applies
+	// to Text (testdata/keys holds what each loader measured makes of one).
+	Resolved string
+	// Line and Column are where yaml.v3 places the key, counted from 1,
+	// the column in runes: at its tag or its anchor when it has one.
+	Line, Column int
+	// Alias is whether the key is an alias, such as *a, and Merge whether
+	// it is yaml.v3's merge key (isMerge).
+	Alias, Merge bool
+}
+
+// Tagged is a scalar the file wrote under a tag, outside a key: the node,
+// the tag as Key has it, whether its own style writes a string as Key's
+// Quoted, and where yaml.v3 places it, at its tag or its anchor, as Key's
+// Line and Column. A reader whose format's loader drops a tag in some
+// places tells them apart by it.
+type Tagged struct {
+	Node         *core.Node
+	Tag          string
+	Quoted       bool
+	Line, Column int
+}
+
+// ParseKeyed is ParseNoted that also calls key, when it is not nil, once
+// for each key a mapping of the file writes, and tagged, when it is not
+// nil, once for each scalar outside a key the file writes under a tag, in
+// the file's order: a key before its value and before the keys of mappings
+// below that value. A key a merge key adds, and a key or a scalar a
+// mapping an alias names holds, is not noted where it is added: the place
+// that writes it notes it once.
+func ParseKeyed(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), key func(Key), tagged func(Tagged), meaningful ...string) ([]*core.Node, int, error) {
+	return parseNoted(data, expanded, note, key, tagged, nil, meaningful)
 }
 
 // ParseNotedBools is ParseNoted for a format whose loader reads a scalar
@@ -246,17 +304,19 @@ func ParseNoted(data []byte, expanded int, note func(n *core.Node, tag string, p
 // all but true and false. A !!bool key is still read as YAML 1.2 reads it.
 func ParseNotedBools(bools func(text string) bool) func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), meaningful ...string) ([]*core.Node, int, error) {
 	return func(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), meaningful ...string) ([]*core.Node, int, error) {
-		return parseNoted(data, expanded, note, bools, meaningful)
+		return parseNoted(data, expanded, note, nil, nil, bools, meaningful)
 	}
 }
 
-func parseNoted(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), bools func(string) bool, meaningful []string) ([]*core.Node, int, error) {
+func parseNoted(data []byte, expanded int, note func(n *core.Node, tag string, plain bool), key func(Key), tagged func(Tagged), bools func(string) bool, meaningful []string) ([]*core.Node, int, error) {
 	w := yamlWalker{
 		bools:      bools,
 		meaningful: meaningful,
 		markedAll:  map[*core.Node]bool{},
 		expanded:   expanded,
 		note:       note,
+		keyNote:    key,
+		taggedNote: tagged,
 		last:       core.LastLine(data),
 		blocks:     newBlocks(data),
 		anchors:    map[*yaml.Node]converted{},
@@ -310,15 +370,17 @@ func isEmptyDoc(c *yaml.Node) bool {
 // stands for, as a decode would make them. The anchors carry over from one
 // document to the next, as in yaml.v3, and so does the count.
 type yamlWalker struct {
-	last     int                      // the file's last line
-	anchors  map[*yaml.Node]converted // each anchored node, once converted
-	expanded int                      // the nodes aliases and merge keys added so far
-	merges   map[*core.Node]mergeable // each converted mapping, as a merge key adds it
-	ids      map[*yaml.Node]any       // a key as yaml.v3 decodes it into any, once decoded
-	unmerged map[*core.Node]error     // a merged mapping's refusal, made if an alias decodes it on its own
-	note     func(n *core.Node, tag string, plain bool)
-	blocks   *blocks           // the lines of the | of literal block scalars
-	bools    func(string) bool // the words a !!bool value may hold beside true and false, or nil
+	last       int                      // the file's last line
+	anchors    map[*yaml.Node]converted // each anchored node, once converted
+	expanded   int                      // the nodes aliases and merge keys added so far
+	merges     map[*core.Node]mergeable // each converted mapping, as a merge key adds it
+	ids        map[*yaml.Node]any       // a key as yaml.v3 decodes it into any, once decoded
+	unmerged   map[*core.Node]error     // a merged mapping's refusal, made if an alias decodes it on its own
+	note       func(n *core.Node, tag string, plain bool)
+	keyNote    func(Key)
+	taggedNote func(Tagged)
+	blocks     *blocks           // the lines of the | of literal block scalars
+	bools      func(string) bool // the words a !!bool value may hold beside true and false, or nil
 	// meaningful are the tags the reader gives a meaning, which unknownTag
 	// does not mark, and markedAll each node markAll has marked all of.
 	meaningful []string
@@ -372,13 +434,24 @@ func (w *yamlWalker) convert(y *yaml.Node, depth int, merged, marked bool) (*cor
 	// A mapping or a sequence under the mark is not the file's either: what
 	// it holds, or that it holds nothing, is the loader's.
 	c.n.NotLiteral = c.n.NotLiteral || marked
-	if w.note != nil && y.Kind != yaml.AliasNode {
-		w.note(c.n, writtenTag(y), y.Kind == yaml.ScalarNode && y.Style == 0)
-	}
+	w.noteNode(c.n, y)
 	if y.Anchor != "" {
 		w.anchors[y] = c
 	}
 	return c.n, c.size, nil
+}
+
+// noteNode calls note, when it is set, with n, converted from y, unless
+// y is an alias, and taggedNote, when it is set, when y is a scalar the
+// file wrote under a tag.
+func (w *yamlWalker) noteNode(n *core.Node, y *yaml.Node) {
+	tag := writtenTag(y)
+	if w.note != nil && y.Kind != yaml.AliasNode {
+		w.note(n, tag, y.Kind == yaml.ScalarNode && y.Style == 0)
+	}
+	if w.taggedNote != nil && y.Kind == yaml.ScalarNode && tag != "" {
+		w.taggedNote(Tagged{Node: n, Tag: tag, Quoted: y.Style&stringStyles != 0, Line: y.Line, Column: y.Column})
+	}
 }
 
 // convertKind turns y into a node by its kind: an alias, a sequence, a
@@ -538,6 +611,7 @@ func (w *yamlWalker) mapping(y *yaml.Node, depth int, merged, marked bool) (conv
 		if err != nil {
 			return c, err
 		}
+		w.noteKey(c.n, k, key)
 		val, size, err := w.convert(v, depth+1, isMerge(k), marked || !isMerge(k) && w.unknownKeyTag(keyScalar(k)))
 		if err != nil {
 			return c, err
@@ -558,6 +632,23 @@ func (w *yamlWalker) mapping(y *yaml.Node, depth int, merged, marked bool) (conv
 	w.merges[c.n] = own
 	return c, nil
 }
+
+// noteKey calls keyNote, when it is set, with k, the key of text key of
+// the mapping n.
+func (w *yamlWalker) noteKey(n *core.Node, k *yaml.Node, key string) {
+	if w.keyNote == nil {
+		return
+	}
+	named := keyScalar(k)
+	w.keyNote(Key{
+		Map: n, Text: key, Tag: writtenTag(named), Quoted: named.Style&stringStyles != 0, Resolved: named.ShortTag(),
+		Line: k.Line, Column: k.Column, Alias: k.Kind == yaml.AliasNode, Merge: isMerge(k),
+	})
+}
+
+// stringStyles are the scalar styles that write a string whatever the
+// text: quoted, and the literal and folded block scalars.
+const stringStyles = yaml.DoubleQuotedStyle | yaml.SingleQuotedStyle | yaml.LiteralStyle | yaml.FoldedStyle
 
 // writtenKey is a key as yaml.v3's repeated key check compares it: its
 // kind, scalar or alias, and its text as the file writes it, an alias's

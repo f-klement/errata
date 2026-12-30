@@ -16,12 +16,19 @@ import (
 // error is the file's own, and a file with no comment is not parsed again,
 // since the copy would be the file.
 func parse(path string, data []byte) (*build.File, error) {
-	parsed, err := build.Parse(path, slices.Clip(data))
+	return parseWith(build.Parse, path, data)
+}
+
+// parseWith is parse with the parser of buildtools given: build.Parse,
+// which takes the dialect from the file's name, for the bazel kind, and
+// build.ParseDefault for Parse.
+func parseWith(parser func(string, []byte) (*build.File, error), path string, data []byte) (*build.File, error) {
+	parsed, err := parser(path, slices.Clip(data))
 	if err == nil {
 		return parsed, nil
 	}
 	if copied := uncommented(data); copied != nil {
-		if again, againErr := build.Parse(path, copied); againErr == nil {
+		if again, againErr := parser(path, copied); againErr == nil {
 			return again, nil
 		}
 	}

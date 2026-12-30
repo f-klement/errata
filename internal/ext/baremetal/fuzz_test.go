@@ -918,3 +918,50 @@ func FuzzFail2banRegexListsWithLineBreaks(f *testing.F) {
 		}
 	})
 }
+
+// Whatever get actionproperties and get action write for an action, a
+// document the plugin makes of them holds what they wrote: a property it
+// holds is one get actionproperties listed, as a piece between ", ", and
+// its value with a line break after it is get action's answer byte for
+// byte; a property it leaves out is one the list does not hold, and is
+// never asked for; and a list that holds a property opens on the heading
+// of the jail and the action asked for. Planted break: f2bText keeping
+// the line break.
+func FuzzFail2banActionProperties(f *testing.F) {
+	for _, s := range [][2]string{
+		{"fail2ban-sshd-actionproperties.txt", "fail2ban-sshd-actionban.txt"},
+		{"fail2ban-sshd-actionproperties-comma.txt", "fail2ban-sshd-actioncheck.txt"},
+		{"fail2ban-bare-actionproperties.txt", "fail2ban-sshd-timeout.txt"},
+		{"fail2ban-sshd-actionproperties.txt", "fail2ban-sshd-actionban-break.txt"},
+	} {
+		f.Add([]byte(strings.ReplaceAll(toolFixture(f, s[0]), "jail bare action bare", "jail sshd action dummy")), []byte(toolFixture(f, s[1])))
+	}
+	r := dummyAction("actionban", "actionprolong")
+	f.Fuzz(func(t *testing.T, props, value []byte) {
+		asked := map[int]bool{}
+		data, err := r.f2bActionReply(props, func(i int) ([]byte, error) {
+			asked[i] = true
+			return value, nil
+		})
+		if err != nil {
+			return
+		}
+		var doc f2bActionDoc
+		if err := json.Unmarshal(data, &doc); err != nil || doc.Properties == nil || doc.Present != "true" {
+			t.Fatalf("answered %q and %q with %s, %v", props, value, data, err)
+		}
+		list, headed := strings.CutPrefix(string(props), "The jail sshd action dummy has the following properties:\n")
+		pieces := strings.Split(strings.TrimSuffix(list, "\n"), ", ")
+		for i, p := range r.spec.f2bProps {
+			v, ok := (*doc.Properties)[p]
+			switch {
+			case ok != asked[i]:
+				t.Errorf("%s held is %t, asked is %t", p, ok, asked[i])
+			case ok && (!headed || !slices.Contains(pieces, p) || v+"\n" != string(value)):
+				t.Errorf("get actionproperties wrote %q and get action %q, read as %s = %q", props, value, p, v)
+			case !ok && headed && slices.Contains(pieces, p):
+				t.Errorf("get actionproperties wrote %q, which lists %s, left out", props, p)
+			}
+		}
+	})
+}

@@ -289,7 +289,8 @@ func (c yamlConverter) mapping(y *yaml.Node, tag string, depth int) (*node, erro
 }
 
 // checkKey refuses k, a key of a mapping whose keys so far are seen: a
-// key that is no scalar, carries a tag, is a merge key or repeats one.
+// key that is no scalar, carries a tag, is a merge key, is a plain key
+// YAML 1.1 may type (typedKey) or repeats one.
 func (c yamlConverter) checkKey(k *yaml.Node, seen map[string]bool) error {
 	switch {
 	case k.Kind != yaml.ScalarNode:
@@ -298,6 +299,8 @@ func (c yamlConverter) checkKey(k *yaml.Node, seen map[string]bool) error {
 		return c.fail(k, "the key %s carries the tag %s; write the key without one", strconv.Quote(k.Value), k.Tag)
 	case k.Value == "<<" && k.Style == 0:
 		return c.fail(k, "a merge key (<<): CloudFormation reads no YAML merge; write the keys out")
+	case k.Style == 0 && typedKey(k.Value):
+		return c.fail(k, "the key %s, not quoted, may be a boolean, a number, a date or a null to CloudFormation's YAML loaders, which then name it by another text or refuse it; quote it", strconv.Quote(k.Value))
 	case seen[k.Value]:
 		return c.fail(k, "the key %s is repeated in one mapping, which CloudFormation leaves undefined", strconv.Quote(k.Value))
 	}

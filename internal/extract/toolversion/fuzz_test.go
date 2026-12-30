@@ -21,6 +21,9 @@ func FuzzToolVersion(f *testing.F) {
 			"rust-toolchain": "[toolchain]\nchannel = \"1.75\"\n",
 			"package.json":   `{"engines": {"node": ">=20"}, "packageManager": "node@1+x"}`,
 			"Cargo.toml":     "[package]\nrust-version = \"1.70\"\n",
+			"go.work":        "go 1.22.0\ntoolchain go1.22.3\nuse ./m\n",
+			"global.json":    `{"sdk": {"version": "8.0.100", "rollForward": "latestFeature"}}`,
+			"Package.swift":  "\r\n // swift-tools-version: 5.9;x\nimport PackageDescription\n",
 		}[k.name]
 		if body == "" {
 			body = "\n# c\n  v1.2.3 x\n4\n"
@@ -52,7 +55,7 @@ func FuzzToolVersion(f *testing.F) {
 			return
 		}
 		lines := strings.Split(string(core.LineFeeds([]byte(data))), "\n")
-		tree := slices.Contains([]string{"rust-toolchain", "rust-toolchain.toml", "package.json", "pyproject.toml", "Cargo.toml"}, k.name)
+		tree := slices.Contains([]string{"rust-toolchain", "rust-toolchain.toml", "package.json", "pyproject.toml", "Cargo.toml", "global.json"}, k.name)
 		for _, v := range got {
 			if v.At.File != "d/"+k.name || v.At.Line < 1 || v.At.Line > len(lines) {
 				t.Fatalf("%s: %q at %s:%d, outside the file's %d lines", k.name, v.Text, v.At.File, v.At.Line, len(lines))

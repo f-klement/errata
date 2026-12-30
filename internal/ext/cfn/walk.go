@@ -107,7 +107,7 @@ func child(n *node, name string) (*node, bool) {
 		return nil, false
 	}
 	i, ok := n.index[name]
-	if !ok || !scalarLiteral(n.keys[i]) {
+	if !ok || !keyLiteral(n.keys[i]) {
 		return nil, false
 	}
 	return n.vals[i], true
@@ -489,7 +489,7 @@ func (w *walk) mapping(n *node, steps []step, a along) {
 func (w *walk) everyMember(n *node, steps []step, a along, computed bool) {
 	for _, m := range members(n) {
 		if w.visit(m.key) {
-			w.at(m.val, steps, a.into(m.key.text, computed || !scalarLiteral(m.key) || w.loop(m.key.text)))
+			w.at(m.val, steps, a.into(m.key.text, computed || !keyLiteral(m.key) || w.loop(m.key.text)))
 		}
 	}
 }

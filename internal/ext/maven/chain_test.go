@@ -33,7 +33,7 @@ func TestChainFindsTheParent(t *testing.T) {
 		child := accepttest.File("core/pom.xml", childOf(sprintf(ref, c.rel)))
 		check(t, c.name, inContext("properties.v", "pom.xml"), "2.0@pom.xml:4", parentPOM, child)
 		check(t, c.name, inContext("description", "pom.xml"), "the root@pom.xml:3", parentPOM, child)
-		check(t, c.name, inContext("version", "pom.xml"), "1.0@core/pom.xml:2", parentPOM, child)
+		check(t, c.name, inContext("version", "pom.xml"), "1.0.0@core/pom.xml:2", parentPOM, child)
 	}
 }
 

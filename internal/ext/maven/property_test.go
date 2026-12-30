@@ -17,7 +17,7 @@ import (
 // CRLF and lone CR line ends, blank lines and comments between. The
 // oracle counts with lineend the line of the offset each element was
 // written at, as every built in reader counts lines; each value's text is
-// the version the generator wrote for it.
+// the version the generator wrote for it, written out to three numbers.
 func TestPropertyEveryValueLiesOnItsLine(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		g := &gen{t: t}
@@ -42,7 +42,7 @@ func TestPropertyEveryValueLiesOnItsLine(t *testing.T) {
 				at = g.b.Len()
 			}
 			g.write("<version>" + version + "</version>" + g.end() + "</dependency>" + g.end())
-			want = append(want, strconv.Itoa(i)+".0@pom.xml:"+strconv.Itoa(lineend.Line([]byte(g.b.String()), at)))
+			want = append(want, strconv.Itoa(i)+".0.0@pom.xml:"+strconv.Itoa(lineend.Line([]byte(g.b.String()), at)))
 		}
 		g.write("</dependencies>" + g.end() + "</project>")
 		data := g.b.String()

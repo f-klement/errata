@@ -122,7 +122,7 @@ func TestMatchingRefusesWhatASparseCheckoutLeavesOut(t *testing.T) {
 // directory the disk lost is listed as the clone holds it, and an untracked
 // file is not listed; a listing of the lost directory is refused, as a read
 // in it is, since the clone holds what the disk does not. Planted break:
-// listMatching reading the disk on a witness (diskDir{t.Root}), which
+// Matching reading the disk on a witness (diskDir{t.Root} for t.top()), which
 // listed u.x and no gone.
 func TestMatchingOnAWitnessListsTheIndex(t *testing.T) {
 	root := extracttest.Tracked(t, map[string]string{

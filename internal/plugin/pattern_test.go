@@ -140,7 +140,7 @@ func TestAPatternMatchesAsAToolsWildcard(t *testing.T) {
 		{"\u04eb.csproj.user", "\u019f\u0308.csproj.user", true, true},
 		{"\u04d9.csproj.user", "\u0259.csproj.user", false, false},
 	} {
-		p := compile(c.pattern, "f", c.fold)
+		p := compile(c.pattern, "f", c.fold, false)
 		if got := p.matches(p.names[0], c.name); got != c.want {
 			t.Errorf("%q against %q, fold %v: %v, want %v", c.pattern, c.name, c.fold, got, c.want)
 		}
@@ -152,7 +152,7 @@ func TestAPatternMatchesAsAToolsWildcard(t *testing.T) {
 // itself. Planted break: compile writing the token out before the split,
 // which matched a*b.csproj.user against axb.csproj.user.
 func TestTheTokenIsTheEntrysFileName(t *testing.T) {
-	p := compile("{file}.user", "a*b.csproj", false)
+	p := compile("{file}.user", "a*b.csproj", false, false)
 	if !p.matches(p.names[0], "a*b.csproj.user") || p.matches(p.names[0], "axb.csproj.user") || p.text != "a*b.csproj.user" {
 		t.Errorf("%+v", p)
 	}

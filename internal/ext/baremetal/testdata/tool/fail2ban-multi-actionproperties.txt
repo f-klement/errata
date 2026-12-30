@@ -1,0 +1,2 @@
+The jail multi action second has the following properties:
+ESCAPE_CRE, ESCAPE_VN_CRE, actionban, actioncheck, actionflush, actionreban, actionreload, actionrepair, actionstart, actionstop, actionunban, actname, banEpoch, blocktype, blocktype?family=inet6, chain, iptables, iptables?family=inet6, lockingopt, name, port, protocol, returntype, timeout

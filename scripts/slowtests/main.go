@@ -1,5 +1,6 @@
 // Command slowtests prints the slow tests of the tree, one a line, as make
-// slow runs them: ./internal/<package>:<test>, sorted.
+// slow runs them: ./<package>:<test>, sorted, for the packages under cmd/,
+// internal/ and scripts/.
 //
 // Usage: slowtests <module root>
 //
@@ -17,6 +18,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -49,11 +51,38 @@ func cli(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// slowTests is every slow test under root's internal directory, sorted, or
-// the first call it would miss.
+// testTrees are the directories of root whose packages have tests. Until
+// #472 the list read internal/ alone, so a slowOnly in a test of scripts/
+// skipped it under -race and no make slow ran it. The rest of the root is
+// not walked: the CI layout keeps the module cache and the build cache in
+// the tree.
+var testTrees = []string{"cmd", "internal", "scripts"}
+
+// slowTests is every slow test under root's testTrees, sorted, or the first
+// call it would miss, with the tests found before it.
 func slowTests(root string) ([]string, error) {
 	var found []string
-	err := filepath.WalkDir(filepath.Join(root, "internal"), func(path string, d fs.DirEntry, err error) error { //nolint:gosec // the module root the caller names, as make slow passes it
+	for _, dir := range testTrees {
+		tests, err := treeSlowTests(root, dir)
+		found = append(found, tests...)
+		if err != nil {
+			slices.Sort(found)
+			return found, err
+		}
+	}
+	slices.Sort(found)
+	return found, nil
+}
+
+// treeSlowTests is the slow tests under root's directory dir, none when root
+// has no such directory, or the first call it would miss.
+func treeSlowTests(root, dir string) ([]string, error) {
+	top := filepath.Join(root, dir)
+	if _, err := os.Lstat(top); errors.Is(err, fs.ErrNotExist) { //nolint:gosec // the module root the caller names, as make slow passes it
+		return nil, nil
+	}
+	var found []string
+	err := filepath.WalkDir(top, func(path string, d fs.DirEntry, err error) error { //nolint:gosec // the module root the caller names, as make slow passes it
 		if err != nil {
 			return err
 		}
@@ -70,7 +99,6 @@ func slowTests(root string) ([]string, error) {
 		found = append(found, tests...)
 		return err
 	})
-	slices.Sort(found)
 	return found, err
 }
 

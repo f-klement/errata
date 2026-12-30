@@ -3,7 +3,6 @@ package live
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/f-klement/errata/internal/check"
 	"github.com/f-klement/errata/internal/extract/core"
-	"github.com/f-klement/errata/internal/extract/core/pathstep"
 	"github.com/f-klement/errata/internal/provider"
 )
 
@@ -34,13 +32,13 @@ func (x *ownExtractor) marked(f provider.File, vs []check.Value, maxBytes int64)
 	why := x.provider.Name() + " could not read it for sure"
 	r := x.reader.reach(f.Marks)
 	switch {
-	case len(vs) == 0 && r == apart:
+	case len(vs) == 0 && r == provider.Apart:
 		return vs, nil
 	case len(vs) == 0:
 		return nil, fmt.Errorf("%s: the reader selects no value of %s, where %s marks %s: a value the reader would select there is unknown, since %s", Key, f.Path, x.provider.Name(), strings.Join(f.Marks, ", "), why)
 	}
 	var at []bool
-	if r != under {
+	if r != provider.Under {
 		at = x.atMarks(f, vs, maxBytes)
 	}
 	for i := range vs {
@@ -51,72 +49,15 @@ func (x *ownExtractor) marked(f provider.File, vs []check.Value, maxBytes int64)
 	return vs, nil
 }
 
-// reach is where the path of an entry's reader stands to the pointers a
-// file of the reply marks.
-type reach int
-
-const (
-	// apart: at some step the path leaves each marked pointer, so no value
-	// it selects holds a marked path, and a read of none means nothing is
-	// there.
-	apart reach = iota
-	// over: the path stops at a marked node or above one, so a value that
-	// holds a marked path holds the sentinel in atMarks' second read.
-	over
-	// under: the path goes on below a marked node, or errata cannot place
-	// the reader (placed), so what it selects there, or fails to, depends
-	// on values the plugin could not read.
-	under
-)
-
-// reach is where rr's path stands to marks, the farthest of each mark's
-// (stepsReach).
-func (rr replyReader) reach(marks []string) reach {
-	steps, ok := rr.placed()
+// reach is where rr's path stands to marks (provider.MarksReach), and
+// provider.Under where errata cannot place the reader: one without one
+// path alone (onlyPath), or a path provider.Steps does not read.
+func (rr replyReader) reach(marks []string) provider.PathReach {
+	steps, ok := provider.Steps(rr.onlyPath())
 	if !ok {
-		return under
+		return provider.Under
 	}
-	out := apart
-	for _, m := range marks {
-		out = max(out, stepsReach(steps, pointerTokens(m)))
-	}
-	return out
-}
-
-// pathSteps is core's path read as steps with pathstep's grammar, a name
-// being everything up to the next . or [. core has already refused a path
-// with a character no name holds, so the names are core's; what pathstep
-// does not read, such as a negative index or a quoted name with an escape
-// it does not take, leaves the reader unplaced.
-var pathSteps = pathstep.Grammar{Noun: "path", Empty: "path is empty", Example: "a.b", Name: func(text string, i int) (int, error) {
-	n := strings.IndexAny(text[i:], ".[")
-	switch n {
-	case -1:
-		return len(text), nil
-	case 0:
-		return i, errors.New("a name is empty")
-	}
-	return i + n, nil
-}}
-
-// placed is the steps of rr's path, and false where errata cannot tell
-// from it which nodes it selects: a reader without one path alone
-// (onlyPath), or a path pathSteps does not read, such as one with a
-// filter ([?...]), which selects by a value a mark may change. A path of
-// $ alone is no step, the whole document.
-func (rr replyReader) placed() ([]pathstep.Step, bool) {
-	path := rr.onlyPath()
-	if path == "" {
-		return nil, false
-	}
-	if rest, ok := strings.CutPrefix(path, "$"); ok {
-		path = strings.TrimPrefix(rest, ".")
-	}
-	if path == "" {
-		return nil, true
-	}
-	steps, err := pathSteps.Parse(path)
-	return steps, err == nil
+	return provider.MarksReach(steps, marks)
 }
 
 // onlyPath is the path rr reads, or "" where it has none or a key that
@@ -135,47 +76,6 @@ func (rr replyReader) onlyPath() string {
 		}
 	}
 	return path
-}
-
-// stepsReach is where steps stand to tokens, a marked pointer's: apart
-// where a step selects another key or item than the token beside it, under
-// where steps go on past the last token, and over otherwise. [*] takes any
-// token, and a name or an index the token that spells it.
-func stepsReach(steps []pathstep.Step, tokens []string) reach {
-	for i, t := range tokens {
-		if i == len(steps) {
-			return over
-		}
-		switch st := steps[i]; st.Kind {
-		case pathstep.All:
-			// [*] takes any token.
-		case pathstep.Name:
-			if st.Name != t {
-				return apart
-			}
-		case pathstep.Index:
-			if strconv.Itoa(st.Index) != t {
-				return apart
-			}
-		}
-	}
-	if len(steps) > len(tokens) {
-		return under
-	}
-	return over
-}
-
-// pointerTokens are the reference tokens of p, an RFC 6901 pointer the
-// plugin host has checked, unescaped: none for "", the whole document.
-func pointerTokens(p string) []string {
-	if p == "" {
-		return nil
-	}
-	out := strings.Split(p[1:], "/")
-	for i, t := range out {
-		out[i] = strings.ReplaceAll(strings.ReplaceAll(t, "~1", "/"), "~0", "~")
-	}
-	return out
 }
 
 // atMarks reports, for each value of vs, whether it holds a path f marks.

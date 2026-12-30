@@ -448,6 +448,27 @@ func TestLeftOut(t *testing.T) {
 	}
 }
 
+// LeftOut looks at each directory above a path once, cut from the path,
+// so a path four times as deep costs about four times as much, never
+// sixteen: 100 looks at a path 2048 names deep are held to 8 times those
+// at one 512 deep, and a pause (extracttest.WithinTime). Planted break:
+// each directory above found by path.Dir, which cleans it again, and took
+// the deep look past the bound.
+func TestLeftOutCostsAPathsLengthOnce(t *testing.T) {
+	ix := sparseIndex(t, []string{"a"}, "z/")
+	look := func(names int) func() {
+		p := strings.Repeat("d/", names) + "f"
+		return func() {
+			for range 100 {
+				if at, left := ix.LeftOut(p); left {
+					t.Errorf("LeftOut of a path below no directory left out: %q", at)
+				}
+			}
+		}
+	}
+	extracttest.WithinTime(t, 0, look(2048), look(512))
+}
+
 // LeftBelow finds the first path a sparse checkout leaves out below a
 // directory, a file git marks skip-worktree or a sparse index's directory,
 // in an index in git's order and in one out of it, and nothing below a

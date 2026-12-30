@@ -201,6 +201,9 @@ type ansibleReader struct {
 	seq     struct{ section, host int }
 	m       *core.Meter
 	visit   func(*core.Entry) error
+	// onHeader, when set, is called with each header's group and type:
+	// ReadInventory's, which the dialect leaves nil.
+	onHeader func(n int, name []byte, tag string) error
 }
 
 // line reads line n of the inventory.
@@ -238,6 +241,9 @@ func (r *ansibleReader) header(n int, name []byte, t string) error {
 	}
 	r.section, r.tag = ansibleSectionName(r.section, name, t), t
 	r.seq.section++
+	if r.onHeader != nil {
+		return r.onHeader(n, name, t)
+	}
 	return nil
 }
 

@@ -61,6 +61,7 @@ unleash:
     - cmd/errata-ext-dotenv/main.go
     - cmd/errata-ext-python-deps/main.go
     - cmd/errata-ext-python-tool/main.go
+    - cmd/errata-ext-tool-config/main.go
     - cmd/errata-ext-proto/main.go
     - cmd/errata-ext-maven/main.go
     - cmd/errata-ext-gemspec/main.go
@@ -75,6 +76,7 @@ unleash:
     - cmd/errata-ext-encrypted/main.go
     - cmd/errata-ext-taskrunner/main.go
     - cmd/errata-ext-helmfile/main.go
+    - cmd/errata-ext-jvm/main.go
     - cmd/errata-ext-openapi/main.go
     - cmd/errata-ext-grafana/main.go
     # The CMake and Meson plugins (#61).
@@ -84,6 +86,10 @@ unleash:
     - cmd/errata-ext-truenas/main.go
     # The JavaScript package managers plugin (#308).
     - cmd/errata-ext-js-deps/main.go
+    # The Ansible plugin (#316).
+    - cmd/errata-ext-ansible/main.go
+    # The dev loop plugin (#95).
+    - cmd/errata-ext-devloop/main.go
     # The web server plugin (#42).
     - cmd/errata-ext-webserver/main.go
     - cmd/errata-ext-jsonnet/main.go
@@ -104,6 +110,12 @@ unleash:
     - cmd/errata-ext-rust-framework/main.go
     # The Docker build configs plugin (#96).
     - cmd/errata-ext-dockerbuild/main.go
+    # The EDN plugin (#303).
+    - cmd/errata-ext-edn/main.go
+    # The Nix plugin (#87).
+    - cmd/errata-ext-nix/main.go
+    # The Python framework settings plugin (#73).
+    - cmd/errata-ext-python-framework/main.go
     # The heap watchdog every test binary links under the mutation tag: a
     # mutant of it would only change when other mutants stop.
     - ^internal/heapcap/

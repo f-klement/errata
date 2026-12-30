@@ -411,7 +411,7 @@ func (t *Tracked) UntrackedIn(r *Reader, file string) (Stray, bool, error) {
 // dirs the directory it ends at. A route that ends in an error has the
 // links before the error asked, and the error is left to the read.
 func stray(ix gitindex.Index, tr tree, f string, dirs bool) (Stray, bool) {
-	r, err := tr.walk(f)
+	r, err := tr.walk(".", f, f)
 	at := r.via
 	if err == nil && !r.mode.IsDir() {
 		at = append(at, r.rel)

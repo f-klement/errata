@@ -39,6 +39,38 @@ func TestTaskReadsAVarAsGoTaskResolvesIt(t *testing.T) {
 	expectCells(t, `{"format":"task","var":"V","in":"test"}`, "error: no task of the Taskfiles is named test", accepttest.File("Taskfile.yml", src))
 }
 
+// go-task 3.45.5 names a var and a task by the key's text, whatever type
+// YAML gives the plain key: in a pod it ran the tasks True, ~, 0x10 and
+// 1e3 by those names and no other, and a task saw the vars True, ~, 0x10,
+// 1e3 and yes under theirs, but none under true or 16
+// (internal/extract/yaml/testdata/keys/go-task.txt, from the Taskfile of
+// its oracle). The plugin reads them as written too. Planted break:
+// mappingOf naming a key in lower case.
+func TestTaskNamesAKeyByItsText(t *testing.T) {
+	src := accepttest.File("Taskfile.yml", taskfileOf("vars:\n  True: vt\n  ~: vn\n  0x10: vh\n  1e3: ve\n  yes: vy\ntasks:\n  True: {}\n  ~: {}\n  0x10: {}\n  1e3: {}\n"))
+	for name, want := range map[string]string{
+		"True": "Taskfile.yml:3=vt",
+		"~":    "Taskfile.yml:4=vn",
+		"0x10": "Taskfile.yml:5=vh",
+		"1e3":  "Taskfile.yml:6=ve",
+		"yes":  "Taskfile.yml:7=vy",
+		"true": "no value: nothing in Taskfile.yml sets the variable true",
+		"16":   "no value: nothing in Taskfile.yml sets the variable 16",
+	} {
+		expectCells(t, `{"format":"task","var":"`+name+`"}`, want, src)
+	}
+	for task, want := range map[string]string{
+		"True": "Taskfile.yml:3=vt",
+		"~":    "Taskfile.yml:3=vt",
+		"0x10": "Taskfile.yml:3=vt",
+		"1e3":  "Taskfile.yml:3=vt",
+		"true": "error: no task of the Taskfiles is named true",
+		"1000": "error: no task of the Taskfiles is named 1000",
+	} {
+		expectCells(t, `{"format":"task","var":"True","in":"`+task+`"}`, want, src)
+	}
+}
+
 // go-task merges the globals of every Taskfile it includes, so a var one
 // included Taskfile sets is every task's; two Taskfiles that set one are
 // refused. A task of an included Taskfile takes its own vars, then its

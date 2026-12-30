@@ -49,26 +49,40 @@ type Source struct {
 // report viewer would act on it (check.HoldsControl). A max_bytes of zero is
 // the default limit.
 func CheckSource(kind, file string, maxBytes int64) (Source, error) {
-	if file == "" {
-		return Source{}, fmt.Errorf("%s: file is required", kind)
-	}
-	if len(file) > maxFileName {
-		return Source{}, fmt.Errorf("%s: file %s is %d bytes long, over the limit of %d; write a shorter path", kind, Quote(file), len(file), maxFileName)
-	}
-	if !filepath.IsLocal(file) {
-		return Source{}, fmt.Errorf("%s: file %s is outside the repository: write a path relative to the repository root that does not leave it", kind, Quote(file))
-	}
-	if (check.Location{File: file}).OutsideOnWindows() {
-		return Source{}, fmt.Errorf("%s: file %s is absolute, names a drive or climbs out where a backslash separates names, as on Windows, so it is refused on every OS: write a path relative to the repository root that does not leave it", kind, Quote(file))
-	}
-	if check.HoldsControl(file) {
-		return Source{}, fmt.Errorf("%s: file %s holds a control character, a direction control or a line or paragraph separator, which a terminal or a report viewer would act on; rename the file", kind, Quote(file))
+	if err := checkPath(kind, "file", file); err != nil {
+		return Source{}, err
 	}
 	if maxBytes < 0 || maxBytes > MaxMaxBytes {
 		return Source{}, fmt.Errorf("%s: max_bytes is %d; write a number of bytes from 1 to %d, or leave it out for %d",
 			kind, maxBytes, MaxMaxBytes, DefaultMaxBytes)
 	}
 	return Source{File: file, Limit: MaxBytes(maxBytes)}, nil
+}
+
+// CheckDir refuses dir, the path of a directory, where CheckSource would
+// refuse a file at it, and names it a directory: no file below it could be
+// read.
+func CheckDir(kind, dir string) error { return checkPath(kind, "directory", dir) }
+
+// checkPath is CheckSource's check of the path file, which names a noun,
+// a file or a directory, in its refusals.
+func checkPath(kind, noun, file string) error {
+	if file == "" {
+		return fmt.Errorf("%s: %s is required", kind, noun)
+	}
+	if len(file) > maxFileName {
+		return fmt.Errorf("%s: %s %s is %d bytes long, over the limit of %d; write a shorter path", kind, noun, Quote(file), len(file), maxFileName)
+	}
+	if !filepath.IsLocal(file) {
+		return fmt.Errorf("%s: %s %s is outside the repository: write a path relative to the repository root that does not leave it", kind, noun, Quote(file))
+	}
+	if (check.Location{File: file}).OutsideOnWindows() {
+		return fmt.Errorf("%s: %s %s is absolute, names a drive or climbs out where a backslash separates names, as on Windows, so it is refused on every OS: write a path relative to the repository root that does not leave it", kind, noun, Quote(file))
+	}
+	if check.HoldsControl(file) {
+		return fmt.Errorf("%s: %s %s holds a control character, a direction control or a line or paragraph separator, which a terminal or a report viewer would act on; rename the %[2]s", kind, noun, Quote(file))
+	}
+	return nil
 }
 
 // MaxBytes is the limit a max_bytes of n sets: n, or DefaultMaxBytes for a
@@ -207,6 +221,12 @@ func (s Source) statIn(t tree) (fs.FileInfo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("stat %s: %w", s.File, notThere(err))
 	}
+	return t.lstatFound(s.File, rel, mode)
+}
+
+// lstatFound is what is at rel, where find landed a stat of file and found
+// mode there, as statIn gives it.
+func (t tree) lstatFound(file, rel string, mode fs.FileMode) (fs.FileInfo, error) {
 	// Through os.Root, which refuses a link that leads out, so a link
 	// swapped in on the way after resolve is refused too. Lstat does not
 	// follow a link swapped in at the name itself. What it sees must be
@@ -216,10 +236,10 @@ func (s Source) statIn(t tree) (fs.FileInfo, error) {
 	// so no test plants it.
 	info, err := t.lstat(rel)
 	if err != nil {
-		return nil, fmt.Errorf("stat %s: %w", s.File, notThere(bare(err)))
+		return nil, fmt.Errorf("stat %s: %w", file, notThere(bare(err)))
 	}
 	if info.Mode().Type() != mode.Type() {
-		return nil, fmt.Errorf("stat %s: it changed while errata looked at it; run again", s.File)
+		return nil, fmt.Errorf("stat %s: it changed while errata looked at it; run again", file)
 	}
 	return info, nil
 }

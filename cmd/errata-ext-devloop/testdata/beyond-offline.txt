@@ -1,0 +1,40 @@
+# What the plugin links beyond the offline set and the baseline program
+# (internal/plugin/plugintest): "<package> <standard import>", "* <standard import>" for any
+# package, or "<package> assembly" or "<package> cgo", for an import of a linked package;
+# "links <function>" or "links <package>" for a function of a package that can reach out of a
+# request, linked beyond what the baseline links. A row joins only after a person has read why.
+# go test -run TestNoLinkedPackageReachesBeyondTheList -update rewrites the file for that
+# reading.
+#
+# The plugin reads through extract/core. core and core/gitindex hold the reads of files a built
+# in reader makes, and import os, syscall, io/fs and path/filepath for them; the plugin never
+# calls them and the linker leaves them out, which the function check holds. context,
+# math/bits, unicode/utf16, compress/zlib and encoding/hex compute and open nothing.
+# buildtools' build package, which parses a Tiltfile through the bazel plugin's Parse, cuts a
+# file name with path and path/filepath, reading a string, which links path/filepath's init
+# alone; tables imports os for its JSON parsers, which read a file their caller names. Neither
+# build nor the plugin calls them, which the function check holds. The plugin parses a Tilt
+# link's URL with net/url's Parse, as Tilt does, which reads a string and opens nothing; it
+# parses an IPv6 host with net/netip, which opens no socket either.
+github.com/bazel-contrib/buildtools/v10/build path/filepath
+github.com/bazel-contrib/buildtools/v10/tables os
+github.com/f-klement/errata/internal/check context
+github.com/f-klement/errata/internal/extract/core context
+github.com/f-klement/errata/internal/extract/core io/fs
+github.com/f-klement/errata/internal/extract/core math/bits
+github.com/f-klement/errata/internal/extract/core os
+github.com/f-klement/errata/internal/extract/core path/filepath
+github.com/f-klement/errata/internal/extract/core syscall
+github.com/f-klement/errata/internal/extract/core unicode/utf16
+github.com/f-klement/errata/internal/extract/core/gitindex compress/zlib
+github.com/f-klement/errata/internal/extract/core/gitindex context
+github.com/f-klement/errata/internal/extract/core/gitindex encoding/hex
+github.com/f-klement/errata/internal/extract/core/gitindex io/fs
+github.com/f-klement/errata/internal/extract/core/gitindex os
+github.com/f-klement/errata/internal/extract/core/gitindex path/filepath
+github.com/f-klement/errata/internal/extract/core/gitindex syscall
+github.com/f-klement/errata/internal/ext/devloop net/url
+github.com/f-klement/errata/internal/extract/yaml context
+links net/netip
+links net/url
+links path/filepath.init

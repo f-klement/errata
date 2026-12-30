@@ -175,7 +175,8 @@ func (x *applied) ExtractWith(ctx context.Context, root string, _ map[string][]c
 	case x.s.Kept:
 		return keptValues(files, objs, x.s.Object)
 	}
-	return valuesIn(ctx, root, AppliedKey, x.reader, carryMarks(made, objs), false)
+	vs, _, err := valuesIn(ctx, root, AppliedKey, x.reader, carryMarks(made, objs), false)
+	return vs, err
 }
 
 // carryMarks is predicted, the objects a predict returned for made, a

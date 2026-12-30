@@ -2,6 +2,7 @@ package encrypted
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -422,6 +423,73 @@ func TestAFileTheKindCannotVouchForIsRefused(t *testing.T) {
 		got := shown(ext.Extract(t, c.spec, accepttest.File(c.file, c.data)))
 		if len(got) != 1 || !strings.HasPrefix(got[0], "error: ") || !strings.Contains(got[0], c.want) {
 			t.Errorf("%s: got %q, want an error with %q", c.name, got, c.want)
+		}
+	}
+}
+
+// sops 3.13.3 loads a YAML file with yaml.v3 into values of any type and
+// refuses a key that is no string, to encrypt and to decrypt, where
+// errata's tree names a key by its text. So a SOPS file with a plain key
+// yaml.v3 types, such as True, ~ or 0x10, is refused naming the line, and
+// a key sops loads, such as yes or 1:20, is read as written. The rows are
+// the 116 texts of the YAML reader's key corpus, each refused here exactly
+// when sops refused it in a pod (sops.tsv); a file that is no SOPS file is
+// a manifest, which Kubernetes loads otherwise, and is not refused for it.
+// Planted breaks: sopsTyped refusing no key; sopsTyped passing a !!null
+// key; the refusal made before the file is known to be a SOPS file;
+// sopsTyped refusing a merge key, or a key under !!binary or a tag
+// yaml.v3 resolves to no type.
+func TestAKeySopsRefusesIsRefused(t *testing.T) {
+	meta := "sops:\n  age:\n    - recipient: age1x\n  lastmodified: \"2026-11-01T10:00:00Z\"\n"
+	data, err := os.ReadFile("../../extract/yaml/testdata/keys/sops.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, refused := 0, 0
+	for line := range strings.Lines(string(data)) {
+		f := strings.Split(strings.TrimSuffix(line, "\n"), "\t")
+		if len(f) < 4 {
+			continue
+		}
+		rows++
+		got := shown(ext.Extract(t, `{"read": "keys"}`, accepttest.File("s.yaml", f[0]+": "+enc+"\n"+meta)))
+		if strings.HasPrefix(f[1], "ERROR") {
+			refused++
+			if len(got) != 1 || !strings.HasPrefix(got[0], "error: s.yaml:1: sops cannot load the file: the key "+strconv.Quote(f[0])+" is a !!") {
+				t.Errorf("the key %q, which sops refuses: got %q, want the refusal", f[0], got)
+			}
+			continue
+		}
+		if len(got) != 1 || !strings.HasSuffix(got[0], " ["+f[0]+"]") {
+			t.Errorf("the key %q, which sops loads: got %q, want it read as written", f[0], got)
+		}
+	}
+	if rows != 116 || refused != 70 {
+		t.Fatalf("replayed %d rows of sops.tsv, %d refused; want 116 and 70", rows, refused)
+	}
+	same(t, "a manifest", ext.Extract(t, `{"read": "keys"}`, accepttest.File("s.yaml", "True: x\n")), "no value: none of the 1 files is a SOPS file or holds a SealedSecret")
+	// sops 3.13.3 refused each of these in a pod too: the key in a nested
+	// mapping, in a list, in the second document, an alias of a True
+	// anchor, and 3 under the non-specific tag !, which yaml.v3 loads as
+	// the int 3, and 3 under !!float. It loaded a !!binary key as its
+	// decoded bytes, as errata names it, a key under a local tag or one
+	// yaml.v3 does not know as its text, and a merge key as the key <<, so
+	// the key is not what refuses those files.
+	for data, want := range map[string]string{
+		"a:\n  True: " + enc + "\n" + meta:                     `error: s.yaml:2: sops cannot load the file: the key "True" is a !!bool`,
+		"a:\n  - True: " + enc + "\n" + meta:                   `error: s.yaml:2: sops cannot load the file: the key "True" is a !!bool`,
+		"a: " + enc + "\n" + meta + "---\nTrue: " + enc + "\n": `error: s.yaml:7: sops cannot load the file: the key "True" is a !!bool`,
+		"a: &t True\n*t : " + enc + "\n" + meta:                `error: s.yaml:2: sops cannot load the file: the key "True" is a !!bool`,
+		"! 3: " + enc + "\n" + meta:                            `error: s.yaml:1: sops cannot load the file: the key "3" is a !!int`,
+		"b: &m\n  k: " + enc + "\nc:\n  <<: *m\n" + meta:       "",
+		"!!float 3: " + enc + "\n" + meta:                      `error: s.yaml:1: sops cannot load the file: the key "3" is a !!float`,
+		"!!binary aGVsbG8=: " + enc + "\n" + meta:              "",
+		"!!foo bar: " + enc + "\n" + meta:                      "",
+		"!custom foo: " + enc + "\n" + meta:                    "",
+	} {
+		got := shown(ext.Extract(t, `{"read": "keys"}`, accepttest.File("s.yaml", data)))
+		if keyed := len(got) == 1 && strings.Contains(got[0], "sops cannot load the file: the key"); keyed != (want != "") || keyed && !strings.HasPrefix(got[0], want) {
+			t.Errorf("%q: got %q, want %q", data, got, want)
 		}
 	}
 }

@@ -61,7 +61,10 @@ func TestNoLinkedPackageReachesBeyondTheList(t *testing.T) { plug.HoldOffline(t)
 // exiting with the status the file of that name and .status holds, or 0;
 // for fail2ban-client's get logpath, banip, failregex, ignoreregex and
 // actions and ufw's status numbered, the file of the program's name and
-// .logpath, .banip, .failregex, .ignoreregex, .actions or .numbered;
+// .logpath, .banip, .failregex, .ignoreregex, .actions or .numbered; for
+// its get actionproperties, the file fail2ban-client.actionproperties,
+// exiting with the status its .status holds, or 0, and for get action,
+// fail2ban-client.action and . and the property's name;
 // and for one as the ssh user it says the program needs root.
 // For zpool and zfs, as the ssh user or through sudo, it serves the file
 // named for the program behind the run or sudo mark, and the file of that
@@ -82,6 +85,7 @@ case "$last" in *" 'read' '/etc/ssh/sshd_config'") echo errata-baremetal:file; e
 case "$last" in *" 'stat' '"*|*" 'lstat' '"*) p=${last##*" '"}; f=DIR/stat${p%"'"}; [ -f "$f" ] || { echo errata-baremetal:missing; exit 0; }; case $(/bin/cat "$f") in errata-baremetal:*) exec /bin/cat "$f";; esac; echo errata-baremetal:stat; exec /bin/cat "$f";; esac
 case "$last" in *" 'contents' '"*|*" 'paths' '"*) exec /bin/cat DIR/glob;; esac
 case "$last" in *" 'sudo' '/etc/shadow'") echo errata-baremetal:sudo; exec /bin/cat DIR/shadow;; esac
+case "$last" in *" sh 'sudo' 'fail2ban-client' 'get' "*"'actionproperties' "*) echo errata-baremetal:sudo /usr/sbin/fail2ban-client; /bin/cat DIR/fail2ban-client.actionproperties; [ -e DIR/fail2ban-client.actionproperties.status ] && exit $(/bin/cat DIR/fail2ban-client.actionproperties.status); exit 0;; *" sh 'sudo' 'fail2ban-client' 'get' "*"'action' "*) w=${last##*" '"}; echo errata-baremetal:sudo /usr/sbin/fail2ban-client; exec /bin/cat DIR/fail2ban-client.action.${w%"'"};; esac
 case "$last" in *" sh 'sudo' 'fail2ban-client' 'get' "*"'logpath'") echo errata-baremetal:sudo /usr/sbin/fail2ban-client; exec /bin/cat DIR/fail2ban-client.logpath;; *" sh 'sudo' 'fail2ban-client' 'get' "*"'banip' '--with-time'") echo errata-baremetal:sudo /usr/sbin/fail2ban-client; exec /bin/cat DIR/fail2ban-client.banip;; *" sh 'sudo' 'fail2ban-client' 'get' "*"'failregex'"|*" sh 'sudo' 'fail2ban-client' 'get' "*"'ignoreregex'"|*" sh 'sudo' 'fail2ban-client' 'get' "*"'actions'") w=${last##*" '"}; echo errata-baremetal:sudo /usr/sbin/fail2ban-client; exec /bin/cat DIR/fail2ban-client.${w%"'"};; *" sh 'sudo' 'ufw' 'status' 'numbered'") echo errata-baremetal:sudo /usr/sbin/ufw; exec /bin/cat DIR/ufw.numbered;; esac
 case "$last" in *" sh 'sudo' 'nft' '-j' "*|*" sh 'sudo' 'sshd' '-T'"|*" sh 'sudo' 'auditctl' '-l'"|*" sh 'sudo' 'fail2ban-client' 'status' "*|*" sh 'sudo' 'ufw' 'status' 'verbose'") p=${last#*" sh 'sudo' '"}; p=${p%%"'"*}; echo errata-baremetal:sudo /usr/sbin/$p; /bin/cat DIR/$p; [ -e DIR/$p.status ] && exit $(/bin/cat DIR/$p.status); exit 0;; *" sh 'user' '"*) p=${last#*" sh 'user' '"}; p=${p%%"'"*}; echo errata-baremetal:needroot /usr/sbin/$p; exit 0;; esac
 case "$last" in *" sh 'self' 'zpool' '"*|*" sh 'self' 'zfs' '"*|*" sh 'sudo' 'zpool' '"*|*" sh 'sudo' 'zfs' '"*) m=${last#*" sh '"}; m=${m%%"'"*}; p=${last#*" sh '$m' '"}; p=${p%%"'"*}; [ "$m" = self ] && m=run; echo errata-baremetal:$m /usr/sbin/$p; [ -f DIR/$p.err ] && /bin/cat DIR/$p.err >&2; exec /bin/cat DIR/$p;; esac
