@@ -1,0 +1,2 @@
+go test fuzz v1
+string("kind: Pod\nspec:\n containers:\n - name: ~")

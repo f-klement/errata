@@ -10,8 +10,7 @@
 # in reader makes, and import os, syscall, io/fs and path/filepath for them; the plugin never
 # calls them and the linker leaves them out, which the function check holds: of path/filepath
 # the plugin links its init alone. context, math/bits, unicode/utf16, compress/zlib and
-# encoding/hex compute and open nothing; extract/properties decodes a file's escapes with
-# unicode/utf16.
+# encoding/hex compute and open nothing.
 github.com/f-klement/errata/internal/check context
 github.com/f-klement/errata/internal/extract/core context
 github.com/f-klement/errata/internal/extract/core io/fs
@@ -27,6 +26,5 @@ github.com/f-klement/errata/internal/extract/core/gitindex io/fs
 github.com/f-klement/errata/internal/extract/core/gitindex os
 github.com/f-klement/errata/internal/extract/core/gitindex path/filepath
 github.com/f-klement/errata/internal/extract/core/gitindex syscall
-github.com/f-klement/errata/internal/extract/properties unicode/utf16
 github.com/f-klement/errata/internal/extract/yaml context
 links path/filepath.init

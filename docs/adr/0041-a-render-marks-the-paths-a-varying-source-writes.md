@@ -90,6 +90,16 @@ lost a rendered object's mark altogether before this change, since the predict r
 with no annotation; errata now carries the mark from each rendered object to the object the predict
 returns for it.
 
+A read of no value from such an object is unknown wherever the entry selects it, whatever path it
+reads (#462): the entry reads the object at its grain, and the running system may write what the
+path names on account of a varying value elsewhere in the object, as a webhook injects a sidecar
+on an annotation. The cost is that an empty applied read of an object with any mark, such as a
+chart's `rollme` annotation, is unknown. The selector matches the object by kind alone only where
+its apiVersion, name or namespace may vary: the rendered object or the predicted one is marked
+whole, which the plugin does where a marker lands in one of them, or the predicted object matches
+no rendered one in a file with a mark. An object whose render marks only paths keeps its identity,
+so a read of another object of its kind beside it stays empty.
+
 ## Considered options
 
 - **A member of the render reply beside `files`.** It would need an index of each file and

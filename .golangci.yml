@@ -186,6 +186,7 @@ linters:
             - "**/internal/extract/core/groovylex/*.go"
             - "**/internal/extract/core/kotlinlex/*.go"
             - "**/internal/extract/core/gradlescan/*.go"
+            - "**/internal/extract/core/propparse/*.go"
             - "**/internal/repourl/*.go"
             - "!**/internal/ext/jsonl/*.go"
             - "!**/internal/ext/istio/*.go"
@@ -245,6 +246,7 @@ linters:
             - github.com/f-klement/errata/internal/extract/core/npmrange$
             - github.com/f-klement/errata/internal/extract/core/kotlinlex$
             - github.com/f-klement/errata/internal/extract/core/gradlescan$
+            - github.com/f-klement/errata/internal/extract/core/propparse$
             # internal/ext/alertmanager holds only the alertmanager plugin's release and main;
             # its kind lives here, beside the prometheus kind, which this same rule holds.
             - github.com/f-klement/errata/internal/ext/prometheus$

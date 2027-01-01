@@ -233,7 +233,7 @@ func (x *extractor) ExtractWith(ctx context.Context, root string, _ map[string][
 	if err != nil {
 		return nil, err
 	}
-	return vs, x.unread(objs, read)
+	return vs, emptyRead{key: Key, provider: x.provider.Name(), sel: x.s.Select, as: x.s.As}.unread(objs, read)
 }
 
 // filters reports whether path, or a path of fields or objectFields, holds

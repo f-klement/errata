@@ -96,22 +96,27 @@ tool such as ruff, mypy or pytest would use, from the file among `pyproject.toml
 Pipfile, a conda environment file, a pixi.toml, a setup.cfg and their locks, `tool-config` the setting
 golangci-lint, rustfmt, Clippy, Cargo, RuboCop, PHPStan or PHPUnit would use, from the files the tool
 reads and layers, `maven` the effective value of a pom.xml across its
-parents and BOMs, `bazel` the literal arguments of the calls in Bazel's BUILD, MODULE.bazel and .bzl
+parents and BOMs, `gradle` the dependencies, plugins, properties and
+assignments a Gradle script or version catalog declares, `bazel` the literal arguments of the calls in Bazel's BUILD, MODULE.bazel and .bzl
 files, such as a `bazel_dep`'s version, `gemspec` the literals a Ruby gemspec assigns, `proto` what
 a Protocol Buffers file declares, `jsonl` a path in each document of a JSON Lines file, `istio` what
 the routes of Istio's VirtualServices name and what answers each, `encrypted` the keys and master
 keys of SOPS files and SealedSecrets, never decrypted, `editorconfig` the value EditorConfig gives a
 key for a path, `codeowners` the owners GitHub or GitLab assigns a path in its CODEOWNERS, `make`
 the variables, prerequisites and recipe lines of a Makefile as GNU make or BSD make reads it,
+`xcconfig` the value an Xcode build settings file and the files it includes give a build setting,
+its conditions, `$(inherited)` and references evaluated as Xcode's build system evaluates them,
 `openapi` the paths, operationIds and server URLs of an OpenAPI or Swagger document past its local
-`$ref`s, `msbuild` the properties and package versions of .NET projects, `grafana` the
+`$ref`s, `msbuild` the properties and package versions of .NET projects, `aspnetcore` the
+configuration ASP.NET Core builds from its appsettings files and a launch profile, `grafana` the
 datasources, dashboard providers and alerting of Grafana's provisioning files and the uids, panels
 and datasources of its dashboards, `prometheus` and
 `alertmanager` the scrape jobs, rules, receivers and routes of Prometheus and Alertmanager,
 `taskrunner` the variables of a justfile, a Taskfile and a build.ninja as just, go-task and ninja
 resolve them, `helmfile` the releases, chart versions, repositories and environments of a
 Helmfile state as Helmfile resolves them, `cmake` and `meson` the literal versions, options and dependencies a
-`CMakeLists.txt` or a `meson.build` names, `webserver` the hosts, ports, upstreams and paths of
+`CMakeLists.txt` or a `meson.build` names, `qmake` the list a variable of a Qt `.pro` file and
+the `.pri` files it includes holds, `webserver` the hosts, ports, upstreams and paths of
 an nginx configuration, a Caddyfile or an HAProxy configuration, `jvm` a Spring Boot property under a
 set of profiles and a Logback or Log4j 2 logger's level, appenders and files, `jsonnet` the values a
 Jsonnet file evaluates to, `po` the translations, header fields and entries of a Gettext PO catalog,

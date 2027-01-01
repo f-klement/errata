@@ -29,11 +29,12 @@ var shared = []string{"core", "extracttest", "coretest"}
 // jenkins and the Gradle scan; a PEP 508 requirement, for dependency and the
 // python-deps plugin; what Helmfile refuses in one state file, for dependency
 // and the helmfile plugin; npm's reading of a package.json range, for
-// dependency and the js-deps plugin) and the targets every reader of a
-// document markup reads (markup), which no reader can own, since no reader
-// imports another (#30, #86). Each must be below core (notBelowCore), so that
-// the list cannot excuse a reader importing a reader.
-var belowCore = []string{"core/mdparse", "core/markup", "core/htmlparse", "core/gomod", "core/litparse", "core/workload", "core/helmvalues", "core/gitopsres", "core/xmlparse", "core/yaml11", "core/groovylex", "core/pep508", "core/helmfilestate", "core/npmrange"}
+// dependency and the js-deps plugin; the Java properties parse, for properties
+// and the gradle plugin) and the targets every reader of a document markup
+// reads (markup), which no reader can own, since no reader imports another
+// (#30, #86). Each must be below core (notBelowCore), so that the list cannot
+// excuse a reader importing a reader.
+var belowCore = []string{"core/mdparse", "core/markup", "core/htmlparse", "core/gomod", "core/litparse", "core/workload", "core/helmvalues", "core/gitopsres", "core/xmlparse", "core/yaml11", "core/groovylex", "core/pep508", "core/helmfilestate", "core/npmrange", "core/propparse"}
 
 // Each kind is a reader of its own, and no reader imports another: a reader
 // imports core and nothing else of internal/extract, and core imports no

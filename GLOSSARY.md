@@ -310,7 +310,8 @@ YAML 1.1 retypes, such as `yes`, or a value a patch may change, `etc` a value Op
 as `%h/.ssh/keys`, `table` a cell of a template's line the engine writes or may leave out, `udev` a
 value udev substitutes in, such as `disk/%k`, `k8s` a command, an arg, an env value or a subPathExpr
 the kubelet expands, such as `$(PORT)`, `compose` a value that names a variable the project's `.env`
-files do not set, such as `${TAG:-latest}`, `helm` a value Helm's YAML 1.1 reads as other text, such
+files do not set, such as `${TAG:-latest}`, `launch-settings` a value `dotnet run` expands, such as
+`%HOME%/x`, or takes from a profile it does not apply, `helm` a value Helm's YAML 1.1 reads as other text, such
 as `1.10`, a `{{` a chart's `tpl` may render, a value a template file computes, a value under a
 subchart's `global`, and a version that names no one release, such as `~17.3.0`, `gitops` a
 placeholder of an ApplicationSet that no list element fills, a template's `{{ }}` or a `${cluster}`

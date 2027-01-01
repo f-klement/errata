@@ -126,12 +126,16 @@ internal/ext/jsonl                 85        85      5
 internal/ext/maven                 85        85      5
 # ext/msbuild: new with the MSBuild plugin (#64), held to the floor every reader has.
 internal/ext/msbuild               85        85      5
+# ext/aspnetcore: new with the ASP.NET Core plugin (#77), held to the floor every reader has.
+internal/ext/aspnetcore            85        85      5
 # ext/csv: new with the CSV plugin (#51), held to the floor every reader has.
 internal/ext/csv                   85        85      5
 # ext/hcl: new with the HCL plugin (#39), held to the same floor.
 internal/ext/hcl                   85        85      5
 # ext/bazel: new with the Bazel plugin (#44), held to the same floor.
 internal/ext/bazel                 85        85      5
+# ext/gradle: new with the Gradle plugin (#402), held to the same floor.
+internal/ext/gradle                85        85      5
 # ext/dotenv: new with the dotenv plugin (#305), held to the same floor.
 internal/ext/dotenv                85        85      5
 
@@ -158,6 +162,8 @@ internal/ext/editorconfig          85        85      5
 internal/ext/codeowners            85        85      5
 # ext/makefile: new with the Makefile plugin (#59), held to the same floor.
 internal/ext/makefile              85        85      5
+# ext/xcconfig: new with the Xcode build settings file plugin (#460), held to the same floor.
+internal/ext/xcconfig              85        85      5
 # ext/istio: new with the Istio routing plugin (#317), held to the same floor.
 internal/ext/istio                 85        85      5
 # ext/cluster-config: new with the cluster config plugin (#97), held to the same floor.
@@ -171,6 +177,8 @@ internal/ext/devloop               85        85      5
 # ext/cmake and ext/meson: new with the CMake and Meson plugins (#61), held to the same floor.
 internal/ext/cmake                 85        85      5
 internal/ext/meson                 85        85      5
+# ext/qmake: new with the qmake plugin (#83), held to the same floor.
+internal/ext/qmake                 85        85      5
 # ext/encrypted: new with the encrypted secrets plugin (#99), held to the same floor.
 internal/ext/encrypted             85        85      5
 # ext/taskrunner: new with the task runner plugin (#60), held to the same floor.
@@ -281,6 +289,9 @@ internal/extract/core/kotlinlex    85        85      5
 # gradlescan: new with the Gradle readers (#401), the one scan of a build
 # script in either DSL that the gradle plugin and the dependency reader share.
 internal/extract/core/gradlescan   85        85      5
+# propparse: new with the gradle plugin (#402), the Java properties parse moved
+# out of the properties reader, which the plugin reads gradle.properties with.
+internal/extract/core/propparse    85        85      5      from internal/extract/properties
 # xmlparse: new with the Maven plugin (#63), the XML parse the xml reader,
 # the dependency reader and the maven plugin share, moved out of xml.
 internal/extract/core/xmlparse     85        85      5      from internal/extract/xml
@@ -342,6 +353,8 @@ internal/extract/jsonc             85        85      5
 internal/extract/k8s               85        85      5
 # k8senv: new in v0.6.0 (#57), held to the floor every reader has.
 internal/extract/k8senv            85        85      5
+# launchsettings: new with the launch-settings env reader (#77), held to the floor every reader has.
+internal/extract/launchsettings    85        85      5
 # literal: new in v0.3.0 (#84), held to the floor every reader has.
 internal/extract/literal           85        85      5
 # markdown: new in v0.2.5 (#30), held to the floor every reader has.

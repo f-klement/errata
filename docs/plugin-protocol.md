@@ -1057,6 +1057,11 @@ another field of it. An object marked whole is matched by the selector's kind al
 its apiVersion, name or namespace may be what varies. A path that reaches a mark, goes below one, holds a filter or reads an
 object marked whole may select nothing because of a value the plugin could not vouch for, so
 `allow_empty` does not make it pass. An object that does not vary keeps a read of none as empty.
+An `applied` entry reads each object the predict returns for a marked one as marked whole, so a
+read of no value from it is unknown wherever the entry's `object` selects it. The selector matches
+it by kind alone only where the render or the predict reply marked the object whole, or the
+predicted object matches no rendered one in a file with a mark; a mark of a path leaves its
+apiVersion, name and namespace literal.
 
 An entry of `applied`, and a plugin's entry that names a render,
 read every value of an object with marks as not literal: a predict may move what a path names, and

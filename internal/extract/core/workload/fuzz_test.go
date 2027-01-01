@@ -65,7 +65,8 @@ func FuzzExpands(f *testing.F) {
 
 // Every container Of finds in a document is a mapping of one of the
 // groups of its pod spec, named by its name, at a line inside the file.
-// Planted break: Of keeping a scalar item.
+// A null name, such as name: ~, names it "". Planted break: Of keeping a
+// scalar item.
 func FuzzOf(f *testing.F) {
 	for _, s := range []string{
 		"kind: Pod\nspec:\n  containers:\n  - name: a\n  - x\n",
@@ -91,7 +92,8 @@ func FuzzOf(f *testing.F) {
 					t.Fatalf("%q: a container of %s, which the pod spec does not hold", s, c.Group.Key())
 				}
 				name := c.Node.Field["name"]
-				if (name != nil && name.Shape == core.Scalar && name.Text != c.Name) || (c.Name != "" && name == nil) {
+				named := name != nil && name.Shape == core.Scalar && name.Type != core.TypeNull
+				if (named && name.Text != c.Name) || (c.Name != "" && !named) {
 					t.Fatalf("%q: the container named %q", s, c.Name)
 				}
 			}

@@ -75,9 +75,9 @@ func Origin(obj *core.Node, c Container) string {
 type Container struct {
 	Group Group
 	// Name is the text of the container's name, "" when it has none or
-	// its name is not a scalar. Kubernetes holds a name unique across
-	// the three groups of a pod, but the walk does not: two containers of
-	// one name are both returned.
+	// its name is null or not a scalar. Kubernetes holds a name unique
+	// across the three groups of a pod, but the walk does not: two
+	// containers of one name are both returned.
 	Name string
 	// Line is where the container's item starts, counted from 1.
 	Line int

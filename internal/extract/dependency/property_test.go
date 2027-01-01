@@ -30,6 +30,9 @@ var pools = map[string][]string{
 		"    y (2.0)", "PLATFORMS", "  ruby", "DEPENDENCIES", "  x (~> 1.0)", "    x (9.9)", ""},
 	".*proj": {"<Project><ItemGroup>", "</ItemGroup></Project>", `<PackageReference Include="x" Version="1.0" />`, `<PackageReference Include="x"`,
 		`  Version="[1.0,2)" />`, `<PackageVersion Include="y" Version="2" />`, `<PackageReference Include="x"><Version>3</Version></PackageReference>`, "<!-- x -->", ""},
+	"conanfile.txt": {"[requires]", "x/1.0", "  x/[>=1 <2] # c", "# x/9", "y/2", "[options]", "x/*:shared=True", "[tool_requires]", "x/2@u/c#r", ""},
+	"conanfile.py": {"class P(ConanFile):", "    requires = 'x/1'", "    tool_requires = ['x/2',", "        \"x/3\"]", "    def requirements(self):",
+		"        self.requires('x/4')", "        # self.requires('x/5')", "    url = 'x/6'", "    test_requires = (", "        'x/7',)", ""},
 	"yarn.lock": {"# yarn lockfile v1", "", `"x@^1", x@^1.1:`, `  version "1.2.0"`, "y@^2:", `  version "2.0.0"`,
 		"x@workspace:.:", `  version "0.0.0"`, `    version "8"`},
 }

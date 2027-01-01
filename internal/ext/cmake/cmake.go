@@ -30,9 +30,11 @@ var Version = "0.0.0-dev"
 // fields are the keys an entry of the kind takes besides errata's, in the
 // order errata list prints them.
 var fields = []wire.Field{
-	{Name: "command", Type: wire.TypeString, Required: true},
+	{Name: "command", Type: wire.TypeString},
 	{Name: "arg", Type: wire.TypeString},
 	{Name: "name", Type: wire.TypeString},
+	{Name: "preset", Type: wire.TypeString},
+	{Name: "field", Type: wire.TypeString},
 }
 
 // Main answers the one request in stdin on stdout, as the plugin's main
@@ -60,12 +62,31 @@ func describe(s spec) wire.Description {
 // file cannot be read as CMake reads it; and with no value, saying why,
 // when no call gives one.
 func extract(s spec, req wire.ExtractRequest) wire.ExtractReply {
+	if s.preset != "" {
+		return extractPreset(s, req)
+	}
 	values, err := serve.EachFile(req.Files, func(f wire.File, room int) ([]wire.Value, error) { return s.read(f, req.Files, room) })
 	switch {
 	case err != nil:
 		return serve.Failed(err)
 	case len(values) == 0:
 		return serve.NoValue(s.noValue(req.Files))
+	}
+	return wire.ExtractReply{Values: values}
+}
+
+// extractPreset replies to an extract request for a configure preset with
+// the value of its field, as CMake resolves the presets of the request's
+// files; with an error when a file cannot be read as CMake reads it or the
+// presets cannot be resolved; and with no value, saying why, when the
+// preset is not there or sets no such field.
+func extractPreset(s spec, req wire.ExtractRequest) wire.ExtractReply {
+	values, why, err := s.readPresets(req.Files)
+	switch {
+	case err != nil:
+		return serve.Failed(err)
+	case len(values) == 0:
+		return serve.NoValue(why)
 	}
 	return wire.ExtractReply{Values: values}
 }

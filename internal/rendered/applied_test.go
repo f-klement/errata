@@ -397,3 +397,80 @@ func TestAPredictedObjectsOwnMarksMakeItWhole(t *testing.T) {
 		t.Errorf("not literal = %v, %v, want true, false", vs[0].NotLiteral, vs[1].NotLiteral)
 	}
 }
+
+// An applied read of no value is an error for an object whose source
+// varies that the entry selects, naming the kind of the entry and the
+// object (#462). Where the object is marked whole its name and namespace
+// may be what varies, so the entry selects it by its kind alone; where
+// only a path is marked they are literal, and a read of another name
+// beside it stays empty, while a read of the object itself is unknown at
+// the object's grain. A read of another kind, and a read of objects that
+// do not vary, stay empty. Planted breaks: the empty read left unchecked;
+// the error named the rendered kind; the selector's name and namespace
+// kept for an object marked whole; the kind dropped from the check; the
+// name cleared for an object with a marked path.
+func TestAnEmptyAppliedReadBesideAWholeMarkIsUnknown(t *testing.T) {
+	root := extracttest.Tracked(t, manifests)
+	api := deployment("m/api.yaml", "api", "api:1.0", 1)
+	api.Namespace = "prod"
+	api.Doc["metadata"].(map[string]any)["namespace"] = "prod"
+	varying := deployment("m/web.yaml", "web", "web:1.0", 2)
+	varying.NotLiteral = true
+	pathMarked := deployment("m/web.yaml", "web", "web:1.0", 2)
+	pathMarked.Marks = []string{"/spec/template/spec/containers/0/image"}
+	cfg := provider.Object{File: "m/api.yaml", APIVersion: "v1", Kind: "ConfigMap", Name: "api", Doc: map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "metadata": map[string]any{"name": "api"}}}
+	read := func(obj k8s.Object, predicted ...provider.Object) ([]check.Value, error) {
+		s := appliedSpec(obj, "m/**")
+		s.Path = "spec.hostNetwork"
+		return runApplied(t, s, predictor{predicted: predicted}, root)
+	}
+	for name, c := range map[string]struct {
+		sel  k8s.Object
+		objs []provider.Object
+	}{
+		"by name beside a whole mark":      {k8s.Object{Kind: "Deployment", Name: "api"}, []provider.Object{api, varying}},
+		"by namespace beside a whole mark": {k8s.Object{Kind: "Deployment", Namespace: "prod"}, []provider.Object{api, varying}},
+		"the path marked object itself":    {k8s.Object{Kind: "Deployment", Name: "web"}, []provider.Object{api, pathMarked}},
+	} {
+		vs, err := read(c.sel, c.objs...)
+		if err == nil || !strings.HasPrefix(err.Error(), "applied: the path selects no value of the Deployment web from m/web.yaml, where fake marks it whole") {
+			t.Errorf("%s: %v, %v; want an applied error naming web", name, vs, err)
+		}
+	}
+	for name, c := range map[string]struct {
+		sel  k8s.Object
+		objs []provider.Object
+	}{
+		"another kind":            {k8s.Object{Kind: "ConfigMap", Name: "api"}, []provider.Object{cfg, varying}},
+		"by name beside a path":   {k8s.Object{Kind: "Deployment", Name: "api"}, []provider.Object{api, pathMarked}},
+		"by namespace beside one": {k8s.Object{Kind: "Deployment", Namespace: "prod"}, []provider.Object{api, pathMarked}},
+		"no varying":              {k8s.Object{Kind: "Deployment"}, []provider.Object{api, deployment("m/web.yaml", "web", "web:1.0", 2)}},
+	} {
+		if vs, err := read(c.sel, c.objs...); err != nil || len(vs) != 0 {
+			t.Errorf("%s: %v, %v; want an empty read", name, vs, err)
+		}
+	}
+}
+
+// carryMarks says an object's name, namespace or apiVersion may move in
+// another render where the rendered object it matches is marked whole,
+// where the predict reply marks it whole itself, and where it matches no
+// rendered object in a file with a mark; a mark of a path, the render's
+// or the reply's, leaves them literal. Planted breaks: each of the three
+// left out; moved read from the object's NotLiteral after carryMarks
+// sets it.
+func TestCarryMarksSaysWhichObjectsMayMove(t *testing.T) {
+	whole, path, steady := deployment("c/a.yaml", "a", "a:1", 1), deployment("c/b.yaml", "b", "b:1", 1), deployment("c/c.yaml", "c", "c:1", 1)
+	whole.NotLiteral = true
+	path.Marks = []string{"/spec/replicas"}
+	replyWhole, replyPath := deployment("c/c.yaml", "c", "c:1", 1), deployment("c/c.yaml", "c", "c:1", 1)
+	replyWhole.NotLiteral = true
+	replyPath.Marks = []string{"/spec/replicas"}
+	_, moved := carryMarks([]provider.Object{whole, path, steady}, []provider.Object{
+		deployment("c/a.yaml", "a", "a:1", 1), deployment("c/b.yaml", "b", "b:1", 1), deployment("c/b.yaml", "b-x7k2p", "b:1", 1),
+		deployment("c/c.yaml", "c", "c:1", 1), replyWhole, replyPath,
+	})
+	if want := []bool{true, false, true, false, true, false}; !slices.Equal(moved, want) {
+		t.Errorf("moved = %v, want %v", moved, want)
+	}
+}

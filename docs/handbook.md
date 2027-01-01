@@ -208,6 +208,7 @@ its own in the reference.
 | where rsyslog forwards or writes logs, such as an `omfwd` action's target, port and protocol, with the filters it runs under, as rsyslogd reads its config and includes | [`rsyslog`](reference.md#rsyslog) |
 | a Dockerfile's base image, port, label, `ENV` or `ARG`, in every stage or one | [`dockerfile`](reference.md#dockerfile) |
 | the image tag, namespace, name prefix, ConfigMap generator key or Helm chart version `kustomize build` applies | [`kustomize`](reference.md#kustomize) |
+| a variable a .NET launch profile of `launchSettings.json` sets for `dotnet run` | [`launch-settings`](reference.md#launch-settings) |
 | a value of a Docker Compose service after overrides, `extends:`, `include:`, profiles and `.env`, such as its image or an environment variable | [`compose`](reference.md#compose) |
 | a Helm chart's value as a release sees it, with the values files merged in Helm's order, or its `Chart.yaml` or `Chart.lock` | [`helm`](reference.md#helm) |
 | an Argo CD or Flux resource's source, revision, chart version, path, destination, sync options or interval | [`gitops`](reference.md#gitops) |

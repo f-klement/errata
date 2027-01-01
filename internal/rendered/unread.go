@@ -9,37 +9,61 @@ import (
 	"github.com/f-klement/errata/internal/provider"
 )
 
+// emptyRead is what the check of a read of no value needs of an entry: the
+// kind key it is of, the name of the provider that rendered its objects,
+// its selector and its as. moved says, for each object the check is given,
+// whether its apiVersion, name or namespace may differ in another render;
+// nil says so of each object marked whole, as for the rendered kind, whose
+// plugin marks an object whole where a marker lands in any of them.
+type emptyRead struct {
+	key, provider string
+	sel           Select
+	as            string
+	moved         []bool
+}
+
 // unread is an error when the entry's read took no value from an object of
 // objs whose source varies and where a value it would select may be one
 // the provider cannot vouch for (reaches), so allow_empty never passes a
-// read that a varying value could fill (#416). read says, for each of
-// objs, whether the read took a value from it. An object that does not
-// vary, or that the read cannot reach, keeps a read of none as empty.
-func (x *extractor) unread(objs []provider.Object, read []bool) error {
+// read that a varying value could fill (#416, and #462 for applied). read
+// says, for each of objs, whether the read took a value from it. An
+// object that does not vary, or that the read cannot reach, keeps a read
+// of none as empty.
+func (x emptyRead) unread(objs []provider.Object, read []bool) error {
 	for i, o := range objs {
-		if read[i] || !x.reaches(o) {
+		if read[i] || !x.reaches(o, x.movedAt(i, o)) {
 			continue
 		}
 		what := "marks it whole"
 		if !o.NotLiteral {
 			what = "marks " + strings.Join(o.Marks, ", ")
 		}
-		return fmt.Errorf("%s: the path selects no value of the %s %s from %s, where %s %s: a value the path would select there is unknown, since %s cannot vouch for it", Key, o.Kind, o.Name, o.File, x.provider.Name(), what, x.provider.Name())
+		return fmt.Errorf("%s: the path selects no value of the %s %s from %s, where %s %s: a value the path would select there is unknown, since %s cannot vouch for it", x.key, o.Kind, o.Name, o.File, x.provider, what, x.provider)
 	}
 	return nil
 }
 
+// movedAt reports whether the apiVersion, name or namespace of o, the
+// i-th object, may differ in another render: moved's word, or with none,
+// whether o is marked whole.
+func (x emptyRead) movedAt(i int, o provider.Object) bool {
+	if x.moved == nil {
+		return o.NotLiteral
+	}
+	return x.moved[i]
+}
+
 // reaches reports whether a read of no value from o may miss a value its
 // source writes, and so never for an object that does not vary: the
-// entry's selector selects o (by kind alone where o is marked whole,
-// since the mark may hold its apiVersion, name or namespace), and o is
+// entry's selector selects o (by kind alone where moved says its
+// apiVersion, name or namespace may differ in another render), and o is
 // marked whole, or a mark of o is below a node the entry reads
 // its path at (below) and the path is not apart from it
 // (provider.TokensReach), or errata cannot place the path, as with a
 // filter, which selects by a value a mark may change.
-func (x *extractor) reaches(o provider.Object) bool {
-	sel := x.s.Object
-	if o.NotLiteral {
+func (x emptyRead) reaches(o provider.Object, moved bool) bool {
+	sel := x.sel.Object
+	if moved {
 		// A whole mark may hold the apiVersion, the name or the namespace
 		// the selector compares (ADR 0041), as a chart's Capabilities
 		// choose an apiVersion, so each may be the selector's in another
@@ -52,7 +76,7 @@ func (x *extractor) reaches(o provider.Object) bool {
 	if o.NotLiteral {
 		return true
 	}
-	steps, placed := provider.Steps(k8s.PathOf(x.s.As, x.s.Path))
+	steps, placed := provider.Steps(k8s.PathOf(x.as, x.sel.Path))
 	for _, m := range o.Marks {
 		rests, ok := x.below(o.Doc, m)
 		if !ok {
@@ -81,18 +105,18 @@ var containerKeys = []string{"containers", "initContainers", "ephemeralContainer
 // hops are the steps from the object to the node the entry reads its
 // path at: none for the object, else the container, then its port or its
 // mount of the volume, or the pod's volume alone.
-func (x *extractor) hops() []hop {
+func (x emptyRead) hops() []hop {
 	switch {
-	case x.s.Container == "" && x.s.Volume == "":
+	case x.sel.Container == "" && x.sel.Volume == "":
 		return nil
-	case x.s.Container == "":
-		return []hop{{[]string{"volumes"}, x.s.Volume}}
-	case x.s.Port != "":
-		return []hop{{containerKeys, x.s.Container}, {[]string{"ports"}, x.s.Port}}
-	case x.s.Volume != "":
-		return []hop{{containerKeys, x.s.Container}, {[]string{"volumeMounts"}, x.s.Volume}}
+	case x.sel.Container == "":
+		return []hop{{[]string{"volumes"}, x.sel.Volume}}
+	case x.sel.Port != "":
+		return []hop{{containerKeys, x.sel.Container}, {[]string{"ports"}, x.sel.Port}}
+	case x.sel.Volume != "":
+		return []hop{{containerKeys, x.sel.Container}, {[]string{"volumeMounts"}, x.sel.Volume}}
 	}
-	return []hop{{containerKeys, x.s.Container}}
+	return []hop{{containerKeys, x.sel.Container}}
 }
 
 // below are the tokens of m, a mark of doc, past each node the entry reads
@@ -102,7 +126,7 @@ func (x *extractor) hops() []hop {
 // right after. It is false where errata cannot tell: m is no pointer, or
 // with hops, names no scalar of doc, so it may hold the very node the
 // path is read at.
-func (x *extractor) below(doc map[string]any, m string) ([][]string, bool) {
+func (x emptyRead) below(doc map[string]any, m string) ([][]string, bool) {
 	tokens, ok := provider.Tokens(m)
 	if !ok {
 		return nil, false

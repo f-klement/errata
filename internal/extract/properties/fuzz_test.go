@@ -34,7 +34,7 @@ func FuzzProperties(f *testing.F) {
 			return
 		}
 		l, _ := parseEncoding(name)
-		coretest.CheckEntryValues(t, e.(core.EntryExtractor), []byte(data), (&propertiesReader{latin1: l == latin1}).decodedLen([]byte(data)))
+		coretest.CheckEntryValues(t, e.(core.EntryExtractor), []byte(data), decodedLen([]byte(data), l == latin1))
 		checkWrittenBack(t, loader{enc: l}, []byte(data))
 		if l == latin1 {
 			checkLatin1IsUTF8OfTheBytes(t, []byte(data))
@@ -113,4 +113,16 @@ func entriesOf(l loader, data []byte) (string, error) {
 		return nil
 	})
 	return b.String(), err
+}
+
+// decodedLen is the length of data in an encoding: under iso-8859-1 each
+// byte above 0x7F is two bytes of UTF-8, the most text the reader makes.
+func decodedLen(data []byte, latin1 bool) int {
+	n := len(data)
+	for _, c := range data {
+		if latin1 && c >= 0x80 {
+			n++
+		}
+	}
+	return n
 }

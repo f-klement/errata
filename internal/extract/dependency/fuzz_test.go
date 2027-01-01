@@ -45,6 +45,9 @@ func FuzzDependency(f *testing.F) {
 		"Directory.Packages.props": {"<Project><ItemGroup Condition=\"x\"><PackageVersion Include=\"x\" Version=\"1\" /></ItemGroup></Project>"},
 		"packages.config":          {"<packages><package id=\"x\" version=\"1\" /></packages>"},
 		"packages.lock.json":       {`{"dependencies": {"net8.0": {"x": {"resolved": "1"}}}}`},
+		"vcpkg.json":               {`{"dependencies": ["x", {"name": "x", "version>=": "1#2", "platform": "linux"}], "overrides": [{"name": "x", "version-string": "v", "port-version": 3}]}`},
+		"conanfile.txt":            {"[requires]\nx/1.0@u/c#r # c\nx/[>=1 <2]\n[tool_requires]\r\n  x/[~1, loose=False]\n"},
+		"conanfile.py":             {"class P(ConanFile):\n    requires = 'x/1', \"x/[>1]\"\n    tool_requires = ['x/2',\n 'y/3']\n    def requirements(self):\n        self.requires(f'x/{v}'); x = 'x/9'\n        self.requires(\\\n'x/4')\n"},
 	}
 	for i := range readers {
 		for _, body := range seeds[fileOf(i)] {

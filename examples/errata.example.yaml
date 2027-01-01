@@ -125,8 +125,9 @@ checks:
   # language, so each names its own. literal reads the port from the dev server's config,
   # JavaScript in a file whose name chooses no language either, and code reads the constant
   # that config exports and the Go constant the stock checker calls the API on, which an iota
-  # block gives.
-  # See docs/reference.md#marker; #text; #comment; #envfile; #literal; #code.
+  # block gives. launch-settings reads the port the http launch profile of the .NET admin tool
+  # hands it as dotnet run starts it.
+  # See docs/reference.md#marker; #text; #comment; #envfile; #literal; #code; #launch-settings.
   - id: api-port-agrees
     reason: >
       The chart opens the port, the docs tell an operator which port to allow, and the
@@ -143,7 +144,8 @@ checks:
       devserver: {literal: {file: web/dev-server.config, path: default.server.port, language: javascript}}
       client: {code: {file: web/dev-server.config, const: PORT, language: javascript}}
       stock: {code: {file: tools/cmd/stock/main.go, const: APIPort}}
-    agree: [doc, chart, dotenv, readme, probe, direnv, devserver, client, stock]
+      admin: {launch-settings: {file: tools/admin/Properties/launchSettings.json, variable: API_PORT, profile: http}}
+    agree: [doc, chart, dotenv, readme, probe, direnv, devserver, client, stock, admin]
 
   # Claim: the port tables of the four documentation formats, and the config the task definition
   # hands the API as a JSON string, name the port the chart opens. markdown, asciidoc, rst and
@@ -262,8 +264,9 @@ checks:
   # Claim: the start scripts, the Jenkins pipeline and the image start the API on one port. shell reads what
   # each script assigns; dev.zsh is a zsh script, which language reads as bash, since errata has
   # no zsh dialect. jenkins reads what the pipeline's top level environment block sets, and
-  # dockerfile what the image's last stage sets with ENV.
-  # See docs/reference.md#shell; #jenkins; #dockerfile.
+  # dockerfile what the image's last stage sets with ENV. launch-settings reads the port the
+  # https launch profile of the .NET admin tool sets, which the tool calls the API on.
+  # See docs/reference.md#shell; #jenkins; #dockerfile; #launch-settings.
   - id: start-script-port-agrees
     reason: >
       Developers start the API with scripts/start.sh and CI tests it through Jenkins. A port
@@ -274,7 +277,8 @@ checks:
       dev: {shell: {file: scripts/dev.zsh, name: API_PORT, language: bash}}
       pipeline: {jenkins: {file: Jenkinsfile, variable: API_PORT}}
       image: {dockerfile: {file: Dockerfile, instruction: ENV, key: API_PORT, stage: "1"}}
-    agree: [script, dev, pipeline, image]
+      admin: {launch-settings: {file: tools/admin/Properties/launchSettings.json, variable: API_PORT, profile: https}}
+    agree: [script, dev, pipeline, image, admin]
 
   # Claim: the systemd unit runs the API on the port the chart exposes. systemd reads the unit
   # with the drop-ins beside it in systemd's order, and splits Environment= into variables: the

@@ -68,6 +68,7 @@ unleash:
     - cmd/errata-ext-editorconfig/main.go
     - cmd/errata-ext-codeowners/main.go
     - cmd/errata-ext-make/main.go
+    - cmd/errata-ext-xcconfig/main.go
     - cmd/errata-ext-msbuild/main.go
     - cmd/errata-ext-istio/main.go
     - cmd/errata-ext-cluster-config/main.go
@@ -82,6 +83,8 @@ unleash:
     # The CMake and Meson plugins (#61).
     - cmd/errata-ext-cmake/main.go
     - cmd/errata-ext-meson/main.go
+    # The qmake plugin (#83).
+    - cmd/errata-ext-qmake/main.go
     # The TrueNAS plugin (#394).
     - cmd/errata-ext-truenas/main.go
     # The JavaScript package managers plugin (#308).
@@ -90,6 +93,8 @@ unleash:
     - cmd/errata-ext-ansible/main.go
     # The dev loop plugin (#95).
     - cmd/errata-ext-devloop/main.go
+    # The ASP.NET Core plugin (#77).
+    - cmd/errata-ext-aspnetcore/main.go
     # The web server plugin (#42).
     - cmd/errata-ext-webserver/main.go
     - cmd/errata-ext-jsonnet/main.go
@@ -116,6 +121,8 @@ unleash:
     - cmd/errata-ext-nix/main.go
     # The Python framework settings plugin (#73).
     - cmd/errata-ext-python-framework/main.go
+    # The Gradle plugin (#402).
+    - cmd/errata-ext-gradle/main.go
     # The heap watchdog every test binary links under the mutation tag: a
     # mutant of it would only change when other mutants stop.
     - ^internal/heapcap/

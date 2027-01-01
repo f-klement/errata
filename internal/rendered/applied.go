@@ -152,6 +152,10 @@ func (x *applied) Extract(ctx context.Context, root string) ([]check.Value, erro
 // meets dir, files that leave out a file git tracks under it, and a file
 // git does not track or a sparse checkout leaves out are refused before
 // the render, since the clone a reconciler renders holds what git tracks.
+// A read that takes no value from an object whose source varies, which
+// carryMarks marks whole, is an error wherever the entry selects that
+// object (emptyRead.unread), and by its kind alone where its name,
+// namespace or apiVersion may be the selector's in another render (#462).
 func (x *applied) ExtractWith(ctx context.Context, root string, _ map[string][]check.Value) ([]check.Value, error) {
 	files, err := x.read(ctx, root)
 	if err != nil || len(files) == 0 {
@@ -175,8 +179,12 @@ func (x *applied) ExtractWith(ctx context.Context, root string, _ map[string][]c
 	case x.s.Kept:
 		return keptValues(files, objs, x.s.Object)
 	}
-	vs, _, err := valuesIn(ctx, root, AppliedKey, x.reader, carryMarks(made, objs), false)
-	return vs, err
+	objs, moved := carryMarks(made, objs)
+	vs, read, err := valuesIn(ctx, root, AppliedKey, x.reader, objs, false)
+	if err != nil {
+		return nil, err
+	}
+	return vs, emptyRead{key: AppliedKey, provider: x.provider.Name(), sel: x.s.Select, moved: moved}.unread(objs, read)
 }
 
 // carryMarks is predicted, the objects a predict returned for made, a
@@ -193,20 +201,44 @@ func (x *applied) ExtractWith(ctx context.Context, root string, _ map[string][]c
 // the mark there would read a varying value as literal. A predicted object
 // with marks of its own, which a predict reply of protocol 6 may carry, is
 // not literal whole too: an applied entry reads no path's mark.
-func carryMarks(made, predicted []provider.Object) []provider.Object {
-	marked := map[[3]string]bool{}
-	named := map[[3]string]bool{}
-	for _, o := range made {
-		id := [3]string{o.File, o.Kind, o.Name}
-		named[id] = true
-		marked[id] = marked[id] || o.Varies()
-		marked[[3]string{o.File}] = marked[[3]string{o.File}] || o.Varies()
-	}
+//
+// moved says, for each predicted object, whether its apiVersion, name or
+// namespace may differ in another render: the rendered object it matches,
+// or the predicted object as the reply wrote it, is marked whole, which
+// the plugin does where a marker lands in one of them (ADR 0041), or it
+// matches none in a file with a mark. A mark of a path alone leaves them
+// literal.
+func carryMarks(made, predicted []provider.Object) ([]provider.Object, []bool) {
+	r := renderedMarks(made)
+	moved := make([]bool, len(predicted))
 	for i, o := range predicted {
 		id := [3]string{o.File, o.Kind, o.Name}
-		predicted[i].NotLiteral = o.Varies() || marked[id] || !named[id] && marked[[3]string{o.File}]
+		unmatched := !r.named[id] && r.marked[[3]string{o.File}]
+		moved[i] = o.NotLiteral || r.whole[id] || unmatched
+		predicted[i].NotLiteral = o.Varies() || r.marked[id] || unmatched
 	}
-	return predicted
+	return predicted, moved
+}
+
+// renderIndex is what carryMarks knows of a render's objects, each keyed by
+// its file, kind and name, and each file by itself: which were rendered,
+// which vary (marked, a file where any object of it does), and which are
+// marked whole.
+type renderIndex struct {
+	named, marked, whole map[[3]string]bool
+}
+
+// renderedMarks is the renderIndex of made, a render's objects.
+func renderedMarks(made []provider.Object) renderIndex {
+	r := renderIndex{named: map[[3]string]bool{}, marked: map[[3]string]bool{}, whole: map[[3]string]bool{}}
+	for _, o := range made {
+		id := [3]string{o.File, o.Kind, o.Name}
+		r.named[id] = true
+		r.whole[id] = r.whole[id] || o.NotLiteral
+		r.marked[id] = r.marked[id] || o.Varies()
+		r.marked[[3]string{o.File}] = r.marked[[3]string{o.File}] || o.Varies()
+	}
+	return r
 }
 
 // predict sends p to the provider's predict and holds what it returns to

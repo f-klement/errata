@@ -1,0 +1,4680 @@
+{
+  "cases" : {
+    "bad-start" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:2: unexpected character ‘-’"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "1"
+    },
+    "bom" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Base.xcconfig:1: unexpected character ‘ï’"
+      ]
+    },
+    "case-sensitive" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "lower"
+    },
+    "comment-in-value" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "https:"
+    },
+    "comment-only-value" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : ""
+    },
+    "condition-config" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "debug"
+    },
+    "condition-empty-pattern" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "default"
+    },
+    "condition-inherited" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "base device"
+    },
+    "condition-no-equals" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Base.xcconfig:1: expected to find ‘=’ in macro condition"
+      ]
+    },
+    "condition-order" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "default"
+    },
+    "condition-reference" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "app"
+    },
+    "condition-sdk" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "device"
+    },
+    "condition-sdk-none-matches" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "default"
+    },
+    "condition-sdk-simulator" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "simulator"
+    },
+    "condition-star" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "any sdk"
+    },
+    "condition-two" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "device arm"
+    },
+    "condition-two-spaced" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "spaced"
+    },
+    "condition-unterminated" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Base.xcconfig:1: unterminated macro condition"
+      ]
+    },
+    "continuation" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "one two three"
+    },
+    "continuation-at-end" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "one"
+    },
+    "continuation-blank" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "two"
+    },
+    "continuation-comment" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "one two"
+    },
+    "continuation-semicolon" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "one two"
+    },
+    "crlf" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "2"
+    },
+    "digit-start" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:1: unexpected character ‘1’"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "2"
+    },
+    "dollar-dollar" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "$HOME"
+    },
+    "dotted-name" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Base.xcconfig:1: expected a ‘=’, but found ."
+      ]
+    },
+    "empty-value" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : ""
+    },
+    "gen-000" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Local",
+      "line" : 1,
+      "value" : "a\\ b on a;b"
+    },
+    "gen-001" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 7,
+      "value" : " on 'v1.2 v1.2 v1.2' 2.0"
+    },
+    "gen-002" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : ""
+    },
+    "gen-003" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "x y x y a"
+    },
+    "gen-004" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:5: unable to read included file '\/tmp\/cases\/gen-004\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "\\\"z\\\" \\\"z\\\" \"a b\""
+    },
+    "gen-005" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-006" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-007" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Local",
+      "line" : 3,
+      "value" : "a;b -f \"a b\""
+    },
+    "gen-008" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 4,
+      "value" : " 1 a\\ b ' 1 a\\ b' 2.0 1 a\\ b"
+    },
+    "gen-009" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 7,
+      "value" : "a\\ b \"a\\ b\""
+    },
+    "gen-010" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "-DX=1"
+    },
+    "gen-011" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error App\/Root.xcconfig:4: could not find included file '..\/Local' in search paths"
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 5,
+      "value" : "\"a b\""
+    },
+    "gen-012" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "a;b"
+    },
+    "gen-013" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "a;b"
+    },
+    "gen-014" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 1,
+      "value" : "-O2 -g  \"\""
+    },
+    "gen-015" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-016" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "'q r'"
+    },
+    "gen-017" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : ""
+    },
+    "gen-018" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 3,
+      "value" : ""
+    },
+    "gen-019" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:7: could not find included file 'Local' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "\\\"z\\\" -O2 -g \"a b\" a\\ b \"2.0\""
+    },
+    "gen-020" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 1,
+      "value" : ""
+    },
+    "gen-021" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "\"a b\""
+    },
+    "gen-022" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "a;b"
+    },
+    "gen-023" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "'q r' 'q r'"
+    },
+    "gen-024" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 1,
+      "value" : "-DX=1"
+    },
+    "gen-025" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "2.0"
+    },
+    "gen-026" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 5,
+      "value" : "-f '\"a;b\" a;b \"a;b\" a;b\\\"z\\\"' 'q r'"
+    },
+    "gen-027" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-028" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "'q r'"
+    },
+    "gen-029" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "2.0 2.0 a;b"
+    },
+    "gen-030" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 2,
+      "value" : "  1-f"
+    },
+    "gen-031" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-032" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Mid.xcconfig' in search paths"
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 4,
+      "value" : ""
+    },
+    "gen-033" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\" 1"
+    },
+    "gen-034" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared\/Common.xcconfig",
+      "line" : 4,
+      "value" : "'q r' -f -DX=1 \"-f \""
+    },
+    "gen-035" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Base.xcconfig",
+      "line" : 1,
+      "value" : "on"
+    },
+    "gen-036" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "1 'q r' a\\ b"
+    },
+    "gen-037" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:2: could not find included file 'Missing' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "\" \"\" \"\"\""
+    },
+    "gen-038" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : ""
+    },
+    "gen-039" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Shared.xcconfig",
+      "line" : 1,
+      "value" : "shared \"\"shared \\\"z\\\"\" 2.0\" -f 'shared \"\"shared \\\"z\\\"\" 2.0\" -f' Shared\/Shared.xcconfig"
+    },
+    "gen-040" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-041" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-042" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 1,
+      "value" : "\"a b\" a\\ b"
+    },
+    "gen-043" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "a\\ b"
+    },
+    "gen-044" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared\/Common.xcconfig",
+      "line" : 1,
+      "value" : "-O2 -g v1.2 \"-O2 -g App\/Base.xcconfig App\/Base.xcconfig\" 1 \"\""
+    },
+    "gen-045" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 1,
+      "value" : "-DX=1    2.0"
+    },
+    "gen-046" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-047" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Shared.xcconfig' in search paths"
+      ]
+    },
+    "gen-048" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 7,
+      "value" : "\"a b\" 'x y' 1"
+    },
+    "gen-049" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 2,
+      "value" : "-DX=1 on"
+    },
+    "gen-050" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 7,
+      "value" : " a"
+    },
+    "gen-051" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "2.0 -DX=1"
+    },
+    "gen-052" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Mid.xcconfig:3: could not find included file 'Shared.xcconfig' in search paths"
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 2,
+      "value" : "1 1"
+    },
+    "gen-053" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\""
+    },
+    "gen-054" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "x y \\\"z\\\""
+    },
+    "gen-055" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : ""
+    },
+    "gen-056" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "v1.2 a;b"
+    },
+    "gen-057" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 1,
+      "value" : "\"a b\" 2.0"
+    },
+    "gen-058" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 2,
+      "value" : "on v1.2"
+    },
+    "gen-059" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: unable to read included file '\/tmp\/cases\/gen-059\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "-O2 -g -O2 -g \"-f v1.2\""
+    },
+    "gen-060" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 7,
+      "value" : "a\\ b \"a b\" 1 \"a b\" \"a b\" a\\ b \"a b\" 1 \"a b\""
+    },
+    "gen-061" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 1,
+      "value" : " "
+    },
+    "gen-062" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "\"a b\" on a"
+    },
+    "gen-063" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 1,
+      "value" : ""
+    },
+    "gen-064" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "'q r' \\\"z\\\""
+    },
+    "gen-065" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "\"v1.2\" v1.2 v1.2"
+    },
+    "gen-066" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error App\/Root.xcconfig:4: unable to read included file '\/tmp\/cases\/gen-066\/App\/..\/Shared'"
+      ]
+    },
+    "gen-067" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 4,
+      "value" : "-DX=1"
+    },
+    "gen-068" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 3,
+      "value" : "a\\ b x y -O2 -g"
+    },
+    "gen-069" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:1: could not find included file 'Local' in search paths"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "v1.2 a;b x y v1.2 x y v1.2"
+    },
+    "gen-070" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "-f"
+    },
+    "gen-071" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-072" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 1,
+      "value" : "\\\"z\\\""
+    },
+    "gen-073" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 2,
+      "value" : "on -O2 -g -DX=1 \"-f  'q r' x y\""
+    },
+    "gen-074" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-075" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "\\\"z\\\" '\\\"z\\\"' a\\ b 2.0 a;b"
+    },
+    "gen-076" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\""
+    },
+    "gen-077" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "\\\"z\\\" \"a b\""
+    },
+    "gen-078" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "-DX=1 x y "
+    },
+    "gen-079" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : " \"a b\""
+    },
+    "gen-080" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "-O2 -g -DX=1"
+    },
+    "gen-081" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Base.xcconfig",
+      "line" : 4,
+      "value" : "\\\"z\\\""
+    },
+    "gen-082" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:5: could not find included file 'Missing.xcconfig' in search paths"
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 3,
+      "value" : "a\\ b -DX=1 -f 12.0"
+    },
+    "gen-083" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "a;b"
+    },
+    "gen-084" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Base.xcconfig",
+      "line" : 2,
+      "value" : "shared"
+    },
+    "gen-085" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 1,
+      "value" : "2.0 a\\ b"
+    },
+    "gen-086" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-087" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "v1.2 "
+    },
+    "gen-088" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 1,
+      "value" : "-DX=1 'q r' 'q r'"
+    },
+    "gen-089" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-090" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : ""
+    },
+    "gen-091" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : ""
+    },
+    "gen-092" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : " "
+    },
+    "gen-093" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Base.xcconfig",
+      "line" : 1,
+      "value" : "-f Shared\/Base.xcconfig"
+    },
+    "gen-094" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : ""
+    },
+    "gen-095" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared.xcconfig",
+      "line" : 3,
+      "value" : "1 \\\"z\\\" -DX=1"
+    },
+    "gen-096" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: unable to read included file '\/tmp\/cases\/gen-096\/Shared'"
+      ],
+      "file" : "Local",
+      "line" : 3,
+      "value" : "-DX=1"
+    },
+    "gen-097" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:7: unable to read included file '\/tmp\/cases\/gen-097\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "v1.2"
+    },
+    "gen-098" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Shared.xcconfig:2: could not find included file 'Local' in search paths"
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 3,
+      "value" : ""
+    },
+    "gen-099" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "-f"
+    },
+    "gen-100" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:3: could not find included file 'Local' in search paths",
+        "error Base.xcconfig:3: could not find included file 'Local' in search paths"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 4,
+      "value" : "1 \"a b\"  x y 1 \"a b\" "
+    },
+    "gen-101" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 5,
+      "value" : "2.0 on"
+    },
+    "gen-102" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "2.0"
+    },
+    "gen-103" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : ""
+    },
+    "gen-104" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 7,
+      "value" : "a\\ b"
+    },
+    "gen-105" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 5,
+      "value" : "'q r' '\\\"z\\\"' a;b"
+    },
+    "gen-106" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "'q r'"
+    },
+    "gen-107" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\""
+    },
+    "gen-108" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\" \"a b\" \"a b\""
+    },
+    "gen-109" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Local:2: unable to read included file '\/tmp\/cases\/gen-109\/Shared'"
+      ],
+      "file" : "Local",
+      "line" : 3,
+      "value" : "2.0 x y"
+    },
+    "gen-110" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:5: could not find included file 'Shared\/Common.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "\"'q r'\"  'q r'"
+    },
+    "gen-111" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 1,
+      "value" : "1"
+    },
+    "gen-112" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "-O2 -g \"-O2 -g\""
+    },
+    "gen-113" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared.xcconfig",
+      "line" : 1,
+      "value" : " -O2 -g "
+    },
+    "gen-114" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:8: unable to read included file '\/tmp\/cases\/gen-114\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 7,
+      "value" : "-f"
+    },
+    "gen-115" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: unable to read included file '\/tmp\/cases\/gen-115\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "a\\ b"
+    },
+    "gen-116" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Root.xcconfig:4: unable to read included file '\/tmp\/cases\/gen-116\/Shared'"
+      ]
+    },
+    "gen-117" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:1: could not find included file 'Local' in search paths",
+        "error Base.xcconfig:1: could not find included file 'Local' in search paths",
+        "error Shared\/Common.xcconfig:5: could not find included file 'Local' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 8,
+      "value" : "\\\"z\\\"'\\\"z\\\"' '\\\"z\\\"' \\\"z\\\" \\\"z\\\" 1 -f -f"
+    },
+    "gen-118" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Local",
+      "line" : 2,
+      "value" : "app"
+    },
+    "gen-119" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 1,
+      "value" : "'a 1' a;b"
+    },
+    "gen-120" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "1"
+    },
+    "gen-121" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 4,
+      "value" : "-f 'q r' a\\ b 2.0"
+    },
+    "gen-122" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "-DX=1"
+    },
+    "gen-123" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:6: could not find included file 'Shared.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "'' \"\" ''"
+    },
+    "gen-124" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "'q r'"
+    },
+    "gen-125" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "a"
+    },
+    "gen-126" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-127" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "'' 2.0"
+    },
+    "gen-128" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "'q r' a\\ b 'q r'"
+    },
+    "gen-129" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: unable to read included file '\/tmp\/cases\/gen-129\/Shared'"
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 2,
+      "value" : "a\\ b v1.2 a\\ b v1.2 1 "
+    },
+    "gen-130" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Local' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "2.0  a\\ b"
+    },
+    "gen-131" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 7,
+      "value" : "on v1.2"
+    },
+    "gen-132" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:3: could not find included file 'Shared.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "2.0"
+    },
+    "gen-133" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Shared\/Missing.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "\"\" -DX=1 "
+    },
+    "gen-134" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "x y \"a b\" -O2 -g \"a b\" \"a b\" -O2 -g \"a b\""
+    },
+    "gen-135" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "-DX=1"
+    },
+    "gen-136" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\""
+    },
+    "gen-137" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Local:3: unable to read included file '\/tmp\/cases\/gen-137\/Shared'"
+      ],
+      "file" : "Local",
+      "line" : 2,
+      "value" : "x y"
+    },
+    "gen-138" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "\"-f 'a' \"-f\"\""
+    },
+    "gen-139" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "a\\ b -O2 -g"
+    },
+    "gen-140" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "x y \"a b\""
+    },
+    "gen-141" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "-DX=1"
+    },
+    "gen-142" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Base.xcconfig",
+      "line" : 5,
+      "value" : "2.0 a;b 2.0 \\\"z\\\" 1"
+    },
+    "gen-143" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 4,
+      "value" : "\"a b\" \"a b\""
+    },
+    "gen-144" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 1,
+      "value" : "x y 1 "
+    },
+    "gen-145" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:6: unable to read included file '\/tmp\/cases\/gen-145\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 7,
+      "value" : "-DX=1 -DX=1 -DX=1"
+    },
+    "gen-146" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Base.xcconfig",
+      "line" : 3,
+      "value" : "on \"a b\""
+    },
+    "gen-147" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-148" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-149" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Shared\/Common.xcconfig:4: could not find included file 'Base' in search paths"
+      ],
+      "file" : "Local",
+      "line" : 4,
+      "value" : "\\\"z\\\" -f"
+    },
+    "gen-150" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-151" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-152" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "1"
+    },
+    "gen-153" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 2,
+      "value" : "\"\" "
+    },
+    "gen-154" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "-f"
+    },
+    "gen-155" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error App\/Root.xcconfig:7: could not find included file '..\/Shared\/Common.xcconfig' in search paths"
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 1,
+      "value" : "x y"
+    },
+    "gen-156" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "1 -O2 -g on"
+    },
+    "gen-157" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:2: could not find included file 'Base.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "v1.2"
+    },
+    "gen-158" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Shared.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "a"
+    },
+    "gen-159" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 4,
+      "value" : "a;b -f"
+    },
+    "gen-160" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Shared\/Common.xcconfig:1: could not find included file 'Shared\/Missing.xcconfig' in search paths"
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 3,
+      "value" : "\"1\" a;b"
+    },
+    "gen-161" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:5: unable to read included file '\/tmp\/cases\/gen-161\/Shared'",
+        "error Shared\/Common.xcconfig:4: unable to read included file '\/tmp\/cases\/gen-161\/Shared'"
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 4,
+      "value" : "sharedv1.2 on a"
+    },
+    "gen-162" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 1,
+      "value" : "1 a\\ b"
+    },
+    "gen-163" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "1"
+    },
+    "gen-164" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "'q r'"
+    },
+    "gen-165" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-166" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 2,
+      "value" : "-f"
+    },
+    "gen-167" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Root.xcconfig:3: unable to read included file '\/tmp\/cases\/gen-167\/Shared'"
+      ]
+    },
+    "gen-168" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "-f"
+    },
+    "gen-169" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "'a\\ b'"
+    },
+    "gen-170" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 4,
+      "value" : "a\\ b 1 \"\\\"z\\\" \" a"
+    },
+    "gen-171" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "a;b"
+    },
+    "gen-172" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "2.0"
+    },
+    "gen-173" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 3,
+      "value" : "-DX=1"
+    },
+    "gen-174" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Shared.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "x y"
+    },
+    "gen-175" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-176" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-177" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-178" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-179" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-180" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "x y x y"
+    },
+    "gen-181" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 4,
+      "value" : "2.0 \"a b\""
+    },
+    "gen-182" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-183" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Local",
+      "line" : 3,
+      "value" : "'q r' a x y"
+    },
+    "gen-184" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:3: could not find included file 'Local' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "-DX=1"
+    },
+    "gen-185" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 2,
+      "value" : "a a -DX=1v1.2"
+    },
+    "gen-186" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 1,
+      "value" : "v1.2 -f \"-f\""
+    },
+    "gen-187" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 1,
+      "value" : " '-DX=1 \\\"z\\\" '\\\"z\\\"'' '-DX=1 \\\"z\\\" '\\\"z\\\"''"
+    },
+    "gen-188" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 7,
+      "value" : ""
+    },
+    "gen-189" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:5: unable to read included file '\/tmp\/cases\/gen-189\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "a\\ b"
+    },
+    "gen-190" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Root.xcconfig:5: could not find included file 'Shared.xcconfig' in search paths"
+      ]
+    },
+    "gen-191" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 2,
+      "value" : "a;b a;b v1.2 \"a b\""
+    },
+    "gen-192" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "a\\ b    -f"
+    },
+    "gen-193" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "'q r'"
+    },
+    "gen-194" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 5,
+      "value" : "\"1 a-f\""
+    },
+    "gen-195" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 3,
+      "value" : "a"
+    },
+    "gen-196" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 3,
+      "value" : ""
+    },
+    "gen-197" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 2,
+      "value" : "a\\ b Shared\/Shared.xcconfig"
+    },
+    "gen-198" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Shared\/Common' in search paths"
+      ]
+    },
+    "gen-199" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "\"a b\" \"\" -O2 -g"
+    },
+    "gen-200" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 2,
+      "value" : "\" 1\" a;b \" 1\" a;b on"
+    },
+    "gen-201" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 1,
+      "value" : "'1' -f v1.2"
+    },
+    "gen-202" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "\"a b\""
+    },
+    "gen-203" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-204" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "-f"
+    },
+    "gen-205" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-206" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "1"
+    },
+    "gen-207" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 2,
+      "value" : "-DX=1 v1.2 -DX=1"
+    },
+    "gen-208" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 4,
+      "value" : "  -DX=1    -DX=1"
+    },
+    "gen-209" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 3,
+      "value" : "'q r' \\\"z\\\" 2.0 a;b 'q r' -O2 -g 'q r' -O2 -g\"a b\"\"a b\""
+    },
+    "gen-210" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:7: could not find included file 'Local' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "-f"
+    },
+    "gen-211" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-212" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 3,
+      "value" : ""
+    },
+    "gen-213" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "-f"
+    },
+    "gen-214" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Local' in search paths",
+        "error Base.xcconfig:1: unable to read included file '\/tmp\/cases\/gen-214\/Shared'"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "\\\"z\\\" \"\"a b\"\""
+    },
+    "gen-215" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 2,
+      "value" : "1 Shared\/Local"
+    },
+    "gen-216" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-217" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:3: could not find included file 'Local' in search paths"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "1 -O2 -g"
+    },
+    "gen-218" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Shared.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "-f"
+    },
+    "gen-219" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "-DX=1 \"a b\""
+    },
+    "gen-220" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Local",
+      "line" : 1,
+      "value" : "a"
+    },
+    "gen-221" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 3,
+      "value" : "a"
+    },
+    "gen-222" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "x ya;b x y a;b a;b x y a;b x y"
+    },
+    "gen-223" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 5,
+      "value" : "-f 'q r'"
+    },
+    "gen-224" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 2,
+      "value" : "2.0"
+    },
+    "gen-225" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 7,
+      "value" : "\\\"z\\\""
+    },
+    "gen-226" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Shared\/Common.xcconfig:3: could not find included file 'Local' in search paths"
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 1,
+      "value" : "\" \"\\\"z\\\" \" \" \"a b\""
+    },
+    "gen-227" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Local:2: unable to read included file '\/tmp\/cases\/gen-227\/Shared'"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "\\\"z\\\""
+    },
+    "gen-228" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 7,
+      "value" : "''q r'''q r' '''q r''' 'q r' \"''q r''\""
+    },
+    "gen-229" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 3,
+      "value" : "1"
+    },
+    "gen-230" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error App\/Root.xcconfig:4: could not find included file '..\/Missing' in search paths"
+      ]
+    },
+    "gen-231" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared\/Common.xcconfig",
+      "line" : 3,
+      "value" : "'q r'"
+    },
+    "gen-232" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:7: unable to read included file '\/tmp\/cases\/gen-232\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "2.0"
+    },
+    "gen-233" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : ""
+    },
+    "gen-234" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error App\/..\/Local:4: unable to read included file '\/tmp\/cases\/gen-234\/App\/..\/Shared'"
+      ],
+      "file" : "App\/..\/Mid.xcconfig",
+      "line" : 2,
+      "value" : "2.0 -DX=1"
+    },
+    "gen-235" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared\/Common.xcconfig",
+      "line" : 1,
+      "value" : "'q r' "
+    },
+    "gen-236" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:6: could not find included file 'Shared.xcconfig' in search paths"
+      ],
+      "file" : "Local",
+      "line" : 1,
+      "value" : "\\\"z\\\""
+    },
+    "gen-237" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-238" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Shared.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "1"
+    },
+    "gen-239" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Mid' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "a\\ b"
+    },
+    "gen-240" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Shared\/Common' in search paths",
+        "error Root.xcconfig:5: could not find included file 'Shared\/Missing' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : " "
+    },
+    "gen-241" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-242" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:6: could not find included file 'Shared.xcconfig' in search paths",
+        "error Root.xcconfig:8: could not find included file 'Shared.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "1"
+    },
+    "gen-243" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-244" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 1,
+      "value" : "v1.2 a;b \"a b\""
+    },
+    "gen-245" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Shared.xcconfig:3: could not find included file 'Local' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "1"
+    },
+    "gen-246" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:6: unable to read included file '\/tmp\/cases\/gen-246\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 7,
+      "value" : "'q r'"
+    },
+    "gen-247" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "v1.2  -DX=1"
+    },
+    "gen-248" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 4,
+      "value" : "x y"
+    },
+    "gen-249" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:2: could not find included file 'Local' in search paths"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "v1.2 x y"
+    },
+    "gen-250" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "a\\ b on \"a b\"-f a\\ b on \"a b\" 1"
+    },
+    "gen-251" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: unable to read included file '\/tmp\/cases\/gen-251\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : ""
+    },
+    "gen-252" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:2: unable to read included file '\/tmp\/cases\/gen-252\/Shared'",
+        "error Root.xcconfig:5: unable to read included file '\/tmp\/cases\/gen-252\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 7,
+      "value" : "2.0 -DX=1 a '2.0 -DX=1 a' 2.0 -DX=1 a"
+    },
+    "gen-253" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "2.0"
+    },
+    "gen-254" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "-O2 -g on"
+    },
+    "gen-255" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 4,
+      "value" : "'q r'"
+    },
+    "gen-256" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Local",
+      "line" : 4,
+      "value" : "-O2 -g"
+    },
+    "gen-257" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Root.xcconfig:5: could not find included file 'Shared\/Missing' in search paths"
+      ]
+    },
+    "gen-258" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Local",
+      "line" : 2,
+      "value" : ""
+    },
+    "gen-259" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : ""
+    },
+    "gen-260" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 3,
+      "value" : "'q r'"
+    },
+    "gen-261" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 2,
+      "value" : "x yx y on on x yx y on on"
+    },
+    "gen-262" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 1,
+      "value" : "a"
+    },
+    "gen-263" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "'q r' "
+    },
+    "gen-264" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 3,
+      "value" : "a"
+    },
+    "gen-265" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "'q r'"
+    },
+    "gen-266" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 3,
+      "value" : ""
+    },
+    "gen-267" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-268" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Shared.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\" App\/Shared.xcconfig App\/Shared.xcconfig"
+    },
+    "gen-269" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Root.xcconfig:3: could not find included file 'Shared\/Missing.xcconfig' in search paths"
+      ]
+    },
+    "gen-270" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Base.xcconfig",
+      "line" : 2,
+      "value" : "a a"
+    },
+    "gen-271" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "-DX=1"
+    },
+    "gen-272" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : " \"\" 'q r'  ''"
+    },
+    "gen-273" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 5,
+      "value" : "1  \"a;b v1.2 \""
+    },
+    "gen-274" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "'q r' a;b 1 2.0"
+    },
+    "gen-275" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 4,
+      "value" : "\"a b\" -f 2.0 -f"
+    },
+    "gen-276" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "-O2 -g 1"
+    },
+    "gen-277" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Local",
+      "line" : 3,
+      "value" : "\"a b\""
+    },
+    "gen-278" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "a;b '\"a b\" on \"a b\"'"
+    },
+    "gen-279" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "-f"
+    },
+    "gen-280" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "x y -DX=1"
+    },
+    "gen-281" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 2,
+      "value" : "\"''q r' \"a b\" a\\ b -DX=1'\""
+    },
+    "gen-282" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared.xcconfig",
+      "line" : 4,
+      "value" : "a\\ b \" App\/Local App\/Local\""
+    },
+    "gen-283" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 3,
+      "value" : "a"
+    },
+    "gen-284" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:5: could not find included file 'Missing.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "2.0 a;b  a\\ b"
+    },
+    "gen-285" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 1,
+      "value" : "1"
+    },
+    "gen-286" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\""
+    },
+    "gen-287" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "2.0"
+    },
+    "gen-288" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 5,
+      "value" : "1 x y \"a b\" \" 2.0 \"a b\" x y 2.0\""
+    },
+    "gen-289" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error App\/Root.xcconfig:5: unable to read included file '\/tmp\/cases\/gen-289\/App\/..\/Shared'",
+        "error App\/..\/Base.xcconfig:2: unable to read included file '\/tmp\/cases\/gen-289\/App\/..\/Shared'"
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 7,
+      "value" : "1 a"
+    },
+    "gen-290" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 2,
+      "value" : "on a;b"
+    },
+    "gen-291" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-292" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Mid.xcconfig:4: unable to read included file '\/tmp\/cases\/gen-292\/Shared'"
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 5,
+      "value" : "1 \"\"a b\"\""
+    },
+    "gen-293" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 3,
+      "value" : "'q r' -O2 -g -DX=1 2.0 \"a b\""
+    },
+    "gen-294" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 1,
+      "value" : "''    'q r'"
+    },
+    "gen-295" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\""
+    },
+    "gen-296" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "\"-f\" 2.0"
+    },
+    "gen-297" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "1  "
+    },
+    "gen-298" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:2: could not find included file 'Shared\/Common.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\" "
+    },
+    "gen-299" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: could not find included file 'Shared\/Missing' in search paths",
+        "error Root.xcconfig:7: could not find included file 'Missing.xcconfig' in search paths"
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 2,
+      "value" : "2.0 v1.2 -f"
+    },
+    "gen-300" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error App\/Root.xcconfig:4: could not find included file '..\/Mid.xcconfig' in search paths"
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 5,
+      "value" : "on 2.0"
+    },
+    "gen-301" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "-O2 -g a"
+    },
+    "gen-302" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "1"
+    },
+    "gen-303" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 1,
+      "value" : ""
+    },
+    "gen-304" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "-f '-f -DX=1 -f-f -DX=1 -f -f \"a b\"' "
+    },
+    "gen-305" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : " \"\""
+    },
+    "gen-306" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared\/Common.xcconfig",
+      "line" : 5,
+      "value" : "a"
+    },
+    "gen-307" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 4,
+      "value" : "'q r'"
+    },
+    "gen-308" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-309" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "a\\ b"
+    },
+    "gen-310" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : ""
+    },
+    "gen-311" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Root.xcconfig:5: could not find included file 'Local' in search paths"
+      ]
+    },
+    "gen-312" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "\"a b\" -DX=1"
+    },
+    "gen-313" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "1 on a\\ b a\\ b"
+    },
+    "gen-314" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Base.xcconfig",
+      "line" : 1,
+      "value" : "a App\/Base.xcconfig"
+    },
+    "gen-315" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-316" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "\"a b\""
+    },
+    "gen-317" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-318" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 3,
+      "value" : "a;b "
+    },
+    "gen-319" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error App\/Root.xcconfig:3: could not find included file '..\/Local' in search paths"
+      ],
+      "file" : "App\/..\/Shared.xcconfig",
+      "line" : 4,
+      "value" : "a;b -DX=1"
+    },
+    "gen-320" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared\/Common.xcconfig",
+      "line" : 1,
+      "value" : "'-DX=1' v1.2 -DX=1"
+    },
+    "gen-321" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:3: unable to read included file '\/tmp\/cases\/gen-321\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "1"
+    },
+    "gen-322" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "-f"
+    },
+    "gen-323" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "on a\\ b -O2 -g"
+    },
+    "gen-324" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "1"
+    },
+    "gen-325" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : "'q r'"
+    },
+    "gen-326" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 1,
+      "value" : "-DX=1 a\\ b -DX=1"
+    },
+    "gen-327" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error App\/..\/Mid.xcconfig:2: could not find included file 'Shared\/Missing' in search paths"
+      ],
+      "file" : "App\/..\/Mid.xcconfig",
+      "line" : 1,
+      "value" : " \"1 a\\ b\" \"1 a\\ b\" 1 a\\ b 1 a\\ b"
+    },
+    "gen-328" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "x y"
+    },
+    "gen-329" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 1,
+      "value" : "a\\ b"
+    },
+    "gen-330" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Mid.xcconfig",
+      "line" : 2,
+      "value" : "\"a b\" 1 \"\"v1.2 v1.2    \"\"a b\"\"\"    \"a b\"\" on 1"
+    },
+    "gen-331" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Mid.xcconfig:1: unable to read included file '\/tmp\/cases\/gen-331\/Shared'",
+        "error Root.xcconfig:4: could not find included file 'Local' in search paths",
+        "error Mid.xcconfig:1: unable to read included file '\/tmp\/cases\/gen-331\/Shared'",
+        "error Root.xcconfig:6: unable to read included file '\/tmp\/cases\/gen-331\/Shared'"
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 3,
+      "value" : "1 \"-f 1 \"-f  a;b\" 2.0 a;b\" 2.0"
+    },
+    "gen-332" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-333" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-334" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 5,
+      "value" : " -DX=1 a"
+    },
+    "gen-335" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 6,
+      "value" : "2.0 x y-DX=1 -DX=1 -DX=1"
+    },
+    "gen-336" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 4,
+      "value" : "-DX=1"
+    },
+    "gen-337" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 7,
+      "value" : "v1.2 -O2 -g 2.0 -O2 -g \"a b\""
+    },
+    "gen-338" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "'' on on"
+    },
+    "gen-339" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "-O2 -g"
+    },
+    "gen-340" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "'\\\"z\\\"' 2.0"
+    },
+    "gen-341" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared.xcconfig",
+      "line" : 1,
+      "value" : " Shared\/Local \"a b\""
+    },
+    "gen-342" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "     "
+    },
+    "gen-343" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:2: unable to read included file '\/tmp\/cases\/gen-343\/Shared'"
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 5,
+      "value" : "a"
+    },
+    "gen-344" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 4,
+      "value" : "shared"
+    },
+    "gen-345" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "a;b"
+    },
+    "gen-346" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-347" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "\\\"z\\\" a"
+    },
+    "gen-348" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 1,
+      "value" : ""
+    },
+    "gen-349" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 2,
+      "value" : "'q r' \"'2.0'\" on \"a\\ b on -DX=1\"v1.2 1"
+    },
+    "gen-350" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-351" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:5: could not find included file 'Shared\/Common.xcconfig' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "-DX=1"
+    },
+    "gen-352" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-353" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared\/Common.xcconfig",
+      "line" : 1,
+      "value" : "v1.2 v1.2 x y"
+    },
+    "gen-354" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 1,
+      "value" : "-f"
+    },
+    "gen-355" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:4: unable to read included file '\/tmp\/cases\/gen-355\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "a;b"
+    },
+    "gen-356" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-357" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 3,
+      "value" : "a"
+    },
+    "gen-358" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 5,
+      "value" : "a;b a"
+    },
+    "gen-359" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "on on on x y on x y on 2.0 -f v1.2 'q r' -f v1.2 'q r' -f v1.2 'q r'"
+    },
+    "gen-360" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:3: could not find included file 'Shared.xcconfig' in search paths"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "\" 'q r'\"  'q r'"
+    },
+    "gen-361" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "'q r'"
+    },
+    "gen-362" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 1,
+      "value" : "    '  '"
+    },
+    "gen-363" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "on"
+    },
+    "gen-364" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-365" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-366" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Root.xcconfig:3: could not find included file 'Base.xcconfig' in search paths"
+      ]
+    },
+    "gen-367" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "-O2 -g"
+    },
+    "gen-368" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : " "
+    },
+    "gen-369" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:5: unable to read included file '\/tmp\/cases\/gen-369\/Shared'"
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 1,
+      "value" : "2.0 2.0"
+    },
+    "gen-370" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:3: unable to read included file '\/tmp\/cases\/gen-370\/Shared'"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 4,
+      "value" : ""
+    },
+    "gen-371" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\""
+    },
+    "gen-372" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "-DX=1"
+    },
+    "gen-373" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared.xcconfig",
+      "line" : 5,
+      "value" : "v1.2 'q r' -f"
+    },
+    "gen-374" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:7: could not find included file 'Shared\/Missing.xcconfig' in search paths"
+      ],
+      "file" : "Mid.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\" on \"a b\""
+    },
+    "gen-375" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\""
+    },
+    "gen-376" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Mid.xcconfig:2: could not find included file 'Missing.d' in search paths"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : " \"a b\" 2.0 \\\"z\\\""
+    },
+    "gen-377" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "\\\"z\\\""
+    },
+    "gen-378" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-379" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "    a;b"
+    },
+    "gen-380" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : " 1 1 1"
+    },
+    "gen-381" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "-DX=1 1"
+    },
+    "gen-382" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:7: unable to read included file '\/tmp\/cases\/gen-382\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 6,
+      "value" : "'q r' \"a b\""
+    },
+    "gen-383" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-384" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "  \"a b\""
+    },
+    "gen-385" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : ""
+    },
+    "gen-386" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:7: unable to read included file '\/tmp\/cases\/gen-386\/Shared'"
+      ],
+      "file" : "Shared\/Common.xcconfig",
+      "line" : 5,
+      "value" : "\"a\" on -DX=1"
+    },
+    "gen-387" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local",
+      "line" : 5,
+      "value" : "on \"a b\" -f"
+    },
+    "gen-388" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 4,
+      "value" : "-f -O2 -g"
+    },
+    "gen-389" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-390" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-391" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-392" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error App\/Root.xcconfig:2: unable to read included file '\/tmp\/cases\/gen-392\/App\/..\/Shared'"
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 3,
+      "value" : " 2.0"
+    },
+    "gen-393" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "gen-394" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 7,
+      "value" : "\"a b\" \"a b\" \"a b\"v1.2 \"a b\""
+    },
+    "gen-395" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Root.xcconfig",
+      "line" : 2,
+      "value" : "2.0"
+    },
+    "gen-396" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "a;b-DX=1 a;b-DX=1"
+    },
+    "gen-397" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 1,
+      "value" : "\"a b\""
+    },
+    "gen-398" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 5,
+      "value" : "'2.0' 2.0 'q r'"
+    },
+    "gen-399" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "import" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Debug.xcconfig:1: unsupported preprocessor directive ‘import’"
+      ],
+      "file" : "Debug.xcconfig",
+      "line" : 2,
+      "value" : "1"
+    },
+    "include" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "3.1"
+    },
+    "include-cycle" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "warning Base.xcconfig:2: skipping the inclusion of 'Debug.xcconfig', which would create a cycle"
+      ],
+      "file" : "Debug.xcconfig",
+      "line" : 2,
+      "value" : "base debug"
+    },
+    "include-exact-before-extension" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base",
+      "line" : 1,
+      "value" : "exact"
+    },
+    "include-falls-back" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/Local.xcconfig",
+      "line" : 1,
+      "value" : "from the includer's directory"
+    },
+    "include-missing" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Debug.xcconfig:2: could not find included file 'Missing.xcconfig' in search paths"
+      ],
+      "file" : "Debug.xcconfig",
+      "line" : 1,
+      "value" : "kept"
+    },
+    "include-nearest-first" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared\/Local.xcconfig",
+      "line" : 1,
+      "value" : "shared"
+    },
+    "include-nearest-includer-first" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Local.xcconfig",
+      "line" : 1,
+      "value" : "top"
+    },
+    "include-nested-relative" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared\/Common.xcconfig",
+      "line" : 1,
+      "value" : "from shared"
+    },
+    "include-no-extension" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "added extension"
+    },
+    "include-no-space" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Debug.xcconfig:1: unsupported preprocessor directive ‘include\"Base.xcconfig\"’"
+      ]
+    },
+    "include-optional-missing" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Debug.xcconfig",
+      "line" : 1,
+      "value" : "kept"
+    },
+    "include-optional-present" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Local.xcconfig",
+      "line" : 1,
+      "value" : "local"
+    },
+    "include-other-extension" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Debug.xcconfig:1: could not find included file 'Base.conf' in search paths"
+      ]
+    },
+    "include-overridden" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "included"
+    },
+    "include-spaces" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "spaced include"
+    },
+    "include-subdir" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "App\/..\/Shared\/Base.xcconfig",
+      "line" : 1,
+      "value" : "shared"
+    },
+    "include-then-override" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Debug.xcconfig",
+      "line" : 2,
+      "value" : "after"
+    },
+    "include-trailing" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Debug.xcconfig:1: unexpected character at end of line: ‘x’"
+      ]
+    },
+    "include-twice" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : " base mid base"
+    },
+    "include-unterminated" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Debug.xcconfig:1: unterminated file name"
+      ]
+    },
+    "inherited-braces" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "one two"
+    },
+    "inherited-chain" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "one two three"
+    },
+    "inherited-none" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : " -DONE"
+    },
+    "inherited-through-include" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Debug.xcconfig",
+      "line" : 2,
+      "value" : "-warnings-as-errors -DDEBUG"
+    },
+    "last-wins" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "2.0"
+    },
+    "lone-backslash" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "two"
+    },
+    "lone-cr" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "2"
+    },
+    "lone-hash" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Debug.xcconfig:1: unexpected end-of-line after ‘#’"
+      ],
+      "file" : "Debug.xcconfig",
+      "line" : 2,
+      "value" : "1"
+    },
+    "missing-equals" : {
+      "assigned" : false,
+      "diagnostics" : [
+        "error Base.xcconfig:1: expected a ‘=’, but found 1"
+      ]
+    },
+    "no-space" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "tight"
+    },
+    "opt-dir" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:1: unable to read included file '\/tmp\/cases\/opt-dir\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 2,
+      "value" : " root"
+    },
+    "opt-dir-ext" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:2: unable to read included file '\/tmp\/cases\/opt-dir-ext\/Shared.d'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "before root"
+    },
+    "opt-dir-optional" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Root.xcconfig:2: unable to read included file '\/tmp\/cases\/opt-dir-optional\/Shared'"
+      ],
+      "file" : "Root.xcconfig",
+      "line" : 3,
+      "value" : "before root"
+    },
+    "plain" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "2.4.0"
+    },
+    "quotes-kept" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "-framework \"My Kit\" 'single' \\x"
+    },
+    "reference" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "2.7.0"
+    },
+    "reference-bare" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "b"
+    },
+    "reference-chain" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "abc"
+    },
+    "reference-cycle" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "x y"
+    },
+    "reference-later" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "5.0"
+    },
+    "reference-nested" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "nested"
+    },
+    "reference-operator" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "hello"
+    },
+    "reference-unassigned" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : ".app"
+    },
+    "self-reference" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "one two"
+    },
+    "semicolon" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "one two"
+    },
+    "spaces-around" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "spaced   out"
+    },
+    "trailing-comment" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "value"
+    },
+    "two-semicolons" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "x;"
+    },
+    "unassigned" : {
+      "assigned" : false,
+      "diagnostics" : [
+
+      ]
+    },
+    "underscore-name" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "yes"
+    },
+    "v-arch-star-given" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "star"
+    },
+    "v-arch-star-inh-none" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "base star"
+    },
+    "v-arch-star-none" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "star"
+    },
+    "v-bom-include" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Inc.xcconfig:1: unexpected character ‘ï’"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : " root"
+    },
+    "v-bom-midline" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:2: unexpected character ‘ï’"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "base"
+    },
+    "v-bom-value-end" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "one﻿"
+    },
+    "v-comment-no-space" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "a"
+    },
+    "v-cond-arch-multi" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "intel"
+    },
+    "v-cond-blank-before-eq" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "x"
+    },
+    "v-cond-case-arch" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "base"
+    },
+    "v-cond-case-config" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "base"
+    },
+    "v-cond-case-sdk" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "base"
+    },
+    "v-cond-eq-pattern" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "eq"
+    },
+    "v-cond-eq-pattern-a" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "base"
+    },
+    "v-cond-lead-space" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "base"
+    },
+    "v-cond-param-space" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "base"
+    },
+    "v-cond-tab-between" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "x"
+    },
+    "v-cond-trail-space" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "base"
+    },
+    "v-config-dstar" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "base"
+    },
+    "v-config-empty-star" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "both"
+    },
+    "v-config-star-inh" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "base star"
+    },
+    "v-crlf-comment" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "one"
+    },
+    "v-crlf-cond" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "dbg"
+    },
+    "v-crlf-include" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "inc root"
+    },
+    "v-crlf-semicolon" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "one"
+    },
+    "v-esc-comment" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "a"
+    },
+    "v-ff-blank" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "x"
+    },
+    "v-inc-case-dotdot" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "base root"
+    },
+    "v-inc-dir-dotdot" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "inc root"
+    },
+    "v-inc-dollar-literal" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 4,
+      "value" : "literal root"
+    },
+    "v-inc-dollar-missing" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "base root"
+    },
+    "v-inc-dollar-noext" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "literal root"
+    },
+    "v-inc-file-dotdot" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "base root"
+    },
+    "v-inc-file-dotdot-req" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:2: could not find included file 'Inc.xcconfig\/..\/Inc.xcconfig' in search paths"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "base root"
+    },
+    "v-inc-nope-dotdot" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "base root"
+    },
+    "v-inc-nope-dotdot-req" : {
+      "assigned" : true,
+      "diagnostics" : [
+        "error Base.xcconfig:2: could not find included file 'nope\/..\/Inc.xcconfig' in search paths"
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "base root"
+    },
+    "v-mod-default" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "fallback"
+    },
+    "v-mod-dir" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "a\/b\/"
+    },
+    "v-mod-lower" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "hello"
+    },
+    "v-mod-upper" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "HELLO x"
+    },
+    "v-name-tab-cond" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "x"
+    },
+    "v-nbsp-lead" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : " x"
+    },
+    "v-nbsp-semi" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "x "
+    },
+    "v-nbsp-trail" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "x "
+    },
+    "v-nested-braces" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "nested"
+    },
+    "v-nested-inh" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : ""
+    },
+    "v-quote-comment" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "\"a"
+    },
+    "v-quote-semi" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "\"a;\""
+    },
+    "v-quote-trail-semi" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "\"a\""
+    },
+    "v-quote-url" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "\"https:"
+    },
+    "v-self-braces" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "one two"
+    },
+    "v-self-cond" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "one two"
+    },
+    "v-self-only" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : " two"
+    },
+    "v-self-twice" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "two one three two one"
+    },
+    "v-self-via-other" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "one two"
+    },
+    "v-self-via-other-b" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : " two x"
+    },
+    "v-single-slash" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "a \/ b"
+    },
+    "v-squote-comment" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "'a"
+    },
+    "v-unknown-star" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "v"
+    },
+    "v-unknown-star-2" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 2,
+      "value" : "f"
+    },
+    "v-value-eq" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "a = b"
+    },
+    "value-assigned" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 3,
+      "value" : "base y"
+    },
+    "vertical-tab" : {
+      "assigned" : true,
+      "diagnostics" : [
+
+      ],
+      "file" : "Base.xcconfig",
+      "line" : 1,
+      "value" : "one\u000btwo"
+    }
+  },
+  "swift_build" : "swift-6.4.4-RELEASE d14e22d4e6e4032f7bf60cfe517d4536de127f11, Swift version 6.4.4 (swift-6.4.4-RELEASE)"
+}

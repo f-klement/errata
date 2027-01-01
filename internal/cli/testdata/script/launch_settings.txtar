@@ -1,0 +1,96 @@
+# env reads a .NET project's Properties/launchSettings.json with the
+# launch-settings reader its name chooses, each value naming its profile,
+# as dotnet run --launch-profile starts the application. The https
+# profile's 8443 disagrees with the env file's 8080; the IIS profile,
+# which dotnet run does not apply, is not literal and left out.
+env GIT_CONFIG_NOSYSTEM=1
+env GIT_CONFIG_GLOBAL=/dev/null
+exec git init -q
+exec git add .env src/Api/Properties/launchSettings.json
+
+! exec errata check -c port.yaml
+stdout '^FALSE api-port-agrees \(repo\)$'
+stdout '^          "8080" at .env:1 from envfile \(port\), src/Api/Properties/launchSettings.json:6 from launch-settings profile "http" \(port\)$'
+stdout '^          "8443" at src/Api/Properties/launchSettings.json:12 from launch-settings profile "https" \(port\)$'
+
+# The kind reads one profile, found in any case, and ASPNETCORE_URLS from
+# its applicationUrl.
+exec errata check -c one.yaml
+stdout '^0 errata, 0 unknown. Coverage: ran 1, skipped 0.$'
+
+# A profile dotnet run does not apply, or a %NAME% it expands, gives a
+# value not literal, naming why, so the rule is unknown.
+! exec errata check -c computed.yaml
+stdout '^UNKNOWN home-agrees \(repo\)$'
+stdout 'src/Api/Properties/launchSettings.json:7 from launch-settings profile "http": dotnet run expands the %NAME% in it'
+stdout 'src/Api/Properties/launchSettings.json:19 from launch-settings profile "IIS": dotnet run applies only a profile whose commandName is Project'
+
+# A profile the rule names that the file does not hold is unknown.
+! exec errata check -c missing.yaml
+stdout 'no launch profile is named "staging"'
+
+# errata list prints the extractor with its max_bytes written out.
+exec errata list -c one.yaml -f json
+stdout '"launch-settings": \{\n\s+"file": "src/Api/Properties/launchSettings.json",\n\s+"max_bytes": 33554432,\n\s+"variable": "ASPNETCORE_URLS",\n\s+"profile": "HTTPS"\n\s+\}'
+-- .env --
+API_PORT=8080
+-- src/Api/Properties/launchSettings.json --
+{
+  "profiles": {
+    "http": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "API_PORT": "8080",
+        "HOME_DIR": "%HOME%/api"
+      }
+    },
+    "https": {
+      "commandName": "Project",
+      "environmentVariables": {"API_PORT": "8443"},
+      "applicationUrl": "https://localhost:7001"
+    },
+    "IIS": {
+      "commandName": "IISExpress",
+      "environmentVariables": {
+        "API_PORT": "8080",
+        "HOME_DIR": "/srv/api"
+      }
+    }
+  }
+}
+-- port.yaml --
+checks:
+  - id: api-port-agrees
+    reason: Every launch profile runs the API on the port the env file names.
+    scope: repo
+    extract:
+      port:
+        env:
+          name: API_PORT
+          files: [.env, src/Api/Properties/launchSettings.json]
+    agree: [port]
+    skip_not_literal: [port]
+-- one.yaml --
+checks:
+  - id: https-url
+    reason: The https profile listens where the docs say.
+    scope: repo
+    extract:
+      url: {launch-settings: {file: src/Api/Properties/launchSettings.json, variable: ASPNETCORE_URLS, profile: HTTPS}}
+    assert: url[0] == "https://localhost:7001"
+-- computed.yaml --
+checks:
+  - id: home-agrees
+    reason: Every profile names one home.
+    scope: repo
+    extract:
+      home: {env: {name: HOME_DIR, files: [src/Api/Properties/launchSettings.json]}}
+    agree: [home]
+-- missing.yaml --
+checks:
+  - id: staging-port
+    reason: The staging profile sets the port.
+    scope: repo
+    extract:
+      port: {launch-settings: {file: src/Api/Properties/launchSettings.json, variable: API_PORT, profile: staging}}
+    agree: [port]

@@ -53,3 +53,41 @@ func FuzzCMake(f *testing.F) {
 		}
 	})
 }
+
+// Whatever two presets files hold and whatever preset and field errata
+// asks for, the plugin replies with a reply errata reads, and every value
+// lies inside the file it names, on a line from 1 to its last. A literal
+// value's line holds its text, or true or false for TRUE or FALSE, but
+// where the line holds an escape.
+func FuzzPresets(f *testing.F) {
+	f.Add([]byte(presets), []byte(`{"configurePresets": [{"name": "u", "inherits": ["release"]}]}`), "u", "cacheVariables.OPT")
+	f.Add([]byte(`{"include": ["x.json"], "configurePresets": [{"name": "a", "inherits": "a"}]}`), []byte(`{}`), "a", "generator")
+	f.Add([]byte("{\"configurePresets\": [{\"name\": \"a\",\n\"architecture\": {\"value\": \"x64\"}}]}"), []byte(`[]`), "a", "architecture")
+	f.Fuzz(func(t *testing.T, project, user []byte, preset, field string) {
+		raw, err := json.Marshal(map[string]string{"preset": preset, "field": field})
+		if err != nil {
+			return
+		}
+		b := ext.Build(t, string(raw))
+		if b.Error != nil {
+			return
+		}
+		files := map[string][]byte{"CMakePresets.json": project, "CMakeUserPresets.json": user}
+		reply := ext.ExtractBuilt(t, b, wire.File{Path: "CMakePresets.json", Data: project}, wire.File{Path: "CMakeUserPresets.json", Data: user})
+		for _, v := range reply.Values {
+			data, ok := files[v.File]
+			if !ok || v.Line < 1 || v.Line > len(lineend.Starts(data)) || v.Key == nil || *v.Key != field {
+				t.Fatalf("the value %s lies outside its file, or lacks its key\n%q\n%q", accepttest.JSON(v), project, user)
+			}
+			starts := lineend.Starts(data)
+			line := string(data[starts[v.Line-1]:lineend.Next(data, starts[v.Line-1])])
+			text := map[string]string{"TRUE": "true", "FALSE": "false"}[*v.Text]
+			if text == "" {
+				text = *v.Text
+			}
+			if !v.NotLiteral && !strings.Contains(line, `\`) && !strings.Contains(line, text) {
+				t.Fatalf("the value %s is on the line %q, which does not hold its text", accepttest.JSON(v), line)
+			}
+		}
+	})
+}

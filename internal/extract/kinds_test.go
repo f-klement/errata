@@ -362,6 +362,7 @@ var describes = []string{
 	`{"dockerfile": {"file": "Dockerfile", "instruction": "FROM", "stage": "build"}}`,
 	`{"dockerfile": {"file": "Dockerfile.j2", "instruction": "ENV", "key": "A"}}`,
 	`{"compose": {"file": "compose.yaml", "service": "web", "key": "image"}}`,
+	`{"launch-settings": {"file": "Properties/launchSettings.json", "variable": "A", "profile": "http"}}`,
 	`{"gitops": {"file": "app.yaml", "object": {"kind": "Application", "name": "web"}, "field": "revision"}}`,
 	`{"gitops": {"files": ["clusters/**/*.yaml"], "object": {"kind": "HelmRelease"}, "field": "version"}}`,
 	`{"helm": {"file": "c/Chart.yaml", "values": ["c/v.yaml.tmpl"], "path": "image.tag"}}`,
@@ -414,6 +415,9 @@ var mayNotLiteral = map[string]bool{
 	`{"k8s": {"file": "deploy.yaml", "object": {"kind": "Deployment", "name": "api"}, "container": "api", "path": "image"}}`: true,
 	`{"k8s": {"files": ["deploy/*.yaml"], "object": {"kind": "Service"}, "path": "spec.type"}}`:                              true,
 	`{"compose": {"file": "compose.yaml", "service": "web", "key": "image"}}`:                                                true,
+	// launch-settings marks a value dotnet run expands, or takes from a
+	// profile it does not apply.
+	`{"launch-settings": {"file": "Properties/launchSettings.json", "variable": "A", "profile": "http"}}`: true,
 	// gitops marks a value a template computes, a placeholder no list
 	// element fills and a variable Flux substitutes.
 	`{"gitops": {"file": "app.yaml", "object": {"kind": "Application", "name": "web"}, "field": "revision"}}`: true,

@@ -89,7 +89,7 @@ func TestEnvAsksARegisteredReader(t *testing.T) {
 		t.Errorf("got  %s\nwant %s", g, want)
 	}
 	_, err = env.Build(env.Spec{Name: "A", Files: []string{"x"}, Readers: map[string]string{"x": "nope"}}, rs)
-	extracttest.WantError(t, err, "write one of envfile, shell, gitlab-ci, github-actions, jenkins, systemd, k8s-env, dockerfile, compose, fake")
+	extracttest.WantError(t, err, "write one of envfile, shell, gitlab-ci, github-actions, jenkins, systemd, k8s-env, dockerfile, compose, launch-settings, fake")
 }
 
 // Every registered env reader's name test, as env asks them: a name
@@ -173,6 +173,10 @@ func TestEnvChoosesByName(t *testing.T) {
 		"Dockerfile": "dockerfile", "api/Dockerfile.prod": "dockerfile", "api.Dockerfile": "dockerfile",
 		"Containerfile": "dockerfile", "Dockerfile.j2": "dockerfile", "Dockerfile.dockerignore": "",
 		"Dockerfiles": "", ".dockerignore": "",
+		// launch-settings takes launchSettings.json in any directory,
+		// dotnet run's Properties/ among them, by its name alone.
+		"src/App/Properties/launchSettings.json": "launch-settings", "launchSettings.json": "launch-settings",
+		"Properties/launchsettings.json": "", "Properties/launchSettings.json.bak": "",
 	} {
 		if got := rs.Choose(file); got != want {
 			t.Errorf("%s: %q, want %q", file, got, want)
@@ -181,12 +185,12 @@ func TestEnvChoosesByName(t *testing.T) {
 }
 
 // env lists the readers by their Order, envfile, shell, gitlab-ci,
-// github-actions, jenkins, systemd, k8s-env, dockerfile, compose, and not in the order
+// github-actions, jenkins, systemd, k8s-env, dockerfile, compose, launch-settings, and not in the order
 // kinds lists them, where gitlab-ci comes before shell. Planted break: shell's
 // Order past gitlab-ci's.
 func TestEnvListsItsReadersInOrder(t *testing.T) {
 	_, err := Build(Of(env.Kind, env.Spec{Name: "A", Files: []string{".env"}, Readers: map[string]string{".env": "yaml"}}))
-	extracttest.WantError(t, err, `readers gives ".env" the reader "yaml"; write one of envfile, shell, gitlab-ci, github-actions, jenkins, systemd, k8s-env, dockerfile, compose`)
+	extracttest.WantError(t, err, `readers gives ".env" the reader "yaml"; write one of envfile, shell, gitlab-ci, github-actions, jenkins, systemd, k8s-env, dockerfile, compose, launch-settings`)
 }
 
 // readersOf refuses two env readers at one Order, one with no Chooses or

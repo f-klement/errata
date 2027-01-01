@@ -74,6 +74,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [`kustomize`](#kustomize)
   - [`systemd`](#systemd)
   - [`k8s-env`](#k8s-env)
+  - [`launch-settings`](#launch-settings)
   - [`env`](#env)
   - [`image`](#image)
   - [`exists` and `size`](#exists-and-size)
@@ -93,6 +94,7 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `gemspec` plugin](#the-gemspec-plugin)
   - [The `cfn` plugin](#the-cfn-plugin)
   - [The `maven` plugin](#the-maven-plugin)
+  - [The `gradle` plugin](#the-gradle-plugin)
   - [The `dotenv` plugin](#the-dotenv-plugin)
   - [The `baremetal` plugin](#the-baremetal-plugin)
   - [The `truenas` plugin](#the-truenas-plugin)
@@ -109,13 +111,16 @@ new user needs it, with four checks worked through from the files to the fix, an
   - [The `editorconfig` plugin](#the-editorconfig-plugin)
   - [The `codeowners` plugin](#the-codeowners-plugin)
   - [The `make` plugin](#the-make-plugin)
+  - [The `xcconfig` plugin](#the-xcconfig-plugin)
   - [The `msbuild` plugin](#the-msbuild-plugin)
   - [The `grafana` plugin](#the-grafana-plugin)
+  - [The `aspnetcore` plugin](#the-aspnetcore-plugin)
   - [The `prometheus` and `alertmanager` plugins](#the-prometheus-and-alertmanager-plugins)
   - [The `taskrunner` plugin](#the-taskrunner-plugin)
   - [The `helmfile` plugin](#the-helmfile-plugin)
   - [The `cmake` plugin](#the-cmake-plugin)
   - [The `meson` plugin](#the-meson-plugin)
+  - [The `qmake` plugin](#the-qmake-plugin)
   - [The `webserver` plugin](#the-webserver-plugin)
   - [The `jsonnet` plugin](#the-jsonnet-plugin)
   - [The `po` plugin](#the-po-plugin)
@@ -1373,6 +1378,7 @@ extract:
 | [`systemd`](#systemd) | `file`, `section` and `key`, and `variable` for one variable of `Environment=`; `variable` alone for an environment file | every value of the key in a systemd unit or a Podman Quadlet file with its drop-ins applied, or every value the unit's `Environment=` or an environment file gives the variable (see [`systemd`](#systemd)) |
 | [`rsyslog`](#rsyslog) | `file` or `files`, one of `action`, `input` and `module`, and `param` or `as: record` | each action, input or module load of one module in an rsyslog config and the files it includes, as rsyslogd loads them: the values of one parameter, or a record of each, an action's with its conditions as written (see [`rsyslog`](#rsyslog)) |
 | [`k8s-env`](#k8s-env) | `file`, `variable`, and `container` for the containers of one name | the value each container of the manifest's Kubernetes workloads sees of an environment variable from its `env:` and `envFrom:`, each naming the object and the container (see [`k8s-env`](#k8s-env)) |
+| [`launch-settings`](#launch-settings) | `file`, `variable`, and `profile` for one launch profile | the value each launch profile of a .NET project's `launchSettings.json` gives an environment variable as `dotnet run` starts the application, each naming its profile (see [`launch-settings`](#launch-settings)) |
 | [`compose`](#compose) | `file`, `service`, `key`, `overrides` for the files merged over it, and `profiles` | every value below the key in the service's effective configuration, each at the file and line that set it (see [`compose`](#compose)) |
 | [`helm`](#helm) | `file`, the chart's `Chart.yaml`, `path`, and `from` and `values` | every scalar the path selects in the chart's values, its `values.yaml` with the values files merged over it in Helm's order, or in its `Chart.yaml` or `Chart.lock`, each at the file that sets it (see [`helm`](#helm)) |
 | [`env`](#env) | `name`, `files`, and `readers` to give a file its reader | every value of one variable in the files, each read by the reader its name chooses, and each naming its reader and its job, step or stage (see [`env`](#env)) |
@@ -1714,6 +1720,8 @@ describe)` ([`shell`](#shell)), `github-actions` for a `${{ }}` expression other
 variable, or a plain `3.10` ([`github-actions`](#github-actions)), `jenkins` for a value Groovy
 computes, such as `credentials('id')` ([`jenkins`](#jenkins)), `k8s-env` for a value from
 `valueFrom` or `envFrom`, or one the kubelet expands, such as `$(HOST)` ([`k8s-env`](#k8s-env)),
+`launch-settings` for a value `dotnet run` expands, such as `%HOME%/x`, or takes from a profile it
+does not apply ([`launch-settings`](#launch-settings)),
 `dockerfile` for a value only the build knows, such as `$TARGETARCH` or a build argument with no
 default ([`dockerfile`](#dockerfile)), `kustomize` for a scalar YAML 1.1 retypes, such as a plain
 `yes`, a Helm chart version that is a range, such as `~1.2.0`, or has no `repo`, an env file entry
@@ -1800,7 +1808,7 @@ key would load and leave nothing out, so it does not load. These are the kinds t
 or under its condition:
 
 - `code`, `compose`, `dependency`, `dockerfile`, `env`, `envfile`, `github-actions`, `gitlab-ci`,
-  `gitops`, `helm`, `image`, `jenkins`, `k8s`, `k8s-env`, `kustomize`, `literal`, `package_version`,
+  `gitops`, `helm`, `image`, `jenkins`, `k8s`, `k8s-env`, `kustomize`, `launch-settings`, `literal`, `package_version`,
   `rsyslog`, `shell`, `tool_version`, `udev` and `yaml`: always.
 - `json`, `jsonc`, `json5` and `toml`: with a step in `embedded` that reads `yaml`.
 - `ini`: in the `ansible`, `php`, `systemd` and `tox` dialects, in the `plain` dialect on
@@ -2268,6 +2276,21 @@ version is `json: {file: global.json, path: sdk.version}` and a local tool's ver
 `json: {file: .config/dotnet-tools.json, path: 'tools["dotnet-ef"].version'}`. Either file with a
 comment is then unknown rather than read in a dialect errata has not checked against the .NET
 host's parser. A project's properties and packages are the [`msbuild` plugin](#the-msbuild-plugin)'s.
+
+A C or C++ repository's own files are read by built in kinds too. vcpkg's registry baseline, a
+commit of the registry and not a version of a package, is `json: {file: vcpkg.json, path:
+builtin-baseline}` or `json: {file: vcpkg-configuration.json, path: default-registry.baseline}`,
+and a registry's own `json: {file: vcpkg-configuration.json, path: 'registries[0].baseline'}`; the
+versions vcpkg.json states for a package are [`dependency`](#dependency)'s. A compilation database
+is `json: {file: build/compile_commands.json, path: '[0].command'}`, each entry's `directory`,
+`file` and `command` or `arguments` as CMake or Bear wrote them. `.clang-format` and `.clang-tidy`
+are YAML, `yaml: {file: .clang-format, path: ColumnLimit}` and `yaml: {file: .clang-tidy, path:
+Checks}`. Each is read as one file as written: the tools take the nearest such file above the
+source they check, and fill what it leaves out from `BasedOnStyle` or, under
+`InheritParentConfig`, from a parent directory's file, which errata does not. A `.clang-format`
+with a document for each `Language` is read as [Several YAML documents](#several-yaml-documents)
+says. A configure preset of `CMakePresets.json`, resolved through `inherits`, is the
+[`cmake` plugin](#the-cmake-plugin)'s.
 
 ### `jsonc` and `json5`
 
@@ -4559,6 +4582,9 @@ files only, and takes no `only`.
 | `Cargo.lock` | Cargo.lock | the `version` of each `[[package]]` named for it, the workspace's own packages included |
 | `Gemfile` | Gemfile | each requirement of a `gem` statement for the package: `gem "rails", "~> 7.1", ">= 7.1.2"` gives two values, each read as RubyGems reads it (above). A Gemfile is Ruby, so errata reads it with its lexer (see [`comment`](#comment)) and runs nothing: a string with `#{}` and a requirement that is no string, such as a constant, are not literal, the options after the requirements, such as `require: false`, give nothing, and a gem a method or a loop declares, or one whose name or requirements are written as `%q(...)`, is not read |
 | `Gemfile.lock` | Gemfile.lock | the version of each gem in the `specs:` of a `GEM`, `PATH`, `GIT` or `PLUGIN SOURCE` section, without the platform after a `-`, as in `nokogiri (1.16.2-x86_64-linux)`. The ranges of a gem's own dependencies, indented below it, and the `DEPENDENCIES` section, which copies the Gemfile, are not read |
+| `vcpkg.json` | vcpkg.json | the `version>=` of each entry of `dependencies` named for the package, a minimum written `>=1.83.0`, with the dependency's `platform`, such as `windows & !arm`, as the value's condition; and the version of each entry of `overrides` named for it (`version`, `version-semver`, `version-date` or `version-string`), which vcpkg installs whatever the minimums say, written `==1.2.13`. A port version follows after a `#`, `1.83.0#2`, as vcpkg writes it in `version>=` and as an override's `port-version` adds it; port version 0 is left out, as vcpkg leaves it out. A dependency written as a bare name, or with no `version>=`, states no version and gives nothing. A manifest vcpkg refuses makes the rule unknown: a field vcpkg does not read, at the top or in an entry (a field starting with `$` is a comment), a name that is not lower case letters, digits and hyphens, a `platform` errata does not parse as vcpkg's grammar (identifiers, `!`, one of `&` or `\|` at each level, parentheses), a `default-features` that is not a boolean, an override with no version or two, a `version-date` that is no date, a `version-semver` that is no semantic version, and two overrides of one port. `builtin-baseline` and `vcpkg-configuration.json`'s baselines name a commit of a registry, not a version, and are read with [`json`](#json) |
+| `conanfile.txt` | conanfile.txt | each reference to the package in `[requires]`, `[tool_requires]` and `[test_requires]`, as Conan 2 reads the file: a line is trimmed, one that starts with `#` is a comment, and the rest of a line from a `#` is cut off. A reference is `name/version`, then `@user/channel` and `#revision` when given, which are not part of the version. A bare version pins that version and is written `==1.2.13`; a range in brackets, `[>=1.2 <2]`, is the text inside them, and one that sets options after a comma, such as `include_prerelease`, is not literal. Conan 1's `[imports]` is read and ignored, as Conan 2 ignores it. A file Conan refuses is refused, making the rule unknown: a section other than these, `[generators]`, `[options]`, `[layout]` and `[imports]` (Conan 1's `[build_requires]` among them), a section written twice, a line before the first section, and a reference with no `/version`; a header's text after its `]` is ignored, as Conan ignores it. So is a file that holds a control character but a tab, or a line end Python splits at and errata does not. Up to two byte order marks at the start are dropped, as Conan's loader drops them; a third, or one that starts a later line, is text, so before the first section Conan refuses its line, and so does the kind |
+| `conanfile.py` | conanfile.py | read with the literal reader and the lexer, never run: the `requires`, `tool_requires`, `build_requires`, `test_requires` and `python_requires` that the recipe class assigns as a string, or a list or a tuple in brackets of strings, each reference read as in `conanfile.txt`. Any other string in a statement that writes `requires`, such as `self.requires("zlib/1.2.13")` in `requirements()`, an f-string, a tuple with no brackets, or an attribute of another class, gives its version not literal, since Conan runs the method and an `if` or a loop decides what it requires. The recipe class is the one Conan's loader takes: of the classes at the top of the file, the one that derives from `ConanFile`, itself or through classes of the file, and whose name does not start with `_`. Every value is not literal when errata cannot be sure of that class or of what Python does to it after its body: a class with a base errata does not know, such as `ConanFile` imported under another name; a recipe class with two bases; a decorator on the recipe class; its name anywhere in the code but its header, as `setattr(P, "requires", ...)` or a class deriving from it writes it; a method `init` or `__init__`; or `exec`, `eval`, `vars`, `locals`, `globals`, `setattr`, `__dict__`, a metaclass, `__init_subclass__` or `python_requires_extend` anywhere in the code. A file Conan refuses as it loads it is refused: two recipe classes, `ConanFile` classes whose names all start with `_` with no alias such as `P = _P`, a recipe class whose name the module binds to a constant or deletes after its body, such as `P = None` or `del P`, with no other recipe class, an import of `conans`, Conan 1's module, a requirement attribute written as a property, and a class whose attributes name one package twice in one context, `requires` with `test_requires` or `tool_requires` with `build_requires`, a later assignment of an attribute replacing an earlier one, and an attribute the class takes from its one base class in the file counting as its own. Conan 2 refuses a duplicated requirement; one package in both contexts is read. A requirement written without a string, such as a name a loop holds, is not read |
 | `composer.json` | composer.json | the range `require` and `require-dev` give it, read as Composer reads it (above); `self.version`, the root package's version, and a branch, such as `dev-main` or `2.x-dev`, are not literal |
 | `composer.lock` | composer.lock | the `version` of each package of `packages` and `packages-dev`; a branch installed, such as `dev-main`, is not literal |
 | a project whose extension ends in `proj`, such as `App.csproj`, `App.fsproj` or `App.vbproj`, and `Directory.Packages.props`, `Directory.Build.props` and `Directory.Build.targets` | MSBuild | the `Version` and `VersionOverride` of each `PackageReference`, `PackageVersion` and `GlobalPackageReference` of an `ItemGroup` that names the package, as an attribute or an element, read as NuGet reads it (above), with the item type as the part of the file. The file is read alone and not evaluated: a range under a `Condition`, a `Choose` or a `Target`, one an `Update` sets, and one that reads a property such as `$(Version)`, an item or an escape are not literal. A package item inside `ProjectExtensions`, a `UsingTask`'s `Task`, or the value of a property or of metadata gives none, since MSBuild does not parse it as one. The [`msbuild` plugin](#the-msbuild-plugin) evaluates a project with its imports |
@@ -7059,6 +7085,15 @@ are the plugin's own and only the plugin knows which of them say where the objec
 `predict`. errata does not guess `default`: an object that no setting places makes the rule
 unknown, naming the setting.
 
+Every value of an object whose source the plugin marks as varying, by a mark of the render or of
+the predict's reply, is not literal, at whatever path it sits, since the running system may move or
+default what a marked path names. A path that selects no value of such an object makes the rule
+unknown, `allow_empty` or not, when the entry's `object` selects it. Where the plugin marks the
+object whole, or the predict returns an object that matches none the render wrote in a file with a
+mark, the entry's `object` selects it by its kind alone, since its apiVersion, name or namespace may
+differ in another render. Where it marks only paths, such as a `rollme` annotation from
+`randAlphaNum`, they stay literal, and an entry that names another object reads empty beside it.
+
 Only a rule of [scope](#scopes) `applied` that names the same `provider` holds an `applied` entry,
 and a rule of scope `applied` holds at least one. When the plugin cannot reach the running system
 at all, as with no cluster configured or no permission to apply even as a dry run, the rule is
@@ -8155,6 +8190,55 @@ container.
 manifest, such as a Helm chart, until the provider renders it; the variables the kubelet adds for
 each Service; the image's own `ENV`; and which keys a ConfigMap or Secret holds.
 
+### `launch-settings`
+
+`launch-settings` returns the value one environment variable has in each launch profile of a .NET
+project's `Properties/launchSettings.json`, as `dotnet run --launch-profile` starts the application
+with it. Each value names its profile. errata reads the file only, and runs no `dotnet`.
+
+```yaml
+checks:
+  - id: api-port-agrees
+    reason: The port the developer runs the API on is the one the compose file publishes.
+    scope: repo
+    extract:
+      port:
+        env:
+          name: API_PORT
+          files: [src/Api/Properties/launchSettings.json, compose.yaml]
+      https: {launch-settings: {file: src/Api/Properties/launchSettings.json, variable: API_PORT, profile: https}}
+    agree: [port, https]
+```
+
+The file is read as `dotnet run` of the .NET SDK 10.0.404 reads it: strict JSON with a byte order
+mark skipped, and no comment or trailing comma, which `dotnet run` refuses. A name written twice in
+one object makes the rule unknown, as a file that does not parse does. Its `profiles` member must
+be an object of profiles, each by its name. A profile gives the variable the value of its
+`environmentVariables` member of the variable's name, in that case alone, as Linux keeps a process
+environment: `api_port` is not `API_PORT`. `ASPNETCORE_URLS` takes the profile's `applicationUrl`
+when its variables do not set it and the URL is not empty, as `dotnet run` sets it. A profile that
+gives no value adds none, and a file whose profiles give none is no value, which `allow_empty`
+decides. errata does not give `DOTNET_LAUNCH_PROFILE`, which `dotnet run` sets to the name its
+command line gives.
+
+A value is not literal ([Values a file only computes](#values-a-file-only-computes)), naming why,
+when `dotnet run` may start the application with another: the value holds a `%NAME%`, which
+`dotnet run` expands from the environment it starts from (`%HOME%/x`, where `100%` and `%%` stay
+as written); the profile's `commandName` is not `Project`, or it has none, since `dotnet run`
+applies no other profile; a member of the profile has a type `dotnet run` cannot read, such as a
+variable that is a number, or a `launchBrowser` that is a string; or two profiles take the name in
+some case. A profile's `commandLineArgs` go to the application, not to its environment, so they
+leave the values as they are. A value of `null` makes the rule unknown, since `dotnet run` stops on it.
+
+`profile` keeps the profile of that name, found in any case as `dotnet run --launch-profile`
+finds it; a file that holds no profile of the name, or two in some case, makes the rule unknown.
+`variable` is any name of up to 1024 bytes with no `=` and no NUL, and `profile` is 1024 bytes at
+most.
+
+`launch-settings` is an env reader: [`env`](#env) reads a file named `launchSettings.json` with it,
+each value naming its profile. The [`aspnetcore`](#the-aspnetcore-plugin) plugin reads the same
+profiles as the application's configuration, its URLs and its ports.
+
 ### `env`
 
 `env` reads one variable in every file a rule lists, so one rule says that every place that sets
@@ -8198,6 +8282,7 @@ A file's name chooses its reader:
 | `Jenkinsfile` | `jenkins` | the value the pipeline's top sees, and the value of each stage whose `environment` sets the variable ([`jenkins`](#jenkins)) |
 | `Dockerfile`, `Containerfile`, `dockerfile`, either name with a suffix such as `Dockerfile.prod`, or after one such as `api.Dockerfile`; not `Dockerfile.dockerignore`, nor a name ending `.md`, `.orig`, `.rej` or `.bak` | `dockerfile` | the value of each `ENV` and `ARG` that sets the variable, each naming its stage ([`dockerfile`](#dockerfile)) |
 | `compose.yaml`, `compose.yml`, `docker-compose.yaml` and `docker-compose.yml` | `compose` | the value each service's container gets, from its `environment:` or else its `env_file:` ([`compose`](#compose)) |
+| `launchSettings.json`, such as a .NET project's `Properties/launchSettings.json` | `launch-settings` | the value each launch profile gives the process `dotnet run` starts, each naming its profile ([`launch-settings`](#launch-settings)) |
 | a unit ending in `.service`, `.socket`, `.mount` or `.swap`, and a Quadlet `.container` | `systemd` | each value `Environment=` gives the variable in the unit's `[Service]`, `[Socket]`, `[Mount]` or `[Swap]`, or the Quadlet's `[Container]`, with the unit's drop-ins applied ([`systemd`](#systemd)) |
 
 A file whose name chooses none is read as a shell script when its first line is a `#!` that names a
@@ -10132,6 +10217,180 @@ a value the parent could set: the child's own `artifactId` is still read.
 Expanding `${...}` may write at most `max_bytes` in all. More than 100000 values, and files not
 read within 20 s, below errata's 30 s for an extract, make the rule unknown with the plugin's
 message.
+
+### The `gradle` plugin
+
+`errata-ext-gradle` provides the kind `gradle`, which reads what a Gradle build declares: a build
+script or a settings script in the Groovy DSL (`.gradle`) or the Kotlin DSL (`.gradle.kts`), or a
+version catalog (`.toml`). It never runs Gradle. It reads a script with errata's own lexers of
+Groovy 4 and Kotlin 2.2, and a catalog with go-toml's parser (`github.com/pelletier/go-toml/v2`,
+MIT). A value is literal only when its script, and every script that can reach its project, is on
+the plugin's allowlist below; then a literal is literal, a name is read from the files Gradle reads
+it from, and anything the script computes is not literal (see
+[Values a file only computes](#values-a-file-only-computes)).
+
+```yaml
+extract:
+  guava:
+    gradle: {file: app/build.gradle.kts, path: dependencies.implementation, where: {group: com.google.guava}}
+  kotlin_plugin:
+    gradle: {file: build.gradle, path: plugins, where: {id: org.jetbrains.kotlin.jvm}}
+  min_sdk:
+    gradle: {file: app/build.gradle, path: android.defaultConfig.minSdk}
+  catalog_guava:
+    gradle: {file: gradle/libs.versions.toml, path: versions.guava}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `max_bytes` | | errata's, as for any kind: the script or the catalog to read. A name that ends in neither `.gradle`, `.gradle.kts` nor `.toml` makes the rule unknown |
+| `path` | string, required | what to read, in the path grammar of the `hcl` and `cfn` plugins: names of letters, digits, `_` and `-` joined by dots, `[*]` for any one name, and any other name quoted, such as `properties["org.gradle.jvmargs"]`. A path holds no index |
+| `where` | map | the fields a dependency, a library or a plugin must have, each with its value: `group` and `name` for a dependency or a library, `id` for a plugin |
+
+In a script the path is one of these:
+
+- `dependencies.<configuration>`, or `dependencies[*]` for every configuration, the dependencies
+  `dependencies { }` declares, in `constraints { }` too as `dependencies.constraints.api`, and in
+  another block by its path, such as `buildscript.dependencies.classpath`. A `.group`, `.name` or
+  `.version` after it reads that field; the version is the default;
+- a path that ends in `plugins`, such as `plugins` or `pluginManagement.plugins` in a settings
+  script, the plugins it requests. `.id` or `.version` after it reads that field; the version is
+  the default;
+- `ext.<name>`, the ext properties the script sets as `ext.x =`, in `ext { }`, with `ext.set()`,
+  `project.ext`, Kotlin's `extra["x"] =` or `val x by extra(...)`; `extra.<name>` is the same path;
+- `properties.<name>`, the property of `gradle.properties` the script's project reads: the
+  project's own file first, then the root's;
+- any other path, the value each assignment at that path sets, in blocks or written with dots, and
+  Groovy's command call with one argument: `version = '1.0'`, `version '1.0'`,
+  `android { defaultConfig { minSdk 24 } }` at `android.defaultConfig.minSdk`.
+
+In a catalog the path is `versions.<alias>`, `libraries.<alias>` or `plugins.<alias>`, or
+`libraries` and `plugins` alone for every alias, with `[*]` for any alias and the fields of a
+dependency or a plugin after one: `libraries[*].group`. An alias matches as Gradle's accessor names
+it, so `guava-core`, `guava_core` and `guava.core` are one alias, and two aliases of one table
+that Gradle names alike make the rule unknown.
+
+A dependency's notation is a string or a template of `group:name:version`, with a classifier and
+an `@extension` after it or not; Groovy's map or Kotlin's named arguments of `group`, `name` and
+`version`; a catalog library such as `libs.guava`; or one of these in `platform()` or
+`enforcedPlatform()`. A dependency matches `where` when each field it names has the value given.
+One whose field the plugin cannot read, such as `project(':lib')` or a template of a property it
+cannot resolve, may match, so its value is the notation as written and not literal. A dependency
+with a `version { }` block has its version written as its notation and not literal, since the
+block constrains it. A plugin requested by `id`, Kotlin's `kotlin("jvm")`, which is
+`org.jetbrains.kotlin.jvm`, a core plugin's name, or a catalog alias, has the id and the version it
+names.
+
+Each value is at the line where it is written, as errata counts lines, with the path as its key and
+`where` as its condition. A value a reference reads is at the line that holds it, in the catalog or
+in `gradle.properties`; a template that is one reference alone is too, and any other template is
+at its own line.
+
+The entry searches, from the directory of its file up to the repository's root,
+`settings.gradle`, `settings.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`,
+`build.gradle` and `build.gradle.kts`, and errata sends each that exists; it also says of each
+directory whether it holds a directory `buildSrc`
+([Protocol 8](plugin-protocol.md#protocol-8)). The plugin speaks plugin protocol 8 alone, so it
+runs under an errata that speaks protocol 8: errata 0.11.0 or later. The nearest directory
+that holds a settings script is the root of the build, except for a script in the root's
+`buildSrc` or below it: `buildSrc` is a build of its own, which Gradle gives neither the outer
+root's `gradle.properties` nor its catalog, so `buildSrc` is that script's root.
+
+A name alone, as a value or a template's part, reads the ext property the script set before, then
+the project's `gradle.properties`, then the root's, as Gradle 9 reads them. `version` and `group`
+are the project's own: the value the script set before, else `gradle.properties`'s. Any other name
+that Gradle's own objects hold is not literal, since Gradle finds it first: a property of the build
+script's object, of the project or of the `dependencies { }` handler, such as `name`, `services`,
+`binding` or `constraints`. In `dependencies { }`, a Groovy closure, so are `ext`, `it` and the
+closure's own properties, such as `delegate`, `thisObject` and `resolveStrategy`. The plugin's list of them is generated
+from Gradle 9.9.4 (`core.go`). `this`, `super` and `metaClass`, a primitive type such as `int`,
+which Groovy reads as its class, and a Groovy keyword such as `new` are not literal either. An
+extension or a task, such as `java` or `jar`, is found after `gradle.properties` and reads as any
+other name. In Groovy a name is
+read at the top of a build script and in `dependencies { }`; in any other block, `ext { }` too,
+the block's object may hold the name, so the value is not literal there. A Groovy name that starts
+with a capital letter is not literal either, since Groovy reads it as a class first, such as `File`
+or a class of `buildSrc`. Kotlin reads a name only as `val x: String by project`. A settings script, and a script another
+applies, read no project property. A catalog library, `libs.guava`, reads its group, name and
+version from the root's `gradle/libs.versions.toml`, in a script off the allowlist too, so that
+`where` can match it; there its value is not literal. A settings script off the list may make
+`libs` another catalog, with `versionCatalogs { }`, `defaultLibrariesExtensionName` or a settings
+plugin, so then a library is read as written. The catalog read as an entry gives its own text, and
+a version that is a table, such as `{ strictly = "[1,2)" }`, is not literal.
+
+A `gradle.properties` is read as `Properties.load` reads it. A key or a value with a byte that is
+not ASCII makes the rule unknown, since Gradle releases read the file in different encodings; write
+the character as a `\uXXXX` escape. A `gradle.properties` in a directory between the project's and
+the root's is a project's only when the settings include that directory, which the plugin does not
+read, so a value from one is not literal. Without a settings script no root is known, and only the
+project's own `gradle.properties` is read.
+
+errata runs no Gradle code, so a value is literal only when every statement of each script that
+can reach its project has a shape the plugin reads in full (owner, #402). Those scripts are the
+root's settings script, the build script of each directory above the project's up to the root,
+and the project's own. A build whose root holds a `buildSrc` directory counts as one with a script
+off the list, since Gradle 9.9.4 compiles `buildSrc` with or without a build script of its own,
+and any script calls a Kotlin function of it by its bare name, with nothing that tells it from the
+DSL. So does a build below another build's settings script: which of the two Gradle runs depends
+on the directory it starts in, which the files do not say. The allowlist, in either DSL:
+
+- `version`, `group` or `description` set to a value at the top of the script;
+- `ext.x = v` and `ext { x = v }`, Kotlin's `extra["x"] = v` and `val x by extra(v)`, and
+  Kotlin's `val x: String by project`, which only reads;
+- `include` of plain strings and `rootProject.name = v`, in a settings script;
+- `plugins { }` holding only requests of Gradle's core plugins, by `id` or by Kotlin's accessor
+  such as `` `java-library` ``, with no version;
+- `repositories { }` holding only `mavenCentral()`, `google()`, `mavenLocal()`,
+  `gradlePluginPortal()` and `maven { url = v }`, which Groovy may write `url v` and Kotlin
+  `url = uri(v)`;
+- `dependencies { }` holding only a configuration of Gradle's own naming, `implementation`, `api`,
+  `compileOnly`, `runtimeOnly` or `annotationProcessor`, alone or after a source set's name such
+  as `testImplementation`, given a string, a catalog library `libs.x`, `project(':p')`, or one of
+  these in `platform()` or `enforcedPlatform()`;
+- `java { }` holding only `sourceCompatibility` and `targetCompatibility` set to a value, and
+  `application { }` holding only `mainClass` and `applicationName` set to a value. A
+  compatibility is a `JavaVersion`, which Gradle prints in its own spelling, so its value is
+  literal only in Groovy and only as Gradle 9.9.4 prints it: `1.1` to `1.8`, or `9` to `32`.
+  `'8'`, `'1.11'` and `'40'` are not literal, since Gradle prints them `1.8`, `11` and `32`;
+- `buildscript { }`, `pluginManagement { }` and `dependencyResolutionManagement { }` holding
+  only `repositories { }`;
+- comments.
+
+A value here is a string whose templates are names, `"$x"` or `"${x}"`, a number, or a name. Any
+other statement puts its script off the list: a call on anything, a closure, `.with { }`,
+`.tap { }`, `afterEvaluate { }`, `allprojects { }`, `subprojects { }`, `project(...) { }`, a
+setter such as `setVersion('9')`, a cast, a quoted property name, `extensions`, `apply`, an
+`import`, a local, `if`, a plugin outside Gradle's core set or with a version, a `buildscript { }`
+that holds `dependencies { }`, and any block the list does not name, such as `android { }`,
+`kotlin { }`, `tasks.named('test') { }` or `java { toolchain { } }`. `java { }` and
+`application { }` admit only their own properties, since Groovy and Kotlin send any other name in
+them to the project: `java { version = '9' }` sets the project's version. When one script that can
+reach the project is off the list, none of the project's values is literal and none of its
+references is read: each value is the literal the script writes, or the expression as written,
+not literal.
+
+The core set is Gradle 9.9.4's own, the ids of the `META-INF/gradle-plugins/org.gradle.<id>.properties`
+files in its distribution's jars, named as `<id>` or `org.gradle.<id>`: `java`, `java-library`,
+`application`, `base`, `groovy`, `maven-publish` and the rest. Any other plugin, from the portal,
+`buildSrc` or an included build, runs code errata does not read. So a build of core plugins and
+plain sets reads its literals, and most generated builds read none: Spring Initializr's applies
+the Spring Boot plugin and calls `tasks.named('test') { useJUnitPlatform() }`, `gradle init`'s
+applies a settings plugin and calls the same, and Android Studio's applies the Android plugin.
+
+Gradle reads more than these files, and the plugin reads the repository, not the machine, so these
+are out of scope: `-P` on the command line, `ORG_GRADLE_PROJECT_x`, the `gradle.properties` of
+`GRADLE_USER_HOME` (`~/.gradle` by default), which wins over the repository's, and an init script
+can each set a property or a version the plugin reads from the repository as literal, and so can the script of a sibling project: Gradle may run
+`aaa/build.gradle` before `app/build.gradle`, and a `project(':app') { }` there sets in `app`, but
+the search goes up the tree from the entry's directory and never reaches it. errata sees none of
+them, so a rule about a build that sets one asks about a value its files do not hold.
+
+A script Gradle would not compile, such as one whose block is not closed, a catalog that is not
+TOML, and a catalog alias Gradle refuses make the rule unknown, naming the file and the line. Gradle
+refuses an alias that does not match `[a-z]([a-zA-Z0-9_.\-])+`, a library alias whose first part is
+`bundles`, `versions` or `plugins`, a library or plugin alias `extensions` or `convention`, and an
+alias with a part `class`. So do more than 100000 values, values whose text passes `max_bytes` in
+all, and files not read within 20 s, below errata's 30 s for an extract.
 
 ### The `dotenv` plugin
 
@@ -13639,6 +13898,82 @@ case and the kind's reading ended before, a literal value is not held to make's 
 lacks it. A bmake case with a depend or included file only in an `obj` directory, which a build
 makes, is out of the kind's scope.
 
+### The `xcconfig` plugin
+
+`errata-ext-xcconfig` provides the kind `xcconfig`, which reads the value an Xcode build settings
+file (`.xcconfig`) and the files it includes give one build setting. It reads them as Swift Build,
+the build system Xcode runs, reads them, and runs neither Xcode nor Swift Build.
+
+```yaml
+extract:
+  version:
+    xcconfig: {file: Config/Release.xcconfig, setting: MARKETING_VERSION, config: Release, srcroot: ., includes: [Config/*.xcconfig, "*.xcconfig"]}
+  device_flags:
+    xcconfig: {file: Config/Base.xcconfig, setting: OTHER_SWIFT_FLAGS, sdk: iphoneos18.2, arch: arm64}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `max_bytes` | | errata's, as for any kind: the xcconfig Xcode loads, such as a configuration's base configuration. An entry names one file, with `file` |
+| `setting` | string | the build setting to read, such as `MARKETING_VERSION` |
+| `sdk` | string | the SDK a `[sdk=...]` condition is matched against, by its canonical name as `xcodebuild -showsdks` prints it, such as `iphoneos18.2`. A name that does not end in a version digit, such as the alias `iphoneos`, is refused: Xcode matches conditions against the canonical name and the SDK's fallback names, so an alias would match where Xcode does not |
+| `config` | string | the build configuration a `[config=...]` condition is matched against, such as `Release` |
+| `arch` | string | the architecture an `[arch=...]` condition is matched against, such as `arm64` |
+| `srcroot` | string | the project's source root, from the top of the repository, or `.`; Xcode looks there last for an include. It is the directory that holds the `.xcodeproj` unless the project sets `projectDirPath`, which moves it |
+| `includes` | list of strings | the files errata is to send for the xcconfig's includes, such as `[Config/*.xcconfig]` (below) |
+
+The value is the one the files give the setting: the last assignment whose conditions hold, at its
+line, with each `$(NAME)` and `${NAME}` in it replaced by NAME's value from the same files, and
+`$(inherited)` by the assignment of the setting before it. A `//` starts a comment anywhere on a
+line, even inside a URL, so `URL = https://example.com` reads `https:`, as Xcode reads it. One
+trailing `;` is dropped, quotes are kept, and a line that ends in `\` continues on the next,
+the two joined by a space. A setting no assignment in the files sets gives no value. The kind
+reads what the files assign; a build setting the project or the target sets in the
+`project.pbxproj` overrides it in a build, and the `plist` kind reads those.
+
+Xcode looks for an include written as a relative path in the including file's directory, then in
+the directory of each file that includes that one, out to the entry's file, then in `srcroot`. In
+each it tries the name as written, then, if its last name has no extension, the name with
+`.xcconfig` added. The plugin speaks protocol 3: errata sends every file `includes` matches, in
+any case, so the kind can tell that a file Xcode looks for is not there. Each entry of `includes`
+is a path from the top of the repository, a `*` in its last name matching any run of bytes but
+`/`, with the limits the `make` plugin's `includes` has. A missing `#include?` file reads nothing
+and a missing `#include` file is an error, as in Xcode. Xcode takes a directory with the name it
+looks for as found, fails to read it, and does not try the name with `.xcconfig` added, so an
+include, or an `#include?`, of a directory is an error in Xcode. These make the rule unknown:
+
+- an include whose file the request does not hold and `includes` does not match, since errata
+  cannot tell whether it is there;
+- an include found in none of the includers' directories when the entry gives no `srcroot`;
+- a file the request holds that differs from the name Xcode looks for in case alone, which Xcode
+  opens on a file system that ignores case and not on one that does, and a name beyond ASCII where
+  a file is not found, which macOS may match in another spelling;
+- an include of an absolute path or of `<DEVELOPER_DIR>`, an empty name, a name with a `\`, and a
+  name whose last part starts or ends with a dot, to which Xcode versions add `.xcconfig`
+  differently;
+- an include cycle, which Xcode skips with a warning;
+- a name Xcode looks for that the request holds files below, in any case, since it is a directory;
+  errata refuses an entry whose `includes` matches a directory, so a name `includes` matches is
+  never one;
+- an include whose name goes through a name before a `..` that is not a directory the request
+  shows, spelt as the request spells it, one a sent file lies below: Xcode resolves the path as
+  written, so `nope/../Base.xcconfig` fails where `nope` is not there or is a file;
+- every line Xcode's parser reports an error at, such as a line that starts with neither a name
+  nor `#`, a directive other than `#include` and `#include?`, or a byte order mark, and a file
+  that is not UTF-8 or holds U+2028 or U+2029.
+
+A condition such as `[sdk=iphoneos*]` holds when its pattern matches the entry's value, a `*`
+matching any run of characters; `[sdk=*]` and any other `*` pattern always hold. These make the
+value not literal, with the reason as its condition: a condition on `sdk`, `config` or `arch` the
+entry does not give, a condition on any other parameter, a pattern with `?`, `[`, `]`, `\` or a
+character beyond printable ASCII, a parameter named twice in one assignment, and an `sdk` no
+assignment of the setting matches by its own name, since Xcode then tries the SDK's fallback
+names. A reference makes the value not literal when it names a setting the files do not assign,
+such as `$(PRODUCT_NAME)`, or an `$(inherited)` with no assignment before it, since Xcode takes
+those from the project, the target or its defaults; and when it is written in a form the kind does
+not evaluate: `$NAME`, `$$`, an operator such as `$(NAME:lower)`, a nested `$(A_$(B))`,
+`$(value)`, or a `$` beside a `\`. A value not literal is the assignment's text as written.
+
 ### The `msbuild` plugin
 
 `errata-ext-msbuild` provides the kind `msbuild`, which reads a property or the versions of a
@@ -14058,6 +14393,108 @@ levels is refused; the values may spend `max_bytes` on their text, keys and cond
 the walks visit at most one node for each byte of it. More than 100000 values, and files not read
 within 20 s, below errata's 30 s for an extract, make the rule unknown with the plugin's message.
 
+### The `aspnetcore` plugin
+
+`errata-ext-aspnetcore` provides the kind `aspnetcore`, which reads the configuration an ASP.NET
+Core application builds at its start, as `WebApplication.CreateBuilder` builds it, and the launch
+profiles of its `Properties/launchSettings.json`. It runs no .NET and no `dotnet run`.
+
+```yaml
+extract:
+  level:
+    aspnetcore: {file: src/App/appsettings.json, environment: Staging, key: "Logging:LogLevel:Default"}
+  dev-hosts:
+    aspnetcore: {file: src/App/appsettings.json, profile: https, path: AllowedHosts}
+  db-host:
+    aspnetcore: {file: src/App/appsettings.json, connection_string: Default, part: host}
+  ports:
+    aspnetcore: {file: src/App/Properties/launchSettings.json, launch: ports}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `max_bytes` | | errata's, as for any kind: the content root's `appsettings.json`, or with `launch` a `launchSettings.json` |
+| `environment` | string | the environment the application starts in, `Production` when left out, as ASP.NET Core takes it when nothing names one. It chooses `appsettings.<environment>.json` by its own bytes, as ASP.NET Core opens it on Linux |
+| `profile` | string | the launch profile of `Properties/launchSettings.json` beside `appsettings.json` that `dotnet run --launch-profile` starts the application with; it names the environment and sets variables (below). An entry sets at most one of `environment` and `profile` |
+| `key` | string | the key to read, as .NET spells it, `Logging:LogLevel:Default`, in any case; the key and every key below it. Left out with `path`, every key |
+| `path` | string | the key to read as a path, `Logging.LogLevel.Default` or `Hosts[0]`: a name of letters, digits, `_` and `-`, or any name in quotes, and an array's index in brackets. An entry sets at most one of `key` and `path` |
+| `connection_string` | string | the connection string `ConnectionStrings:<name>`, read in parts (below) |
+| `part` | string | with `connection_string`, the one part to read: `host`, `port`, `database`, `user`, or any keyword the string writes |
+| `launch` | string | read the profiles of the entry's `launchSettings.json` instead: `urls`, the URLs each profile's application listens on, `ports` their ports, or `variables`, the environment variables it sets. With `profile`, that profile alone; else every profile, each value's condition naming its own. [`env`](#env) reads one variable of the profiles through errata's own [`launch-settings`](#launch-settings) reader |
+
+The configuration is the layers ASP.NET Core 10 builds, each over the one before: the variables
+of the profile that start with `ASPNETCORE_`, then those that start with `DOTNET_`, each without
+its prefix; `appsettings.json`; `appsettings.<environment>.json`; and every variable of the profile
+by its whole name. Each value is a key's value with the key as its key. Within a file the keys are
+the names of the objects above a value joined by `:`, and an array's items are the keys `0`, `1`
+and on below it. A later layer replaces a value by its key and leaves the others, so it merges an
+object key by key and replaces an array's item by its index: `[9]` over `[1, 2, 3]` reads
+`9, 2, 3`. A boolean reads `True` or `False`, a number as the file writes it, an empty array as the
+empty string; `null` and an empty object read as no value, and over a value they take it away.
+Keys compare in any case as .NET's `OrdinalIgnoreCase` compares them, which keeps `ı` and `I` apart.
+A file may hold comments and trailing commas, as the configuration's JSON reader takes them, but no
+comment between a name and its `:`. A file whose top level is no object, one that writes a key
+twice in any case, an empty file and one that is not UTF-8 make the rule unknown, as ASP.NET Core
+refuses all but the last; a missing environment file is no layer.
+
+With `profile`, the profile is the one `dotnet run` applies: found by its name in any case, with
+`commandName` `Project`, and each member of the type `dotnet run` reads. Its `environmentVariables`
+are the variables, a `__` in a name read as `:`, and its `applicationUrl` sets `ASPNETCORE_URLS`
+when the variables do not. The environment is the one the variables name, `DOTNET_ENVIRONMENT`
+over `ASPNETCORE_ENVIRONMENT`, `Production` when neither does. A profile `dotnet run` would not
+apply, two profiles of one name in any case, or a `launchSettings.json` with a trailing comma makes
+the rule unknown, since `dotnet run` then starts the application without the profile.
+A profile with a comment between its own braces is one `dotnet run` would not apply, since it
+reads each profile again from its own text with comments disallowed; a comment elsewhere in the
+file is skipped. `launch` refuses such a profile too, and without `profile` the file that holds one.
+A variable whose name starts with one of the eleven prefixes .NET 10's environment variables
+provider knows, in any case, reads as the connection string `ConnectionStrings:<rest>`, and four of
+them set `ConnectionStrings:<rest>_ProviderName` beside it: `SQLCONNSTR_` and `SQLAZURECONNSTR_`
+`System.Data.SqlClient`, `MYSQLCONNSTR_` `MySql.Data.MySqlClient` and `POSTGRESQLCONNSTR_`
+`Npgsql`. `APIHUBCONNSTR_`, `DOCDBCONNSTR_`, `EVENTHUBCONNSTR_`, `NOTIFICATIONHUBCONNSTR_`,
+`REDISCACHECONNSTR_`, `SERVICEBUSCONNSTR_` and `CUSTOMCONNSTR_` set no provider name.
+
+Each value's condition says what errata cannot see: `environment Production, unless the
+environment or the command line sets the key`, with the profile before it. The environment the
+application starts in and its command line may set any key over the files, and in the environment
+`Development` so may user secrets, which live outside the repository. A key no layer sets has no
+value, and the message says so. That message is wrong only for the keys the host itself always
+sets, which no rule is likely to ask for: `contentRoot`, `applicationName` and, in a named
+environment, `environment`, and with `profile` the variables `dotnet run` adds,
+`LAUNCH_PROFILE`, `DOTNET_LAUNCH_PROFILE`, `DOTNET_ROOT_X64`, `ROOT_X64` and
+`MSBUILDFAILONDRIVEENUMERATINGWILDCARD`. A value the profile fills from the environment, a `%NAME%` that
+`dotnet run` expands, is not literal, and so is every value of a profile whose `commandLineArgs`
+pass arguments; a profile whose arguments may name the environment or the content root, or whose
+environment is a `%NAME%`, makes the rule unknown, since it decides which files the application
+reads. Two variables that name one key in any case are set in an order no file says, and are not
+literal.
+
+A connection string reads as .NET's `DbConnectionStringBuilder` reads it: `keyword=value` pairs
+apart by `;`, each keyword in lower case, a value in `'` or `"` with the quote doubled inside, and
+the last pair of a keyword holding. A part takes the last pair that writes any of its keywords, as
+SqlClient, Npgsql and MySqlConnector set one property for every synonym in the string's order:
+`Host=a;Server=b` has the host `b`, and an empty value takes the part away. Its parts are `host` (`Host`, `Server`, `Data Source`,
+`Address` and their synonyms), `port`, `database` (`Database`, `Initial Catalog`) and `user`
+(`User Id`, `Username` and theirs). A host that carries its port, as SqlClient's `tcp:db,1433` and
+Npgsql's `db:5432` do, gives the port, and `db\SQLEXPRESS` gives the host `db`. SQLite names a file
+with `Data Source`, which reads as the host. Without `part`, each part the string holds is a value
+with the part as its key. A string `DbConnectionStringBuilder` refuses makes the rule unknown.
+
+With `launch`, `urls` reads the key `urls` of the variables `dotnet run` starts the profile with,
+laid as the configuration lays them: `applicationUrl` sets `ASPNETCORE_URLS` unless a variable of
+that name does, `DOTNET_URLS` reads over it and `URLS` over both, each in any case. It splits the
+key at `;`, and `ports` gives the port of each, `80` for `http` and `443` for `https` without one.
+A profile whose `commandLineArgs` pass arguments, which may pass `--urls`, makes them not literal.
+These are the URLs the profile hands the application; a key `urls` in `appsettings.json` reads
+over the `ASPNETCORE_` and `DOTNET_` variables, and a Kestrel endpoint or `ASPNETCORE_HTTP_PORTS`
+in the configuration may bind others, which `key` and `profile` read.
+
+The plugin speaks protocol 3. Its searches have errata send `appsettings.<environment>.json` beside
+the entry's `appsettings.json`, or with `profile` `Properties/launchSettings.json` and every
+`appsettings.*.json` there, each by its own bytes. Every rule follows ASP.NET Core 10.0.15 and
+`dotnet run` of the .NET SDK 10.0.404, checked by a program that asked them over 856 generated
+cases.
+
 ### The `prometheus` and `alertmanager` plugins
 
 `errata-ext-prometheus` provides the kind `prometheus`, which reads a Prometheus configuration,
@@ -14418,9 +14855,11 @@ extract:
 | Key | Type | What it does |
 |---|---|---|
 | `file`, `files`, `max_bytes` | | errata's, as for any kind |
-| `command` | string, required | the command whose calls the entry reads, spelled as the table below spells it |
+| `command` | string | the command whose calls the entry reads, spelled as the table below spells it; required unless the entry reads a configure preset |
 | `arg` | string | the argument of each call, by the name the table gives it; required for a command with more than one |
 | `name` | string | the variable a `set()` or `option()` sets, required for those two; for `find_package` and `FetchContent_Declare`, the package or content whose calls count, every call when left out |
+| `preset` | string | in place of `command`, `arg` and `name`: the configure preset of a presets file to read, as [Configure presets](#configure-presets) says |
+| `field` | string | with `preset`, required: the field of the preset |
 
 | Command | Arguments | Values |
 |---|---|---|
@@ -14590,6 +15029,105 @@ commands of the table, the block and flow commands, `cmake_language` and FetchCo
 A redefinition of any other command CMake has, such as a `function(add_executable)` that wraps
 `_add_executable`, makes it one of the file's own, whose calls end the reading.
 
+#### Configure presets
+
+With `preset` and `field` the kind reads a configure preset of a `CMakePresets.json`,
+`CMakeUserPresets.json` or a file one includes, as `cmake --preset <name>` resolves it, and runs no
+CMake: the field from the preset itself, else from the first preset of its `inherits` that gives
+it, each resolved the same way. A variable of `cacheVariables` or `environment` is resolved name by
+name, and `null` unsets it, so a later preset of `inherits` does not give it either.
+
+```yaml
+extract:
+  build-type:
+    cmake: {file: CMakePresets.json, preset: release, field: cacheVariables.CMAKE_BUILD_TYPE}
+  generator:
+    cmake: {files: [CMakeUserPresets.json, CMakePresets.json], preset: mine, field: generator}
+```
+
+`field` is `generator`, `binaryDir`, `installDir`, `toolchainFile`, `cmakeExecutable`,
+`architecture` or `toolset`, the last two as a string or the `value` of an object, or
+`cacheVariables.<name>` or `environment.<name>`. A cache variable's value is a string, the `value`
+of an object with a type, or `true` or `false`, which CMake reads as `TRUE` and `FALSE`. The value
+is at its line in the file of the preset that gives it. One that holds a `$`, which CMake reads as
+a macro such as `${sourceDir}`, `${presetName}` or `$env{PATH}`, is not literal. So is a value
+CMake rewrites before it uses it, as measured against CMake 3.31 and 4.5:
+
+- A `binaryDir`, `installDir` or `toolchainFile` that is relative or not clean. CMake resolves
+  `installDir: "rel/inst"` from the source directory, reads `/opt/x/../y` as `/opt/y` and
+  `/opt/a\b`, a backslash written `\\` in the JSON, as `/opt/a/b`.
+- A cache variable of type `PATH` or `FILEPATH` with, in any `;` element, a backslash, a doubled
+  slash, a trailing slash or a leading `~`, or an empty element. CMake holds `/opt/x/` as `/opt/x`
+  and `~/x` as the home directory's `x`.
+- A cache variable given without a type (a string, an object with no `type`, or the type `""` or
+  `UNINITIALIZED`), unless each `;` element is a false constant (empty, `0`, `N`, `NO`, `OFF`,
+  `FALSE`, `IGNORE`, `NOTFOUND` or one ending `-NOTFOUND`) or an absolute and clean path. When the
+  project declares the variable `CACHE PATH` or `FILEPATH`, in a line the kind does not read, CMake
+  makes every other element absolute from the directory `cmake` runs in, so `"ON"` becomes
+  `<cwd>/ON`. Give the variable a type, such as `{"type": "STRING", "value": "Release"}`, for a
+  literal value. A JSON `true` or `false` is a `BOOL` and stays literal.
+- A cache variable of any type whose value is `NOTFOUND` or ends `-NOTFOUND`, which a
+  `find_program` or `find_path` of the project searches over.
+- A cache variable of any type whose value holds a `/`, unless each `;` element is an absolute and
+  clean path. When the project passes the variable to `find_program`, `find_file`, `find_path` or
+  `find_library` (policy CMP0125, from `cmake_minimum_required(VERSION 3.21)`), CMake makes a
+  value whose file exists absolute and clean: `sub/tool` becomes `<cwd>/sub/tool`.
+- A cache variable of any type whose value is `.` or `..`, which always exist: `find_path`
+  makes them the directory `cmake` runs in and its parent. A `.` or `..` inside a longer list
+  stays as written.
+- A variable CMake's own modules rewrite, whatever its type. `CMAKE_<LANG>_COMPILER` (and so
+  `CMAKE_CUDA_HOST_COMPILER` and `CMAKE_HIP_HOST_COMPILER`), `CMAKE_LINKER`, `CMAKE_MT`,
+  `CMAKE_LINKER_LINK`, `CMAKE_LINKER_LLD` and `CMAKE_TOOLCHAIN_FILE` are literal only as one
+  absolute and clean path, with no `;`: CMake looks a bare name such as `clang` up on the `PATH`
+  and keeps only the first element of a list. `CMAKE_RANLIB`, `CMAKE_TAPI`,
+  `CMAKE_EXECUTABLE_FORMAT`, `CMAKE_HIP_PLATFORM`, `CMAKE_HIP_ARCHITECTURES` and
+  `CMAKE_MAKE_PROGRAM` are not literal when false, which CMake replaces with a default.
+  `CMAKE_Rust_COMPILER` is never literal, since CMake 4 replaces rustup's `rustc` with the one
+  rustup names. `CMAKE_<LANG>_COMPILER_WORKS` is never literal: for most languages CMake's
+  compiler test deletes the entry, so `ON` and `OFF` both read `TRUE` after configure, while for
+  ASM, Java and RC it forces the entry to `INTERNAL` `1`.
+
+Two known exceptions stay literal. The first is a bare cache value, with no `/`, on a variable the
+project passes to `find_program`, `find_file`, `find_path` or `find_library`. CMake makes it
+`<dir>/<name>` when a file of exactly that name sits in the directory `cmake` runs in. The kind
+cannot see that directory, and taking every bare name as not literal would leave almost no literal
+cache value, so `{"type": "STRING", "value": "tool"}` is literal as `tool`. The second is a binutils
+tool under an ARMCC or SDCC compiler: CMake forces `CMAKE_AR` and `CMAKE_LINKER` under ARMCC, and
+`CMAKE_AR` under SDCC, to the tool beside the compiler, whatever the preset gives: under SDCC
+`/usr/bin/ar` becomes `/usr/bin/sdar`. Taking those two variables as never literal would cost every
+`llvm-ar` preset, and the compiler may come from `CC` or a toolchain file the kind does not read.
+
+A cache variable whose `type` is not a string, or whose `value` is `null`, makes CMake refuse the
+file, and the kind refuses it too.
+
+`installDir` and `toolchainFile` take precedence over `CMAKE_INSTALL_PREFIX` and
+`CMAKE_TOOLCHAIN_FILE`, so either is not literal when the preset also gives that field. A
+preset no file defines, or one that sets no such field through its `inherits`, gives no value, and the extractor
+says so.
+
+A preset `cmake --preset` refuses to use gives no value either: a hidden one, and one whose
+`condition`, its own or the one it inherits from the nearest preset that gives one, is false. The
+kind evaluates `true`, `false`, `null`, `const`, `equals`, `notEquals`, `inList`, `notInList`, `not`,
+`anyOf` and `allOf` over strings with no `$`; a condition it cannot evaluate, such as `matches` or
+one that names a macro, makes the value not literal.
+
+The presets are those of every file the entry lists. A `CMakeUserPresets.json` includes the
+`CMakePresets.json` beside it, and a file includes those its `include` names, from its own
+directory; a preset that no listed file defines, while a listed file includes one the entry does not
+list, makes the rule unknown, naming the file to add. So do these files CMake 3.31 and 4.5 refuse
+as a whole, checked over every configure preset and not only the one the entry names: no `version`,
+or one outside 1 to 13 (3.31 reads to 10); a field CMake does not know at the top, in a configure
+preset or in a cache variable's object, or one of a later version than the file's, such as
+`include` below 4, `installDir`, `toolchainFile` and `condition` below 3, `$comment` below 10; a
+`cmakeMinimumRequired` newer than CMake 4.5; in a file of version 1 or 2, a preset that is not hidden
+and gives no `generator` or `binaryDir`; a preset that inherits itself, an `inherits` that names no
+preset, or one in a file its own file does not include, as a project's preset that inherits a
+user's; a preset defined twice; a field of the wrong type; a build, test or package preset whose
+`configurePreset` names no configure preset; and a file that is not strict JSON. CMake's reader
+takes a comment, a key written twice and text after the value, and errata refuses them rather than
+read them otherwise. The kind does not check the fields of build, test, package and workflow
+presets otherwise, so a file CMake refuses for one of those is read.
+
 ### The `meson` plugin
 
 `errata-ext-meson` provides the kind `meson`, which reads an argument of each call of a Meson
@@ -14709,6 +15247,62 @@ it literal, though that setup fails.
 A file Meson's parser refuses, such as a double quote, an unclosed call, a nested `?:`, a
 positional argument after a keyword one, or bytes that are not UTF-8, is refused, which makes the
 rule unknown.
+
+### The `qmake` plugin
+
+`errata-ext-qmake` provides the kind `qmake`, which reads the list a variable of a Qt project holds
+once qmake has read the `.pro` file and the `.pri` files it includes: `VERSION`, `TARGET`, `QT`,
+`CONFIG`, `DEFINES`, `SOURCES` or one of the project's own. It reads the files with a lexer of
+qmake's project language and a walk of its statements in qmake's order, and runs no qmake.
+
+```yaml
+extract:
+  version:
+    qmake: {files: [app.pro, version.pri], variable: VERSION}
+  modules:
+    qmake: {file: app.pro, variable: QT}
+```
+
+| Key | Type | What it does |
+|---|---|---|
+| `file`, `files`, `max_bytes` | | errata's, as for any kind; the first file is the project, and the others the files it includes |
+| `variable` | string, required | the variable whose list the entry reads |
+
+Each element of the list is a value at the line that writes it, keyed by the variable, without
+the quotes qmake's parser drops: `Y = "q r" s` gives `q r` and `s`, and `a"b c"d` gives `ab cd`. An
+element with a quote of the other kind inside quotes, or one that is empty, is not literal. A `#`
+starts a comment wherever it stands, and a `\` at the end of a line joins the next line to it. `=` sets the list, `+=` adds to
+it, `*=` adds what it does not hold, `-=` takes elements away, and `~=` rewrites each by a regular
+expression, after which no element is literal. A value that is one reference, `$$NAME` or
+`$${NAME}`, is that variable's list, each element at the line that writes it, when the project
+sets every element of it literally; any other `$`, a `\` or a parenthesis makes the element not
+literal, as do properties `$$[...]` and the environment. A reference to one of qmake's own
+variables, such as `$$_LINE_`, `$$PWD` or `$$LITERAL_HASH`, is not literal even when the project
+assigns it, since qmake gives some of them its own value whatever the project wrote; for the same
+reason no element of such a variable itself is literal.
+
+`include()` of a file the entry lists is read in place, its path from the directory of the file that
+writes it; a file the entry does not list makes the rule unknown, naming it, and so does one outside
+the repository. A scope, `unix { ... }`, `unix: ...`, `else` or a loop, may or may not run, so the
+elements it adds are not literal, an `=` in a scope makes the list's other elements not literal too,
+and a `-=` in a scope makes the elements it may take away not literal. An `=` outside any scope sets
+the list afresh, literal again. A statement the kind does not follow, a function call other than
+`include()`, `message()`, `warning()` and `log()`, or a line of another form, may set any variable,
+so every element before it is not literal; after an `error()` or a `requires()`, in a scope or not,
+qmake may stop, and every element the project adds after it is not literal.
+
+qmake sets variables before the project, such as `QT`'s `core gui` and `CONFIG`'s defaults from
+the mkspec, `.qmake.conf` and `.qmake.cache`, and its features may change them after it. A list
+the project does not first set with `=` holds the elements the project adds, without the ones qmake
+sets itself. No element of `CONFIG` is literal: qmake's features read it after the project and
+add, remove and reorder its elements, so `CONFIG = debug release` ends without `debug`. Features
+add to `DEFINES` too, such as `QT_NO_DEBUG`, and the elements the project sets stay in it, literal.
+A list that grows past 100,000 elements, as `X += $$X` on line after line makes one, is refused.
+
+A file qmake reads otherwise than errata can say is refused, which makes the rule unknown: a scope
+never closed or a `}` that closes none, a `{` or `}` in a value, a NUL byte, bytes that are not
+UTF-8, a CR that ends a line alone, a `\` before a comment or at the end of one, a `#` inside quotes
+and a quote never closed.
 
 ### The `webserver` plugin
 

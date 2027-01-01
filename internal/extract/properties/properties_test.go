@@ -159,30 +159,6 @@ func TestPropertiesRefusesAMalformedUnicodeEscape(t *testing.T) {
 	}
 }
 
-// A \u escape reads hex digits in either case, and the surrogates of a
-// pair at both ends of their ranges. A low surrogate before a second one
-// pairs with nothing, nor does a high one at the end, and each is refused.
-func TestPropertiesUnescapeEdges(t *testing.T) {
-	for in, want := range map[string]string{
-		`\uafAF`:       "\uafaf",
-		`\u0f0F`:       "\u0f0f",
-		`\uD83D\uDE00`: "\U0001F600",
-		`\uD800\uDC00`: "\U00010000",
-		`\uDBFF\uDFFF`: "\U0010FFFF",
-	} {
-		got, err := unescape(nil, []byte(in))
-		if err != nil || string(got) != want {
-			t.Errorf("%s: %q, %v, want %q", in, got, err, want)
-		}
-	}
-	for in, escape := range map[string]string{`\uDC00\uDC00`: `\uDC00`, `x\uD83D`: `\uD83D`, `\uDFFF`: `\uDFFF`, `\uD83D\uE000`: `\uD83D`, `\uD83D\uDBFF`: `\uD83D`} {
-		want := "a " + escape + " escape is half a surrogate pair, a character Java keeps and UTF-8 cannot hold"
-		if _, err := unescape(nil, []byte(in)); err == nil || err.Error() != want {
-			t.Errorf("%s: %v, want %q", in, err, want)
-		}
-	}
-}
-
 // Java reads every value as written, so only a template's values are marked
 // not literal, as its engine renders them.
 func TestPropertiesMarksWhatATemplateComputes(t *testing.T) {

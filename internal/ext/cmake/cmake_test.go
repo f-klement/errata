@@ -3,6 +3,7 @@ package cmake
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
@@ -12,7 +13,8 @@ import (
 )
 
 // describe offers protocol 1 and the plugin chooses it, naming itself cmake
-// at its version, with its fields in order and the first required.
+// at its version, with its fields in order and none required, since an
+// entry takes command or preset.
 func TestDescribeChoosesProtocol1(t *testing.T) {
 	out := ext.Send(t, wire.DescribeRequest{Op: wire.OpDescribe, Protocols: []int{1}})
 	var d wire.DescribeReply
@@ -27,7 +29,7 @@ func TestDescribeChoosesProtocol1(t *testing.T) {
 		names = append(names, f.Name+":"+f.Type)
 	}
 	if d.Protocol != 1 || d.Name != "cmake" || d.Version != Version || d.Where != wire.WhereFiles ||
-		strings.Join(names, " ") != "command:string arg:string name:string" || !d.Fields[0].Required || d.Fields[1].Required || d.Fields[2].Required {
+		strings.Join(names, " ") != "command:string arg:string name:string preset:string field:string" || slices.ContainsFunc(d.Fields, func(f wire.Field) bool { return f.Required }) {
 		t.Fatalf("got %s", out)
 	}
 }

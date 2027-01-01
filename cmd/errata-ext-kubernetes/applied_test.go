@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -236,6 +237,79 @@ func TestAnApplyTheServerRefusesIsAnErratum(t *testing.T) {
 		}
 		if held := s.Objects(clustertest.Deployments); len(held) != 1 || held[0]["spec"].(map[string]any)["replicas"] != 3 {
 			t.Errorf("%s: the cluster changed: %v", tc.name, held)
+		}
+	}
+}
+
+// emptyAppliedRepo is a repository whose chart, applied in prod, holds a
+// literal Deployment api, a Deployment that sets hostNetwork and whose
+// metadata is {name: canary} and a literal ConfigMap cfg, with rules under
+// allow_empty that each read no value: hostNetwork of the Deployment api,
+// a key cfg does not write, and a field of the Deployment api-canary that
+// it does not write. The environment of errata check names the cluster at
+// server.
+func emptyAppliedRepo(t *testing.T, server, canary string) string {
+	t.Helper()
+	t.Setenv("KUBERNETES_SERVICE_HOST", "")
+	t.Setenv("KUBERNETES_SERVICE_PORT", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("KUBECONFIG", clustertest.WriteKubeconfig(t, server))
+	var b strings.Builder
+	b.WriteString("checks:\n")
+	for _, r := range []struct{ id, object, path, assert string }{
+		{"renamed", "{kind: Deployment, name: api}", "spec.template.spec.hostNetwork", "!m.exists(x, x == 'true')"},
+		{"other-kind", "{kind: ConfigMap, name: cfg}", "data.debug", "m.size() == 0"},
+		{"itself", "{kind: Deployment, name: api-canary}", "spec.template.spec.securityContext.runAsUser", "m.size() == 0"},
+	} {
+		fmt.Fprintf(&b, "  - id: %s\n    reason: r\n    scope: applied\n    provider: kubernetes\n    extract:\n      m: {applied: {provider: kubernetes, dir: deploy/web, files: [\"deploy/web/**\"], %s, object: %s, path: %q}}\n    allow_empty: [m]\n    assert: %q\n", r.id, inProd, r.object, r.path, r.assert)
+	}
+	return plug.Repo(t, map[string]string{
+		"deploy/web/Chart.yaml":            "apiVersion: v2\nname: web\nversion: 0.1.0\n",
+		"deploy/web/values.yaml":           "{}\n",
+		"deploy/web/templates/api.yaml":    "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: api}\nspec:\n  template:\n    spec:\n      containers: [{name: api, image: web:1.0}]\n",
+		"deploy/web/templates/canary.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: " + canary + "}\nspec:\n  template:\n    spec:\n      hostNetwork: true\n      containers: [{name: api, image: web:1.0}]\n",
+		"deploy/web/templates/cfg.yaml":    "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: cfg}\ndata: {mode: plain}\n",
+		"errata.yaml":                      b.String(),
+	})
+}
+
+// An applied read that selects no value is unknown beside an object of
+// the kind that the render marks whole, since the mark may hold its name:
+// a Deployment named by the clock is api-canary in every year but 1970,
+// and a chart whose clock reads 1970 names it api, so a rule that the
+// Deployment api sets no hostNetwork must not pass while api-canary sets
+// it (#462). A rule over another kind still reads empty, and so does the
+// same chart with the name written out. A Deployment whose render marks
+// only a path, a rollme annotation from randAlphaNum, keeps its name
+// literal, so the rule over api reads empty beside it, while a read of
+// no value from that Deployment itself is unknown, since an applied
+// entry reads a varying object at the object's grain. Planted breaks: the
+// applied kind's empty read left unchecked; the selector's name kept for
+// an object marked whole; the kind dropped from the check; the name
+// cleared for an object whose render marks only a path.
+func TestAnEmptyAppliedReadBesideAWholeMarkIsUnknown(t *testing.T) {
+	s := clustertest.New(t, clustertest.Deployments, clustertest.ConfigMaps, clustertest.APIServices)
+	s.Register("", clustertest.Deployments, clustertest.ConfigMaps)
+	for _, c := range []struct {
+		name, canary string
+		unknown      []string
+	}{
+		{"by the clock", `{{ ternary "api" "api-canary" (eq (now | date "2006") "1970") }}`, []string{"renamed", "itself"}},
+		{"written out", "api-canary", nil},
+		{"a path marked", "api-canary, annotations: {rollme: {{ randAlphaNum 5 | quote }}}", []string{"itself"}},
+	} {
+		code, out := plug.Check(t, emptyAppliedRepo(t, s.URL, c.canary))
+		want, wantCode := fmt.Sprintf("0 errata, %d unknown. Coverage: ran 3, skipped 0.", len(c.unknown)), cli.ExitOK
+		if len(c.unknown) > 0 {
+			wantCode = cli.ExitErrata
+		}
+		if code != wantCode || !strings.Contains(out, want) {
+			t.Errorf("%s: exit %d, want %d with %s:\n%s", c.name, code, wantCode, want, out)
+		}
+		for _, id := range c.unknown {
+			if !strings.Contains(out, "UNKNOWN "+id+" (applied)") || !strings.Contains(out, "Deployment api-canary") {
+				t.Errorf("%s: want %s unknown naming api-canary:\n%s", c.name, id, out)
+			}
 		}
 	}
 }

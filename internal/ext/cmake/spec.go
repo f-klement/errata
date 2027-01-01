@@ -41,11 +41,14 @@ var commands = map[string]command{
 
 // spec is one entry of the cmake kind: the command whose calls it reads,
 // the argument of each call, and the name that chooses the calls, or ""
-// for every call.
+// for every call; or, in place of all three, the configure preset of a
+// presets file it reads and the field of it.
 type spec struct {
 	command string
 	arg     string
 	name    string
+	preset  string
+	field   string
 }
 
 // rawSpec is a spec as a request carries it. A member left out is nil.
@@ -53,6 +56,8 @@ type rawSpec struct {
 	Command *string `json:"command"`
 	Arg     *string `json:"arg"`
 	Name    *string `json:"name"`
+	Preset  *string `json:"preset"`
+	Field   *string `json:"field"`
 }
 
 // parseSpec reads a spec as a build or an extract request carries it, and
@@ -64,8 +69,16 @@ func parseSpec(raw json.RawMessage) (spec, error) {
 	if err := wire.DecodeSpec(raw, &r); err != nil {
 		return spec{}, err
 	}
+	if r.Preset != nil || r.Field != nil {
+		return presetSpec(r)
+	}
+	return commandSpec(r)
+}
+
+// commandSpec is the spec of r, which names a command and not a preset.
+func commandSpec(r rawSpec) (spec, error) {
 	if r.Command == nil {
-		return spec{}, errors.New("command is required: the command whose calls the entry reads, such as project")
+		return spec{}, errors.New("command is required: the command whose calls the entry reads, such as project, or preset and field for a configure preset")
 	}
 	c, ok := commands[*r.Command]
 	if !ok {
@@ -83,6 +96,27 @@ func parseSpec(raw json.RawMessage) (spec, error) {
 		s.arg = *r.Arg
 	}
 	return s.withName(c, r.Name)
+}
+
+// presetSpec is the spec of r, which names a configure preset: its name
+// and a field the kind reads, and no command, argument or name.
+func presetSpec(r rawSpec) (spec, error) {
+	switch {
+	case r.Command != nil || r.Arg != nil || r.Name != nil:
+		return spec{}, errors.New("preset and field read a configure preset, and command, arg and name a call; write one or the other")
+	case r.Preset == nil:
+		return spec{}, errors.New("preset is required with field: the name of the configure preset to read")
+	case *r.Preset == "" || strings.ContainsFunc(*r.Preset, actedOn):
+		return spec{}, fmt.Errorf("preset is %s; write the name of a configure preset", strconv.Quote(*r.Preset))
+	}
+	field, err := checkField(r.Field)
+	if err != nil {
+		return spec{}, err
+	}
+	if strings.ContainsFunc(field, actedOn) {
+		return spec{}, fmt.Errorf("field %s holds a control character, a direction control or a line or paragraph separator", strconv.Quote(field))
+	}
+	return spec{preset: *r.Preset, field: field}, nil
 }
 
 // withName is s with the name a spec gives, which the command must take,
@@ -126,6 +160,13 @@ func commandNames() []string {
 // written is the spec as a build reply carries it: the argument always,
 // and name only when it gives one.
 func (s spec) written() json.RawMessage {
+	if s.preset != "" {
+		out, _ := json.Marshal(struct {
+			Preset string `json:"preset"`
+			Field  string `json:"field"`
+		}{s.preset, s.field})
+		return out
+	}
 	out, _ := json.Marshal(struct {
 		Command string `json:"command"`
 		Arg     string `json:"arg"`
@@ -137,6 +178,9 @@ func (s spec) written() json.RawMessage {
 // label is the kind as a message names it, with the command, the argument
 // and the name.
 func (s spec) label() string {
+	if s.preset != "" {
+		return "cmake, configure preset " + s.preset + ", " + s.field
+	}
 	l := "cmake, " + s.command + " " + s.arg
 	if s.name != "" {
 		l += ", name " + s.name

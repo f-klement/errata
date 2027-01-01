@@ -1,0 +1,963 @@
+The xcconfig kind's oracle corpus. Each case is a directory: its files, and @query, which names
+the root file, the setting and the condition parameters, one "<name> <value>" a line. <CR> in a
+file stands for a carriage return. oracle.sh writes what Swift Build reads from each into
+answers.json, and TestOracle compares it with what the kind reads.
+-- plain/@query --
+root Base.xcconfig
+setting MARKETING_VERSION
+-- plain/Base.xcconfig --
+// The version the app shows.
+MARKETING_VERSION = 2.4.0
+CURRENT_PROJECT_VERSION = 41
+-- last-wins/@query --
+root Base.xcconfig
+setting MARKETING_VERSION
+-- last-wins/Base.xcconfig --
+MARKETING_VERSION = 1.0
+MARKETING_VERSION = 2.0
+-- semicolon/@query --
+root Base.xcconfig
+setting A
+-- semicolon/Base.xcconfig --
+A = one two ;
+-- two-semicolons/@query --
+root Base.xcconfig
+setting A
+-- two-semicolons/Base.xcconfig --
+A = x;;
+-- comment-in-value/@query --
+root Base.xcconfig
+setting URL
+-- comment-in-value/Base.xcconfig --
+URL = https://example.com/path
+-- trailing-comment/@query --
+root Base.xcconfig
+setting A
+-- trailing-comment/Base.xcconfig --
+A = value // the value
+-- empty-value/@query --
+root Base.xcconfig
+setting A
+-- empty-value/Base.xcconfig --
+A = 1
+A =
+-- comment-only-value/@query --
+root Base.xcconfig
+setting A
+-- comment-only-value/Base.xcconfig --
+A = 1
+A = // nothing
+-- spaces-around/@query --
+root Base.xcconfig
+setting A
+-- spaces-around/Base.xcconfig --
+	  A	=	  spaced   out
+-- no-space/@query --
+root Base.xcconfig
+setting A
+-- no-space/Base.xcconfig --
+A=tight
+-- quotes-kept/@query --
+root Base.xcconfig
+setting OTHER_LDFLAGS
+-- quotes-kept/Base.xcconfig --
+OTHER_LDFLAGS = -framework "My Kit" 'single' \x
+-- continuation/@query --
+root Base.xcconfig
+setting A
+-- continuation/Base.xcconfig --
+A = one \
+    two \
+three
+B = after
+-- continuation-comment/@query --
+root Base.xcconfig
+setting A
+-- continuation-comment/Base.xcconfig --
+A = one \ // still continues
+  two
+-- continuation-blank/@query --
+root Base.xcconfig
+setting B
+-- continuation-blank/Base.xcconfig --
+A = one \
+
+B = two
+-- continuation-at-end/@query --
+root Base.xcconfig
+setting A
+-- continuation-at-end/Base.xcconfig --
+A = one \
+-- continuation-semicolon/@query --
+root Base.xcconfig
+setting A
+-- continuation-semicolon/Base.xcconfig --
+A = one \;
+  two
+-- lone-backslash/@query --
+root Base.xcconfig
+setting A
+-- lone-backslash/Base.xcconfig --
+A = \
+  two
+-- underscore-name/@query --
+root Base.xcconfig
+setting _A1
+-- underscore-name/Base.xcconfig --
+_A1 = yes
+-- case-sensitive/@query --
+root Base.xcconfig
+setting version
+-- case-sensitive/Base.xcconfig --
+VERSION = upper
+version = lower
+-- unassigned/@query --
+root Base.xcconfig
+setting MISSING
+-- unassigned/Base.xcconfig --
+A = 1
+-- crlf/@query --
+root Base.xcconfig
+setting B
+-- crlf/Base.xcconfig --
+A = 1<CR>
+B = 2<CR>
+-- lone-cr/@query --
+root Base.xcconfig
+setting B
+-- lone-cr/Base.xcconfig --
+A = 1<CR>B = 2<CR>C = 3
+-- include/@query --
+root Debug.xcconfig
+setting MARKETING_VERSION
+-- include/Debug.xcconfig --
+#include "Base.xcconfig"
+OTHER = 1
+-- include/Base.xcconfig --
+MARKETING_VERSION = 3.1
+-- include-overridden/@query --
+root Debug.xcconfig
+setting A
+-- include-overridden/Debug.xcconfig --
+A = before
+#include "Base.xcconfig"
+-- include-overridden/Base.xcconfig --
+A = included
+-- include-then-override/@query --
+root Debug.xcconfig
+setting A
+-- include-then-override/Debug.xcconfig --
+#include "Base.xcconfig"
+A = after
+-- include-then-override/Base.xcconfig --
+A = included
+-- include-subdir/@query --
+root App/Debug.xcconfig
+setting A
+-- include-subdir/App/Debug.xcconfig --
+#include "../Shared/Base.xcconfig"
+-- include-subdir/Shared/Base.xcconfig --
+A = shared
+-- include-nested-relative/@query --
+root App/Debug.xcconfig
+setting A
+-- include-nested-relative/App/Debug.xcconfig --
+#include "../Shared/Base.xcconfig"
+-- include-nested-relative/Shared/Base.xcconfig --
+#include "Common.xcconfig"
+-- include-nested-relative/Shared/Common.xcconfig --
+A = from shared
+-- include-falls-back/@query --
+root App/Debug.xcconfig
+setting A
+-- include-falls-back/App/Debug.xcconfig --
+#include "../Shared/Base.xcconfig"
+-- include-falls-back/Shared/Base.xcconfig --
+#include "Local.xcconfig"
+-- include-falls-back/App/Local.xcconfig --
+A = from the includer's directory
+-- include-nearest-first/@query --
+root App/Debug.xcconfig
+setting A
+-- include-nearest-first/App/Debug.xcconfig --
+#include "../Shared/Base.xcconfig"
+-- include-nearest-first/Shared/Base.xcconfig --
+#include "Local.xcconfig"
+-- include-nearest-first/Shared/Local.xcconfig --
+A = shared
+-- include-nearest-first/App/Local.xcconfig --
+A = app
+-- include-nearest-includer-first/@query --
+root App/Debug.xcconfig
+setting A
+-- include-nearest-includer-first/App/Debug.xcconfig --
+#include "../Mid.xcconfig"
+-- include-nearest-includer-first/Mid.xcconfig --
+#include "Shared/Common.xcconfig"
+-- include-nearest-includer-first/Shared/Common.xcconfig --
+#include "Local.xcconfig"
+-- include-nearest-includer-first/Local.xcconfig --
+A = top
+-- include-nearest-includer-first/App/Local.xcconfig --
+A = app
+-- include-no-extension/@query --
+root Debug.xcconfig
+setting A
+-- include-no-extension/Debug.xcconfig --
+#include "Base"
+-- include-no-extension/Base.xcconfig --
+A = added extension
+-- include-exact-before-extension/@query --
+root Debug.xcconfig
+setting A
+-- include-exact-before-extension/Debug.xcconfig --
+#include "Base"
+-- include-exact-before-extension/Base --
+A = exact
+-- include-exact-before-extension/Base.xcconfig --
+A = with extension
+-- include-other-extension/@query --
+root Debug.xcconfig
+setting A
+-- include-other-extension/Debug.xcconfig --
+#include "Base.conf"
+-- include-other-extension/Base.conf.xcconfig --
+A = never tried
+-- include-optional-missing/@query --
+root Debug.xcconfig
+setting A
+-- include-optional-missing/Debug.xcconfig --
+A = kept
+#include? "Local.xcconfig"
+-- include-optional-present/@query --
+root Debug.xcconfig
+setting A
+-- include-optional-present/Debug.xcconfig --
+A = kept
+#include? "Local.xcconfig"
+-- include-optional-present/Local.xcconfig --
+A = local
+-- include-missing/@query --
+root Debug.xcconfig
+setting A
+-- include-missing/Debug.xcconfig --
+A = kept
+#include "Missing.xcconfig"
+-- include-spaces/@query --
+root Debug.xcconfig
+setting A
+-- include-spaces/Debug.xcconfig --
+  #   include   "Base.xcconfig"   // a comment
+-- include-spaces/Base.xcconfig --
+A = spaced include
+-- include-no-space/@query --
+root Debug.xcconfig
+setting A
+-- include-no-space/Debug.xcconfig --
+#include"Base.xcconfig"
+-- include-no-space/Base.xcconfig --
+A = 1
+-- include-trailing/@query --
+root Debug.xcconfig
+setting A
+-- include-trailing/Debug.xcconfig --
+#include "Base.xcconfig" x
+-- include-trailing/Base.xcconfig --
+A = 1
+-- include-unterminated/@query --
+root Debug.xcconfig
+setting A
+-- include-unterminated/Debug.xcconfig --
+#include "Base.xcconfig
+-- include-twice/@query --
+root Debug.xcconfig
+setting A
+-- include-twice/Debug.xcconfig --
+#include "Base.xcconfig"
+A = $(inherited) mid
+#include "Base.xcconfig"
+-- include-twice/Base.xcconfig --
+A = $(inherited) base
+-- include-cycle/@query --
+root Debug.xcconfig
+setting A
+-- include-cycle/Debug.xcconfig --
+#include "Base.xcconfig"
+A = $(inherited) debug
+-- include-cycle/Base.xcconfig --
+A = base
+#include "Debug.xcconfig"
+-- import/@query --
+root Debug.xcconfig
+setting A
+-- import/Debug.xcconfig --
+#import "Base.xcconfig"
+A = 1
+-- lone-hash/@query --
+root Debug.xcconfig
+setting A
+-- lone-hash/Debug.xcconfig --
+#
+A = 1
+-- inherited-none/@query --
+root Base.xcconfig
+setting A
+-- inherited-none/Base.xcconfig --
+A = $(inherited) -DONE
+-- inherited-chain/@query --
+root Base.xcconfig
+setting A
+-- inherited-chain/Base.xcconfig --
+A = one
+A = $(inherited) two
+A = $(inherited) three
+-- inherited-braces/@query --
+root Base.xcconfig
+setting A
+-- inherited-braces/Base.xcconfig --
+A = one
+A = ${inherited} two
+-- inherited-through-include/@query --
+root Debug.xcconfig
+setting OTHER_SWIFT_FLAGS
+-- inherited-through-include/Debug.xcconfig --
+#include "Base.xcconfig"
+OTHER_SWIFT_FLAGS = $(inherited) -DDEBUG
+-- inherited-through-include/Base.xcconfig --
+OTHER_SWIFT_FLAGS = -warnings-as-errors
+-- self-reference/@query --
+root Base.xcconfig
+setting A
+-- self-reference/Base.xcconfig --
+A = one
+A = $(A) two
+-- reference/@query --
+root Base.xcconfig
+setting MARKETING_VERSION
+-- reference/Base.xcconfig --
+MAJOR = 2
+MINOR = 7
+MARKETING_VERSION = $(MAJOR).$(MINOR).0
+-- reference-later/@query --
+root Base.xcconfig
+setting MARKETING_VERSION
+-- reference-later/Base.xcconfig --
+MARKETING_VERSION = $(MAJOR).0
+MAJOR = 5
+-- reference-chain/@query --
+root Base.xcconfig
+setting C
+-- reference-chain/Base.xcconfig --
+A = a
+B = $(A)b
+C = $(B)c
+-- reference-cycle/@query --
+root Base.xcconfig
+setting A
+-- reference-cycle/Base.xcconfig --
+A = x
+A = $(B) y
+B = $(A)
+-- reference-unassigned/@query --
+root Base.xcconfig
+setting A
+-- reference-unassigned/Base.xcconfig --
+A = $(PRODUCT_NAME).app
+-- reference-bare/@query --
+root Base.xcconfig
+setting A
+-- reference-bare/Base.xcconfig --
+B = b
+A = $B
+-- reference-operator/@query --
+root Base.xcconfig
+setting A
+-- reference-operator/Base.xcconfig --
+B = Hello
+A = $(B:lower)
+-- reference-nested/@query --
+root Base.xcconfig
+setting A
+-- reference-nested/Base.xcconfig --
+KIND = X
+NAME_X = nested
+A = $(NAME_$(KIND))
+-- dollar-dollar/@query --
+root Base.xcconfig
+setting A
+-- dollar-dollar/Base.xcconfig --
+A = $$HOME
+-- condition-sdk/@query --
+root Base.xcconfig
+setting A
+sdk iphoneos18.2
+-- condition-sdk/Base.xcconfig --
+A = default
+A[sdk=iphoneos*] = device
+A[sdk=iphonesimulator*] = simulator
+-- condition-sdk-simulator/@query --
+root Base.xcconfig
+setting A
+sdk iphonesimulator18.2
+-- condition-sdk-simulator/Base.xcconfig --
+A = default
+A[sdk=iphoneos*] = device
+A[sdk=iphonesimulator*] = simulator
+-- condition-sdk-none-matches/@query --
+root Base.xcconfig
+setting A
+sdk macosx15.2
+-- condition-sdk-none-matches/Base.xcconfig --
+A = default
+A[sdk=iphoneos*] = device
+-- condition-order/@query --
+root Base.xcconfig
+setting A
+sdk iphoneos18.2
+-- condition-order/Base.xcconfig --
+A[sdk=iphoneos*] = device
+A = default
+-- condition-config/@query --
+root Base.xcconfig
+setting A
+config Debug
+-- condition-config/Base.xcconfig --
+A = release
+A[config=Debug] = debug
+-- condition-two/@query --
+root Base.xcconfig
+setting A
+sdk iphoneos18.2
+arch arm64
+-- condition-two/Base.xcconfig --
+A = default
+A[sdk=iphoneos*][arch=arm64] = device arm
+A[sdk=iphoneos*][arch=x86_64] = device intel
+-- condition-two-spaced/@query --
+root Base.xcconfig
+setting A
+sdk iphoneos18.2
+arch arm64
+-- condition-two-spaced/Base.xcconfig --
+A = default
+A [sdk=iphoneos*] [arch=arm64] = spaced
+-- condition-star/@query --
+root Base.xcconfig
+setting A
+-- condition-star/Base.xcconfig --
+A = default
+A[sdk=*] = any sdk
+-- condition-inherited/@query --
+root Base.xcconfig
+setting A
+sdk iphoneos18.2
+-- condition-inherited/Base.xcconfig --
+A = base
+A[sdk=macosx*] = mac
+A[sdk=iphoneos*] = $(inherited) device
+-- condition-reference/@query --
+root Base.xcconfig
+setting A
+config Release
+-- condition-reference/Base.xcconfig --
+SUFFIX = -dev
+SUFFIX[config=Release] =
+A = app$(SUFFIX)
+-- condition-unterminated/@query --
+root Base.xcconfig
+setting A
+-- condition-unterminated/Base.xcconfig --
+A[sdk=iphoneos* = 1
+-- condition-no-equals/@query --
+root Base.xcconfig
+setting A
+-- condition-no-equals/Base.xcconfig --
+A[sdk] = 1
+-- condition-empty-pattern/@query --
+root Base.xcconfig
+setting A
+sdk iphoneos18.2
+-- condition-empty-pattern/Base.xcconfig --
+A = default
+A[sdk=] = empty
+-- missing-equals/@query --
+root Base.xcconfig
+setting A
+-- missing-equals/Base.xcconfig --
+A 1
+-- bad-start/@query --
+root Base.xcconfig
+setting A
+-- bad-start/Base.xcconfig --
+A = 1
+-B = 2
+-- dotted-name/@query --
+root Base.xcconfig
+setting A
+-- dotted-name/Base.xcconfig --
+A.B = 1
+-- digit-start/@query --
+root Base.xcconfig
+setting A
+-- digit-start/Base.xcconfig --
+1A = 1
+A = 2
+-- bom/@query --
+root Base.xcconfig
+setting A
+-- bom/Base.xcconfig --
+﻿A = 1
+-- vertical-tab/@query --
+root Base.xcconfig
+setting A
+-- vertical-tab/Base.xcconfig --
+A = onetwo
+-- opt-dir/@query --
+root Root.xcconfig
+setting X
+-- opt-dir/Root.xcconfig --
+#include "Shared"
+X = $(inherited) root
+-- opt-dir/Shared.xcconfig --
+X = file
+-- opt-dir/Shared/Other.xcconfig --
+Y = other
+-- opt-dir-optional/@query --
+root Root.xcconfig
+setting X
+-- opt-dir-optional/Root.xcconfig --
+X = before
+#include? "Shared"
+X = $(inherited) root
+-- opt-dir-optional/Shared.xcconfig --
+X = file
+-- opt-dir-optional/Shared/Other.xcconfig --
+Y = other
+-- opt-dir-ext/@query --
+root Root.xcconfig
+setting X
+-- opt-dir-ext/Root.xcconfig --
+X = before
+#include? "Shared.d"
+X = $(inherited) root
+-- opt-dir-ext/Shared.d/Other.xcconfig --
+Y = other
+-- value-assigned/@query --
+root Base.xcconfig
+setting A
+-- value-assigned/Base.xcconfig --
+value = x
+A = base
+A = $(value) y
+-- v-cond-case-config/@query --
+root Base.xcconfig
+setting A
+config Debug
+-- v-cond-case-config/Base.xcconfig --
+A = base
+A[config=debug] = lower
+-- v-cond-case-arch/@query --
+root Base.xcconfig
+setting A
+arch arm64
+-- v-cond-case-arch/Base.xcconfig --
+A = base
+A[arch=ARM64] = upper
+-- v-cond-case-sdk/@query --
+root Base.xcconfig
+setting A
+sdk iphoneos18.2
+-- v-cond-case-sdk/Base.xcconfig --
+A = base
+A[sdk=IPHONEOS*] = upper
+-- v-cond-trail-space/@query --
+root Base.xcconfig
+setting A
+config Debug
+-- v-cond-trail-space/Base.xcconfig --
+A = base
+A[config=Debug ] = spaced
+-- v-cond-lead-space/@query --
+root Base.xcconfig
+setting A
+config Debug
+-- v-cond-lead-space/Base.xcconfig --
+A = base
+A[config= Debug] = spaced
+-- v-cond-param-space/@query --
+root Base.xcconfig
+setting A
+config Debug
+-- v-cond-param-space/Base.xcconfig --
+A = base
+A[config =Debug] = spaced
+-- v-cond-eq-pattern/@query --
+root Base.xcconfig
+setting A
+config a=b
+-- v-cond-eq-pattern/Base.xcconfig --
+A = base
+A[config=a=b] = eq
+-- v-cond-eq-pattern-a/@query --
+root Base.xcconfig
+setting A
+config a
+-- v-cond-eq-pattern-a/Base.xcconfig --
+A = base
+A[config=a=b] = eq
+-- v-arch-star-none/@query --
+root Base.xcconfig
+setting A
+-- v-arch-star-none/Base.xcconfig --
+A = base
+A[arch=*] = star
+-- v-arch-star-given/@query --
+root Base.xcconfig
+setting A
+arch arm64
+-- v-arch-star-given/Base.xcconfig --
+A = base
+A[arch=*] = star
+-- v-config-star-inh/@query --
+root Base.xcconfig
+setting A
+config Release
+-- v-config-star-inh/Base.xcconfig --
+A = base
+A[config=*] = $(inherited) star
+-- v-arch-star-inh-none/@query --
+root Base.xcconfig
+setting A
+config Release
+-- v-arch-star-inh-none/Base.xcconfig --
+A = base
+A[arch=*] = $(inherited) star
+-- v-unknown-star/@query --
+root Base.xcconfig
+setting A
+config Debug
+-- v-unknown-star/Base.xcconfig --
+A = base
+A[variant=*] = v
+-- v-unknown-star-2/@query --
+root Base.xcconfig
+setting A
+-- v-unknown-star-2/Base.xcconfig --
+A = base
+A[foo=*] = f
+-- v-config-dstar/@query --
+root Base.xcconfig
+setting A
+-- v-config-dstar/Base.xcconfig --
+A = base
+A[config=**] = dstar
+-- v-config-empty-star/@query --
+root Base.xcconfig
+setting A
+sdk macosx15.2
+-- v-config-empty-star/Base.xcconfig --
+A = base
+A[config=*][arch=*] = both
+-- v-mod-lower/@query --
+root Base.xcconfig
+setting A
+-- v-mod-lower/Base.xcconfig --
+B = Hello
+A = $(B:lower)
+-- v-mod-upper/@query --
+root Base.xcconfig
+setting A
+-- v-mod-upper/Base.xcconfig --
+B = Hello
+A = $(B:upper) x
+-- v-mod-default/@query --
+root Base.xcconfig
+setting A
+-- v-mod-default/Base.xcconfig --
+A = $(B:default=fallback)
+-- v-mod-dir/@query --
+root Base.xcconfig
+setting A
+-- v-mod-dir/Base.xcconfig --
+B = a/b/c
+A = $(B:dir)
+-- v-nested-braces/@query --
+root Base.xcconfig
+setting A
+-- v-nested-braces/Base.xcconfig --
+KIND = X
+NAME_X = nested
+A = ${NAME_${KIND}}
+-- v-nested-inh/@query --
+root Base.xcconfig
+setting A
+-- v-nested-inh/Base.xcconfig --
+A = one
+A = $(A_$(inherited))
+-- v-self-cond/@query --
+root Base.xcconfig
+setting A
+config Debug
+-- v-self-cond/Base.xcconfig --
+A = one
+A[config=Release] = rel
+A = $(A) two
+-- v-self-via-other/@query --
+root Base.xcconfig
+setting A
+-- v-self-via-other/Base.xcconfig --
+A = one
+B = $(A)
+A = $(B) two
+-- v-self-via-other-b/@query --
+root Base.xcconfig
+setting B
+-- v-self-via-other-b/Base.xcconfig --
+A = one
+B = $(A) x
+A = $(B) two
+-- v-self-braces/@query --
+root Base.xcconfig
+setting A
+-- v-self-braces/Base.xcconfig --
+A = one
+A = ${A} two
+-- v-self-twice/@query --
+root Base.xcconfig
+setting A
+-- v-self-twice/Base.xcconfig --
+A = one
+A = two $(A)
+A = $(A) three $(A)
+-- v-self-only/@query --
+root Base.xcconfig
+setting A
+-- v-self-only/Base.xcconfig --
+A = $(A) two
+-- v-inc-dollar-missing/@query --
+root Base.xcconfig
+setting A
+-- v-inc-dollar-missing/Base.xcconfig --
+A = base
+#include? "$(SRCROOT)/Inc.xcconfig"
+A = $(inherited) root
+-- v-inc-dollar-missing/Inc.xcconfig --
+A = inc
+-- v-inc-dollar-literal/@query --
+root Base.xcconfig
+setting A
+-- v-inc-dollar-literal/Base.xcconfig --
+X = Sub
+A = base
+#include? "$(X)/Inc.xcconfig"
+A = $(inherited) root
+-- v-inc-dollar-literal/$(X)/Inc.xcconfig --
+A = literal
+-- v-inc-dollar-literal/Sub/Inc.xcconfig --
+A = expanded
+-- v-inc-dollar-noext/@query --
+root Base.xcconfig
+setting A
+-- v-inc-dollar-noext/Base.xcconfig --
+A = base
+#include? "$(X)"
+A = $(inherited) root
+-- v-inc-dollar-noext/$(X).xcconfig --
+A = literal
+-- v-inc-dir-dotdot/@query --
+root Base.xcconfig
+setting A
+-- v-inc-dir-dotdot/Base.xcconfig --
+A = base
+#include? "Sub/../Inc.xcconfig"
+A = $(inherited) root
+-- v-inc-dir-dotdot/Inc.xcconfig --
+A = inc
+-- v-inc-dir-dotdot/Sub/X.xcconfig --
+Z = 1
+-- v-crlf-include/@query --
+root Base.xcconfig
+setting A
+-- v-crlf-include/Base.xcconfig --
+A = base<CR>
+#include "Inc.xcconfig"<CR>
+A = $(inherited) root<CR>
+-- v-crlf-include/Inc.xcconfig --
+A = inc<CR>
+-- v-crlf-cond/@query --
+root Base.xcconfig
+setting A
+config Debug
+-- v-crlf-cond/Base.xcconfig --
+A = base<CR>
+A[config=Debug] = dbg<CR>
+-- v-crlf-semicolon/@query --
+root Base.xcconfig
+setting A
+-- v-crlf-semicolon/Base.xcconfig --
+A = one ;<CR>
+-- v-crlf-comment/@query --
+root Base.xcconfig
+setting A
+-- v-crlf-comment/Base.xcconfig --
+A = one // c<CR>
+-- v-bom-include/@query --
+root Base.xcconfig
+setting A
+-- v-bom-include/Base.xcconfig --
+#include "Inc.xcconfig"
+A = $(inherited) root
+-- v-bom-include/Inc.xcconfig --
+﻿A = inc
+-- v-bom-value-end/@query --
+root Base.xcconfig
+setting A
+-- v-bom-value-end/Base.xcconfig --
+A = one﻿
+-- v-bom-midline/@query --
+root Base.xcconfig
+setting A
+-- v-bom-midline/Base.xcconfig --
+A = base
+﻿A = two
+-- v-nbsp-trail/@query --
+root Base.xcconfig
+setting A
+-- v-nbsp-trail/Base.xcconfig --
+A = x 
+-- v-nbsp-lead/@query --
+root Base.xcconfig
+setting A
+-- v-nbsp-lead/Base.xcconfig --
+A = x
+-- v-nbsp-semi/@query --
+root Base.xcconfig
+setting A
+-- v-nbsp-semi/Base.xcconfig --
+A = x ;
+-- v-ff-blank/@query --
+root Base.xcconfig
+setting A
+-- v-ff-blank/Base.xcconfig --
+A =x
+-- v-quote-comment/@query --
+root Base.xcconfig
+setting A
+-- v-quote-comment/Base.xcconfig --
+A = "a // b"
+-- v-squote-comment/@query --
+root Base.xcconfig
+setting A
+-- v-squote-comment/Base.xcconfig --
+A = 'a // b'
+-- v-quote-url/@query --
+root Base.xcconfig
+setting A
+-- v-quote-url/Base.xcconfig --
+A = "https://example.com"
+-- v-quote-semi/@query --
+root Base.xcconfig
+setting A
+-- v-quote-semi/Base.xcconfig --
+A = "a;"
+-- v-quote-trail-semi/@query --
+root Base.xcconfig
+setting A
+-- v-quote-trail-semi/Base.xcconfig --
+A = "a";
+-- v-esc-comment/@query --
+root Base.xcconfig
+setting A
+-- v-esc-comment/Base.xcconfig --
+A = a\// b
+-- v-comment-no-space/@query --
+root Base.xcconfig
+setting A
+-- v-comment-no-space/Base.xcconfig --
+A = a//b
+-- v-single-slash/@query --
+root Base.xcconfig
+setting A
+-- v-single-slash/Base.xcconfig --
+A = a / b
+-- v-cond-blank-before-eq/@query --
+root Base.xcconfig
+setting A
+config Debug
+-- v-cond-blank-before-eq/Base.xcconfig --
+A = base
+A[config=Debug]   =   x
+-- v-cond-tab-between/@query --
+root Base.xcconfig
+setting A
+config Debug
+arch arm64
+-- v-cond-tab-between/Base.xcconfig --
+A = base
+A[config=Debug]	[arch=arm64] = x
+-- v-cond-arch-multi/@query --
+root Base.xcconfig
+setting A
+arch x86_64
+-- v-cond-arch-multi/Base.xcconfig --
+A = base
+A[arch=arm64] = arm
+A[arch=x86_64] = intel
+-- v-value-eq/@query --
+root Base.xcconfig
+setting A
+-- v-value-eq/Base.xcconfig --
+A = a = b
+-- v-name-tab-cond/@query --
+root Base.xcconfig
+setting A
+config Debug
+-- v-name-tab-cond/Base.xcconfig --
+A	[config=Debug] = x
+-- v-inc-nope-dotdot/@query --
+root Base.xcconfig
+setting A
+-- v-inc-nope-dotdot/Base.xcconfig --
+A = base
+#include? "nope/../Inc.xcconfig"
+A = $(inherited) root
+-- v-inc-nope-dotdot/Inc.xcconfig --
+A = inc
+-- v-inc-nope-dotdot-req/@query --
+root Base.xcconfig
+setting A
+-- v-inc-nope-dotdot-req/Base.xcconfig --
+A = base
+#include "nope/../Inc.xcconfig"
+A = $(inherited) root
+-- v-inc-nope-dotdot-req/Inc.xcconfig --
+A = inc
+-- v-inc-file-dotdot/@query --
+root Base.xcconfig
+setting A
+-- v-inc-file-dotdot/Base.xcconfig --
+A = base
+#include? "Inc.xcconfig/../Inc.xcconfig"
+A = $(inherited) root
+-- v-inc-file-dotdot/Inc.xcconfig --
+A = inc
+-- v-inc-file-dotdot-req/@query --
+root Base.xcconfig
+setting A
+-- v-inc-file-dotdot-req/Base.xcconfig --
+A = base
+#include "Inc.xcconfig/../Inc.xcconfig"
+A = $(inherited) root
+-- v-inc-file-dotdot-req/Inc.xcconfig --
+A = inc
+-- v-inc-case-dotdot/@query --
+root Base.xcconfig
+setting A
+-- v-inc-case-dotdot/Base.xcconfig --
+A = base
+#include? "sub/../Inc.xcconfig"
+A = $(inherited) root
+-- v-inc-case-dotdot/Inc.xcconfig --
+A = inc
+-- v-inc-case-dotdot/Sub/Other.xcconfig --
+B = other

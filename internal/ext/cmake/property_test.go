@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"pgregory.net/rapid"
+
+	"github.com/f-klement/errata/internal/plugin/accepttest"
 )
 
 // Every VERSION of every top level project() call is a value at the line
@@ -54,4 +56,43 @@ func TestPropertyEveryValueLiesOnItsLine(t *testing.T) {
 // drawVersion is a version CMake reads as written.
 func drawVersion(t *rapid.T) string {
 	return rapid.StringMatching(`(0|[1-9][0-9]{0,3})(\.(0|[1-9][0-9]{0,3})){0,3}`).Draw(t, "version")
+}
+
+// In a chain of configure presets, each inheriting the one before it,
+// whatever the blanks and line ends between members, the last preset's
+// generator is the one the nearest preset that sets one gives, at its
+// line, and with none set there is no value. Planted break: resolve
+// taking a parent's field over the preset's own.
+func TestPropertyPresetFieldComesFromTheNearestPreset(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		sep := rapid.SampledFrom([]string{" ", "\n", "\r\n", "\n\t\t"}).Draw(t, "sep")
+		var b strings.Builder
+		b.WriteString(`{"version": 6, "configurePresets": [`)
+		want := ""
+		n := rapid.IntRange(1, 6).Draw(t, "presets")
+		for i := range n {
+			if i > 0 {
+				b.WriteString("," + sep)
+			}
+			b.WriteString(`{"name": "p` + strconv.Itoa(i) + `"`)
+			if i > 0 {
+				b.WriteString(`,` + sep + `"inherits": "p` + strconv.Itoa(i-1) + `"`)
+			}
+			if rapid.Bool().Draw(t, "sets") {
+				g := rapid.StringMatching(`[A-Z][a-z]{1,8}`).Draw(t, "generator")
+				b.WriteString("," + sep)
+				want = "CMakePresets.json:" + strconv.Itoa(strings.Count(b.String(), "\n")+1) + "=" + g + " [generator]"
+				b.WriteString(`"generator": "` + g + `"`)
+			}
+			b.WriteString("}")
+		}
+		b.WriteString("]}" + sep)
+		if want == "" {
+			want = `no value: the configure preset "p` + strconv.Itoa(n-1) + `" sets no generator, itself or through its inherits`
+		}
+		got := strings.Join(cells(ext.Extract(t, `{"preset": "p`+strconv.Itoa(n-1)+`", "field": "generator"}`, accepttest.File("CMakePresets.json", b.String()))), " | ")
+		if got != want {
+			t.Fatalf("got %s, want %s\n%q", got, want, b.String())
+		}
+	})
 }
