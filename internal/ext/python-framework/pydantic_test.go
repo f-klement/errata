@@ -1,6 +1,10 @@
 package pyframework
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 // settingsClass is a pydantic settings class with a prefix, an env file
 // and the kinds of field pydantic reads.
@@ -85,4 +89,21 @@ func TestPydanticReadsDotenvFiltering(t *testing.T) {
 			".env:1=port (not literal) [while the environment sets port in any case]"}},
 		{spec, class("'all'"), []string{"error: app/config.py:3: dotenv_filtering is all, which errata does not read; only_existing reads only the fields' variables"}},
 	})
+}
+
+// An env file key no field reads, whose value interpolates past max_bytes,
+// does not refuse the field read beside it: pydantic-settings 2.16.4 with
+// python-dotenv reads name from MY_NAME as v, and B3 to B5 grow past the
+// request's files, at whose size max_bytes is. The fuzz case pyd-0003 was
+// refused at B5. Planted break: dotenv's readPython refusing the value past
+// max_bytes, which refused the request at .env:4.
+func TestPydanticReadsBesideAnUnreadValuePastMaxBytes(t *testing.T) {
+	cls := "from pydantic_settings import BaseSettings, SettingsConfigDict\n\nclass Settings(BaseSettings):\n    model_config = SettingsConfigDict(extra='ignore', env_file='.env', env_prefix='my_')\n    name: str = 'd'\n"
+	env := "B0=" + strings.Repeat("b", 45) + "\nB1=${B0}${B0}\nB2=${B1}${B1}\nB3=${B2}x${B2}\nB4=${B3}${B3}\nB5=${B4}x${B4}\nMY_NAME=v\n"
+	fs := files("app/config.py", cls, ".env", env)
+	got := shown(ext.Within(int64(len(cls)+len(env))).Extract(t, `{"framework":"pydantic","class":"Settings","path":"name","context":[".env"]}`, fs...))
+	want := []string{".env:7=v [while the environment does not set my_name in any case]", ".env:7=my_name (not literal) [while the environment sets my_name in any case]"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
 }

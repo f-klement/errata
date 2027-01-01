@@ -31,6 +31,10 @@ type pyBinding struct {
 }
 
 // readPython is what python-dotenv's load_dotenv holds once it reads text.
+// A value that interpolates to more than max_bytes is carried as the file
+// writes it, not literal, and so is every value that names it. The read
+// goes on, so a long key that no field asks for does not refuse the keys
+// beside it, and pyResolve builds no value past max_bytes.
 func readPython(text string, interpolate bool, b *budget) ([]binding, error) {
 	p := &pyParser{text: text, ls: newLines(text)}
 	if err := b.spend(len(text)); err != nil {
@@ -47,11 +51,7 @@ func readPython(text string, interpolate bool, b *budget) ([]binding, error) {
 		}
 		bd := binding{key: pb.key, line: pb.line, text: pb.value, written: pb.written, literal: pb.set}
 		if pb.set && interpolate {
-			bd.text, bd.literal = pyResolve(pb.value, k)
-			if err := b.spend(len(bd.text)); err != nil {
-				return nil, err
-			}
-			if err := b.value(bd.line, bd.text); err != nil {
+			if bd.text, bd.literal, err = pyResolve(pb.value, k, b); err != nil {
 				return nil, err
 			}
 		}
@@ -257,27 +257,45 @@ func (p *pyParser) endOfLine() bool {
 // ${name:-default} replaced with what the keys read so far give the name,
 // and load_dotenv lets the environment override them. A name the file has
 // not set by then, or set with no value, comes from the environment, and
-// the value is not literal.
-func pyResolve(value string, k *keep) (string, bool) {
+// the value is not literal. So is a value past max_bytes. pyResolve first
+// measures the value, building and charging nothing, and builds it, charged
+// to b, only when it is literal and within max_bytes.
+func pyResolve(value string, k *keep, b *budget) (string, bool, error) {
+	n := 0
+	if !pyPieces(value, k, func(s string) { n += len(s) }) || int64(n) > b.maxValue {
+		return "", false, nil
+	}
+	if err := b.spend(n); err != nil {
+		return "", false, err
+	}
 	var out strings.Builder
+	out.Grow(n)
+	pyPieces(value, k, func(s string) { out.WriteString(s) })
+	return out.String(), true, nil
+}
+
+// pyPieces gives each the pieces value interpolates to, in order, and
+// reports false, at the first name the file has not set by then or set to
+// a value that is not literal.
+func pyPieces(value string, k *keep, each func(string)) bool {
 	for {
 		i := strings.Index(value, "${")
 		if i < 0 {
-			out.WriteString(value)
-			return out.String(), true
+			each(value)
+			return true
 		}
 		name, end, ok := pyVariable(value[i:])
 		if !ok {
-			out.WriteString(value[:i+1])
+			each(value[:i+1])
 			value = value[i+1:]
 			continue
 		}
 		bd, set := k.by[name]
 		if !set || !bd.literal {
-			return "", false
+			return false
 		}
-		out.WriteString(value[:i])
-		out.WriteString(bd.text)
+		each(value[:i])
+		each(bd.text)
 		value = value[i+end:]
 	}
 }

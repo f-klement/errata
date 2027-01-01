@@ -125,22 +125,25 @@ func respelledIn(path string) kinds {
 // spelling other than the file prints the key in, none for most:
 // clojure.edn finds the key 42 by 42N, +42, 0x2A, 052, 2r101010, 84/2 and
 // " 42", and [1 2] by [1N 2] and [1,2] (babashka 1.13.232), where a path
-// names a key by its text. A step that is a string, a character, an #inst,
-// a #uuid or a collection may name a key of its kind written otherwise,
-// such as \u0061 for \a, (1) for [1] or #{2 1} for #{1 2}, so it is so
-// whatever its text. Any other name errata's reader reads is so when it
-// is, or holds, an integer written otherwise than normalInt writes it, or
-// is not the text it prints as; its kind is then the key's. A name the reader
-// does not read is so when it holds a digit, since clojure.edn may read
-// it as a number errata's reader refuses. A float or a decimal finds only
-// a key of its kind, whose map numberKey marks already.
+// names a key by its text. A name errata's reader refuses is unreadKinds'.
 func respelling(name string) kinds {
 	f, err := parse([]byte(name), int64(len(name)+1)*bytesPerForm)
+	if err != nil {
+		return unreadKinds(name)
+	}
+	return formKinds(f, name)
+}
+
+// formKinds is the kinds of key the step name, read as f, may name in
+// another spelling. A step that is a string, a character, an #inst, a
+// #uuid or a collection may name a key of its kind written otherwise,
+// such as \u0061 for \a, (1) for [1] or #{2 1} for #{1 2}, so it is so
+// whatever its text. Any other step is so when it is, or holds, an
+// integer written otherwise than normalInt writes it, or is not the text
+// it prints as; its kind is then the key's. A float or a decimal finds
+// only a key of its kind, whose map numberKey marks already.
+func formKinds(f *form, name string) kinds {
 	switch {
-	case err != nil && strings.ContainsAny(name, "0123456789"):
-		return 1 << kindInt
-	case err != nil:
-		return 0
 	case f.kind >= kindVector:
 		return collections
 	case printedAtoms.has(f.kind):
@@ -149,6 +152,47 @@ func respelling(name string) kinds {
 		return 0
 	}
 	return 1 << f.kind
+}
+
+// unreadKinds is the kinds of key a step named name, which errata's
+// reader refuses, may name: clojure.edn reads more than EDN, and reads a
+// name's first form and stops, so it finds [1] by [0x1], [1/1], [\o101]
+// or [1] x, (:a) by [:a]x, \u0008 by \backspace, #uuid
+// "00000001-0001-0001-0001-000000000001" by #uuid "1-1-1-1-1", "A" by
+// "\101", foo by foo bar or ^:m foo, and nil by an empty step (Clojure
+// 1.12.8). So it is the kind of the first form and every kind a byte of
+// the name may open or write in clojure.edn (unreadMarks), when errata's
+// reader reads that form (leading). When it does not, errata cannot tell
+// what clojure.edn reads, #_0x1 foo finds foo, so it is every kind.
+func unreadKinds(name string) kinds {
+	f := leading(name)
+	if f == nil {
+		return allKinds
+	}
+	ks := formKinds(f, name)
+	for _, m := range unreadMarks {
+		if strings.ContainsAny(name, m.bytes) {
+			ks |= m.kinds
+		}
+	}
+	return ks
+}
+
+// allKinds is every kind of form.
+const allKinds = kinds(1<<(kindSet+1) - 1)
+
+// unreadMarks are the kinds of form clojure.edn may read where a name
+// holds one of bytes: a digit a number, a bracket a collection, a
+// backslash a character, # an #inst or a #uuid, and a quote a string.
+var unreadMarks = []struct {
+	bytes string
+	kinds kinds
+}{
+	{"0123456789", 1 << kindInt},
+	{"([{", collections},
+	{`\`, 1 << kindChar},
+	{"#", 1<<kindInst | 1<<kindUUID}, // ##Inf is a float (numberKey), #{ and #:a{ hold a brace
+	{`"`, 1 << kindString},
 }
 
 // otherInt reports whether f is, or holds, an integer written otherwise

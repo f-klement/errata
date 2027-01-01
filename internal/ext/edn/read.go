@@ -94,8 +94,76 @@ func parse(data []byte, maxBytes int64) (*form, error) {
 	if !utf8.Valid(data) {
 		return nil, readError{core.LineOf(data, invalidAt(data)), "a byte that is not UTF-8, which an EDN file is; Clojure's reader reads it as U+FFFD, or as another character in another encoding"}
 	}
-	p := &parser{data: data, src: string(data), lines: core.NewLineCursor(data), limit: int(min(maxBytes/bytesPerForm, int64(1<<31)))}
-	return p.document()
+	return newParser(data, maxBytes).document()
+}
+
+// newParser is a parser of data whose forms maxBytes bounds.
+func newParser(data []byte, maxBytes int64) *parser {
+	return &parser{data: data, src: string(data), lines: core.NewLineCursor(data), limit: int(min(maxBytes/bytesPerForm, int64(1<<31)))}
+}
+
+// leading is the first form of text as clojure.edn's read-string reads
+// it, reading that form and no more, or nil when errata's reader refuses
+// it or text holds none. Java's white space (javaSpace) separates forms
+// there, and metadata, ^ or #^ and the form after it, stands before the
+// form it describes and is dropped.
+func leading(text string) *form {
+	p := newParser([]byte(strings.Map(javaSpace, text)), int64(len(text)+1)*bytesPerForm)
+	for {
+		if !p.atForm() {
+			return nil
+		}
+		if !p.atMeta() {
+			break
+		}
+		if !p.atForm() {
+			return nil
+		}
+		if _, err := p.form(); err != nil {
+			return nil
+		}
+	}
+	f, err := p.form()
+	if err != nil {
+		return nil
+	}
+	return f
+}
+
+// atForm moves past white space, comments and discarded forms, and
+// reports whether a form stands next.
+func (p *parser) atForm() bool {
+	return p.skip() == nil && p.pos < len(p.data)
+}
+
+// atMeta moves past the ^ or #^ that opens metadata, and reports whether
+// one did.
+func (p *parser) atMeta() bool {
+	for _, open := range []string{"^", "#^"} {
+		if strings.HasPrefix(p.src[p.pos:], open) {
+			p.pos += len(open)
+			return true
+		}
+	}
+	return false
+}
+
+// javaSpace is r, or a space for a character that is white space to
+// Java's Character.isWhitespace, which clojure.edn's reader separates
+// forms by: the controls U+0009 to U+000D and U+001C to U+001F, and every
+// space, line and paragraph separator other than the no break spaces. The
+// tab, line feed and carriage return are left as they are, since isSpace
+// skips them already.
+func javaSpace(r rune) rune {
+	switch {
+	case r == 0x0B, r == 0x0C, r >= 0x1C && r <= 0x1F:
+		return ' '
+	case r == 0xA0 || r == 0x2007 || r == 0x202F:
+		return r
+	case unicode.In(r, unicode.Zs, unicode.Zl, unicode.Zp):
+		return ' '
+	}
+	return r
 }
 
 // invalidAt is the offset of the first byte of data that is not UTF-8.

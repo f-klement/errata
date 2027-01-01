@@ -2,6 +2,7 @@ package rustframework
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -23,8 +24,9 @@ var fuzzFiles = map[string][2]string{
 // replies with a reply errata reads, and every value lies inside a file
 // of the request, on a line from 1 to the file's last as errata counts
 // lines, and that line holds the value's text unless the text is a string
-// the file escapes or splits across lines. Planted break: fromCore giving
-// each node of a mapping its mapping's line.
+// the file escapes or splits across lines. A YAML plain scalar folded over
+// lines starts on that line and reads each line break as one space.
+// Planted break: fromCore giving each node of a mapping its mapping's line.
 func FuzzRustFramework(f *testing.F) {
 	f.Add("rocket", []byte(rocketToml), []byte("[release]\nport = 1\n"), "port")
 	f.Add("tauri", []byte(tauriConf), []byte("{app: {windows: [{title: 'L'}],},}"), "app.windows.0.title")
@@ -58,8 +60,9 @@ func FuzzRustFramework(f *testing.F) {
 }
 
 // checkLine fails the test unless v lies on a line of its file that holds
-// its text, or its text is one a file may write otherwise: holding a line
-// end, a quote, a backslash or a character JSON5 or TOML may escape.
+// its text, or its text starts on that line as a YAML plain scalar folded
+// over lines, or its text is one a file may write otherwise: holding a
+// line end, a quote, a backslash or a character JSON5 or TOML may escape.
 func checkLine(t *testing.T, files []wire.File, v wire.Value) {
 	t.Helper()
 	data := accepttest.Data(files, v)
@@ -74,7 +77,21 @@ func checkLine(t *testing.T, files []wire.File, v wire.Value) {
 	if strings.ContainsAny(*v.Text, "\\\"'\n\r  ") || strings.ContainsFunc(*v.Text, func(r rune) bool { return r < 0x20 || r > 0x7e }) {
 		return
 	}
-	if !strings.Contains(line, *v.Text) {
+	if !strings.Contains(line, *v.Text) && !foldedFrom(data[starts[v.Line-1]:], len(strings.TrimRight(line, "\r\n")), *v.Text) {
 		t.Fatalf("the value %q lies at %s:%d, the line %q", *v.Text, v.File, v.Line, line)
 	}
+}
+
+// foldedFrom reports whether text starts in the first n bytes of data as a
+// plain scalar folded over lines: YAML drops the spaces and tabs around a
+// line break between two lines of the scalar and reads the break as one
+// space, so each space of text matches a space or such a break.
+func foldedFrom(data []byte, n int, text string) bool {
+	words := strings.Split(text, " ")
+	for i, w := range words {
+		words[i] = regexp.QuoteMeta(w)
+	}
+	fold := regexp.MustCompile(strings.Join(words, `(?: |[ \t]*(?:\r\n|\n|\r)[ \t]*)`))
+	at := fold.FindIndex(data)
+	return at != nil && at[0] < n
 }

@@ -389,7 +389,20 @@ func TestAKeyWithASuffixIsNamedAsWritten(t *testing.T) {
 // that prints otherwise for its own; respelledIn reading a filter's
 // literal as a step; unescaped reading \' or a bare " as written; check
 // reading no fields; printedAtoms leaving out a string, a character, an
-// #inst or a #uuid, each its row's.
+// #inst or a #uuid, each its row's. A step errata's reader refuses names
+// in clojure.edn (Clojure 1.12.8) the value of its first form, read by
+// Clojure's grammar, so [0x1], [1/1], [\o101] or [1] x finds [1], foo
+// bar finds foo, and #uuid "1-1-1-1-1" finds the #uuid of those groups:
+// a map with a key of the kind it may read as refuses a miss. The first
+// form is read past Java's white space and metadata, so ^:m foo finds
+// foo; a step whose first form errata cannot read (#_0x1 foo finds foo),
+// or that holds none (an empty step finds nil), may name a key of any
+// kind. Planted breaks: unreadKinds reading no first form; each
+// unreadMarks row left out, each failing its rows; unreadKinds giving no
+// kind, not every kind, for a step leading cannot read; the bound of
+// respelling's parse one form short, which refuses ['1'] over {2 :a};
+// javaSpace's range U+001C to U+001F one short at either end; allKinds
+// without its last kind, a set, which reads a miss over {#{1} :a}.
 func TestAStepSpelledOtherwiseRefusesAMiss(t *testing.T) {
 	refused := func(path string, line int) string {
 		return `error: deps.edn: path "` + path + `": the path selects nothing in a mapping at line ` + strconv.Itoa(line) + `, a node the file only computes, so that it holds nothing there is not the file's; select a value outside it; errata marks a map so when the path names a key of its kind in a spelling other than the file prints it in, such as 42N, +42 or 0x2A for 42, since a path names a key as written, where clojure.edn finds it by its value; write the key as the file does`
@@ -415,6 +428,43 @@ func TestAStepSpelledOtherwiseRefusesAMiss(t *testing.T) {
 		{`['#uuid "00000000-0000-0000-0000-000000000000"']`, `{#uuid "00000000-0000-0000-0000-000000000001" :a}`, refused(`['#uuid \"00000000-0000-0000-0000-000000000000\"']`, 1)},
 		{`['#inst "2020-01-01"']`, `{#inst "2020-01-01T00:00:00Z" :a}`, refused(`['#inst \"2020-01-01\"']`, 1)},
 		{`['"42"']`, `{"42" :a}`, refused(`['\"42\"']`, 1)},
+		{"['[0x1]']", "{[1] :a}", refused("['[0x1]']", 1)},
+		{"['[1/1]']", "{[1] :a}", refused("['[1/1]']", 1)},
+		{`['[\\o101]']`, `{[\A] :a}`, refused(`['[\\\\o101]']`, 1)},
+		{`['[\\backspace]']`, `{[\u0008] :a}`, refused(`['[\\\\backspace]']`, 1)},
+		{"['[1] x']", "{[1] :a}", refused("['[1] x']", 1)},
+		{"['(1) x']", "{(1) :a}", refused("['(1) x']", 1)},
+		{"['[:a]x']", "{(:a) :b}", refused("['[:a]x']", 1)},
+		{"['#{:a} :c']", "{#{:a} :b}", refused("['#{:a} :c']", 1)},
+		{"['{:a :b} x']", "{{:a :b} :c}", refused("['{:a :b} x']", 1)},
+		{`['\\backspace']`, `{\u0008 :a}`, refused(`['\\\\backspace']`, 1)},
+		{`['#uuid "1-1-1-1-1"']`, `{#uuid "00000001-0001-0001-0001-000000000001" :a}`, refused(`['#uuid \"1-1-1-1-1\"']`, 1)},
+		{`['#inst "2020-05:00"']`, `{#inst "2020-01-01T05:00:00Z" :a}`, refused(`['#inst \"2020-05:00\"']`, 1)},
+		{`['"\\101"']`, `{"A" :a}`, refused(`['\"\\\\101\"']`, 1)},
+		{"['foo bar']", "{foo :b}", refused("['foo bar']", 1)},
+		{"['nil x']", "{nil :b}", refused("['nil x']", 1)},
+		{"[':a x']", "{:a :b}", refused("[':a x']", 1)},
+		{"['^:m foo']", "{foo :a}", refused("['^:m foo']", 1)},
+		{"['#^:m foo']", "{foo :a}", refused("['#^:m foo']", 1)},
+		{"['^:m foo']", `{"x" :a}`, nothing("['^:m foo']")},
+		{"['#_0x1 foo']", "{foo :a}", refused("['#_0x1 foo']", 1)},
+		{"['#_0x1 foo']", `{"x" :a}`, refused("['#_0x1 foo']", 1)},
+		{`['\u2028foo']`, "{foo :a}", refused(`['\\u2028foo']`, 1)},
+		{`['\u2028foo']`, `{"x" :a}`, nothing(`['\\u2028foo']`)},
+		{`['\u000bfoo']`, `{"x" :a}`, nothing(`['\\u000bfoo']`)},
+		{`['\u000cfoo']`, `{"x" :a}`, nothing(`['\\u000cfoo']`)},
+		{`['\u001cfoo']`, `{"x" :a}`, nothing(`['\\u001cfoo']`)},
+		{`['\u001ffoo']`, `{"x" :a}`, nothing(`['\\u001ffoo']`)},
+		{"['#_0x1 foo']", "{#{1} :a}", refused("['#_0x1 foo']", 1)},
+		{"['#_0x1 #{foo}']", "{#{foo} :a}", refused("['#_0x1 #{foo}']", 1)},
+		{"['']", "{nil :x}", refused("['']", 1)},
+		{"[' ']", "{nil :x}", refused("[' ']", 1)},
+		{"[';c']", "{nil :x}", refused("[';c']", 1)},
+		{"['#_x']", "{nil :x}", refused("['#_x']", 1)},
+		{"['1']", "{2 :a}", nothing("['1']")},
+		{"['my repo']", `{"my repo" :a}`, "deps.edn:1=:a"},
+		{"['my repo']", `{"x" :a}`, nothing("['my repo']")},
+		{"['[1] x']", "{:b 1}", nothing("['[1] x']")},
 		{"['[1]']", "{[1] :a}", "deps.edn:1=:a"},
 		{`['\\a']`, `{\a :a}`, "deps.edn:1=:a"},
 		{"['42N']", "{42N :a}", "deps.edn:1=:a"},

@@ -10435,12 +10435,13 @@ file only computes](#values-a-file-only-computes)): a reference to a key the fil
 before it (in `node` with `expand`, anywhere in the file, since `dotenv.config()` puts every key
 in `process.env` before `dotenv-expand` runs); Ruby's `$(command)`, which the gem runs and the
 plugin never does; a key alone on its line in `python`, which `load_dotenv` leaves unset; in
-`ruby`, a `\n` or `\r` in `"`, unless the file sets `DOTENV_LINEBREAK_MODE` before it, since the
-environment's mode decides whether it is a line break; in `vite`, `VITE_USER_NODE_ENV`, which
-Vite takes from the environment, and `BROWSER` or `BROWSER_ARGS` when expansion changes it. The
-environment is taken to hold none of the keys the file sets. In `node` with `expand`, it is also
-taken to hold no value with a `$` reference, which `dotenv-expand` expands again and can expand
-without end.
+`python`, a value that interpolates to more than `max_bytes`, and a value that references it,
+which the loader holds whole but errata does not build past that bound; in `ruby`, a `\n` or
+`\r` in `"`, unless the file sets `DOTENV_LINEBREAK_MODE` before it, since the environment's
+mode decides whether it is a line break; in `vite`, `VITE_USER_NODE_ENV`, which Vite takes from
+the environment, and `BROWSER` or `BROWSER_ARGS` when expansion changes it. The environment is
+taken to hold none of the keys the file sets. In `node` with `expand`, it is also taken to hold
+no value with a `$` reference, which `dotenv-expand` expands again and can expand without end.
 
 A file the loader refuses, or a line it skips, makes the rule unknown, naming the file and the
 line: the loaders drop such a line without a word, so a key on it, or a typo that hides one, is
@@ -16784,7 +16785,15 @@ with a key that is, or holds, a number written with `N` or `M`, an integer writt
 than the file's: `['42N']`, `['+42']` or `['0x2A']` over `{42 :a}`, or `['[1,2]']` over
 `{[1 2] :a}`, and a step that is a character, an `#inst`, a `#uuid`, a collection or a quoted
 string, such as `['\\u0061']` over `{\a :a}` or `['[1]']` over `{(1) :a}`, where `clojure.edn`
-finds the key by its value. Such a step reads a key written as
+finds the key by its value. A step errata cannot read as EDN, such as `['[0x1]']`, `['[1] x']`,
+`['\\backspace']` or `['#uuid "1-1-1-1-1"']`, names the key that `clojure.edn` reads its first
+form as, by Clojure's grammar: `[1]`, `[1]`, the character U+0008, a `#uuid`. errata reads that
+first form past Java's white space (U+2028 or U+000B, say) and past metadata (`^:m foo` is `foo`),
+and takes the step as naming a key of its kind, and of each kind its characters may write: a
+number for a digit, a collection for a bracket, a character for a backslash, an `#inst` or a
+`#uuid` for `#`, and a string for a quote. A step whose first form errata cannot read, such as
+`['#_0x1 foo']`, which finds `foo`, and a step with no form, such as `['']`, which finds `nil`, may
+name a key of any kind. Such a step reads a key written as
 it is, and a miss in a map with a key of its kind makes the rule unknown. A map whose two keys make the same
 step, such as the string `"a"` and the symbol `a`, makes the rule unknown. A vector, a list and a
 set are read by index, `[0]`, or whole, `[*]`, a set in the order the file writes it.

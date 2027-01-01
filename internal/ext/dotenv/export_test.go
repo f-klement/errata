@@ -1,6 +1,7 @@
 package dotenv
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/f-klement/errata/internal/plugin/wire"
@@ -31,5 +32,16 @@ func TestPythonValuesReadsAsPythonDotenvDoes(t *testing.T) {
 	}
 	if _, err := PythonValues(wire.File{Path: ".env", Data: []byte("A='open\n")}, 1<<20); err == nil {
 		t.Error("an unclosed quote: no error, want the loader's refusal")
+	}
+}
+
+// PythonValues reads a key beside one that interpolates past maxBytes, as
+// pydantic-settings reads MY_NAME from such a file: B is not literal and
+// MY_NAME is v, as python-dotenv 1.0.1 holds it. Planted break: readPython
+// refusing B, which refused the file.
+func TestPythonValuesReadsBesideAValuePastMaxBytes(t *testing.T) {
+	vs, err := PythonValues(wire.File{Path: ".env", Data: []byte("A=" + strings.Repeat("x", 40) + "\nB=${A}${A}${A}\nMY_NAME=v\n")}, 100)
+	if err != nil || len(vs) != 3 || !vs[1].NotLiteral || *vs[1].Text != "${A}${A}${A}" || vs[2].NotLiteral || *vs[2].Text != "v" {
+		t.Fatalf("got %v, %v", vs, err)
 	}
 }

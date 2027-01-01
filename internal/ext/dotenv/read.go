@@ -223,8 +223,12 @@ func (b *budget) spend(n int) error {
 }
 
 // value refuses a value longer than max_bytes, at the line of its key.
-func (b *budget) value(line int, v string) error {
-	if int64(len(v)) > b.maxValue {
+func (b *budget) value(line int, v string) error { return b.length(line, len(v)) }
+
+// length refuses a value of n bytes when n is more than max_bytes, at the
+// line of its key.
+func (b *budget) length(line, n int) error {
+	if int64(n) > b.maxValue {
 		return errAt(line, "the value expands to more than max_bytes, %d bytes", b.maxValue)
 	}
 	return nil

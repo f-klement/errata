@@ -536,3 +536,29 @@ func TestTheTreeSpendsTheForms(t *testing.T) {
 		t.Errorf("%d bytes live for a file of %d, past %d", live, len(data), bound)
 	}
 }
+
+// leading reads the first form of a step as clojure.edn's read-string
+// does: past Java's white space and metadata, and nothing after the form.
+// It gives nil where errata's reader refuses that form or there is none.
+// Planted breaks: its bound of forms one fewer than the bytes plus one
+// (a step of one byte then reads past a limit of 0 forms); atMeta reading
+// no #^; javaSpace keeping U+2028 and U+000B; leading reading a form
+// after a ^ with none, which reads past the end.
+func TestLeadingReadsTheFirstForm(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		kind kind
+	}{
+		{"1", kindInt}, {"[1] x", kindVector}, {"^:m foo", kindSymbol}, {"#^:m foo x", kindSymbol},
+		{"^{:x 1} ^:n foo", kindSymbol}, {"\u2028foo bar", kindSymbol}, {"\u000bnil", kindNil}, {"#_x true", kindBool},
+	} {
+		if f := leading(c.text); f == nil || f.kind != c.kind {
+			t.Errorf("leading(%q) = %+v, want a form of kind %d", c.text, f, c.kind)
+		}
+	}
+	for _, text := range []string{"", " ", ";c", "#_x", "^", "^ ", "^:m", "^:m ", "#_0x1 foo", "^0x1 foo", "0x1", "\u00a0foo"} {
+		if f := leading(text); f != nil {
+			t.Errorf("leading(%q) = %+v, want nil", text, f)
+		}
+	}
+}

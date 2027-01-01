@@ -1,0 +1,5 @@
+go test fuzz v1
+string("trunk")
+[]byte("serKveserrt:\n  port:. `1e\n  pometada")
+[]byte("serKveserrt:\n  port:. `1emetadat\x01ruak]\ndist =\x06'xs\n")
+string("serKveserrt")

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/f-klement/errata/internal/extract/extracttest"
 	"github.com/f-klement/errata/internal/plugin/accepttest"
 	"github.com/f-klement/errata/internal/plugin/wire"
 )
@@ -307,9 +308,13 @@ func TestALineSeparatorIsRefusedWhereJavaScriptEndsALineAtIt(t *testing.T) {
 
 // Work is bound by max_bytes: a file of more lines than it allows, a value
 // that expands past it and references that cost more than workPerByte
-// times it are refused, naming the limit. Planted breaks: prepare not
+// times it are refused, naming the limit: 34 values of 512 bytes cost
+// 17408 bytes of work at max_bytes 1024. Planted breaks: prepare not
 // counting lines; budget.value passing any length; budget.spend never
-// refusing.
+// refusing; pyResolve and rubyValue not charging what they build; and
+// rubyValue charging a byte less for each value, n - 1, which the ruby
+// row a byte past the bound that TestTheBoundsHoldAtTheirLimit reads
+// exactly kills.
 func TestWorkIsBoundByMaxBytes(t *testing.T) {
 	for _, c := range []struct {
 		spec, data string
@@ -318,15 +323,103 @@ func TestWorkIsBoundByMaxBytes(t *testing.T) {
 	}{
 		{`{"dialect": "node"}`, strings.Repeat("\n", 64), 1024, "error: .env: the file has 65 lines, more than the 64 that max_bytes 1024 allows"},
 		{`{"dialect": "ruby"}`, "A=" + strings.Repeat("x", 300) + "\nB=$A$A$A$A\n", 1024, "error: .env:2: the value expands to more than max_bytes, 1024 bytes"},
-		{`{"dialect": "python"}`, "A=" + strings.Repeat("x", 300) + "\nB=${A}${A}${A}${A}\n", 1024, "error: .env:2: the value expands to more than max_bytes"},
 		{`{"dialect": "node", "expand": true}`, "A=" + strings.Repeat("x", 300) + "\nB=$A$A$A$A\n", 1024, "error: .env:2: the value expands to more than max_bytes"},
 		{`{"dialect": "vite"}`, "A=" + strings.Repeat("x", 300) + "\nB=$A$A$A$A\n", 1024, "error: .env:2: the value expands to more than max_bytes"},
 		{`{"dialect": "node", "expand": true}`, doubling(20), 4096, "error: .env: reading the file costs more than 16 times max_bytes of work"},
+		{`{"dialect": "python"}`, "A=" + strings.Repeat("x", 512) + "\n" + strings.Repeat("B=${A}\n", 34), 1024, "error: .env: reading the file costs more than 16 times max_bytes of work"},
+		{`{"dialect": "ruby"}`, "A=" + strings.Repeat("x", 512) + "\n" + strings.Repeat("B=${A}\n", 34), 1024, "error: .env: reading the file costs more than 16 times max_bytes of work"},
+		{`{"dialect": "ruby"}`, rubyAtWorkBound + "C=\n", 1024, "error: .env: reading the file costs more than 16 times max_bytes of work"},
 		{`{"dialect": "vite"}`, "A=$B$B\nB=$A$A\nC=${A}${B}\n", 64, "error: .env"},
 	} {
 		got := values(ext.Within(c.maxBytes).Extract(t, c.spec, accepttest.File(".env", c.data)))
 		if len(got) != 1 || !strings.HasPrefix(got[0], c.want) {
 			t.Errorf("%s %.40q: got %.200q, want %q", c.spec, c.data, got, c.want)
+		}
+	}
+}
+
+// A python value that interpolates past max_bytes is carried as the file
+// writes it, not literal, and so is each value that names it, directly, in
+// a default or by a self reference; the values beside them are read as
+// python-dotenv 1.0.1 reads them. In the first row python-dotenv holds B
+// and C as 1200 x and D as 300 x. In the second it holds MY_NAME as v,
+// while B3, B4 and B5 of a doubling chain hold 361, 722 and 1445 bytes,
+// past max_bytes, the file's own size, and a name asks only for MY_NAME.
+// The rows read without a reply's bound: a value of exactly max_bytes
+// stays literal and one a byte longer does not; E, F and G name B, past
+// the bound, in a default, and H's default is ${B up to the first }, so H
+// is A's value and a }, 71 bytes; B set again as ${B}y and C after it are
+// not literal. 33 values that name A, 512 bytes, and then HOME, which the
+// file does not set, are not literal and charge no work, as at the base.
+// Planted breaks: readPython refusing the value past max_bytes, which
+// refused the first two rows; keeping it literal; demoting a value of
+// exactly max_bytes; and pyResolve charging the value before it meets
+// HOME, which refused the last row on the work bound.
+func TestAPythonValuePastMaxBytesIsNotLiteral(t *testing.T) {
+	a := strings.Repeat("x", 300)
+	chain := "B0=" + strings.Repeat("b", 45) + "\nB1=${B0}${B0}\nB2=${B1}${B1}\nB3=${B2}x${B2}\nB4=${B3}${B3}\nB5=${B4}x${B4}\nMY_NAME=v\n"
+	for _, c := range []struct {
+		spec, data string
+		maxBytes   int64
+		want       string
+	}{
+		{`{"dialect": "python"}`, "A=" + a + "\nB=${A}${A}${A}${A}\nC=${B}\nD=${A}\n", 1024,
+			".env:1:A=" + a + "|.env:2:B~=${A}${A}${A}${A}|.env:3:C~=${B}|.env:4:D=" + a},
+		{`{"dialect": "python", "name": "MY_NAME"}`, chain, int64(len(chain)), ".env:7:MY_NAME=v"},
+	} {
+		if got := strings.Join(values(ext.Within(c.maxBytes).Extract(t, c.spec, accepttest.File(".env", c.data))), "|"); got != c.want {
+			t.Errorf("%s %.40q: got %.200q, want %q", c.spec, c.data, got, c.want)
+		}
+	}
+	x := strings.Repeat("x", 70)
+	s, _ := parseSpec(json.RawMessage(`{"dialect": "python"}`))
+	for _, c := range []struct {
+		data     string
+		maxBytes int64
+		want     string
+	}{
+		{"A=" + strings.Repeat("x", 256) + "\nB=${A}${A}${A}${A}\n", 1024, ".env:1:A=" + strings.Repeat("x", 256) + "|.env:2:B=" + strings.Repeat("x", 1024)},
+		{"A=" + strings.Repeat("x", 256) + "\nB=${A}${A}${A}${A}y\n", 1024, ".env:1:A=" + strings.Repeat("x", 256) + "|.env:2:B~=${A}${A}${A}${A}y"},
+		{"A=" + x + "\nB=${A}${A}\nE=${B:-z}\nF=${NOPE:-${B}}\nG=${B:-}\nH=${A:-${B}}\n", 128,
+			".env:1:A=" + x + "|.env:2:B~=${A}${A}|.env:3:E~=${B:-z}|.env:4:F~=${NOPE:-${B}}|.env:5:G~=${B:-}|.env:6:H=" + x + "}"},
+		{"A=" + x + "\nB=${A}${A}\nB=${B}y\nC=${B}\n", 128, ".env:1:A=" + x + "|.env:3:B~=${B}y|.env:4:C~=${B}"},
+		{"A=" + strings.Repeat("x", 512) + "\n" + strings.Repeat("B=${A}${HOME}\n", 33), 1024, ".env:1:A=" + strings.Repeat("x", 512) + "|.env:34:B~=${A}${HOME}"},
+	} {
+		read, err := s.read(accepttest.File(".env", c.data), c.maxBytes, wire.MaxValues, newReply(1<<20))
+		if got := strings.Join(values(wire.ExtractReply{Values: read}), "|"); err != nil || got != c.want {
+			t.Errorf("%.60q at max_bytes %d: got %.200q, %v, want %.200q", c.data, c.maxBytes, got, err, c.want)
+		}
+	}
+}
+
+// Interpolation allocates in proportion to max_bytes: a value that names
+// a key of max_bytes/2 bytes again and again, to the file's size, and the
+// same value ending in a name the file does not set, cost about 4 times as
+// much at 4 times max_bytes. Before, python and ruby built the whole
+// value, about max_bytes squared over 16 bytes, before they charged its
+// work or met the unset name: 16.8 times as much at 16384 as at 4096, and
+// 1.6 GB at 65536. Planted breaks: pyResolve building before it measures;
+// rubyVariables writing each piece whatever its length.
+func TestInterpolationAllocatesInProportionToMaxBytes(t *testing.T) {
+	file := func(m int, end string) []byte {
+		var b strings.Builder
+		b.WriteString("A=" + strings.Repeat("x", m/2) + "\nB=")
+		for b.Len() < m-5-len(end) {
+			b.WriteString("${A}")
+		}
+		return []byte(b.String() + end + "\n")
+	}
+	for _, spec := range []string{`{"dialect": "python"}`, `{"dialect": "ruby"}`, `{"dialect": "node", "expand": true}`, `{"dialect": "vite"}`} {
+		s, _ := parseSpec(json.RawMessage(spec))
+		for _, end := range []string{"", "${NOPE}"} {
+			var alloc [2]uint64
+			for i, m := range []int{4096, 16384} {
+				data := file(m, end)
+				alloc[i] = extracttest.Allocated(func() { _, _ = s.bindings(data, int64(m)) })
+			}
+			if ratio := float64(alloc[1]) / float64(alloc[0]); ratio > 8 {
+				t.Errorf("%s ending %q: %d bytes at max_bytes 4096 and %d at 16384, %.1f times, want at most 8", spec, end, alloc[0], alloc[1], ratio)
+			}
 		}
 	}
 }
@@ -391,8 +484,10 @@ func TestTheValuesAreBounded(t *testing.T) {
 // max_bytes allows and a value exactly max_bytes long are read. The value
 // is read by the plugin's read and not through a reply: errata counts each
 // value's bytes and key to max_bytes in all, so it refuses a reply whose
-// one value is max_bytes long, past the plugin's own bound. Planted
-// breaks: prepare and budget.value refusing at the limit.
+// one value is max_bytes long, past the plugin's own bound. rubyAtWorkBound
+// costs exactly 16 times max_bytes 1024 of work, and is read. Planted
+// breaks: prepare and budget.value refusing at the limit; rubyValue
+// charging a byte more for each value, n + 2.
 func TestTheBoundsHoldAtTheirLimit(t *testing.T) {
 	if got := values(ext.Within(1024).Extract(t, `{"dialect": "node"}`, accepttest.File(".env", strings.Repeat("\n", 63)+"A=1"))); strings.Join(got, "|") != ".env:64:A=1" {
 		t.Errorf("64 lines at max_bytes 1024: got %q", got)
@@ -403,7 +498,14 @@ func TestTheBoundsHoldAtTheirLimit(t *testing.T) {
 	if err != nil || len(got) != 2 || got[1] != ".env:2:B="+strings.Repeat("x", 1024) {
 		t.Errorf("a value of max_bytes: got %.80q, %v", got, err)
 	}
+	if read, err := s.read(accepttest.File(".env", rubyAtWorkBound), 1024, wire.MaxValues, newReply(1<<20)); err != nil || len(read) != 2 {
+		t.Errorf("a read of 16 times max_bytes of work: got %d values, %v", len(read), err)
+	}
 }
+
+// rubyAtWorkBound is a file ruby reads at exactly 16 times max_bytes 1024
+// of work: its text, and each value and its line end.
+var rubyAtWorkBound = "A=" + strings.Repeat("x", 511) + "\n" + strings.Repeat("B=${A}\n", 31)
 
 // A reference cycle that reads the environment is refused when a key
 // after it in the object's order reaches it: once the environment sets the
@@ -550,5 +652,20 @@ func TestAValueMayFillTheRoomExactly(t *testing.T) {
 		if got != c.want {
 			t.Errorf("max_bytes %d: got %.120q, want %.120q", c.maxBytes, got, c.want)
 		}
+	}
+}
+
+// rubyVariables gives a value past max_bytes no text and marks it not
+// literal, beside its length, so a caller that skips budget.length carries
+// no value cut short as literal. Planted break: rubyVariables returning the
+// text it built up to the bound, literal.
+func TestRubyVariablesPastTheBoundIsNotLiteral(t *testing.T) {
+	k := newKeep()
+	k.set(binding{key: "A", text: "xyz", literal: true})
+	if r, n := rubyVariables("$A$A", k, 5); r != (rbVal{}) || n != 6 {
+		t.Errorf("got %+v and %d, want no value and 6", r, n)
+	}
+	if r, n := rubyVariables("$A$A", k, 6); r != (rbVal{"xyzxyz", true}) || n != 6 {
+		t.Errorf("at the bound: got %+v and %d, want xyzxyz literal and 6", r, n)
 	}
 }

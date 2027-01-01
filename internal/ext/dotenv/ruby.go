@@ -163,11 +163,11 @@ func rubyValue(group string, k *keep, line int, b *budget) (rbVal, string, error
 	if err != nil || !ok {
 		return rbVal{}, written, err
 	}
-	r := rubyVariables(v, k)
-	if err := b.spend(len(r.s) + 1); err != nil {
+	r, n := rubyVariables(v, k, b.maxValue)
+	if err := b.spend(n + 1); err != nil {
 		return rbVal{}, written, err
 	}
-	return r, written, b.value(line, r.s)
+	return r, written, b.length(line, n)
 }
 
 // rubyUnquote is a value group stripped, as String#strip strips white
@@ -295,24 +295,31 @@ func rubyDollar(v string, i int) int {
 // written as $, and each $NAME, ${NAME}, ${NAME and $NAME} replaced with
 // the value the file set the name to before, or else the environment's,
 // which makes the value not literal. A $ before ( or before no name is
-// kept.
-func rubyVariables(v string, k *keep) rbVal {
+// kept. n is the substituted value's length. Past maxValue the value is
+// not built further and comes back empty and not literal, and the caller
+// refuses it by n.
+func rubyVariables(v string, k *keep, maxValue int64) (rbVal, int) {
 	var out strings.Builder
+	n := 0
 	for i := 0; i < len(v); i++ {
 		at := rubyDollar(v, i)
-		if v[at] != '$' || at+1 < len(v) && v[at+1] == '(' {
-			out.WriteByte(v[i])
-			continue
+		piece := v[i : i+1]
+		if v[at] == '$' && (at+1 == len(v) || v[at+1] != '(') {
+			end, name := rubyReference(v, at)
+			r, ok := rubySubstitute(v[i:end], at > i, name, k)
+			if !ok {
+				return rbVal{}, 0
+			}
+			piece, i = r, end-1
 		}
-		end, name := rubyReference(v, at)
-		r, ok := rubySubstitute(v[i:end], at > i, name, k)
-		if !ok {
-			return rbVal{}
+		if n += len(piece); int64(n) <= maxValue {
+			out.WriteString(piece)
 		}
-		out.WriteString(r)
-		i = end - 1
 	}
-	return rbVal{out.String(), true}
+	if int64(n) > maxValue {
+		return rbVal{}, n
+	}
+	return rbVal{out.String(), true}, n
 }
 
 // rubyReference is where the reference whose $ is v[at] ends, taking a {
